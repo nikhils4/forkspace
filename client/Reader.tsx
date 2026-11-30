@@ -37,8 +37,9 @@ export function stepLabel(t: TurnNode) {
     .replace(/^(please|can you|could you|now|ok|okay|so|and)\b[\s,]*/gi, '')
     .replace(/\s+/g, ' ')
     .trim()
+    .split(/(?<=[.?!])\s/)[0]
     .split(' ')
-    .slice(0, 4)
+    .slice(0, 10)
     .join(' ');
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Step';
 }
@@ -843,7 +844,7 @@ export function NewThreadPane({ composer, count }: { composer: ReactNode; count:
     <section className="rd rd-new">
       <div className="rd-new-inner">
         <h1>What should an agent do?</h1>
-        <p>{count ? 'Describe a task to start a new thread, or pick one on the left.' : 'Describe a task. Each one becomes a thread you can reply to and branch.'}</p>
+        <p>{count ? 'Describe a task to start a new thread, or pick one from the tabs.' : 'Describe a task. Each one becomes a thread you can reply to and branch.'}</p>
         {composer}
       </div>
     </section>
