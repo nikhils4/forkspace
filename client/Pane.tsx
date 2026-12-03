@@ -368,7 +368,11 @@ function StepBlock({
           ) : b.k === 'plan' ? (
             <PlanList key={i} node={node} />
           ) : (
-            b.list.map((e) => <ToolRow key={e.id} e={e} cwd={cwd} live={live} />)
+            <div key={i} className="tx-tools">
+              {b.list.map((e) => (
+                <ToolRow key={e.id} e={e} cwd={cwd} live={live} />
+              ))}
+            </div>
           ),
         )}
         {node.pending && (

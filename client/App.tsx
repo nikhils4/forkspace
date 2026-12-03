@@ -170,9 +170,11 @@ function Shell() {
       setOpenIdRaw(id);
       clearReady(id);
       const n = id ? store.nodes[id] : undefined;
-      if (n && isTurn(n) && !isLive(n) && n.boardId === board?.id && n.sessionId && n.id !== targetId) setTargets((x) => ({ ...x, [n.boardId]: n.id }));
+      // Whatever you open becomes what you reply to on its project, even when that's another
+      // project than the one on screen (else switching would jump back to the old one).
+      if (n && isTurn(n)) setTargets((x) => (x[n.boardId] === n.id ? x : { ...x, [n.boardId]: n.id }));
     },
-    [store.nodes, board?.id, targetId],
+    [store.nodes],
   );
   // Also when the step only just arrived: a new thread's card can land a moment after you send.
   const targetLoaded = !!(targetId && store.nodes[targetId]);

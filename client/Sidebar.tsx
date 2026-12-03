@@ -225,7 +225,7 @@ export function Sidebar({
                   ) : (
                     <>
                       <span className="sb-age">{age(t.at)}</span>
-                      {t.state === 'working' && <span className="tx-spin sb-st" title="Working" />}
+                      {t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : <span className="sb-st ring" title="Idle" />}
                     </>
                   )}
                   <span

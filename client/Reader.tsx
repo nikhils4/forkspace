@@ -21,7 +21,6 @@ import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, currentActivity, isLive, pathTo } from './tree.ts';
 import { timeAgo, useTick } from './ui.tsx';
 import { StatusIcon, statusKind, taskWord, tipFrom } from './Workspace.tsx';
-import { ClaudeMark } from './marks.tsx';
 
 // The desktop's three panes for the task in the open tab: its steps and branches on the left, one
 // short line each; what happened at each step in the middle (what you asked, what it said, the
@@ -842,21 +841,9 @@ export function NewThreadPane({ composer, count }: { composer: ReactNode; count:
   return (
     <section className="rd rd-new">
       <div className="rd-new-inner">
-        <ClaudeMark size={30} />
         <h1>What should an agent do?</h1>
-        <p>{count ? 'Each task gets its own agent and its own copy of the code. Yours stays untouched until you keep it.' : 'Describe a task. Each one gets its own agent and its own copy of the code.'}</p>
+        <p>{count ? 'Describe a task to start a new thread, or pick one on the left.' : 'Describe a task. Each one becomes a thread you can reply to and branch.'}</p>
         {composer}
-        <div className="rd-new-keys">
-          <span>
-            <kbd>Enter</kbd> start
-          </span>
-          <span>
-            <kbd>⌘K</kbd> find anything
-          </span>
-          <span>
-            <kbd>⌘\</kbd> sidebar
-          </span>
-        </div>
       </div>
     </section>
   );
