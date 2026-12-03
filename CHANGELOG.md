@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.68.0
+
+- **Linear, GitHub and your other connections work from the first message.** Agents wait for claude.ai connectors and MCP servers to connect before they start, and read GitHub (pull request comments included) with gh. Settings → Connections shows what agents can use and how to add what's missing
+- **Reply on pull requests, with your OK.** An agent can post a PR comment or review reply after you approve it, every time. Pushing, merging and other GitHub changes stay refused
+- **Run never blocks.** If the task's terminal is busy (a dev server, a watcher), Run opens another terminal beside it, numbered 1, 2
+- The terminal's + sits centred on hover
+- A new website and README
+
 ## 0.67.0
 
 - **Work in parallel without losing your place.** Work on this in parallel (in a pane's ⋯ menu, or the split icon on a step) starts a new branch in a pane beside. Your pane holds at the step you're reading, scroll and all, until you click follow latest
