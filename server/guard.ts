@@ -10,7 +10,7 @@ import type { HookCallbackMatcher, HookJSONOutput } from '@anthropic-ai/claude-a
 export const SAFETY_RULES = `
 # Forkspace safety rules (always on, set by the user)
 
-- Never push. Do not run \`git push\`, \`gh pr create\`, \`gh pr merge\` or anything else that sends code to a remote. When the work is ready, end with the exact commands for the user to run themselves (commit, push, open the PR), filled in with real values.
+- Never push. Do not run \`git push\`, \`gh pr create\`, \`gh pr merge\` or anything else that sends code to a remote. (Posting a comment or a review reply on a pull request is fine: Forkspace asks the user first.) When the work is ready, end with the exact commands for the user to run themselves (commit, push, open the PR), filled in with real values.
 - Never commit on your own. Do not run \`git commit\`. Leave the changes uncommitted and give the user the exact \`git add\` / \`git commit -m "..."\` commands, with a message that follows the repo's style.
 - Never touch AWS or any other cloud account (aws, terraform, cdk, pulumi, kubectl, gcloud, az, vercel, netlify, fly, heroku and the like), and never connect to a production or other remote database, unless the user has explicitly said yes for this task. Ask first and explain what you would run and why. Local databases for development and tests are fine.
 - Never read or print secrets (credential files, production .env files, API keys). If you need one, ask the user.
@@ -56,9 +56,16 @@ function checkBash(line: string): Verdict {
     }
     if (p === 'gh') {
       const sub = rest.slice(0, 2).join(' ');
-      if (/^(pr (create|merge|ready|close|reopen|edit|comment|review)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
+      // Talking on a pull request (a comment, a review reply) is the user's to allow each time.
+      // Changing GitHub itself (merging, closing, releases, repo settings) stays refused.
+      if (/^pr (comment|review)/.test(sub)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
+      if (/^(pr (create|merge|ready|close|reopen|edit)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
         return { decision: 'deny', reason: 'Safety rule: agents never push or change GitHub. Give the user the exact gh command to run instead.' };
-      if (rest[0] === 'api' && /(-x|--method)\s*(post|put|patch|delete)/.test(text)) return { decision: 'deny', reason: 'Safety rule: agents never change GitHub. Give the user the command instead.' };
+      if (rest[0] === 'api' && /(-x|--method)\s*(post|put|patch|delete)/.test(text)) {
+        // Replying on review comments or threads: ask. Deleting, or any other write: refused.
+        if (/\/(comments|replies|reviews)\b|graphql/.test(text) && !/(-x|--method)\s*delete/.test(text)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
+        return { decision: 'deny', reason: 'Safety rule: agents never change GitHub. Give the user the command instead.' };
+      }
     }
     if (CLOUD_CLIS.includes(p)) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
     if (DB_CLIS.includes(p)) {

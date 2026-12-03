@@ -91,7 +91,7 @@ Reading something while you want the agent to go on with something else? Pick **
 
 ### Connections: Linear, GitHub and the rest
 
-Agents use your claude.ai connectors (Linear, Gmail, Calendar and so on) and any MCP servers you added to Claude Code. Forkspace waits for them to connect before an agent starts, so the tools are there on the first turn. **Settings → Connections** shows what your agents can use right now, what needs a sign-in, and how to add what's missing (Linear: connect it on claude.ai, or run the `claude mcp add` line shown there). Agents read GitHub, including pull request comments, through the `gh` command line; Connections shows whether it's signed in.
+Agents use your claude.ai connectors (Linear, Gmail, Calendar and so on) and any MCP servers you added to Claude Code. Forkspace waits for them to connect before an agent starts, so the tools are there on the first turn. **Settings → Connections** shows what your agents can use right now, what needs a sign-in, and how to add what's missing (Linear: connect it on claude.ai, or run the `claude mcp add` line shown there). Agents read GitHub, including pull request comments, through the `gh` command line; Connections shows whether it's signed in. An agent can reply on a pull request (a comment, a review reply), but Forkspace asks you first every time. Pushing, merging, closing and other changes to GitHub stay off limits.
 
 ### Save a response for later
 
