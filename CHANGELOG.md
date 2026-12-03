@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.64.0
+
+- **Easier to scan.** In an agent's pane, each kind of thing has its own size and background: what you asked stands out most, what the agent said is the main text, its tool runs are grouped in a quieter block with a thin green rule, and results, diffs and timings are smaller. A little smaller overall, so more fits
+- **Full width again.** The conversation and message box use the whole pane, and the agent keeps its bordered card
+- **Closing from the sidebar closes the tab too.** Mark done or Discard removes the agent from the sidebar, its tab and its pane together. Hover an agent for a one-click ×
+- **Clicking an agent in another project opens that agent**, not the one you last replied to there
+- Agents show Claude Code's own mark
+- The empty page and the message box are back to how they were
+
 ## 0.63.0
 
 - **Roomier and calmer.** One agent fills the page with a centered reading column. The agent's words read as prose; commands, files and diffs stay terminal-style. A proper message box, more space in the sidebar and tabs, and a calmer empty page
