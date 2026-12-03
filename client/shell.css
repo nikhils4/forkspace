@@ -2265,3 +2265,70 @@ code {
 .px-input textarea {
   font-size: 12px !important;
 }
+
+/* Pinned tabs: just the mark and its state, at the left. */
+.tk-bar .tk.pinned {
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 44px;
+}
+.tk-bar .tk.pinned .tk-main {
+  padding: 0;
+  justify-content: center;
+}
+.tk-bar .tk.pinned .tk-title {
+  justify-content: center;
+  gap: 3px;
+}
+.tk-bar .tk.pinned .ellipsis,
+.tk-bar .tk.pinned .tk-band {
+  display: none;
+}
+.tk-bar .tk.pinned + .tk:not(.pinned) {
+  margin-left: 6px;
+}
+/* Dragging a tab: where it will land. */
+.tk-bar .tk.dragging {
+  opacity: 0.45;
+}
+.tk-bar .tk.drop-l {
+  box-shadow: inset 2px 0 0 var(--accent) !important;
+}
+.tk-bar .tk.drop-r {
+  box-shadow: inset -2px 0 0 var(--accent) !important;
+}
+
+/* Sidebar rows: a more button for everything you can do, on hover. */
+.sb-more {
+  display: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+.sb-more:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.sb-agent:hover .sb-more,
+.sb-board:hover .sb-more {
+  display: grid;
+}
+.sb-board .sb-more {
+  order: 99;
+}
+.sb-board:hover .sb-live,
+.sb-board:hover .sb-idle {
+  display: none;
+}
+.sb-pin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.sb-agent:hover .sb-pin {
+  display: none;
+}

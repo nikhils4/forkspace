@@ -10,6 +10,7 @@ import { timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
+import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
 
@@ -199,7 +200,37 @@ export function TaskTabs({
   // order you opened them.
   const live = threads.filter((t) => !isFinished(t)).sort((a, b) => a.root.createdAt - b.root.createdAt);
   const openDone = extra.map((id) => threads.find((t) => t.root.id === id)!).filter(Boolean);
-  const open = [...live, ...openDone, ...(current && isFinished(current) && !extra.includes(current.root.id) ? [current] : [])];
+  // Pinned tabs stay open even once finished; everything sits where you put it.
+  const layout = useTabLayout();
+  const pins = layout.pins[board.id] ?? [];
+  const pinnedDone = threads.filter((t) => pins.includes(t.root.id) && isFinished(t) && !extra.includes(t.root.id));
+  const open = arrange(
+    board.id,
+    [...live, ...openDone, ...pinnedDone, ...(current && isFinished(current) && !extra.includes(current.root.id) && !pins.includes(current.root.id) ? [current] : [])],
+    (t) => t.root.id,
+  );
+  const pinned = (t: ThreadRow) => pins.includes(t.root.id);
+  // Move a tab within its group (pinned or not): to another tab's place, or one step left/right.
+  const moveTo = (id: string, targetId: string, after: boolean) => {
+    if (id === targetId) return;
+    const t = open.find((x) => x.root.id === id);
+    const target = open.find((x) => x.root.id === targetId);
+    if (!t || !target || pinned(t) !== pinned(target)) return;
+    const group = open.filter((x) => pinned(x) === pinned(t)).map((x) => x.root.id).filter((x) => x !== id);
+    group.splice(group.indexOf(targetId) + (after ? 1 : 0), 0, id);
+    if (pinned(t)) {
+      for (const x of [...pins]) setPinned(board.id, x, false);
+      for (const x of group) setPinned(board.id, x, true);
+    } else setOrder(board.id, group);
+  };
+  const step = (t: ThreadRow, dir: -1 | 1) => {
+    const group = open.filter((x) => pinned(x) === pinned(t));
+    const i = group.findIndex((x) => x.root.id === t.root.id);
+    const other = group[i + dir];
+    if (other) moveTo(t.root.id, other.root.id, dir === 1);
+  };
+  const [drag, setDrag] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const history = threads.filter(isFinished).sort((a, b) => (b.root.discarded ?? b.root.kept?.at ?? b.at) - (a.root.discarded ?? a.root.kept?.at ?? a.at));
   const alerts = new Map(open.map((t) => [t.root.id, alertOf(t, ready, nodes)]));
   const strip = useRef<HTMLDivElement>(null);
@@ -285,6 +316,7 @@ export function TaskTabs({
     const at = open.findIndex((x) => x.root.id === t.root.id);
     const rest = open.filter((x) => x.root.id !== t.root.id);
     setExtra((ids) => ids.filter((id) => id !== t.root.id));
+    setPinned(board.id, t.root.id, false);
     if (discard) {
       send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true });
       toast('Discarded. It’s in History.');
@@ -318,7 +350,13 @@ export function TaskTabs({
   const menuFor = (t: ThreadRow): MenuItem[] => {
     const done = isFinished(t);
     const finishedOpen = open.filter((x) => isFinished(x) && x.root.id !== t.root.id);
+    const group = open.filter((x) => pinned(x) === pinned(t));
+    const gi = group.findIndex((x) => x.root.id === t.root.id);
     return [
+      { label: pinned(t) ? 'Unpin tab' : 'Pin tab', icon: 'pin', hint: pinned(t) ? undefined : 'stays at the left', onClick: () => setPinned(board.id, t.root.id, !pinned(t)) },
+      { label: 'Move left', icon: 'chevronLeft', disabled: gi <= 0, onClick: () => step(t, -1) },
+      { label: 'Move right', icon: 'chevronRight', disabled: gi >= group.length - 1, onClick: () => step(t, 1) },
+      'sep',
       { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: tabMenu?.x ?? 200, y: tabMenu?.y ?? 60, t }) },
       { label: 'Rename', icon: 'note', onClick: () => setRenaming(t.root.id) },
       { label: 'Copy title', icon: 'copy', onClick: () => navigator.clipboard?.writeText(t.title).then(() => toast('Title copied'), () => toast('Could not copy', 'error')) },
@@ -371,9 +409,31 @@ export function TaskTabs({
             return (
               <div
                 key={t.root.id}
-                className={`tk ${on ? 'on' : ''} stage-${t.stage} ${isFinished(t) ? 'done' : ''} ${t.root.discarded ? 'discarded' : ''} ${tags.length ? 'tagged' : ''}`}
+                className={`tk ${on ? 'on' : ''} stage-${t.stage} ${isFinished(t) ? 'done' : ''} ${t.root.discarded ? 'discarded' : ''} ${tags.length ? 'tagged' : ''} ${pinned(t) ? 'pinned' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-r' : 'drop-l') : ''}`}
                 data-id={t.root.id}
                 data-alert={alert ?? undefined}
+                draggable={renaming !== t.root.id}
+                onDragStart={(e) => {
+                  setDrag(t.root.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', t.root.id);
+                }}
+                onDragOver={(e) => {
+                  const d = open.find((x) => x.root.id === drag);
+                  if (!drag || drag === t.root.id || !d || pinned(d) !== pinned(t)) return;
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const after = e.clientX > r.left + r.width / 2;
+                  if (dropAt?.id !== t.root.id || dropAt.after !== after) setDropAt({ id: t.root.id, after });
+                }}
+                onDragLeave={() => dropAt?.id === t.root.id && setDropAt(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (drag && dropAt) moveTo(drag, dropAt.id, dropAt.after);
+                  setDrag(null);
+                  setDropAt(null);
+                }}
+                onDragEnd={() => (setDrag(null), setDropAt(null))}
               >
                 <TagBand tags={tags} />
                 <button
@@ -408,9 +468,11 @@ export function TaskTabs({
                     <TabState kind={statusKind(t)} ready={alert === 'ready'} />
                   </span>
                 </button>
-                <button className="tk-x" onClick={() => close(t)} title={isFinished(t) ? 'Close tab (it stays in History)' : 'Mark done and close'} aria-label={`Close ${t.title}`}>
-                  <Icon name="x" size={11} />
-                </button>
+                {!pinned(t) && (
+                  <button className="tk-x" onClick={() => close(t)} title={isFinished(t) ? 'Close tab (it stays in History)' : 'Mark done and close'} aria-label={`Close ${t.title}`}>
+                    <Icon name="x" size={11} />
+                  </button>
+                )}
               </div>
             );
           })}

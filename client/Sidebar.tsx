@@ -8,6 +8,7 @@ import { send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
+import { setPinned, useTabLayout } from './tabOrder.ts';
 import { liveSubagents } from './Pane.tsx';
 import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
@@ -102,6 +103,13 @@ export function Sidebar({
   const { nodes, boards } = useStore();
   const rows = useAgentRows();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const layout = useTabLayout();
+  // The ⋯ on a row opens the same menu as a right-click, under the button.
+  const more = (e: React.MouseEvent, items: MenuItem[]) => {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({ x: r.left, y: r.bottom + 4, items });
+  };
 
   const byBoard = new Map<string, AgentRow[]>();
   for (const t of rows) byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
@@ -126,6 +134,11 @@ export function Sidebar({
   ];
   const agentMenu = (t: AgentRow): MenuItem[] => [
     { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
+    {
+      label: (layout.pins[t.root.boardId] ?? []).includes(t.root.id) ? 'Unpin tab' : 'Pin tab',
+      icon: 'pin',
+      onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
+    },
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Mark done', icon: 'check', hint: 'closes it', onClick: () => closeTask(t.root.id) },
     { label: 'Discard', icon: 'trash', danger: true, onClick: () => closeTask(t.root.id, true) },
@@ -178,6 +191,9 @@ export function Sidebar({
               title={b.cwd}
             >
               <ProjectMark board={b} size={18} />
+              <span className="sb-more board" role="button" tabIndex={-1} title="More: settings, copy path" aria-label={`More for ${b.name}`} onClick={(e) => more(e, boardMenu(b))}>
+                <Icon name="more" size={12} />
+              </span>
               <span className="sb-name ellipsis">{b.name}</span>
               <span className="sb-meta ellipsis">{folder(b).toLowerCase() === b.name.toLowerCase() ? '' : folder(b)}</span>
               {n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}
@@ -228,6 +244,14 @@ export function Sidebar({
                       {t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : <span className="sb-st ring" title="Idle" />}
                     </>
                   )}
+                  {(layout.pins[t.root.boardId] ?? []).includes(t.root.id) && (
+                    <span className="sb-pin" title="Pinned tab">
+                      <Icon name="pin" size={11} />
+                    </span>
+                  )}
+                  <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
+                    <Icon name="more" size={12} />
+                  </span>
                   <span
                     className="sb-x"
                     role="button"
