@@ -3,6 +3,21 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.62.0
+
+- **A new look.** Your projects and every agent sit in a sidebar on the left, grouped by project and sorted by what needs you. Flat tabs on top, a thin status line below, new fonts
+- **Agents read like a terminal.** What you asked on a shaded line, then each thing the agent did with its result under it, edits as red and green lines, and how long it worked
+- **Side by side.** Split shows another agent next to this one, up to three. ⌘-click an agent in the sidebar to open it beside
+- **See what needs you at a glance.** Every agent shows Needs you, Failed, Ready, Working or Idle, in the sidebar, the tabs and the status line
+- **Sounds.** A chime when an agent is ready and another when it needs you, only for agents you aren't looking at. Pick them in Settings → Look and sound
+- **Sub-agents you can watch.** When an agent hands work to a sub-agent, it shows inside the pane as its own small terminal, live, and under its agent in the sidebar
+- **Challenge.** An adversary sub-agent tries to break what an agent just did and reports what it found. Or turn on Challenge every change for a project
+- **Learn.** A teacher for each project reads your code and explains it in plain words: how it works, why it matters to the business, how it connects. A lesson after each step, and you can ask it anything. It replaces Concepts and thread notes
+- **Better agents.** Every agent now reports back in plain language and checks its work before saying it's done
+- **Make it yours.** Accent colour, font, size and spacing in Settings, or ask an agent to restyle Forkspace. It edits ~/.forkspace/custom.css and the change shows at once
+- Real icons: Claude's mark on agents, each project's own icon, and a picture for each tool
+- Tab text no longer jumps when you switch tabs
+
 ## 0.61.0
 
 - **Cleaner tags on tabs.** The colour band follows the tab's own shape, with a light wash of the tag's colour, and splits into one colour per tag. Titles get their full width back; tag names show on hover and in the header
