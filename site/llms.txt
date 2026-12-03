@@ -1,19 +1,28 @@
 # Forkspace
 
-> Forkspace is a free, open source (MIT) editor for Claude Code agents, built on the Claude Agent SDK. It runs on your own machine. Every prompt becomes a step on a canvas; you can run many agents side by side, branch any conversation from any step (in git repos the code branches too, using one git worktree per branch), review live diffs, approve agent actions from your phone, and learn the concepts behind the code the agents write.
+> Forkspace is a free, open source (MIT) workspace for Claude Code agents, built on the Claude Agent SDK. It runs on your own machine. Run many agents side by side, see at a glance which one needs you, branch any step (in git repos the code branches too, one git worktree per branch), let an adversary sub-agent try to break each change, and learn how your codebase works from a read-only teacher.
 
 - Website: https://forkspace-app.netlify.app/
 - Source and install: https://github.com/nikhils4/forkspace
 - Changelog: https://github.com/nikhils4/forkspace/blob/master/CHANGELOG.md
-- Requirements: Node.js 20+, git, an Anthropic API key (Claude.ai subscription logins are not used)
+- Requirements: Node.js 20+, git, an Anthropic API key (Claude.ai subscription logins are not used). macOS or Linux.
+- Install: git clone, npm install, set ANTHROPIC_API_KEY, npm start, then open http://localhost:4747
 - Author: nikhils4 (https://github.com/nikhils4). Independent project, not made by Anthropic.
 
 ## Key features
 
-- Canvas of agent steps with branching from any step
-- Chat, Canvas and Code views; file tree and live diffs per branch; Follow agent
-- Permission modes (Ask, Accept edits, Auto, Plan only, Full access) with approvals on desktop or phone
-- Phone access over Tailscale with 6-digit pairing and push notifications
-- Concepts: a small model explains the ideas behind each change in plain words
-- Import existing Claude Code sessions for a folder
-- One-click versioned updates
+- Agents side by side in terminal style panes; split up to three
+- Sidebar sorted by state: needs you, failed, ready, working, idle; chimes when an agent is ready or needs you
+- Answer permission cards from the keyboard (Y allow, N skip, Esc stop)
+- Branch from any step; each branch gets its own git worktree; nothing commits until you press Keep
+- Work in parallel: send a task beside the one you are reading without losing your place; fix pull request comments in parallel
+- Sub-agents shown live in the pane; custom sub-agents per project
+- Adversary: a sub-agent that checks claims, runs tests and tries nasty inputs, and never edits files
+- Learn: a read-only teacher that explains the code each step touched, in plain words
+- Save any agent response to Notes to review later
+- Connections: claude.ai connectors and MCP servers ready on the first turn; GitHub through the gh CLI
+- Safety guard: pushing, merging and deleting on GitHub are refused; pull request comments ask first
+- Real terminal; Run never blocks on a busy shell
+- Phone access over Tailscale with 6 digit pairing and notifications
+- Themes, sounds and a custom.css file agents can edit for you
+- Import existing Claude Code sessions; one click versioned updates

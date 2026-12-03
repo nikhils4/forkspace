@@ -1,11 +1,11 @@
 {
   "name": "Forkspace",
   "short_name": "Forkspace",
-  "description": "Open source editor for Claude Code agents.",
+  "description": "A workspace for Claude Code agents.",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#f3efe6",
-  "theme_color": "#f3efe6",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
   "icons": [
     { "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "/assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
