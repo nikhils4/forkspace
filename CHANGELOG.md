@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.72.0
+
+- **Ran means this one ran.** A Run button only shows Ran for runs since its own step started, so when an agent asks for the same command again later, it reads Run
+- **Failed shows in red.** Run buttons read the command's real exit code from the terminal, so a failing command shows Failed with its exit code instead of Ran
+- Ran waits until the command has actually finished
+
 ## 0.71.0
 
 - **The Update button stays readable.** While it works, its text and spinner keep the button's colours instead of fading to gray, and it shows each step
