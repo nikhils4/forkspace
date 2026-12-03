@@ -2100,8 +2100,9 @@ code {
 .sb-agent:hover .sb-x {
   display: grid;
 }
+/* Hovering shows the buttons in place of the time; a working spinner always stays. */
 .sb-agent:hover .sb-age,
-.sb-agent:hover .sb-st {
+.sb-agent:hover .sb-st.ring {
   display: none;
 }
 .sb-x:hover {

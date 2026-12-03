@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -104,6 +104,11 @@ export function Sidebar({
   const rows = useAgentRows();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const layout = useTabLayout();
+  // The agent on screen is always in view on the left, highlighted, whichever tab you came from.
+  useEffect(() => {
+    const t = setTimeout(() => document.querySelector('.sb .sb-agent.on')?.scrollIntoView({ block: 'nearest' }), 50);
+    return () => clearTimeout(t);
+  }, [currentRootId]);
   // The ⋯ on a row opens the same menu as a right-click, under the button.
   const more = (e: React.MouseEvent, items: MenuItem[]) => {
     e.stopPropagation();
