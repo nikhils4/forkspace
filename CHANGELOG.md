@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.63.0
+
+- **Roomier and calmer.** One agent fills the page with a centered reading column. The agent's words read as prose; commands, files and diffs stay terminal-style. A proper message box, more space in the sidebar and tabs, and a calmer empty page
+- **Split view stays readable.** Narrow panes fold their buttons to icons so titles keep their room
+- **No spinner after an agent finishes.** GitHub checks still running on its pull request show as a quiet Checks pill instead, and a step counts as done the moment its answer arrives
+- **Titles use your own words.** Pasted tags and markers no longer become a thread's name, and pasted text folds into a small block you can open
+- Branch from here puts your cursor in the box again when one agent is on screen
+
 ## 0.62.0
 
 - **A new look.** Your projects and every agent sit in a sidebar on the left, grouped by project and sorted by what needs you. Flat tabs on top, a thin status line below, new fonts
