@@ -3,7 +3,7 @@ import type { Branch, PrInfo, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { branchColor } from './nodes.tsx';
 import { useReady } from './review.ts';
-import { STAGES, STAGE_LABEL, prStage, sendFix, threadsOf, type Stage, type ThreadRow } from './status.ts';
+import { STAGES, STAGE_LABEL, prStage, threadsOf, type Stage, type ThreadRow } from './status.ts';
 import { request, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 
@@ -146,7 +146,6 @@ export function WorkPage({ onGo }: { onGo: (t: TurnNode) => void }) {
 function WorkRow({ t, b, onGo }: { t: ThreadRow; b: ThreadRow['branches'][number]; onGo: (t: TurnNode) => void }) {
   const { nodes } = useStore();
   const pr = b.branch?.pr;
-  const fixable = pr && (pr.items?.length ?? 0) > 0 && pr.state === 'OPEN';
   const forks = t.branches.length > 1;
   return (
     <div className="work-row" style={{ ['--branch' as any]: branchColor(b.branchId) }}>
@@ -159,21 +158,16 @@ function WorkRow({ t, b, onGo }: { t: ThreadRow; b: ThreadRow['branches'][number
           {t.title}
           {forks && b.branchId !== t.root.branchId && <span className="work-fork"> ↳ {b.label}</span>}
         </span>
-        {b.last && <span className="work-now ellipsis">{b.stage === 'working' || b.stage === 'needs' || !pr?.items?.length ? t.now : pr.items.map((i) => i.title).slice(0, 2).join(' · ')}</span>}
+        {b.last && <span className="work-now ellipsis">{t.now}</span>}
       </button>
       <div className="work-side">
         {pr && <PrBadge pr={pr} />}
-        {fixable && (
-          <button className="btn xs" onClick={() => sendFix(nodes, b.last, pr!)} title="Send every open check, bug and comment to the agent as the next step">
-            <Icon name="spark" size={11} /> Fix these
-          </button>
-        )}
       </div>
     </div>
   );
 }
 
-/** Details panel: the branch's pull request, what's still open on it, and "Fix these". */
+/** Details panel: the branch's pull request, what's still open on it, and links to it. */
 export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) {
   const { nodes } = useStore();
   const [url, setUrl] = useState('');
@@ -281,11 +275,6 @@ export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) 
         </ul>
       )}
       <div className="pr-actions">
-        {items.length > 0 && pr.state === 'OPEN' && (
-          <button className="btn primary sm" onClick={() => sendFix(nodes, last, pr)} title="Send every open item to the agent as the next step on this branch">
-            <Icon name="spark" size={12} /> Fix these
-          </button>
-        )}
         <button className="btn ghost sm" disabled={busy} onClick={() => call({ type: 'refreshPr', branchId: branch.id })}>
           {busy ? <span className="spinner" /> : <Icon name="refresh" size={12} />} Check now
         </button>

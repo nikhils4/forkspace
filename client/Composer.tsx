@@ -28,9 +28,11 @@ export const composerFocus = { current: null as HTMLTextAreaElement | null };
 
 /** Put text into the message box (after what's there) and focus it. */
 // The newest box on screen wins: with the details panel open, that's the one inside it.
-const inserters: ((t: string) => void)[] = [];
-export function composerInsert(t: string) {
-  inserters[inserters.length - 1]?.(t);
+// Pass `within` (a pane) to fill that pane's box instead.
+const inserters: { fn: (t: string) => void; el: () => HTMLElement | null }[] = [];
+export function composerInsert(t: string, within?: Element | null) {
+  const pick = within ? inserters.filter((x) => { const el = x.el(); return !!el && within.contains(el); }).at(-1) : undefined;
+  (pick ?? inserters[inserters.length - 1])?.fn(t);
 }
 
 // "Branch" on the latest step of a thread: the next message starts a new path instead of
@@ -104,9 +106,10 @@ export function Composer({
       }, 0);
       toast('Added to your prompt');
     };
-    inserters.push(insert);
+    const entry = { fn: insert, el: () => ref.current };
+    inserters.push(entry);
     return () => {
-      const i = inserters.indexOf(insert);
+      const i = inserters.indexOf(entry);
       if (i >= 0) inserters.splice(i, 1);
     };
   }, []);

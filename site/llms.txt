@@ -15,7 +15,7 @@
 - Sidebar sorted by state: needs you, failed, ready, working, idle; chimes when an agent is ready or needs you
 - Answer permission cards from the keyboard (Y allow, N skip, Esc stop)
 - Branch from any step; each branch gets its own git worktree; nothing commits until you press Keep
-- Work in parallel: send a task beside the one you are reading without losing your place; fix pull request comments in parallel
+- Work in parallel: send a task beside the one you are reading without losing your place
 - Sub-agents shown live in the pane; custom sub-agents per project
 - Adversary: a sub-agent that checks claims, runs tests and tries nasty inputs, and never edits files
 - Learn: a read-only teacher that explains the code each step touched, in plain words

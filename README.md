@@ -63,13 +63,13 @@ For git repos, each branch works in its own git worktree under `~/.forkspace/wor
 
 Reading something and want the agent to go on with something else? Pick **Work on this in parallel…** in the pane's ⋯ menu. What you send starts a new branch in a pane beside; your pane stays held at the step you were reading until you click **follow latest**.
 
-When a branch has a pull request with comments or failing checks, **Fix PR items in parallel** sends them to the agent the same way. If you scroll up to read, new output never pulls you down; **Latest** takes you there.
+If you scroll up to read, new output never pulls you down; **Latest** takes you there.
 
 ## Sub-agents and the adversary
 
 When an agent hands work to a sub-agent, it shows inside the pane as its own small terminal, live, with its report at the end. Click it in the sidebar to jump there.
 
-Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Press **Challenge** on a pane, or turn on **Challenge every change** for a project.
+Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Press **Challenge** on a pane and it writes the instruction into the message box. Add what to focus on, change anything you like, then send. Or turn on **Challenge every change** for a project.
 
 **Make your own** from **Sub-agents…** in a project's or pane's ⋯ menu: a name, when to use it, what it should do, and whether it may change files.
 

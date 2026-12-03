@@ -11,7 +11,7 @@ import { useReady } from './review.ts';
 import { RunButton, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
-import { fixPrompt, prStage, taskName, threadsOf, turnsOfBranch } from './status.ts';
+import { taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
 import { TagPicker } from './Tags.tsx';
@@ -24,8 +24,9 @@ import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 // thing it said or did as one line with its result under it, edits as red and green lines, and
 // how long it worked. A one-line header above, the prompt below. Panes sit side by side.
 
+// Challenge only writes the instruction into the box. You edit it, add what to focus on, and send it yourself.
 const CHALLENGE =
-  'Use the adversary sub-agent to attack the work in this thread so far: give it what changed and what you claim works. Then tell me what it found, most serious first, and what you would change. Do not change any code yet.';
+  'Use the adversary sub-agent to attack the work in this thread so far: give it what changed and what you claim works. Then tell me what it found, most serious first, and what you would change. Do not change any code yet.\nFocus on: '
 
 const took = (ms: number) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`);
 const lines = (s: string) => s.replace(/\s+$/, '').split('\n');
@@ -668,9 +669,6 @@ export function AgentPane({
     wantFork(from.id);
     setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
   };
-  // A pull request on this branch with comments, failing checks or conflicts: fix them in parallel.
-  const pr = branches[tip.branchId]?.pr;
-  const prNeeds = pr && (prStage(pr) === 'failing' || prStage(pr) === 'feedback') ? (pr.items?.length ?? 0) || 1 : 0;
   const items: MenuItem[] = [
     { label: 'Work on this in parallel…', icon: 'split', hint: 'opens beside', onClick: () => startParallel(tip) },
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
@@ -691,7 +689,7 @@ export function AgentPane({
             label: `Ask ${a.name}…`,
             icon: (a.name === 'adversary' ? 'swords' : 'agents') as 'swords' | 'agents',
             onClick: () => {
-              composerInsert(`Have the ${a.name} sub-agent `);
+              composerInsert(`Have the ${a.name} sub-agent `, box.current);
               setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
             },
           })),
@@ -744,16 +742,6 @@ export function AgentPane({
               <span className="px-lbl">Held · follow latest</span>
             </button>
           )}
-          {prNeeds > 0 && pr && !live && (
-            <button
-              className="px-pr"
-              onClick={() => onSendBeside(tip.id, fixPrompt(pr), tip.id)}
-              title="Send the pull request's open comments and checks to the agent. It works on them in a pane beside this one; you stay where you are."
-            >
-              <Icon name="branch" size={12} />
-              <span className="px-lbl">Fix {prNeeds} PR item{prNeeds === 1 ? '' : 's'} in parallel</span>
-            </button>
-          )}
           {savedHere.length > 0 && (
             <button
               className="px-saved"
@@ -769,7 +757,7 @@ export function AgentPane({
             </button>
           )}
           {!live && tip.sessionId && (
-            <button className="px-challenge" onClick={() => onAsk(tip.id, CHALLENGE)} title="Have an adversary sub-agent try to break this work. Nothing changes until you say so.">
+            <button className="px-challenge" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Writes an adversary instruction into the message box. Edit it, say what to focus on, then send.">
               <Icon name="swords" size={12} />
               <span className="px-lbl">Challenge</span>
             </button>

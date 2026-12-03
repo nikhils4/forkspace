@@ -48,12 +48,10 @@ export type StatusKind = 'needs' | 'failed' | 'working' | 'checks' | 'ready' | '
 /** One status for a task, for its icon. */
 export function statusKind(t: ThreadRow): StatusKind {
   if (t.root.completed) return t.root.discarded ? 'discarded' : t.root.kept ? 'kept' : 'done';
-  if (t.stage === 'needs' || t.stage === 'feedback') return 'needs';
-  if (t.stage === 'error' || t.stage === 'failing') return 'failed';
-  // Only a running agent is "working". GitHub checks on its pull request are their own thing.
+  // Only what the agent itself is doing counts. Pull request comments and checks never change it.
+  if (t.stage === 'needs') return 'needs';
+  if (t.stage === 'error') return 'failed';
   if (t.stage === 'working') return 'working';
-  if (t.stage === 'checking') return 'checks';
-  if (t.stage === 'merged' || t.stage === 'done') return 'done';
   return 'ready';
 }
 
