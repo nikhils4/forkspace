@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.69.0
+
+- **Buttons don't act for you.** Challenge and Ask a sub-agent write their instruction into the message box of the agent you clicked. Say what to focus on, change anything, then send it yourself
+- **Agent status is the agent's own.** Pull request comments and checks no longer make an agent show as needing you, failed or checking
+- The one-click Fix PR buttons are gone
+
 ## 0.68.0
 
 - **Linear, GitHub and your other connections work from the first message.** Agents wait for claude.ai connectors and MCP servers to connect before they start, and read GitHub (pull request comments included) with gh. Settings → Connections shows what agents can use and how to add what's missing
