@@ -85,6 +85,10 @@ Each project has a teacher. It reads the real code (it can't change anything) an
 - Ask it anything: "Where does checkout get its prices?" It explores and answers as a lesson, with questions to ask next.
 - Open **Learn** in the sidebar or the top bar. Pick how it explains (new to code, new to this project, or expert) in project settings.
 
+### Work in parallel without losing your place
+
+Reading something while you want the agent to go on with something else? Pick **Work on this in parallel…** in the pane's ⋯ menu (or the split icon on any step). What you send starts a new branch in a pane beside; your pane stays held at the step you were reading, marked **Held**, until you click **follow latest**. When the branch has a pull request with comments or failing checks, **Fix PR items in parallel** in the pane header sends them to the agent the same way. If you scroll up to read, new output never pulls you down; **Latest** takes you there.
+
 ### Save a response for later
 
 Hover anything an agent says (or a sub-agent's report) and click **Save**. It goes to **Notes**, under **To review**, with a link back to the agent and step it came from. Mark it **Reviewed** when you're done; it stays in Notes. The sidebar shows how many are waiting.

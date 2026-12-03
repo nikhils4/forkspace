@@ -11,7 +11,7 @@ import { useReady } from './review.ts';
 import { RunButton, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
-import { taskName, threadsOf } from './status.ts';
+import { fixPrompt, prStage, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
 import { TagPicker } from './Tags.tsx';
@@ -361,6 +361,7 @@ function StepBlock({
   cwd,
   others,
   onBranchHere,
+  onParallel,
   onRedo,
   onGo,
 }: {
@@ -368,6 +369,7 @@ function StepBlock({
   cwd?: string;
   others: TurnNode[];
   onBranchHere: () => void;
+  onParallel?: () => void;
   onRedo: () => void;
   onGo: (id: string) => void;
 }) {
@@ -387,6 +389,11 @@ function StepBlock({
             {node.sessionId && (
               <button onClick={onBranchHere} title="Branch from here: try something else from this point">
                 <Icon name="branch" size={12} />
+              </button>
+            )}
+            {node.sessionId && onParallel && (
+              <button onClick={onParallel} title="Work on this in parallel: a new branch from here opens beside, this stays as it is">
+                <Icon name="split" size={12} />
               </button>
             )}
             {node.parentId && (
@@ -472,6 +479,10 @@ function StepBlock({
 
 export function AgentPane({
   rootId,
+  pinBranch,
+  holdAt,
+  onUnhold,
+  onSendBeside,
   focused,
   canClose,
   solo = false,
@@ -482,6 +493,13 @@ export function AgentPane({
   composer,
 }: {
   rootId: string;
+  /** Hold this pane on one branch (it was split off to work in parallel). */
+  pinBranch?: string;
+  /** Held at this step while you read (new work happens beside). */
+  holdAt?: string;
+  onUnhold: () => void;
+  /** Send a message to a step and watch it in a pane beside this one; this pane holds where it is. */
+  onSendBeside: (parentId: string, prompt: string, holdAt: string) => void;
   focused: boolean;
   canClose: boolean;
   /** The only pane: it fills the page instead of sitting in a card. */
@@ -490,15 +508,19 @@ export function AgentPane({
   onClose: () => void;
   onAsk: (nodeId: string, prompt: string) => void;
   onRedo: (node: TurnNode) => void;
-  composer: (target: TurnNode, done: () => void, fork: boolean) => ReactNode;
+  composer: (target: TurnNode, done: () => void, fork: boolean, beside?: { holdAt: string }) => ReactNode;
 }) {
   const { nodes, branches, boards, home } = useStore();
   const ready = useReady();
   const root = nodes[rootId] as TurnNode | undefined;
   // Which branch this pane follows: the newest, until you pick another.
   const [tipId, setTipId] = useState<string | null>(null);
-  const tip = root ? tipFrom(nodes, tipId && nodes[tipId] && pathTo(nodes, tipId)[0]?.id === rootId ? tipId : rootId) : null;
+  const pinnedTip = pinBranch ? turnsOfBranch(nodes, pinBranch).filter((t) => pathTo(nodes, t.id)[0]?.id === rootId).slice(-1)[0] : undefined;
+  const held = holdAt && nodes[holdAt] && pathTo(nodes, holdAt)[0]?.id === rootId ? (nodes[holdAt] as TurnNode) : undefined;
+  const tip = root ? (held && !tipId ? held : pinnedTip && !tipId ? pinnedTip : tipFrom(nodes, tipId && nodes[tipId] && pathTo(nodes, tipId)[0]?.id === rootId ? tipId : rootId)) : null;
   const [branchFrom, setBranchFrom] = useState<string | null>(null);
+  // Branching to work in parallel: the new branch opens in a pane beside, this one stays put.
+  const [beside, setBeside] = useState(false);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
@@ -523,13 +545,40 @@ export function AgentPane({
     ro.observe(doc);
     return () => ro.disconnect();
   }, [rootId]);
+  // Where you're reading: the block at the top of the view, and how far down it sits.
+  const anchor = useRef<{ el: Element; off: number } | null>(null);
+  const markAnchor = () => {
+    const sc = scroller.current;
+    if (!sc) return;
+    const r = sc.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + Math.min(80, r.width / 3), r.top + 12);
+    const el = hit?.closest('li, p, tr, pre, h1, h2, h3, .tx-tool, .tx-you, .tx-say, .sa-head, .tx-worked, .tx-step');
+    if (el && sc.contains(el)) anchor.current = { el, off: el.getBoundingClientRect().top - r.top };
+  };
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     follow.current = atEnd;
     setAway(!atEnd);
+    markAnchor();
   };
+  // The pane got narrower or wider (a split, the sidebar): keep that same block where it was.
+  useEffect(() => {
+    const sc = scroller.current;
+    if (!sc) return;
+    let w = sc.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (sc.clientWidth === w) return;
+      w = sc.clientWidth;
+      const a = anchor.current;
+      if (follow.current || !a || !a.el.isConnected) return;
+      const now = a.el.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+      sc.scrollTop += now - a.off;
+    });
+    ro.observe(sc);
+    return () => ro.disconnect();
+  }, [rootId]);
 
   const row = useMemo(() => (root ? threadsOf(nodes, branches, boards, ready, root.boardId).find((t) => t.root.id === rootId) : undefined), [nodes, branches, boards, ready, rootId]);
 
@@ -543,8 +592,11 @@ export function AgentPane({
     });
   };
   // A new step (you sent something, or it started the next one): go to it.
+  // If you've scrolled up to read, a new step doesn't pull you down; "Latest" shows instead.
   useEffect(() => {
-    if (tip?.id) toBottom();
+    if (!tip?.id) return;
+    if (follow.current) toBottom();
+    else setAway(true);
   }, [tip?.id]);
   // Opening an agent puts the cursor in its box, ready to type.
   const box = useRef<HTMLElement>(null);
@@ -610,7 +662,17 @@ export function AgentPane({
   const savedHere = savedFrom(nodes, rootId);
   const branchCount = new Set(Object.values(nodes).filter((n) => n.kind === 'turn' && pathTo(nodes, n.id)[0]?.id === rootId).map((n) => (n as TurnNode).branchId)).size;
 
+  const startParallel = (from: TurnNode) => {
+    setBranchFrom(from.id);
+    setBeside(true);
+    wantFork(from.id);
+    setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
+  };
+  // A pull request on this branch with comments, failing checks or conflicts: fix them in parallel.
+  const pr = branches[tip.branchId]?.pr;
+  const prNeeds = pr && (prStage(pr) === 'failing' || prStage(pr) === 'feedback') ? (pr.items?.length ?? 0) || 1 : 0;
   const items: MenuItem[] = [
+    { label: 'Work on this in parallel…', icon: 'split', hint: 'opens beside', onClick: () => startParallel(tip) },
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
     ...(board
       ? [
@@ -676,6 +738,22 @@ export function AgentPane({
             </span>
           )}
           <span className="spacer" />
+          {held && (
+            <button className="px-held" onClick={onUnhold} title="This pane is held here while other work runs beside it. Click to follow the latest again.">
+              <Icon name="pin" size={11} />
+              <span className="px-lbl">Held · follow latest</span>
+            </button>
+          )}
+          {prNeeds > 0 && pr && !live && (
+            <button
+              className="px-pr"
+              onClick={() => onSendBeside(tip.id, fixPrompt(pr), tip.id)}
+              title="Send the pull request's open comments and checks to the agent. It works on them in a pane beside this one; you stay where you are."
+            >
+              <Icon name="branch" size={12} />
+              <span className="px-lbl">Fix {prNeeds} PR item{prNeeds === 1 ? '' : 's'} in parallel</span>
+            </button>
+          )}
           {savedHere.length > 0 && (
             <button
               className="px-saved"
@@ -735,25 +813,27 @@ export function AgentPane({
                   wantFork(t.id);
                   setTimeout(() => (document.querySelector('.px.focused .px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
                 }}
+                onParallel={() => startParallel(t)}
                 onRedo={() => onRedo(t)}
                 onGo={(id) => setTipId(tipFrom(nodes, id).id)}
               />
             ))}
           </div>
         </div>
-        <div className="px-input" onKeyDownCapture={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
+        <div className="px-input" onKeyDownCapture={(e) => !beside && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
           {away && (
             <button className="px-latest" onClick={() => ((follow.current = true), scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight), setAway(false))}>
               <Icon name="chevronDown" size={12} /> Latest
             </button>
           )}
           {branchFrom && (
-            <div className="px-branching" style={{ ['--branch' as any]: branchColor(target.branchId) }}>
-              <Icon name="branch" size={11} /> New branch from “{stepLabel(target)}”. Your other work stays.
-              <button onClick={() => (setBranchFrom(null), wantFork(null))}>Cancel</button>
+            <div className={`px-branching ${beside ? 'beside' : ''}`} style={{ ['--branch' as any]: branchColor(target.branchId) }}>
+              <Icon name={beside ? 'split' : 'branch'} size={11} />
+              {beside ? <>Work in parallel from “{stepLabel(target)}”: it opens beside, and this stays as it is.</> : <>New branch from “{stepLabel(target)}”. Your other work stays.</>}
+              <button onClick={() => (setBranchFrom(null), setBeside(false), wantFork(null))}>Cancel</button>
             </div>
           )}
-          {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
+          {composer(target, () => (setBranchFrom(null), setBeside(false), wantFork(null)), !!branchFrom, beside ? { holdAt: tip.id } : undefined)}
         </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
         {savedMenu && (

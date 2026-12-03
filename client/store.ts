@@ -80,6 +80,8 @@ export function toast(text: string, level: 'info' | 'error' | 'ready' | 'needs' 
 }
 /** Lessons fetched for a project (the ones pushed later arrive by themselves). */
 export const putLessons = (boardId: string, list: Lesson[]) => set({ lessons: { ...snap.lessons, [boardId]: list } });
+/** The nodes right now (for code that runs after a render, like a delayed check). */
+export const snapshotNodes = () => snap.nodes;
 export const dismissToast = (id: number) => set({ toasts: snap.toasts.filter((t) => t.id !== id) });
 
 // ---- socket ----

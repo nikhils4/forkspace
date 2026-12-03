@@ -33,7 +33,7 @@ import { placeFor, placement } from './layout.ts';
 import { useInstall } from './pwa.ts';
 import { Palette, type PaletteItem } from './Palette.tsx';
 import { Settings, settingsTab } from './Settings.tsx';
-import { dismissToast, request, send, toast, useStore } from './store.ts';
+import { dismissToast, request, send, snapshotNodes, toast, useStore } from './store.ts';
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
@@ -390,7 +390,7 @@ function Shell() {
       setTargetId(id);
       setFocus({ id, n: Date.now() });
       if (!mobile && !parentId) setOpenIdRaw(id);
-      return true;
+      return id as string | true;
     } catch (err: any) {
       toast(err.message, 'error');
       return false;
@@ -440,7 +440,7 @@ function Shell() {
   // The details panel has its own message box, always for the step it shows.
   const drawerComposer =
     board && openNode && openNode.sessionId ? (
-      <Composer key={openNode.id} docked target={openNode} board={board} onSubmit={(p, a, f) => submit(p, a, openNode.id, f)} />
+      <Composer key={openNode.id} docked target={openNode} board={board} onSubmit={(p, a, f) => submit(p, a, openNode.id, f).then(Boolean)} />
     ) : null;
 
   const boardView = board ? (
@@ -488,7 +488,7 @@ function Shell() {
       </div>
       {/* The map has its own box, for questions about the code. */}
       {(mobile ? view !== 'map' && !drawerComposer : desk === 'canvas' || desk === 'code') && (
-        <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f)} onClear={() => setTargetId(null)} drawerOpen={mobile && !!openNode} />
+        <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f).then(Boolean)} onClear={() => setTargetId(null)} drawerOpen={mobile && !!openNode} />
       )}
     </div>
   ) : (
@@ -655,7 +655,10 @@ function Shell() {
   };
   // The panes on this project: agents that still exist, at most three.
   const readingRoot = reading ? rootOf(store.nodes, reading.id)?.id ?? null : null;
-  const panes = board ? (panesBy[board.id] ?? []).filter((id) => isTurn(store.nodes[id]) && !store.nodes[id].parentId).slice(0, 3) : [];
+  // A pane is an agent ("rootId"), one branch of it ("rootId@branchId"), or held at one step
+  // while you read ("rootId!stepId").
+  const paneRoot = (entry: string) => entry.split(/[@!]/)[0];
+  const panes = board ? (panesBy[board.id] ?? []).filter((e) => isTurn(store.nodes[paneRoot(e)]) && !(store.nodes[paneRoot(e)] as TurnNode).parentId).slice(0, 3) : [];
   const focusIdx = board ? Math.min(focusBy[board.id] ?? 0, Math.max(0, panes.length - 1)) : 0;
   const setPanes = (list: string[], focus: number) => {
     if (!board) return;
@@ -665,7 +668,8 @@ function Shell() {
   // Opening an agent: focus its pane if it has one, or show it in the focused pane.
   useEffect(() => {
     if (!board || !readingRoot) return;
-    const at = panes.indexOf(readingRoot);
+    if (panes[focusIdx] && paneRoot(panes[focusIdx]) === readingRoot) return;
+    const at = panes.findIndex((e) => paneRoot(e) === readingRoot);
     if (at >= 0) return void (at !== focusIdx && setFocusBy((x) => ({ ...x, [board.id]: at })));
     const next = panes.length ? panes.map((id, i) => (i === focusIdx ? readingRoot : id)) : [readingRoot];
     setPanes(next, panes.length ? focusIdx : 0);
@@ -674,7 +678,7 @@ function Shell() {
   useEffect(() => {
     const on = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
-      setPanesBy((all) => Object.fromEntries(Object.entries(all).map(([b, list]) => [b, list.filter((x) => x !== id)])));
+      setPanesBy((all) => Object.fromEntries(Object.entries(all).map(([b, list]) => [b, list.filter((x) => x.split('@')[0] !== id)])));
     };
     addEventListener('forkspace:task-closed', on);
     return () => removeEventListener('forkspace:task-closed', on);
@@ -682,12 +686,12 @@ function Shell() {
   const openBeside = (tip: TurnNode) => {
     const r = rootOf(store.nodes, tip.id)?.id;
     if (!board || !r || tip.boardId !== board.id) return openTip(tip);
-    if (!panes.includes(r)) setPanes([...panes.slice(0, 2), r], Math.min(panes.length, 2));
+    if (!panes.some((e) => paneRoot(e) === r)) setPanes([...panes.slice(0, 2), r], Math.min(panes.length, 2));
     openTip(tip);
   };
   const split = () => {
     if (!board) return;
-    const shown = new Set(panes.length ? panes : readingRoot ? [readingRoot] : []);
+    const shown = new Set(panes.length ? panes.map(paneRoot) : readingRoot ? [readingRoot] : []);
     const next = threadsOf(store.nodes, store.branches, store.boards, readySet, board.id)
       .filter((t) => !t.root.completed && !shown.has(t.root.id))
       .sort((a, b) => b.at - a.at)[0];
@@ -698,9 +702,40 @@ function Shell() {
     const rest = panes.filter((_, j) => j !== i);
     const f = Math.min(i, rest.length - 1);
     setPanes(rest, Math.max(0, f));
-    if (rest[f]) setOpenId(tipFrom(store.nodes, rest[f]).id);
+    if (rest[f]) setOpenId(tipFrom(store.nodes, paneRoot(rest[f])).id);
   };
-  const paneComposer = (t: TurnNode, done: () => void, fork: boolean) =>
+  // Work in parallel: the pane you're in holds on to its own branch (first, so it never moves),
+  // and the new step's branch opens in a pane beside it.
+  const pinPane = (i: number, stepId: string) => {
+    const root = paneRoot(panes[i] ?? '');
+    if (!board || !root) return;
+    setPanesBy((x) => ({ ...x, [board.id]: panes.map((e, j) => (j === i ? `${root}!${stepId}` : e)) }));
+  };
+  const unpinPane = (i: number) => {
+    if (!board || !panes[i]) return;
+    setPanesBy((x) => ({ ...x, [board.id]: panes.map((e, j) => (j === i ? paneRoot(e) : e)) }));
+  };
+  const addBeside = (newId: string, fromIdx: number) => {
+    const place = (node: TurnNode) => {
+      if (!board) return;
+      setPanesBy((x) => {
+        const list = [...(x[board.id] ?? [])];
+        const entry = `${paneRoot(list[fromIdx] ?? node.id)}@${node.branchId}`;
+        if (list.includes(entry)) return x;
+        // Keep every pane where it is: add one, or reuse the last pane that isn't yours.
+        if (list.length < 3) list.push(entry);
+        else list[fromIdx === 2 ? 1 : 2] = entry;
+        return { ...x, [board.id]: list };
+      });
+    };
+    const tryPlace = (tries: number) => {
+      const m = snapshotNodes()[newId] as TurnNode | undefined;
+      if (m) place(m);
+      else if (tries) setTimeout(() => tryPlace(tries - 1), 150);
+    };
+    tryPlace(20);
+  };
+  const paneComposer = (i: number) => (t: TurnNode, done: () => void, fork: boolean, beside?: { holdAt: string }) =>
     t.sessionId && board ? (
       <Composer
         key={t.id}
@@ -708,12 +743,22 @@ function Shell() {
         target={t}
         board={board}
         onSubmit={async (p, a, f) => {
-          const ok = await submit(p, a, t.id, f || fork);
-          if (ok) done();
-          return ok;
+          if (beside) pinPane(i, beside.holdAt);
+          const ok = await submit(p, a, t.id, f || fork || !!beside);
+          if (ok) {
+            done();
+            if (beside && typeof ok === 'string') addBeside(ok, i);
+          }
+          return !!ok;
         }}
       />
     ) : null;
+  // Send something to a branch and watch it in a pane beside (PR comments, say), leaving yours be.
+  const sendBeside = async (i: number, parentId: string, prompt: string, holdAt: string) => {
+    pinPane(i, holdAt);
+    const id = await submit(prompt, [], parentId, false);
+    if (typeof id === 'string') addBeside(id, i);
+  };
 
   if (mobile) {
     return (
@@ -892,8 +937,12 @@ function Shell() {
               <div className="px-grid" style={{ gridTemplateColumns: `repeat(${panes.length}, minmax(0, 1fr))` }}>
                 {panes.map((id, i) => (
                   <AgentPane
-                    key={id}
-                    rootId={id}
+                    key={`${i}:${paneRoot(id)}`}
+                    rootId={paneRoot(id)}
+                    pinBranch={id.includes('@') ? id.split('@')[1] : undefined}
+                    holdAt={id.includes('!') ? id.split('!')[1] : undefined}
+                    onUnhold={() => unpinPane(i)}
+                    onSendBeside={(parentId, prompt, holdAt) => void sendBeside(i, parentId, prompt, holdAt)}
                     focused={i === focusIdx}
                     canClose={panes.length > 1}
                     solo={panes.length === 1}
@@ -901,12 +950,12 @@ function Shell() {
                     onClose={() => closePane(i)}
                     onAsk={(nodeId, p) => void submit(p, [], nodeId)}
                     onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
-                    composer={paneComposer}
+                    composer={paneComposer(i)}
                   />
                 ))}
               </div>
             ) : (
-              <NewThreadPane count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null)} />} />
+              <NewThreadPane count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />
             )}
             {learnOpen ? <LearnPanel board={board} onClose={() => setLearnOpenRaw(false)} /> : reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
           </div>

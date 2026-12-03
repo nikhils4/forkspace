@@ -2765,3 +2765,58 @@ code {
   font-size: 10px;
   color: var(--text-3);
 }
+
+/* The message box: the text, the prompt mark and the buttons share one centre line. */
+.px-input .composer-row {
+  align-items: center !important;
+}
+.px-input textarea {
+  line-height: 22px !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  min-height: 34px;
+  box-sizing: border-box;
+}
+.px-input .composer-row::before {
+  line-height: 22px;
+  align-self: center;
+}
+/* Parallel work: the held pane, the PR fix, the branching note. */
+.px-held,
+.px-pr {
+  height: 22px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.px-held {
+  color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+.px-held:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.px-pr {
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent);
+}
+.px-pr:hover {
+  background: var(--warn-soft);
+}
+.px-branching.beside {
+  color: var(--accent);
+}
+
+/* The pane keeps your reading place itself (see Pane.tsx), so the browser must not also shift it. */
+.px-scroll {
+  overflow-anchor: none;
+}
