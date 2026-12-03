@@ -70,7 +70,29 @@ export interface BranchRow {
   steps: number;
 }
 /** A task is called by the start of what you asked, unless you renamed it. */
-export const taskName = (root: TurnNode) => (root.named && root.title ? root.title : (root.prompt || root.title || 'Task').replace(/\s+/g, ' ').trim());
+// Pasted text often arrives wrapped in tags (<pasted_content id="…">…</pasted_content>) or as
+// markers like [Pasted text #1 +40 lines]. Those are never what you'd call the task.
+const BLOCK = /<([A-Za-z_][\w.-]*)(\s[^>]*)?>[\s\S]*?<\/\1>/g;
+const LONE_TAG = /<\/?[A-Za-z_][\w.-]*(\s[^>]*)?\/?>/g;
+const MARKER = /\[(Pasted text|Image|File)[^\]]*\]/gi;
+
+/** What you typed yourself, without pasted blocks and markers. Empty if it was all pasted. */
+export function ownWords(prompt: string) {
+  return prompt.replace(BLOCK, ' ').replace(LONE_TAG, ' ').replace(MARKER, ' ').replace(/\s+/g, ' ').trim();
+}
+/** The first real line of what was pasted, for when you typed nothing else. */
+export function pastedGist(prompt: string) {
+  const inner = prompt.replace(LONE_TAG, '\n').replace(MARKER, '\n');
+  return inner.split('\n').map((l) => l.trim()).find((l) => l.length > 2) ?? '';
+}
+
+/** A task's name: yours if you renamed it, else your own words, else its written title, else the paste's first line. */
+export const taskName = (root: TurnNode) => {
+  if (root.named && root.title) return root.title;
+  const own = ownWords(root.prompt || '');
+  if (own.length >= 3) return own;
+  return root.title || pastedGist(root.prompt || '') || 'Task';
+};
 
 export interface ThreadRow {
   root: TurnNode;

@@ -14,7 +14,7 @@ import { StepStory } from './StepStory.tsx';
 import { TagChips, TagPicker, tagsOf } from './Tags.tsx';
 import { TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
-import { STAGE_LABEL, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
+import { STAGE_LABEL, ownWords, pastedGist, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
 import { isLocalPage, openTerminalFor, request, send, toast, useStore } from './store.ts';
 import { PrSection } from './Threads.tsx';
 import { editsOf } from './ToolDiff.tsx';
@@ -32,7 +32,8 @@ const typing = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || !!(e.
 /** A step's map label: the written one, or the first few words of what was asked. */
 export function stepLabel(t: TurnNode) {
   if (t.label) return t.label;
-  const words = t.prompt
+  const own = ownWords(t.prompt);
+  const words = (own.length >= 3 ? own : t.title || pastedGist(t.prompt))
     .replace(/[`*_#>\[\]()]/g, '')
     .replace(/^(please|can you|could you|now|ok|okay|so|and)\b[\s,]*/gi, '')
     .replace(/\s+/g, ' ')

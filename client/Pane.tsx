@@ -271,6 +271,36 @@ function PlanList({ node }: { node: TurnNode }) {
   );
 }
 
+/** What you asked, with anything pasted folded into a small block you can open. */
+function PromptText({ text }: { text: string }) {
+  const parts: ({ k: 'text'; t: string } | { k: 'paste'; t: string })[] = [];
+  const re = /<([A-Za-z_][\w.-]*)(\s[^>]*)?>([\s\S]*?)<\/\1>/g;
+  let last = 0;
+  for (let m; (m = re.exec(text)); ) {
+    if (m.index > last) parts.push({ k: 'text', t: text.slice(last, m.index) });
+    parts.push({ k: 'paste', t: m[3].replace(/^\n+|\s+$/g, '') });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push({ k: 'text', t: text.slice(last) });
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.k === 'text' ? (
+          p.t.trim() && <span key={i}>{p.t.replace(/^\n+|\n+$/g, '')}</span>
+        ) : (
+          <details key={i} className="tx-paste">
+            <summary>
+              <Icon name="clip" size={11} /> Pasted · {p.t.split('\n').length} line{p.t.split('\n').length === 1 ? '' : 's'}
+              <span className="tx-paste-gist">{p.t.split('\n').find((l) => l.trim())?.trim().slice(0, 80)}</span>
+            </summary>
+            <pre>{p.t}</pre>
+          </details>
+        ),
+      )}
+    </>
+  );
+}
+
 /** A live clock for the working line. */
 function Since({ at }: { at: number }) {
   useTick();
@@ -300,7 +330,9 @@ function StepBlock({
     <section className={`tx-step st-${node.status}`} data-step={node.id}>
       <div className="tx-you">
         <span className="tx-caret">›</span>
-        <div className="tx-you-text">{node.prompt}</div>
+        <div className="tx-you-text">
+          <PromptText text={node.prompt} />
+        </div>
         {!live && (
           <span className="tx-you-acts">
             {node.sessionId && (
