@@ -158,8 +158,22 @@ function SubagentBlock({ e, cwd, live, step }: { e: Tool; cwd?: string; live: bo
   const failed = e.subState === 'failed' || (!!e.isError && !placeholder(e.result));
   const stopped = e.subState === 'stopped';
   const finalText = e.subReport ?? (e.result != null && !placeholder(e.result) ? e.result : null);
+  // "Show me": from the sidebar, scroll here, open up, and flash.
+  const self = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    const on = (ev: Event) => {
+      if ((ev as CustomEvent<string>).detail !== e.id || !self.current) return;
+      setOpen(true);
+      requestAnimationFrame(() => self.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      setFlash(true);
+      setTimeout(() => setFlash(false), 1600);
+    };
+    addEventListener('forkspace:show-tool', on);
+    return () => removeEventListener('forkspace:show-tool', on);
+  }, [e.id]);
   return (
-    <div className={`sa ${adversary ? 'adv' : ''} ${running ? 'run' : ''} ${failed ? 'err' : ''}`}>
+    <div ref={self} data-tool={e.id} className={`sa ${adversary ? 'adv' : ''} ${running ? 'run' : ''} ${failed ? 'err' : ''} ${flash ? 'flash' : ''}`}>
       <button className="sa-head" onClick={() => setOpen(!shown)}>
         <span className="sa-ico">
           <Icon name={adversary ? 'swords' : 'agents'} size={13} />
@@ -543,6 +557,16 @@ export function AgentPane({
     return () => clearTimeout(t);
     // A new agent's box appears once its session starts: try again then.
   }, [rootId, focused, !!tip?.sessionId]);
+  // Showing a sub-agent: stay there instead of following the bottom.
+  useEffect(() => {
+    const on = (ev: Event) => {
+      if (!box.current?.querySelector(`[data-tool="${CSS.escape((ev as CustomEvent<string>).detail)}"]`)) return;
+      follow.current = false;
+      setAway(true);
+    };
+    addEventListener('forkspace:show-tool', on, true);
+    return () => removeEventListener('forkspace:show-tool', on, true);
+  }, []);
   // Keys for the focused pane: Esc stops a working agent (box empty), Y / A / N answer a permission.
   const keys = useRef<{ live?: TurnNode; pending?: TurnNode }>({});
   useEffect(() => {

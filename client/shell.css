@@ -2753,3 +2753,15 @@ code {
 .note-md th + th {
   border-left: 1px solid color-mix(in srgb, currentColor 14%, transparent) !important;
 }
+
+/* A sub-agent you jumped to: a short glow. */
+.sa.flash {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent);
+  transition: box-shadow 0.3s;
+}
+.sb-sub-clock {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-3);
+}

@@ -18,6 +18,7 @@ import { ClaudeMark, ProjectMark } from './marks.tsx';
 
 export { boardHue } from './marks.tsx';
 
+const secs = (ms: number) => (ms < 60000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60000)}m`);
 /** A short age: <1m, 4m, 3h, 2d. */
 const age = (at: number) => {
   const s = (Date.now() - at) / 1000;
@@ -139,6 +140,16 @@ export function Sidebar({
     { label: 'Project settings', icon: 'settings', onClick: () => onBoardSettings(b.id) },
     { label: 'Copy folder path', icon: 'copy', onClick: () => navigator.clipboard?.writeText(b.cwd).then(() => toast('Path copied'), () => toast('Could not copy', 'error')) },
   ];
+  // A sub-agent in the list: open its agent and go to where it's working.
+  const showSub = (rootId: string, toolId: string) => {
+    onPick(tipFrom(nodes, rootId));
+    let tries = 0;
+    const go = () => {
+      if (document.querySelector(`[data-tool="${CSS.escape(toolId)}"]`)) dispatchEvent(new CustomEvent('forkspace:show-tool', { detail: toolId }));
+      else if (tries++ < 12) setTimeout(go, 100);
+    };
+    setTimeout(go, 80);
+  };
   const agentMenu = (t: AgentRow): MenuItem[] => [
     { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
     {
@@ -276,10 +287,16 @@ export function Sidebar({
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
-                    <button key={e.id} className={`sb-sub ${k === 'adversary' ? 'adv' : ''} ${subRunning(e) ? 'run' : 'ended'}`} onClick={() => onPick(tipFrom(nodes, t.root.id))} title={String((e.input as any)?.description ?? '')}>
+                    <button
+                      key={e.id}
+                      className={`sb-sub ${k === 'adversary' ? 'adv' : ''} ${subRunning(e) ? 'run' : 'ended'}`}
+                      onClick={() => showSub(t.root.id, e.id)}
+                      title={`${String((e.input as any)?.description ?? '')}${e.subNow ? `\n${e.subNow}` : ''}\nClick to see it work`}
+                    >
                       <span className="sb-elbow" />
                       <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
                       <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
+                      {subRunning(e) && <SubClock e={e} />}
                       {subRunning(e) ? <span className="tx-spin sb-st" /> : e.subState === 'failed' ? <Icon name="x" size={11} className="sb-sub-end err" /> : <Icon name="check" size={11} className="sb-sub-end" />}
                     </button>
                   );
@@ -333,5 +350,16 @@ export function Sidebar({
       </nav>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </aside>
+  );
+}
+
+/** A running sub-agent's tool count and clock, ticking every second. */
+function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
+  useTick(1000);
+  const tools = Math.max(e.subTools ?? 0, (e.sub ?? []).filter((x) => x.t === 'tool').length);
+  return (
+    <span className="sb-sub-clock" title={`${tools} tool${tools === 1 ? '' : 's'} so far`}>
+      {tools}t · {e.subStart ? secs(Date.now() - e.subStart) : '…'}
+    </span>
   );
 }
