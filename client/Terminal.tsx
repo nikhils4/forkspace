@@ -198,13 +198,20 @@ export function TerminalPanel({ board, branchId, openFor, onClose, drawerOpen = 
   // Put a command at the prompt without running it (no Enter): you read it, then press Enter.
   const typeInto = (id: string, text: string, wait: number) => setTimeout(() => send({ type: 'termInput', id, data: text.replace(/\r?\n/g, ' \\\r') }), wait);
   // Run: in the task's own shell (found by its tag), so a `cd` from one Run carries to the next.
+  // If that shell is busy (a dev server, a watcher), the command runs in another shell for the
+  // same task instead of being turned away; the tabs read "Task 1", "Task 2".
   const runIn = async (branchId: string, tag: string, cmd: string) => {
     const l = await load();
-    let t: TerminalInfo | undefined = l.filter((x) => x.tag === tag && x.exited === undefined).at(-1);
+    const mine = l.filter((x) => x.tag === tag && x.exited === undefined);
+    let t: TerminalInfo | undefined = mine.filter((x) => !x.running).at(-1);
+    if (!t && mine.length) {
+      const busy = mine.at(-1)!;
+      t = await open(branchId, tag);
+      if (t) toast(`${busy.running ?? 'Something'} is still running, so this runs in a new terminal beside it.`);
+    }
     if (t) setActive(t.id);
-    if (t?.running) return (markRefused(tag, cmd), toast(`Still running ${t.running}. Stop it first (Ctrl+C).`, 'error'));
     if (!t) t = await open(branchId, tag);
-    if (!t) return;
+    if (!t) return markRefused(tag, cmd);
     // Several lines go in as one paste so zsh takes them as one block; otherwise line by line.
     const multi = cmd.includes('\n');
     send({ type: 'termInput', id: t.id, data: multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r` });
