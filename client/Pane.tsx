@@ -387,6 +387,7 @@ export function AgentPane({
   rootId,
   focused,
   canClose,
+  solo = false,
   onFocus,
   onClose,
   onAsk,
@@ -396,6 +397,8 @@ export function AgentPane({
   rootId: string;
   focused: boolean;
   canClose: boolean;
+  /** The only pane: it fills the page instead of sitting in a card. */
+  solo?: boolean;
   onFocus: (tipId: string) => void;
   onClose: () => void;
   onAsk: (nodeId: string, prompt: string) => void;
@@ -487,7 +490,7 @@ export function AgentPane({
 
   return (
     <TaskShell rootId={root.id} branchId={tip.branchId}>
-      <section className={`px ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
+      <section className={`px ${solo ? 'solo' : focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">
           <ClaudeMark size={14} />
           <b className="px-title" title={taskName(root)}>
@@ -507,7 +510,8 @@ export function AgentPane({
           <span className="spacer" />
           {!live && tip.sessionId && (
             <button className="px-challenge" onClick={() => onAsk(tip.id, CHALLENGE)} title="Have an adversary sub-agent try to break this work. Nothing changes until you say so.">
-              <Icon name="swords" size={12} /> Challenge
+              <Icon name="swords" size={12} />
+              <span className="px-lbl">Challenge</span>
             </button>
           )}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}

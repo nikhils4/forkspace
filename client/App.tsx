@@ -852,7 +852,7 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${(reading && sideOpen) || learnOpen ? 'with-side' : ''}`}>
+          <div className={`tp-panes ${(reading && sideOpen) || learnOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !((reading && sideOpen) || learnOpen) ? 'solo' : ''}`}>
             {reading && panes.length ? (
               <div className="px-grid" style={{ gridTemplateColumns: `repeat(${panes.length}, minmax(0, 1fr))` }}>
                 {panes.map((id, i) => (
@@ -861,6 +861,7 @@ function Shell() {
                     rootId={id}
                     focused={i === focusIdx}
                     canClose={panes.length > 1}
+                    solo={panes.length === 1}
                     onFocus={(tipId) => (setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
                     onClose={() => closePane(i)}
                     onAsk={(nodeId, p) => void submit(p, [], nodeId)}
