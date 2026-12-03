@@ -42,14 +42,16 @@ export function rootOf(nodes: Record<string, CanvasNode>, id: string) {
 const urgentStage = (s: Stage) => s === 'needs' || s === 'error' || s === 'failing' || s === 'feedback';
 export const isFinished = (t: ThreadRow) => !!t.root.completed || t.stage === 'done' || t.stage === 'merged';
 
-export type StatusKind = 'needs' | 'failed' | 'working' | 'ready' | 'idle' | 'kept' | 'done' | 'discarded';
+export type StatusKind = 'needs' | 'failed' | 'working' | 'checks' | 'ready' | 'idle' | 'kept' | 'done' | 'discarded';
 
 /** One status for a task, for its icon. */
 export function statusKind(t: ThreadRow): StatusKind {
   if (t.root.completed) return t.root.discarded ? 'discarded' : t.root.kept ? 'kept' : 'done';
   if (t.stage === 'needs' || t.stage === 'feedback') return 'needs';
   if (t.stage === 'error' || t.stage === 'failing') return 'failed';
-  if (t.stage === 'working' || t.stage === 'checking') return 'working';
+  // Only a running agent is "working". GitHub checks on its pull request are their own thing.
+  if (t.stage === 'working') return 'working';
+  if (t.stage === 'checking') return 'checks';
   if (t.stage === 'merged' || t.stage === 'done') return 'done';
   return 'ready';
 }
@@ -64,6 +66,13 @@ export function StatusIcon({ kind, size = 14, fresh = false }: { kind: StatusKin
           <>
             <circle cx={c} cy={c} r={5.5} fill="none" stroke="currentColor" strokeWidth={1.5} />
             <path d={`M${c} ${c} L${c} 3.5 A3.5 3.5 0 0 1 ${c} 10.5 Z`} fill="currentColor" />
+          </>
+        );
+      case 'checks':
+        return (
+          <>
+            <circle cx={c} cy={c} r={5.5} fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray="2 2.2" />
+            <circle cx={c} cy={c} r={1.8} fill="currentColor" />
           </>
         );
       case 'ready':
@@ -560,13 +569,13 @@ function DockStates({ onPick }: { onPick: (tip: TurnNode) => void }) {
   const { nodes } = useStore();
   const rows = useAgentRows();
   if (!rows.length) return <span className="dock-txt">No agents running</span>;
-  const shown = (['needs', 'failed', 'ready', 'working'] as AgentState[]).map((st) => [st, rows.filter((t) => t.state === st)] as const).filter(([, l]) => l.length);
+  const shown = (['needs', 'failed', 'ready', 'checks', 'working'] as AgentState[]).map((st) => [st, rows.filter((t) => t.state === st)] as const).filter(([, l]) => l.length);
   return (
     <>
       {shown.map(([st, list]) => (
         <button key={st} className={`dock-btn dock-state st-${st}`} onClick={() => onPick(tipFrom(nodes, list[0].root.id))} title={list.map((t) => t.title).join('\n')}>
           <span className="dock-state-dot" />
-          {list.length} {st === 'needs' ? (list.length === 1 ? 'needs you' : 'need you') : STATE_LABEL[st].toLowerCase()}
+          {list.length} {st === 'needs' ? (list.length === 1 ? 'needs you' : 'need you') : st === 'checks' ? 'with checks running' : STATE_LABEL[st].toLowerCase()}
         </button>
       ))}
       {!shown.length && <span className="dock-txt">{rows.length} idle</span>}
@@ -579,6 +588,7 @@ function TabState({ kind, ready }: { kind: StatusKind; ready: boolean }) {
   if (kind === 'working') return <span className="tx-spin tk-st" title="Working" />;
   if (kind === 'needs') return <span className="tk-st dot needs" title="Needs you" />;
   if (kind === 'failed') return <span className="tk-st dot failed" title="Failed" />;
+  if (kind === 'checks') return <span className="tk-st dot checks" title="GitHub checks are running on its pull request" />;
   if (ready) return <span className="tk-st dot ready" title="Ready" />;
   return null;
 }

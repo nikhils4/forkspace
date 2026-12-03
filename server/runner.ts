@@ -446,7 +446,13 @@ function handle(node: TurnNode, msg: any) {
       if (msg.subtype !== 'success' || msg.is_error) {
         node.status = 'error';
         node.error = (msg.errors?.join('\n') || msg.result || msg.subtype || 'Agent error') as string;
+      } else if (node.status === 'running') {
+        // The answer is complete: done now, even if the stream takes a moment to close.
+        node.status = 'done';
+        node.finishedAt = Date.now();
       }
+      // Anything that never reported back is over too, so nothing spins forever.
+      for (const e of node.events) if (e.t === 'tool' && e.result == null && e.name !== 'AskUserQuestion') e.subEnd ??= Date.now();
       touch(node);
       return;
   }

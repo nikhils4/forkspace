@@ -490,7 +490,7 @@ export function AgentPane({
 
   return (
     <TaskShell rootId={root.id} branchId={tip.branchId}>
-      <section className={`px ${solo ? 'solo' : focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
+      <section className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">
           <ClaudeMark size={14} />
           <b className="px-title" title={taskName(root)}>

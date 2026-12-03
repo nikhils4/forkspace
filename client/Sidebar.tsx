@@ -35,9 +35,9 @@ type Page = 'board' | 'concepts' | 'notes' | 'work';
 
 /** Where an agent stands, most urgent first: it needs you, it failed, it finished and you haven't
  * looked, it's working, or it's resting. */
-export type AgentState = 'needs' | 'failed' | 'ready' | 'working' | 'idle';
-export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'idle'];
-export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', working: 'Working', idle: 'Idle' };
+export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
+export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
+export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
 export type AgentRow = ThreadRow & { state: AgentState };
 
 /** Every open agent on every project, with its state, most urgent first. */
@@ -51,7 +51,7 @@ export function useAgentRows(): AgentRow[] {
       .filter((t) => !isFinished(t) && t.root.boardId)
       .map((t): AgentRow => {
         const k = statusKind(t);
-        const state: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : 'idle';
+        const state: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : k === 'checks' ? 'checks' : 'idle';
         return { ...t, state };
       })
       .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.at - a.at);
@@ -215,8 +215,10 @@ export function Sidebar({
                 >
                   <ClaudeMark size={13} />
                   <span className="sb-agent-t ellipsis">{t.title}</span>
-                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' ? (
-                    <span className={`sb-pill ${t.state}`}>{STATE_LABEL[t.state]}</span>
+                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
+                    <span className={`sb-pill ${t.state}`} title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}>
+                      {STATE_LABEL[t.state]}
+                    </span>
                   ) : (
                     <>
                       <span className="sb-age">{age(t.at)}</span>

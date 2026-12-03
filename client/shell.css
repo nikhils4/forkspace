@@ -951,7 +951,7 @@ code {
   overflow: hidden;
   position: relative;
 }
-.px.focused {
+.px.focused:not(.solo) {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
@@ -2370,4 +2370,21 @@ code {
   .px .hk .hk-more {
     display: none;
   }
+}
+/* GitHub checks running on a finished agent's PR: quiet, not a spinner. */
+.sb-pill.checks {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+.tk-st.dot.checks {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+.dock-state.st-checks .dock-state-dot {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+.si-checks {
+  color: var(--text-3);
 }
