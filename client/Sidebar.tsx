@@ -1,0 +1,229 @@
+import { useMemo, useState } from 'react';
+import type { Board, TurnNode } from '../shared/types.ts';
+import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
+import { Icon, type IconName } from './icons.tsx';
+import { useReady } from './review.ts';
+import { threadsOf, type ThreadRow } from './status.ts';
+import { send, toast, useStore } from './store.ts';
+import { useTick } from './ui.tsx';
+import { isFinished, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
+
+// The left rail: your projects, then every agent across them, grouped by project. Click an agent
+// to read it, wherever it lives. Pages and settings sit at the bottom.
+
+const HUES = ['#2fb58c', '#e8912a', '#5b8def', '#c26ad8', '#e0605a', '#3aa9c9', '#9a8cff', '#b49a3c'];
+export const boardHue = (b: Board) => {
+  let h = 0;
+  for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return HUES[h % HUES.length];
+};
+
+/** A short age: <1m, 4m, 3h, 2d. */
+const age = (at: number) => {
+  const s = (Date.now() - at) / 1000;
+  if (s < 60) return '<1m';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+};
+
+const folder = (b: Board) => {
+  const parts = b.cwd.replace(/\/+$/, '').split('/');
+  return parts[parts.length - 1] || b.cwd;
+};
+
+type Page = 'board' | 'concepts' | 'notes' | 'work';
+
+export function Sidebar({
+  board,
+  currentRootId,
+  page,
+  counts,
+  onBoard,
+  onPick,
+  onNew,
+  onNewBoard,
+  onBoardSettings,
+  onSearch,
+  onPage,
+  onHistory,
+  onSettings,
+  onCollapse,
+}: {
+  board: Board | null;
+  currentRootId: string | null;
+  page: Page;
+  counts: { work: number; notes: number; concepts: number };
+  onBoard: (id: string) => void;
+  onPick: (tip: TurnNode) => void;
+  onNew: () => void;
+  onNewBoard: () => void;
+  onBoardSettings: (id: string) => void;
+  onSearch: () => void;
+  onPage: (p: 'work' | 'notes' | 'concepts') => void;
+  onHistory: () => void;
+  onSettings: () => void;
+  onCollapse: () => void;
+}) {
+  useTick();
+  const { nodes, branches, boards } = useStore();
+  const ready = useReady();
+  const all = useMemo(() => threadsOf(nodes, branches, boards, ready), [nodes, branches, boards, ready]);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  const byBoard = new Map<string, ThreadRow[]>();
+  for (const t of all) {
+    if (isFinished(t) || !t.root.boardId) continue;
+    byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
+  }
+  const needs = (t: ThreadRow) => statusKind(t) === 'needs';
+  const working = (t: ThreadRow) => statusKind(t) === 'working';
+  // Needs you first, then working, then the rest; newest first within each.
+  const rank = (t: ThreadRow) => (needs(t) ? 0 : working(t) ? 1 : 2);
+  for (const list of byBoard.values()) list.sort((a, b) => rank(a) - rank(b) || b.at - a.at);
+  const totalNeeds = [...byBoard.values()].flat().filter(needs).length;
+
+  const boardMenu = (b: Board): MenuItem[] => [
+    { label: 'Open', icon: 'folder', onClick: () => onBoard(b.id) },
+    { label: 'Project settings', icon: 'settings', onClick: () => onBoardSettings(b.id) },
+    { label: 'Copy folder path', icon: 'copy', onClick: () => navigator.clipboard?.writeText(b.cwd).then(() => toast('Path copied'), () => toast('Could not copy', 'error')) },
+  ];
+  const agentMenu = (t: ThreadRow): MenuItem[] => [
+    { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
+    { label: 'Mark done', icon: 'check', onClick: () => send({ type: 'setCompleted', nodeId: t.root.id, completed: true }) },
+    { label: 'Discard', icon: 'trash', danger: true, onClick: () => (send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true }), toast('Discarded. It’s in History.')) },
+  ];
+  const at = (e: React.MouseEvent, items: MenuItem[]) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  };
+
+  // Projects with agents first, the current one at the top of those.
+  const agentBoards = boards.filter((b) => byBoard.has(b.id)).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
+
+  return (
+    <aside className="sb" aria-label="Projects and agents">
+      <div className="sb-head">
+        <span className="sb-mark">
+          <Icon name="branch" size={13} strokeWidth={2.2} />
+        </span>
+        <b>Forkspace</b>
+        <span className="spacer" />
+        <button className="sb-icon" onClick={onSearch} title="Search everything (⌘K)" aria-label="Search">
+          <Icon name="search" size={14} />
+        </button>
+        <button className="sb-icon" onClick={onCollapse} title="Hide sidebar (⌘\)" aria-label="Hide sidebar">
+          <Icon name="sidebar" size={14} />
+        </button>
+      </div>
+
+      <div className="sb-sec">
+        <span>Projects</span>
+        <button className="sb-icon sm" onClick={onNewBoard} title="Add a project" aria-label="Add a project">
+          <Icon name="plus" size={13} />
+        </button>
+      </div>
+      <div className="sb-machine">
+        <Icon name="monitor" size={12} /> This computer
+      </div>
+      <div className="sb-boards">
+        {boards.map((b) => {
+          const list = byBoard.get(b.id) ?? [];
+          const n = list.filter(needs).length;
+          const w = list.filter(working).length;
+          return (
+            <button
+              key={b.id}
+              className={`sb-board ${b.id === board?.id ? 'on' : ''}`}
+              onClick={() => onBoard(b.id)}
+              onContextMenu={(e) => at(e, boardMenu(b))}
+              title={b.cwd}
+            >
+              <span className="sb-initial" style={{ background: boardHue(b) }}>
+                {b.name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="sb-name ellipsis">{b.name}</span>
+              <span className="sb-meta ellipsis">{folder(b).toLowerCase() === b.name.toLowerCase() ? '' : folder(b)}</span>
+              {n > 0 ? <span className="sb-needs">Needs you</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}
+            </button>
+          );
+        })}
+        {!boards.length && (
+          <button className="sb-empty" onClick={onNewBoard}>
+            <Icon name="plus" size={12} /> Add your first project
+          </button>
+        )}
+      </div>
+
+      <div className="sb-sec">
+        <span>
+          Agents{totalNeeds > 0 && <em className="sb-sec-needs">{totalNeeds}</em>}
+        </span>
+        <button className="sb-icon sm" onClick={onNew} title="New agent (N)" aria-label="New agent" disabled={!board}>
+          <Icon name="plus" size={13} />
+        </button>
+      </div>
+      <div className="sb-agents">
+        {agentBoards.map((b) => (
+          <div key={b.id} className="sb-group">
+            <div className="sb-group-h">{b.name}</div>
+            {byBoard.get(b.id)!.map((t) => {
+              const kind = statusKind(t);
+              const on = page === 'board' && t.root.id === currentRootId;
+              return (
+                <button
+                  key={t.root.id}
+                  className={`sb-agent ${on ? 'on' : ''} k-${kind}`}
+                  onClick={() => onPick(tipFrom(nodes, t.root.id))}
+                  onContextMenu={(e) => at(e, agentMenu(t))}
+                  title={`${t.title}\n${t.now}`}
+                >
+                  <StatusIcon kind={kind} size={12} />
+                  <span className="sb-agent-t ellipsis">{t.title}</span>
+                  {kind === 'needs' ? <span className="sb-needs">Needs you</span> : <span className="sb-age">{age(t.at)}</span>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {!agentBoards.length && (
+          <div className="sb-quiet">
+            No agents running.
+            {board && (
+              <button className="linkish" onClick={onNew}>
+                Start one
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <nav className="sb-foot">
+        {(
+          [
+            ['history', 'History', 0, 'clock'],
+            ['work', 'Work', counts.work, 'inbox'],
+            ['notes', 'Notes', counts.notes, 'folder'],
+            ['concepts', 'Concepts', counts.concepts, 'bookmark'],
+          ] as [string, string, number, IconName][]
+        ).map(([id, label, n, icon]) => (
+          <button key={id} className={`sb-link ${page === id ? 'on' : ''}`} onClick={(e) => {
+              if (id !== 'history') return onPage(id as 'work' | 'notes' | 'concepts');
+              // The list opens beside the rail, its bottom near the link.
+              const r = e.currentTarget.getBoundingClientRect();
+              const aside = e.currentTarget.closest('.sb')!.getBoundingClientRect();
+              dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, y: Math.max(56, r.bottom - 440) } }));
+              onHistory();
+            }}>
+            <Icon name={icon} size={13} /> {label}
+            {n > 0 && <span className={`sb-count ${id === 'work' ? 'warn' : ''}`}>{n}</span>}
+          </button>
+        ))}
+        <button className="sb-link" onClick={onSettings}>
+          <Icon name="settings" size={13} /> Settings
+        </button>
+      </nav>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </aside>
+  );
+}

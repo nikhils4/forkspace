@@ -8,6 +8,7 @@ import { connect } from './store.ts';
 import './styles.css';
 import './calm.css';
 import './workspace.css';
+import './shell.css';
 
 applyTheme();
 registerSW();

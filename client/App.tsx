@@ -19,6 +19,7 @@ import { Icon } from './icons.tsx';
 import { Inbox, useAgents } from './Inbox.tsx';
 import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
+import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane, StepTree, ThreadReader } from './Reader.tsx';
 import { threadsOf } from './status.ts';
 import { ImportSessions } from './Import.tsx';
@@ -133,6 +134,9 @@ function Shell() {
   const desk: ActiveTab = (['stacks', 'canvas', 'code', 'map'] as string[]).includes(rawDesk) ? rawDesk : 'stacks';
   // The right pane (what the step changed) can be hidden for more reading room.
   const [sideOpen, setSideOpen] = useState(() => ls.get('forkspace:changes') !== 'closed');
+  // The left rail with projects and agents.
+  const [railOpen, setRailOpen] = useState(() => ls.get('forkspace:rail') !== 'closed');
+  useEffect(() => ls.set('forkspace:rail', railOpen ? 'open' : 'closed'), [railOpen]);
   useEffect(() => ls.set('forkspace:changes', sideOpen ? 'open' : 'closed'), [sideOpen]);
   const view: View = mobile ? (board && views[board.id]) || 'chat' : desk === 'code' || desk === 'map' ? desk : 'canvas';
   const targetId = board ? (targets[board.id] ?? null) : null;
@@ -263,6 +267,11 @@ function Shell() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p' && board) {
         e.preventDefault();
         setPalette(true);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+        e.preventDefault();
+        setRailOpen((v) => !v);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyT') {
@@ -684,18 +693,43 @@ function Shell() {
   const reading = desk === 'stacks' && openNode && openNode.boardId === board?.id ? openNode : null;
   const pageTitle = { concepts: 'Concepts', work: 'Work', notes: 'Notes' } as const;
   const togglePage = (p: 'work' | 'notes' | 'concepts') => setPage(page === p ? 'board' : p);
+  const openTip = (tip: TurnNode) => {
+    setPage('board');
+    setActiveBy((x) => ({ ...x, [tip.boardId]: 'stacks' }));
+    setOpenId(tip.id);
+  };
   return (
-    <div className="app ws">
+    <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
+      <div className="ws-row">
+      {railOpen && (
+        <Sidebar
+          board={board}
+          currentRootId={reading ? (rootOf(store.nodes, reading.id)?.id ?? null) : null}
+          page={page}
+          counts={{ work: workCount, notes: filedCount, concepts: lessonCount }}
+          onBoard={(id) => {
+            setBoardId(id);
+            setOpenIdRaw(null);
+            setPage('board');
+          }}
+          onPick={openTip}
+          onNew={() => (setPage('board'), newThread())}
+          onNewBoard={() => setSheet('new')}
+          onBoardSettings={(id) => (setBoardId(id), setSheet('board'))}
+          onSearch={() => setPalette(true)}
+          onPage={togglePage}
+          onHistory={() => setPage('board')}
+          onSettings={() => setSheet('devices')}
+          onCollapse={() => setRailOpen(false)}
+        />
+      )}
+      <div className="ws-col">
       {board ? (
         <TaskTabs
           board={board}
           currentRootId={reading ? (rootOf(store.nodes, reading.id)?.id ?? null) : null}
           view={page === 'board' ? desk : ''}
-          onPick={(tip) => {
-            setPage('board');
-            setActiveBy((x) => ({ ...x, [board.id]: 'stacks' }));
-            setOpenId(tip.id);
-          }}
+          onPick={openTip}
           onNew={newThread}
           onView={pickTab}
           onSearch={() => setPalette(true)}
@@ -770,24 +804,18 @@ function Shell() {
           </Suspense>
         )}
       </main>
+      </div>
+      </div>
       <Dock
         board={board}
-        boards={store.boards}
-        page={page}
-        counts={{ work: workCount, notes: filedCount, concepts: lessonCount }}
         agents={[...waiting, ...running]}
         termOpen={termOpen}
-        onBoard={(id) => {
-          setBoardId(id);
-          setOpenIdRaw(null);
-          setPage('board');
-        }}
-        onNewBoard={() => setSheet('new')}
-        onBoardSettings={() => setSheet('board')}
-        onPage={togglePage}
         onAgent={(t) => goTo(t)}
         onTerminal={() => setTermOpen(!termOpen)}
-        onSettings={() => setSheet('devices')}
+        onSearch={() => setPalette(true)}
+        onBoardSettings={() => setSheet('board')}
+        sidebarHidden={!railOpen}
+        onShowSidebar={() => setRailOpen(true)}
         extra={
           <>
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />

@@ -844,7 +844,7 @@ export function NewThreadPane({ composer, count }: { composer: ReactNode; count:
     <section className="rd rd-new">
       <div className="rd-new-inner">
         <h1>What should an agent do?</h1>
-        <p>{count ? 'Describe a task to start a new thread, or pick one from the tabs.' : 'Describe a task. Each one becomes a thread you can reply to and branch.'}</p>
+        <p>{count ? 'Describe a task to start a new thread, or pick one on the left.' : 'Describe a task. Each one becomes a thread you can reply to and branch.'}</p>
         {composer}
       </div>
     </section>

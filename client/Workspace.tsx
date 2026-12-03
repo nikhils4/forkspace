@@ -15,7 +15,7 @@ export type Pinned = 'stacks' | 'canvas' | 'code' | 'map';
 export type ActiveTab = Pinned;
 
 const PINNED: { id: Pinned; label: string; icon: IconName }[] = [
-  { id: 'stacks', label: 'Tasks', icon: 'overview' },
+  { id: 'stacks', label: 'Agent', icon: 'overview' },
   { id: 'canvas', label: 'Canvas', icon: 'canvas' },
   { id: 'code', label: 'Code', icon: 'code' },
   { id: 'map', label: 'Map', icon: 'grid' },
@@ -185,6 +185,12 @@ export function TaskTabs({
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [tagging, setTagging] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The sidebar's History link opens the same list.
+  useEffect(() => {
+    const on = (e: Event) => setHistAt((cur) => (cur ? null : (e as CustomEvent<{ x: number; y: number }>).detail));
+    addEventListener('forkspace:history', on);
+    return () => removeEventListener('forkspace:history', on);
+  }, []);
   const measure = () => {
     const el = strip.current;
     if (!el) return;
@@ -372,25 +378,14 @@ export function TaskTabs({
         {beacon('right')}
       </div>
       <div className="tk-tools">
-        <button
-          className={`tk-tool ${histAt ? 'on' : ''}`}
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            setHistAt(histAt ? null : { x: Math.max(8, r.right - 380), y: r.bottom + 6 });
-          }}
-          title="Finished and discarded tasks"
-        >
-          <Icon name="clock" size={14} /> History{history.length ? <span className="tk-count">{history.length}</span> : null}
-        </button>
-        <span className="tk-sep" />
-        {PINNED.map((p, i) => (
-          <button key={p.id} className={`tk-tool icon ${view === p.id ? 'on' : ''}`} onClick={() => onView(p.id)} title={`${p.label} (${i + 1})`} aria-label={p.label}>
-            <Icon name={p.icon} size={15} />
-          </button>
-        ))}
-        <button className="tk-tool icon" onClick={onSearch} title="Search everything (⌘K)" aria-label="Search">
-          <Icon name="search" size={15} />
-        </button>
+        <div className="tk-views" role="tablist" aria-label="Views">
+          {PINNED.map((p, i) => (
+            <button key={p.id} role="tab" aria-selected={view === p.id} className={`tk-view ${view === p.id ? 'on' : ''}`} onClick={() => onView(p.id)} title={`${p.label} (${i + 1})`}>
+              <Icon name={p.icon} size={13} />
+              <span>{p.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
       {tagging && <TagPicker board={board} root={tagging.t.root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} items={menuFor(tabMenu.t)} onClose={() => setTabMenu(null)} />}
@@ -407,7 +402,7 @@ function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number;
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const down = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.tk-tool') && onClose();
+    const down = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.tk-tool, .sb-link') && onClose();
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('mousedown', down);
     addEventListener('keydown', key);
@@ -463,33 +458,25 @@ function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number;
 
 export function Dock({
   board,
-  boards,
-  page,
-  counts,
   agents,
   termOpen,
-  onBoard,
-  onNewBoard,
-  onBoardSettings,
-  onPage,
   onAgent,
   onTerminal,
-  onSettings,
+  onSearch,
+  onBoardSettings,
+  sidebarHidden,
+  onShowSidebar,
   extra,
 }: {
   board: Board | null;
-  boards: Board[];
-  page: string;
-  counts: { work: number; notes: number; concepts: number };
   agents: TurnNode[];
   termOpen: boolean;
-  onBoard: (id: string) => void;
-  onNewBoard: () => void;
-  onBoardSettings: () => void;
-  onPage: (p: 'work' | 'notes' | 'concepts') => void;
   onAgent: (t: TurnNode) => void;
   onTerminal: () => void;
-  onSettings: () => void;
+  onSearch: () => void;
+  onBoardSettings: () => void;
+  sidebarHidden: boolean;
+  onShowSidebar: () => void;
   extra?: ReactNode;
 }) {
   const { nodes, connected } = useStore();
@@ -499,58 +486,44 @@ export function Dock({
     const r = e.currentTarget.getBoundingClientRect();
     setMenu({ x: r.left, y: r.top - 6, items });
   };
-  const boardItems = (): MenuItem[] => [
-    ...boards.map((b) => {
-      const live = Object.values(nodes).filter((n): n is TurnNode => isTurn(n) && n.boardId === b.id && isLive(n)).length;
-      return { label: b.name, icon: (b.id === board?.id ? 'check' : 'folder') as IconName, hint: live ? `${live} live` : undefined, onClick: () => onBoard(b.id) };
-    }),
-    'sep',
-    { label: 'New board', icon: 'plus', onClick: onNewBoard },
-    ...(board ? [{ label: 'Board settings', icon: 'settings' as const, onClick: onBoardSettings }] : []),
-  ];
   const agentItems = (): MenuItem[] => agents.map((t) => ({ label: rootOf(nodes, t.id)?.title || t.prompt, icon: (t.status === 'waiting' ? 'bell' : 'spark') as IconName, hint: t.status === 'waiting' ? 'Needs you' : 'Working', onClick: () => onAgent(t) }));
   return (
     <footer className="dock">
       {menu && <ContextMenu x={menu.x} y={menu.y} above items={menu.items} onClose={() => setMenu(null)} />}
-      <button className="dock-btn dock-board" onClick={(e) => at(e, boardItems())} title={board ? board.cwd : 'Boards'}>
-        <span className={`conn ${connected ? 'on' : ''}`} />
-        <b>{board?.name ?? 'Forkspace'}</b>
-        <Icon name="chevronUp" size={12} />
-      </button>
+      {sidebarHidden && (
+        <button className="dock-btn" onClick={onShowSidebar} title="Show sidebar (⌘\)" aria-label="Show sidebar">
+          <Icon name="sidebar" size={13} />
+        </button>
+      )}
+      <span className="dock-item" title={connected ? 'Connected' : 'Reconnecting'}>
+        <span className={`conn ${connected ? 'on' : ''}`} /> This computer
+      </span>
+      {board && (
+        <>
+          <span className="dock-dot">·</span>
+          <span className="dock-item mono" title={board.cwd}>
+            {board.name}
+          </span>
+        </>
+      )}
       {board?.permissionMode === 'bypassPermissions' && (
         <button className="dock-btn danger" onClick={onBoardSettings} title="Agents never ask before acting. Click to change">
           <Icon name="shield" size={12} /> Full access
         </button>
       )}
-      <span className="dock-sep" />
-      {(
-        [
-          ['work', 'Work', counts.work, 'inbox'],
-          ['notes', 'Notes', counts.notes, 'folder'],
-          ['concepts', 'Concepts', counts.concepts, 'bookmark'],
-        ] as const
-      ).map(([id, label, n, icon]) => (
-        <button key={id} className={`dock-btn ${page === id ? 'on' : ''}`} onClick={() => onPage(id)}>
-          <Icon name={icon} size={13} /> {label}
-          {n > 0 && <span className={`dock-count ${id === 'work' ? 'warn' : ''}`}>{n}</span>}
-        </button>
-      ))}
-      {agents.length > 0 && (
-        <>
-          <span className="dock-sep" />
-          <button className={`dock-btn dock-agents ${waiting.length ? 'warn' : ''}`} onClick={(e) => at(e, agentItems())}>
-            <span className="dock-pulse" />
-            {waiting.length ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : `${agents.length} working`}
-          </button>
-        </>
-      )}
+      <span className="dock-dot">·</span>
+      <button className={`dock-btn dock-agents ${waiting.length ? 'warn' : ''}`} onClick={(e) => agents.length && at(e, agentItems())} disabled={!agents.length}>
+        {agents.length > 0 && <span className="dock-pulse" />}
+        {agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'}` : 'No agents running'}
+        {waiting.length > 0 && <b>· {waiting.length} need{waiting.length === 1 ? 's' : ''} you</b>}
+      </button>
       <span className="spacer" />
       {extra}
       <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} title="Terminal (Ctrl+`)">
         <Icon name="terminal" size={13} /> Terminal
       </button>
-      <button className="dock-btn" onClick={onSettings} title="Settings" aria-label="Settings">
-        <Icon name="settings" size={13} />
+      <button className="dock-btn dock-keys" onClick={onSearch} title="Commands and search">
+        <kbd>⌘K</kbd> commands
       </button>
     </footer>
   );
