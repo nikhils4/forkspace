@@ -2918,4 +2918,5 @@ code {
 @media (prefers-reduced-motion: reduce) { .term-view .tb-bar.run { animation: none; } }
 
 /* The update button keeps its colour while it works, so its spinner and step stay readable. */
-.btn.primary.update-btn:disabled { background: var(--accent); color: #fff; opacity: .92; cursor: progress; }
+.btn.primary.update-btn:disabled { background: var(--text); color: var(--bg); opacity: 1; cursor: progress; }
+.btn.primary .spinner.light { border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
