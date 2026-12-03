@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.66.0
+
+- **Notes show tables and code properly.** Saved responses, and any note with tables, code, numbered lists or links, get full formatting. Previews on the cards are clean
+- **Notes and agents link both ways.** A saved note shows the agent it came from, with a way back to that exact step, and Mark reviewed. Each agent shows how many responses you saved from it; Saved on a message opens that note. Filter Notes to saved responses, grouped by agent
+- **Go to a sub-agent while it works.** Clicking a sub-agent (like the adversary) in the sidebar opens its agent, scrolls to it, opens and highlights it, and stays there
+- **Sub-agents look alive.** Running ones show a ticking clock and tool count in the sidebar
+
 ## 0.65.0
 
 - **Save a response to review later.** Hover anything an agent says and click Save. It waits in Notes under To review, with a link back to where it came from, until you mark it Reviewed. The sidebar shows how many are waiting
