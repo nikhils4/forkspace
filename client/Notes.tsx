@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Board, NoteNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { NOTE_COLORS, NoteText } from './nodes.tsx';
 import { ShotThumb, openShots } from './Shots.tsx';
 import { send, toast, useStore } from './store.ts';
-import { openStep } from './saved.ts';
+import { openStep, preview, takeWantedNote } from './saved.ts';
+import { Md } from './nodes.tsx';
 import { timeAgo, useTick } from './ui.tsx';
 
 // Notes: the ones you keep for later (on-call duties, setup steps, links), off the canvas but
@@ -18,7 +19,13 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
   useTick();
   const { nodes, boards } = useStore();
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() => takeWantedNote());
+  const [only, setOnly] = useState<'all' | 'saved' | 'mine'>('all');
+  useEffect(() => {
+    const on = (e: Event) => (setOpen((e as CustomEvent<string>).detail), takeWantedNote());
+    addEventListener('forkspace:open-note', on);
+    return () => removeEventListener('forkspace:open-note', on);
+  }, []);
   const filed = useMemo(
     () => Object.values(nodes).filter((n): n is NoteNode => n.kind === 'note' && !!n.filed).sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)),
     [nodes],
@@ -27,7 +34,9 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
   const match = (n: NoteNode) => !needle || n.text.toLowerCase().includes(needle) || !!n.from?.title.toLowerCase().includes(needle);
   // Saved responses still to look at sit on top; everything else is the grid.
   const toReview = filed.filter((n) => n.review === 'todo' && match(n));
-  const shown = filed.filter((n) => n.review !== 'todo' && match(n));
+  const shown = filed.filter((n) => n.review !== 'todo' && match(n) && (only === 'all' || (only === 'saved') === !!n.from));
+  // Saved responses grouped by the agent they came from.
+  if (only === 'saved') shown.sort((a, b) => (a.from!.rootId === b.from!.rootId ? 0 : a.from!.title.localeCompare(b.from!.title)));
   const current = open ? (nodes[open] as NoteNode | undefined) : undefined;
   const boardName = (id: string) => boards.find((b) => b.id === id)?.name ?? '';
 
@@ -54,7 +63,23 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
         </button>
       </div>
 
-      {toReview.length > 0 && (
+      {filed.some((n) => n.from) && (
+        <div className="notes-filter" role="tablist">
+          {(
+            [
+              ['all', 'All'],
+              ['saved', 'Saved from agents'],
+              ['mine', 'My notes'],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={v} className={only === v ? 'on' : ''} onClick={() => setOnly(v)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {toReview.length > 0 && only !== 'mine' && (
         <section className="rv">
           <div className="rv-h">
             <Icon name="bookmark" size={13} /> To review <span>{toReview.length}</span>
@@ -63,7 +88,7 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
             <div key={n.id} className="rv-item">
               <button className="rv-main" onClick={() => setOpen(n.id)} title="Read it">
                 <span className="rv-title">{titleOf(n)}</span>
-                <span className="rv-body">{n.text.split('\n').slice(1).join(' ').replace(/[#*`>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220)}</span>
+                <span className="rv-body">{preview(n.text.split('\n').slice(1).join('\n')).slice(0, 220)}</span>
               </button>
               <div className="rv-foot">
                 {n.from && (
@@ -95,14 +120,24 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
         </div>
       ) : (
         <div className="notes-grid">
-          {shown.map((n) => {
+          {shown.map((n, i) => {
+            const head = only === 'saved' && n.from && shown[i - 1]?.from?.rootId !== n.from.rootId;
             const tasks = n.text.match(/^\s*[-*] \[( |x|X)\]/gm) ?? [];
             const done = tasks.filter((t) => /\[(x|X)\]/.test(t)).length;
             return (
+              <Fragment key={n.id}>
+              {head && (
+                <div className="notes-group">
+                  <span>From {n.from!.title}</span>
+                  <button className="rv-from" onClick={() => openStep(n.from!.nodeId)}>
+                    Open agent <Icon name="chevronRight" size={11} />
+                  </button>
+                </div>
+              )}
               <button key={n.id} className={`note-tile ${open === n.id ? 'on' : ''} ${n.from ? 'saved' : ''}`} style={{ ['--paper' as any]: n.color }} onClick={() => setOpen(n.id)}>
                 {n.from && <span className="note-tile-from">Saved from {n.from.title.slice(0, 40)}</span>}
                 <span className="note-tile-title">{titleOf(n)}</span>
-                <span className="note-tile-body">{n.text.split('\n').slice(1).join(' ').replace(/[-*] \[[ xX]\] |[#*]/g, ' ').trim() || ' '}</span>
+                <span className="note-tile-body">{preview(n.text.split('\n').slice(1).join('\n').replace(/[-*] \[[ xX]\] /g, ' ')) || ' '}</span>
                 <span className="note-tile-foot">
                   {tasks.length > 0 && (
                     <span>
@@ -113,6 +148,7 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
                   {boardName(n.boardId)} · {timeAgo(n.updatedAt ?? n.createdAt)}
                 </span>
               </button>
+              </Fragment>
             );
           })}
           {!shown.length && !toReview.length && <div className="faint pad">No notes match.</div>}
@@ -123,6 +159,9 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
     </div>
   );
 }
+
+/** Tables, code, numbered lists, links: anything the simple note view can't draw gets full formatting. */
+const rich = (note: NoteNode, text: string) => !!note.from || /^\s*\|.*\|\s*$|^\s*```|^\s*\d+[.)]\s|`[^`\n]+`|\[[^\]]+\]\([^)]+\)/m.test(text);
 
 /** A filed note opened big: edit it, tick it, colour it, or send it back to the canvas. */
 function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () => void; boardName: string }) {
@@ -161,10 +200,21 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
     <div className="note-editor-bg" onClick={onClose}>
       <div className="note-editor" style={{ ['--paper' as any]: note.color }} onClick={(e) => e.stopPropagation()}>
         <div className="note-editor-bar">
-          <span className="faint small">
-            {boardName} · edited {timeAgo(note.updatedAt ?? note.createdAt)}
-          </span>
+          {note.from ? (
+            <button className="note-from" onClick={() => (onClose(), openStep(note.from!.nodeId))} title="Open the agent this came from, at that step">
+              <Icon name="chevronRight" size={11} /> From {note.from.title.slice(0, 50)}
+            </button>
+          ) : (
+            <span className="faint small">
+              {boardName} · edited {timeAgo(note.updatedAt ?? note.createdAt)}
+            </span>
+          )}
           <span className="spacer" />
+          {note.from && (
+            <button className={`note-review ${note.review === 'todo' ? 'todo' : ''}`} onClick={() => save({ review: note.review === 'todo' ? 'done' : 'todo' })} title={note.review === 'todo' ? 'Mark it reviewed' : 'Put it back on To review'}>
+              <Icon name={note.review === 'todo' ? 'check' : 'bookmark'} size={12} /> {note.review === 'todo' ? 'Mark reviewed' : 'Review again'}
+            </button>
+          )}
           {NOTE_COLORS.map((c) => (
             <button key={c} className={`swatch ${c === note.color ? 'on' : ''}`} style={{ background: c }} onClick={() => save({ color: c })} aria-label="Note colour" />
           ))}
@@ -235,7 +285,15 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
           />
         ) : (
           <div className="note-editor-view" onClick={() => setEditing(true)} title="Click to edit">
-            {text.trim() ? <NoteText text={text} onToggle={toggle} /> : <span className="note-placeholder">Write anything…</span>}
+            {!text.trim() ? (
+              <span className="note-placeholder">Write anything…</span>
+            ) : rich(note, text) ? (
+              <div className="note-md">
+                <Md text={text} />
+              </div>
+            ) : (
+              <NoteText text={text} onToggle={toggle} />
+            )}
           </div>
         )}
         {!!note.images?.length && (

@@ -12,7 +12,7 @@ import { RunButton, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
 import { taskName, threadsOf } from './status.ts';
-import { openNotes, saveResponse, savedNote } from './saved.ts';
+import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
 import { TagPicker } from './Tags.tsx';
 import { editsOf } from './ToolDiff.tsx';
@@ -324,10 +324,10 @@ function SaveButton({ step, text }: { step: TurnNode; text: string }) {
       className={`tx-save ${saved ? 'on' : ''}`}
       onClick={(e) => {
         e.stopPropagation();
-        if (saved) return saved.review === 'todo' ? openNotes() : send({ type: 'upsertNote', note: { ...saved, review: 'todo' } });
+        if (saved) return openNote(saved.id);
         saveResponse(nodes, step, text);
       }}
-      title={saved ? (saved.review === 'todo' ? 'Saved to review. Click to open Notes' : 'Reviewed. Click to review it again') : 'Save this to review later (in Notes)'}
+      title={saved ? 'Saved. Click to open the note' : 'Save this to review later (in Notes)'}
       aria-label={saved ? 'Saved' : 'Save to review later'}
     >
       <Icon name="bookmark" size={12} fill={saved ? 'currentColor' : 'none'} />
@@ -489,6 +489,7 @@ export function AgentPane({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
+  const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -582,6 +583,7 @@ export function AgentPane({
   keys.current = { live, pending: path.find((t) => t.pending) };
   const kind = row ? statusKind(row) : 'ready';
   const target = (branchFrom && (nodes[branchFrom] as TurnNode | undefined)) || tip;
+  const savedHere = savedFrom(nodes, rootId);
   const branchCount = new Set(Object.values(nodes).filter((n) => n.kind === 'turn' && pathTo(nodes, n.id)[0]?.id === rootId).map((n) => (n as TurnNode).branchId)).size;
 
   const items: MenuItem[] = [
@@ -650,6 +652,20 @@ export function AgentPane({
             </span>
           )}
           <span className="spacer" />
+          {savedHere.length > 0 && (
+            <button
+              className="px-saved"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setSavedMenu({ x: r.left, y: r.bottom + 4 });
+              }}
+              title="Responses you saved from this agent"
+            >
+              <Icon name="bookmark" size={12} fill="currentColor" />
+              <span className="px-lbl">{savedHere.length} saved</span>
+              {savedHere.some((n) => n.review === 'todo') && <span className="px-saved-dot" />}
+            </button>
+          )}
           {!live && tip.sessionId && (
             <button className="px-challenge" onClick={() => onAsk(tip.id, CHALLENGE)} title="Have an adversary sub-agent try to break this work. Nothing changes until you say so.">
               <Icon name="swords" size={12} />
@@ -716,6 +732,19 @@ export function AgentPane({
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+        {savedMenu && (
+          <ContextMenu
+            x={savedMenu.x}
+            y={savedMenu.y}
+            items={savedHere.map((n) => ({
+              label: (n.text.split('\n').find((l) => l.trim()) ?? 'Saved').replace(/^#+\s*/, '').slice(0, 60),
+              icon: n.review === 'todo' ? ('bookmark' as const) : ('check' as const),
+              hint: n.review === 'todo' ? 'to review' : 'reviewed',
+              onClick: () => openNote(n.id),
+            }))}
+            onClose={() => setSavedMenu(null)}
+          />
+        )}
         {tagging && board && <TagPicker board={board} root={root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
         {keeping && <KeepSheet root={root} tip={tip} start={keeping} onClose={() => setKeeping(null)} onAsk={(p) => onAsk(tip.id, p)} />}
       </section>

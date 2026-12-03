@@ -2581,3 +2581,175 @@ code {
   color: var(--text-3);
   margin-bottom: 2px;
 }
+/* Notes: full formatting for saved responses, and where they came from. */
+.note-md {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.note-md .md-table-wrap {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.note-md table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.note-md th,
+.note-md td {
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+.note-md th {
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.note-md pre {
+  overflow-x: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 12px;
+}
+.note-md code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.note-from,
+.note-review {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  cursor: pointer;
+}
+.note-from:hover,
+.note-review:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.note-review.todo {
+  font-weight: 600;
+}
+.notes-filter {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 14px;
+}
+.notes-filter button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border-2);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.notes-filter button.on {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.notes-group {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+/* The agent pane: what you saved from it. */
+.px-saved {
+  height: 22px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--accent);
+  cursor: pointer;
+  position: relative;
+}
+.px-saved:hover {
+  background: var(--accent-soft);
+}
+.px-saved-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Code inside a note sits on the note's own colour, readable on any paper. */
+.note-md code,
+.note-md pre,
+.note-md pre code {
+  background: color-mix(in srgb, currentColor 9%, transparent) !important;
+  color: inherit !important;
+  border: 0 !important;
+}
+.note-md pre code {
+  background: none !important;
+}
+.note-from {
+  max-width: 340px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+  line-height: 24px;
+}
+.note-review {
+  white-space: nowrap;
+}
+
+.note-md .md-table-wrap {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent) !important;
+  border-radius: 8px;
+  background: none !important;
+}
+.note-md table,
+.note-md thead,
+.note-md tbody,
+.note-md tr {
+  background: none !important;
+  color: inherit !important;
+}
+.note-md th {
+  background: color-mix(in srgb, currentColor 10%, transparent) !important;
+  color: inherit !important;
+}
+.note-md td {
+  background: none !important;
+  color: inherit !important;
+}
+.note-md tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, currentColor 4%, transparent) !important;
+}
+.note-md th,
+.note-md td {
+  border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent) !important;
+}
+.note-md td + td,
+.note-md th + th {
+  border-left: 1px solid color-mix(in srgb, currentColor 14%, transparent) !important;
+}
