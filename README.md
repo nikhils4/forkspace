@@ -95,6 +95,8 @@ Agents read GitHub, pull request comments included, with the `gh` command line.
 
 **Terminal** in the status line (or `` Ctrl+` ``) opens a real shell in the project folder. **Run** on any command an agent suggests runs it in a terminal for that task. If that shell is busy (a dev server, a watcher), Run opens another beside it, numbered 1, 2, and never blocks.
 
+Each command is its own block: a line above every prompt, and a bar beside each command that pulses while it runs, turns green when it works, and red with its exit code when it fails. This comes from a small hook added after your own zsh or bash startup files; set `FORKSPACE_SHELL_INTEGRATION=0` to turn it off.
+
 On Linux the terminal needs build tools for `node-pty`. Everything else works without it.
 
 ## Safety

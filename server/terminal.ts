@@ -64,10 +64,59 @@ function fixHelper() {
 
 export const terminalSupported = () => !!loadPty();
 
-function shell() {
-  if (process.platform === 'win32') return { file: process.env.COMSPEC || 'powershell.exe', args: [] as string[] };
+// ---- shell integration ----
+// The shell marks where each prompt, command and result starts (OSC 133, the same marks VS Code,
+// iTerm and Warp use), so the terminal can draw each command as its own block with its exit code.
+// Your own startup files still run first and unchanged. FORKSPACE_SHELL_INTEGRATION=0 turns it off.
+const SI_DIR = path.join(HOME, 'shell');
+const ZSH_HOOKS = `
+__fs_precmd() { local s=$?; [[ -n $__fs_ran ]] && printf '\\e]133;D;%s\\a' "$s"; __fs_ran=; printf '\\e]133;A\\a'; }
+__fs_preexec() { __fs_ran=1; printf '\\e]133;C\\a'; }
+autoload -Uz add-zsh-hook 2>/dev/null && { add-zsh-hook precmd __fs_precmd; add-zsh-hook preexec __fs_preexec; }
+`;
+// Each file runs yours with ZDOTDIR pointing at your folder, then points zsh back here for the next one.
+const zshFile = (name: string, after = '') => `__fs_here=$ZDOTDIR; ZDOTDIR=$FORKSPACE_USER_ZDOTDIR
+[[ -f "$ZDOTDIR/${name}" ]] && . "$ZDOTDIR/${name}"
+FORKSPACE_USER_ZDOTDIR=$ZDOTDIR; ZDOTDIR=$__fs_here; unset __fs_here
+${after}`;
+const BASH_INIT = `[ -f /etc/profile ] && . /etc/profile
+for __fs_f in ~/.bash_profile ~/.bash_login ~/.profile; do [ -f "$__fs_f" ] && { . "$__fs_f"; break; }; done; unset __fs_f
+__fs_prompt() { local s=$?; [ -n "$__fs_ran" ] && printf '\\e]133;D;%s\\a' "$s"; __fs_ran=1; printf '\\e]133;A\\a'; return $s; }
+__fs_ran=
+PROMPT_COMMAND="__fs_prompt\${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+PS0=$'\\e]133;C\\a'"\${PS0:-}"
+`;
+function writeIntegration() {
+  fs.mkdirSync(path.join(SI_DIR, 'zsh'), { recursive: true });
+  const files: [string, string][] = [
+    ['zsh/.zshenv', zshFile('.zshenv')],
+    ['zsh/.zprofile', zshFile('.zprofile')],
+    ['zsh/.zshrc', zshFile('.zshrc', ZSH_HOOKS)],
+    // Last file at login: zsh is left pointing at your own folder afterwards.
+    ['zsh/.zlogin', zshFile('.zlogin', 'ZDOTDIR=$FORKSPACE_USER_ZDOTDIR\n')],
+    ['bash-init.sh', BASH_INIT],
+  ];
+  for (const [rel, body] of files) {
+    const f = path.join(SI_DIR, rel);
+    try {
+      if (fs.readFileSync(f, 'utf8') === body) continue;
+    } catch {}
+    fs.writeFileSync(f, body);
+  }
+}
+
+function shell(): { file: string; args: string[]; env: Record<string, string> } {
+  if (process.platform === 'win32') return { file: process.env.COMSPEC || 'powershell.exe', args: [], env: {} };
   const file = process.env.SHELL || (fs.existsSync('/bin/zsh') ? '/bin/zsh' : '/bin/bash');
-  return { file, args: ['-l'] };
+  const name = path.basename(file);
+  if (process.env.FORKSPACE_SHELL_INTEGRATION !== '0') {
+    try {
+      writeIntegration();
+      if (name === 'zsh') return { file, args: ['-l'], env: { ZDOTDIR: path.join(SI_DIR, 'zsh'), FORKSPACE_USER_ZDOTDIR: process.env.ZDOTDIR || os.homedir() } };
+      if (name === 'bash') return { file, args: ['--init-file', path.join(SI_DIR, 'bash-init.sh')], env: {} };
+    } catch {}
+  }
+  return { file, args: ['-l'], env: {} };
 }
 
 // ---- who may use terminals from another device ----
@@ -108,7 +157,7 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
   if (!lib) throw new Error('The terminal needs node-pty, which could not load here. On Linux, install build tools and run npm install.');
   if (terms.size >= MAX_TERMS) throw new Error(`Up to ${MAX_TERMS} terminals at once. Close one first.`);
   if (!fs.existsSync(cwd)) throw new Error('That folder no longer exists.');
-  const { file, args } = shell();
+  const { file, args, env: extraEnv } = shell();
   fixHelper();
   let pty: Pty;
   try {
@@ -117,7 +166,7 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
       cols: Math.max(20, Math.min(400, cols || 100)),
       rows: Math.max(5, Math.min(200, rows || 30)),
       cwd,
-      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', FORKSPACE: '1' },
+      env: { ...process.env, ...extraEnv, TERM: 'xterm-256color', COLORTERM: 'truecolor', FORKSPACE: '1' },
     });
   } catch (e: any) {
     throw new Error(`Could not start a shell (${file}): ${e?.message ?? e}`);

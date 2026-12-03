@@ -1,5 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit';
-import { Terminal as XTerm } from '@xterm/xterm';
+import { Terminal as XTerm, type IDecoration, type IDecorationOptions, type IMarker } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Board, TerminalInfo } from '../shared/types.ts';
@@ -15,24 +15,69 @@ import { useResolvedTheme, useTheme } from './theme.ts';
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+// A full 16-colour palette, tuned per theme, so programs' colours read well and never fall back to xterm's defaults.
 function themeFor(dark: boolean) {
-  return {
+  const base = {
     background: css('--bg-2') || (dark ? '#0e0f14' : '#fafafa'),
     foreground: css('--text') || (dark ? '#ecedf2' : '#14151b'),
     cursor: css('--accent') || '#8b9cff',
     cursorAccent: css('--bg-2'),
     selectionBackground: css('--term-selection') || (dark ? 'rgba(139,156,255,0.3)' : 'rgba(80,90,200,0.2)'),
-    black: dark ? '#1b1c25' : '#2e3040',
-    brightBlack: dark ? '#6c6f82' : '#8a8d9e',
-    red: '#ff6b6b',
-    green: dark ? '#4ade80' : '#16a34a',
-    yellow: dark ? '#f5a524' : '#b45309',
-    blue: dark ? '#8b9cff' : '#4f5bd5',
-    magenta: dark ? '#c084fc' : '#9333ea',
-    cyan: dark ? '#5ec8e5' : '#0e7490',
-    white: dark ? '#ecedf2' : '#3b3d4a',
-    brightWhite: dark ? '#ffffff' : '#14151b',
   };
+  return dark
+    ? { ...base, black: '#24252e', red: '#f87171', green: '#4ade80', yellow: '#fbbf24', blue: '#7aa2f7', magenta: '#c792ea', cyan: '#5ccfe6', white: '#d4d4d8',
+        brightBlack: '#71717a', brightRed: '#fca5a5', brightGreen: '#86efac', brightYellow: '#fde68a', brightBlue: '#a5b4fc', brightMagenta: '#e4b5ff', brightCyan: '#a5f3fc', brightWhite: '#fafafa' }
+    : { ...base, black: '#27272a', red: '#dc2626', green: '#15803d', yellow: '#a16207', blue: '#2563eb', magenta: '#9333ea', cyan: '#0e7490', white: '#52525b',
+        brightBlack: '#71717a', brightRed: '#ef4444', brightGreen: '#16a34a', brightYellow: '#ca8a04', brightBlue: '#3b82f6', brightMagenta: '#a855f7', brightCyan: '#0891b2', brightWhite: '#18181b' };
+}
+
+/**
+ * Each command as its own block. The shell marks prompt (A), command start (C) and done (D;exit)
+ * with OSC 133. We draw a line above every prompt after the first, and a bar beside each command:
+ * accent while it runs, green when it worked, red with the exit code when it failed.
+ */
+function commandBlocks(t: XTerm) {
+  type Block = { prompt: IMarker; ran: boolean; bar?: IDecoration };
+  let cur: Block | null = null;
+  let seen = 0;
+  const line = () => t.buffer.active.baseY + t.buffer.active.cursorY;
+  const bar = (b: Block, rows: number, kind: string) =>
+    t.registerDecoration({ marker: b.prompt, width: 1, height: Math.max(1, rows), layer: 'top' })?.onRender((el) => {
+      el.className = `xterm-decoration tb-bar ${kind}`;
+    });
+  const decorate = (marker: IMarker, opts: Partial<IDecorationOptions>, cls: string, text?: string) => {
+    const d = t.registerDecoration({ marker, ...opts });
+    d?.onRender((el) => {
+      el.classList.add(cls);
+      if (text && el.textContent !== text) el.textContent = text;
+      // xterm places it by the left edge; labels sit at the right edge of the line instead.
+      if (opts.anchor === 'right') (el.style.left = 'auto'), (el.style.right = '14px');
+    });
+    return d;
+  };
+  return t.parser.registerOscHandler(133, (data) => {
+    if (t.buffer.active.type === 'alternate') return true;
+    const [kind, arg] = data.split(';');
+    if (kind === 'A') {
+      const prompt = t.registerMarker(0);
+      if (seen++ > 0) decorate(prompt, { width: t.cols, height: 1, layer: 'bottom' }, 'tb-sep');
+      cur = { prompt, ran: false };
+    } else if (kind === 'C' && cur) {
+      cur.ran = true;
+      const b = cur;
+      const d = t.registerDecoration({ marker: b.prompt, width: 1, height: Math.max(1, line() - b.prompt.line + 1), layer: 'top' });
+      d?.onRender((el) => (el.className = 'xterm-decoration tb-bar run'));
+      b.bar = d;
+    } else if (kind === 'D' && cur?.ran) {
+      const b = cur;
+      cur = null;
+      b.bar?.dispose();
+      const code = Number(arg ?? 0) || 0;
+      bar(b, line() - b.prompt.line, code === 0 ? 'ok' : 'fail');
+      if (code !== 0) decorate(b.prompt, { anchor: 'right', width: 9, height: 1, layer: 'top' }, 'tb-exit', `exit ${code}`);
+    }
+    return true;
+  });
 }
 
 export function TermView({ info, active, side }: { info: TerminalInfo; active: boolean; side?: 'l' | 'r' }) {
@@ -51,7 +96,9 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
       scrollback: 5000,
       allowProposedApi: true,
       theme: themeFor(theme === 'dark'),
+      minimumContrastRatio: theme === 'dark' ? 1 : 4.5,
     });
+    const blocks = commandBlocks(t);
     const f = new FitAddon();
     t.loadAddon(f);
     t.open(host.current!);
@@ -77,6 +124,7 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
     ro.observe(host.current!);
     return () => {
       off();
+      blocks.dispose();
       input.dispose();
       resize.dispose();
       ro.disconnect();
@@ -85,7 +133,9 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
   }, [info.id]);
 
   useEffect(() => {
-    if (term.current) term.current.options.theme = themeFor(theme === 'dark');
+    if (!term.current) return;
+    term.current.options.theme = themeFor(theme === 'dark');
+    term.current.options.minimumContrastRatio = theme === 'dark' ? 1 : 4.5;
   }, [theme, skin]);
 
   useEffect(() => {
