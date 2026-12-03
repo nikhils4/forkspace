@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.67.0
+
+- **Work in parallel without losing your place.** Work on this in parallel (in a pane's ⋯ menu, or the split icon on a step) starts a new branch in a pane beside. Your pane holds at the step you're reading, scroll and all, until you click follow latest
+- **Fix PR comments in parallel.** When a branch's pull request has comments or failing checks, one click sends them to the agent in a pane beside
+- **Reading is never interrupted.** If you've scrolled up, new output doesn't pull you down; Latest takes you there
+- The message box text lines up with its buttons
+
 ## 0.66.0
 
 - **Notes show tables and code properly.** Saved responses, and any note with tables, code, numbered lists or links, get full formatting. Previews on the cards are clean
