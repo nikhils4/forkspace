@@ -2347,3 +2347,119 @@ code {
 .app.mobile .perm-key {
   display: none;
 }
+/* A sub-agent's live one-liner, and finished ones in the sidebar. */
+.sa-now {
+  padding: 0 12px 6px 38px;
+  font-size: 11px;
+  color: var(--text-3);
+  font-style: italic;
+}
+.sb-sub.ended {
+  color: var(--text-3);
+}
+.sb-sub-end {
+  flex: none;
+  color: var(--ok);
+}
+.sb-sub-end.err {
+  color: var(--err);
+}
+
+/* The agent on screen: an accent bar and tint on its sidebar row, matching the open tab. */
+.sb-agent.on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.sb-agent.on .sb-agent-t {
+  color: var(--text) !important;
+  font-weight: 500;
+}
+.tk-bar .tk.on {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border-2));
+}
+
+/* Sub-agents dialog. */
+.sa-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+}
+.sa-row {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+.sa-row.builtin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  opacity: 0.85;
+}
+.sa-row-main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.sa-row-ico {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--sub);
+  background: color-mix(in srgb, var(--sub) 14%, transparent);
+}
+.sa-row-ico.adv {
+  color: var(--adv);
+  background: color-mix(in srgb, var(--adv) 14%, transparent);
+}
+.sa-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sa-row-text b {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.sa-row-text span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sa-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 8px;
+}
+.sa-form textarea {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.sa-row-acts {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.sa-new {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border-2));
+  padding-top: 10px;
+}
+.sa-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

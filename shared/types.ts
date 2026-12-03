@@ -4,8 +4,22 @@ export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'bypa
 
 export type Isolation = 'worktree' | 'none';
 
+/** A sub-agent you made for a project. */
+export interface CustomSubagent {
+  /** Lowercase, with dashes: how agents call it. */
+  name: string;
+  /** When to use it: agents read this to decide. */
+  description: string;
+  /** Its instructions. */
+  prompt: string;
+  /** May it edit and write files (else read and run only)? */
+  canEdit: boolean;
+}
+
 export interface Board {
   id: string;
+  /** Sub-agents you made for this project. */
+  subagents?: CustomSubagent[];
   /** Every change gets an adversary sub-agent that tries to break it before the agent reports back. */
   challenge?: boolean;
   name: string;
@@ -169,6 +183,14 @@ export type TurnEvent =
       /** When the sub-agent started and finished, for its clock. */
       subStart?: number;
       subEnd?: number;
+      /** Where the sub-agent stands (sub-agents can run in the background, after their call returned). */
+      subState?: 'running' | 'completed' | 'failed' | 'stopped';
+      subTask?: string;
+      /** A one-line note on what it's doing now. */
+      subNow?: string;
+      subTools?: number;
+      /** Its final report (for a background sub-agent, the call's own result is only a placeholder). */
+      subReport?: string;
     };
 
 export interface PendingPermission {
@@ -409,7 +431,7 @@ export type ClientMsg =
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'subagents'>> }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */

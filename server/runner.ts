@@ -35,6 +35,18 @@ Report, most serious first, at most 7 findings. For each: what breaks, how to tr
     disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   },
 };
+/** The sub-agents you made for this project, in the shape Claude Code takes. */
+function customAgents(board: Board) {
+  const out: Record<string, { description: string; prompt: string; tools?: string[]; disallowedTools?: string[] }> = {};
+  for (const a of board.subagents ?? [])
+    out[a.name] = {
+      description: a.description,
+      prompt: a.prompt,
+      ...(a.canEdit ? {} : { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'] }),
+    };
+  return out;
+}
+
 const CHALLENGE_NOTE = `
 This project asks for every change to be challenged: before you report a change as done, give the adversary sub-agent what you changed and what you claim works, then fix what it proves and say what it found.`;
 
@@ -262,7 +274,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge ? CHALLENGE_NOTE : '') },
       hooks: safetyHooks,
       plugins,
-      agents: AGENTS,
+      agents: { ...AGENTS, ...customAgents(board) },
+      // A one-line "what it's doing" for each sub-agent, shown live in Forkspace.
+      agentProgressSummaries: true,
       model: board.model || undefined,
       // A level the model doesn't take is lowered to the nearest one it does (Claude Code does this).
       ...(board.effort ? { effort: board.effort } : {}),
@@ -282,6 +296,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (node.status === 'error') node.error = String(err?.message ?? err);
   } finally {
     release();
+    // Whatever way it ended, no sub-agent is still running.
+    settleSubs(node.events, node.status !== 'done');
     running.delete(node.id);
     node.pending = undefined;
     node.events = node.events.filter((e) => !(e.t === 'text' && e.partial));
@@ -389,6 +405,59 @@ function handleSub(node: TurnNode, msg: any) {
   touch(node);
 }
 
+/** The sub-agent call a task event is about: by the call's id, or by the task's id once known. */
+function findSub(list: TurnEvent[], msg: any): Extract<TurnEvent, { t: 'tool' }> | undefined {
+  if (msg.tool_use_id) {
+    const t = findTool(list, msg.tool_use_id);
+    if (t) return t;
+  }
+  for (const e of list) {
+    if (e.t !== 'tool') continue;
+    if (msg.task_id && e.subTask === msg.task_id) return e;
+    const inner = e.sub && findSub(e.sub, { task_id: msg.task_id });
+    if (inner) return inner;
+  }
+}
+
+/** The run ended: any sub-agent still marked running ended with it. */
+function settleSubs(list: TurnEvent[], stopped: boolean) {
+  for (const e of list) {
+    if (e.t !== 'tool') continue;
+    if (e.subState === 'running') {
+      e.subState = stopped ? 'stopped' : 'completed';
+      e.subEnd ??= Date.now();
+    }
+    if (e.sub) settleSubs(e.sub, stopped);
+  }
+}
+
+/** Sub-agents report their own start, progress and end; they may outlive the call that started them. */
+function subTask(node: TurnNode, msg: any) {
+  const t = findSub(node.events, msg);
+  if (!t || (t.name !== 'Task' && t.name !== 'Agent')) return;
+  if (msg.subtype === 'task_started') {
+    t.subTask = msg.task_id;
+    t.subState = 'running';
+    t.subStart ??= Date.now();
+  } else if (msg.subtype === 'task_progress') {
+    if (msg.summary) t.subNow = String(msg.summary).slice(0, 200);
+    if (msg.usage?.tool_uses != null) t.subTools = msg.usage.tool_uses;
+  } else if (msg.subtype === 'task_updated') {
+    const st = msg.patch?.status;
+    if (st === 'completed' || st === 'failed') t.subState = st;
+    else if (st === 'killed') t.subState = 'stopped';
+    else if (st === 'running') t.subState = 'running';
+    if (t.subState !== 'running') t.subEnd ??= Date.now();
+  } else if (msg.subtype === 'task_notification') {
+    t.subState = msg.status === 'completed' ? 'completed' : msg.status === 'failed' ? 'failed' : 'stopped';
+    t.subEnd = Date.now();
+    if (msg.summary) t.subReport = clipText(String(msg.summary), 12000);
+    if (msg.usage?.tool_uses != null) t.subTools = msg.usage.tool_uses;
+    t.subNow = undefined;
+  } else return;
+  touch(node);
+}
+
 function handle(node: TurnNode, msg: any) {
   if (msg.session_id && !node.sessionId) node.sessionId = msg.session_id;
   // A sub-agent at work: shown inside the call that started it.
@@ -399,7 +468,7 @@ function handle(node: TurnNode, msg: any) {
       if (msg.subtype === 'init') {
         node.sessionId = msg.session_id;
         touch(node);
-      }
+      } else if (msg.subtype?.startsWith('task_')) subTask(node, msg);
       return;
     case 'stream_event': {
       const ev = msg.event;
@@ -446,13 +515,7 @@ function handle(node: TurnNode, msg: any) {
       if (msg.subtype !== 'success' || msg.is_error) {
         node.status = 'error';
         node.error = (msg.errors?.join('\n') || msg.result || msg.subtype || 'Agent error') as string;
-      } else if (node.status === 'running') {
-        // The answer is complete: done now, even if the stream takes a moment to close.
-        node.status = 'done';
-        node.finishedAt = Date.now();
       }
-      // Anything that never reported back is over too, so nothing spins forever.
-      for (const e of node.events) if (e.t === 'tool' && e.result == null && e.name !== 'AskUserQuestion') e.subEnd ??= Date.now();
       touch(node);
       return;
   }

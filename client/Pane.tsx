@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
-import { wantFork } from './Composer.tsx';
+import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
 import { ClaudeMark, ToolMark } from './marks.tsx';
@@ -114,16 +114,21 @@ const subName = (e: Tool) => {
   const k = subKind(e);
   return k === 'adversary' ? 'Adversary' : k === 'general-purpose' || !k ? 'Sub-agent' : k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, ' ');
 };
-/** Sub-agents still at work in a step, at any depth. */
-export function liveSubagents(events: TurnEvent[]): Tool[] {
+/** Is this sub-agent still working? Its own reported state wins: background ones outlive their call. */
+export const subRunning = (e: Tool) => (e.subState ? e.subState === 'running' : e.result == null);
+const placeholder = (r?: string) => !!r && /^Async agent launched/i.test(r.trim());
+/** Every sub-agent started in a step, at any depth. */
+export function subagentsIn(events: TurnEvent[]): Tool[] {
   const out: Tool[] = [];
   for (const e of events) {
     if (e.t !== 'tool') continue;
-    if (isSubagent(e) && e.result == null) out.push(e);
-    if (e.sub) out.push(...liveSubagents(e.sub));
+    if (isSubagent(e)) out.push(e);
+    if (e.sub) out.push(...subagentsIn(e.sub));
   }
   return out;
 }
+/** Sub-agents still at work in a step. */
+export const liveSubagents = (events: TurnEvent[]) => subagentsIn(events).filter(subRunning);
 
 /** A sub-agent's report without the hand-back frame Claude Code wraps it in. */
 function report(text: string) {
@@ -139,18 +144,21 @@ function report(text: string) {
 
 /** A sub-agent, as its own small terminal inside the call that started it: live while it works, its report at the end. */
 function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean }) {
-  const running = live && e.result == null;
+  const running = live && subRunning(e);
   const [open, setOpen] = useState<boolean | null>(null);
   const shown = open ?? running;
   const adversary = subKind(e) === 'adversary';
-  const tools = (e.sub ?? []).filter((x) => x.t === 'tool').length;
+  const tools = Math.max(e.subTools ?? 0, (e.sub ?? []).filter((x) => x.t === 'tool').length);
   const desc = String((e.input as any)?.description ?? '');
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (running && body.current) body.current.scrollTop = body.current.scrollHeight;
   });
+  const failed = e.subState === 'failed' || (!!e.isError && !placeholder(e.result));
+  const stopped = e.subState === 'stopped';
+  const finalText = e.subReport ?? (e.result != null && !placeholder(e.result) ? e.result : null);
   return (
-    <div className={`sa ${adversary ? 'adv' : ''} ${running ? 'run' : ''} ${e.isError ? 'err' : ''}`}>
+    <div className={`sa ${adversary ? 'adv' : ''} ${running ? 'run' : ''} ${failed ? 'err' : ''}`}>
       <button className="sa-head" onClick={() => setOpen(!shown)}>
         <span className="sa-ico">
           <Icon name={adversary ? 'swords' : 'agents'} size={13} />
@@ -164,6 +172,7 @@ function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean 
             </>
           ) : (
             <>
+              {failed ? 'failed · ' : stopped ? 'stopped · ' : ''}
               {tools} tool{tools === 1 ? '' : 's'}
               {e.subStart && e.subEnd ? ` · ${took(e.subEnd - e.subStart)}` : ''}
             </>
@@ -171,6 +180,7 @@ function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean 
           <Icon name={shown ? 'chevronUp' : 'chevronDown'} size={12} />
         </span>
       </button>
+      {running && e.subNow && <div className="sa-now">{e.subNow}</div>}
       {shown && (e.sub?.length ?? 0) > 0 && (
         <div className="sa-body" ref={body}>
           {e.sub!.map((x, i) =>
@@ -187,11 +197,11 @@ function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean 
           )}
         </div>
       )}
-      {e.result != null && (
+      {finalText && (
         <div className="sa-report">
           <div className="sa-report-h">{adversary ? 'What it found' : 'Its report'}</div>
           <div className="tx-md">
-            <Md text={report(e.result)} />
+            <Md text={report(finalText)} />
           </div>
         </div>
       )}
@@ -397,10 +407,10 @@ function StepBlock({
             )}
           </div>
         ) : (
-          node.durationMs != null &&
+          (node.finishedAt || node.durationMs != null) &&
           node.status !== 'error' && (
             <div className="tx-worked">
-              <span className="tx-star">✻</span> {node.status === 'stopped' ? 'Stopped after' : 'Worked for'} {took(node.durationMs)}
+              <span className="tx-star">✻</span> {node.status === 'stopped' ? 'Stopped after' : 'Worked for'} {took(node.finishedAt ? node.finishedAt - node.createdAt : node.durationMs!)}
             </div>
           )
         )}
@@ -558,6 +568,21 @@ export function AgentPane({
             hint: board.challenge ? 'on' : undefined,
             onClick: () => send({ type: 'updateBoard', id: board.id, patch: { challenge: !board.challenge } }),
           },
+        ]
+      : []),
+    ...(board
+      ? [
+          'sep' as const,
+          ...[{ name: 'adversary' }, ...(board.subagents ?? [])].map((a) => ({
+            label: `Ask ${a.name}…`,
+            icon: (a.name === 'adversary' ? 'swords' : 'agents') as 'swords' | 'agents',
+            onClick: () => {
+              composerInsert(`Have the ${a.name} sub-agent `);
+              setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
+            },
+          })),
+          { label: 'Sub-agents…', icon: 'settings' as const, hint: 'make your own', onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: board.id })) },
+          'sep' as const,
         ]
       : []),
     { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: menu?.x ?? 300, y: menu?.y ?? 80 }) },

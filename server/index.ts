@@ -470,6 +470,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('model' in p) board.model = typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : undefined;
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
       if ('challenge' in p) board.challenge = p.challenge === true || undefined;
+      if (Array.isArray(p.subagents))
+        board.subagents = (p.subagents as any[])
+          .filter((a) => a && typeof a.name === 'string' && /^[a-z0-9][a-z0-9-]{0,31}$/.test(a.name) && a.name !== 'adversary')
+          .slice(0, 12)
+          .map((a) => ({ name: a.name, description: String(a.description ?? '').slice(0, 400), prompt: String(a.prompt ?? '').slice(0, 6000), canEdit: a.canEdit === true }));
       if (p.learn && typeof p.learn === 'object') board.learn = { on: (p.learn as any).on !== false, level: (p.learn as any).level ?? 'growing' };
       if ('previewUrl' in p) {
         const u = typeof p.previewUrl === 'string' ? p.previewUrl.trim() : '';

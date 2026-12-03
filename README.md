@@ -91,6 +91,8 @@ When an agent hands work to a sub-agent, the sub-agent shows inside the agent's 
 
 Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It reads the change, checks each claim, runs the tests, tries nasty inputs, and reports what breaks, most serious first, with a verdict. It never edits files. Press **Challenge** on a pane to send it after what the agent just did, or turn on **Challenge every change** for a project.
 
+**Make your own sub-agents** per project from **Sub-agents…** in the project's or a pane's ⋯ menu: a name, when to use it, what it should do, and whether it may change files. Agents hand them work when the job fits, or pick **Ask <name>…** in a pane's ⋯ menu.
+
 ### Branching the code, not just the chat
 
 With **Separate copy per branch** (the default for git repos):

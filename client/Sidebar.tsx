@@ -9,7 +9,7 @@ import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { setPinned, useTabLayout } from './tabOrder.ts';
-import { liveSubagents } from './Pane.tsx';
+import { subagentsIn, subRunning } from './Pane.tsx';
 import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
 
@@ -124,7 +124,8 @@ export function Sidebar({
     const m = new Map<string, Extract<TurnEvent, { t: 'tool' }>[]>();
     for (const n of Object.values(nodes)) {
       if (!isTurn(n) || !isLive(n)) continue;
-      const subs = liveSubagents(n.events);
+      // Every sub-agent of a working agent stays listed, with how it's doing, until the agent is done.
+      const subs = subagentsIn(n.events);
       if (!subs.length) continue;
       const r = rootOf(nodes, n.id)?.id;
       if (r) m.set(r, [...(m.get(r) ?? []), ...subs]);
@@ -134,6 +135,7 @@ export function Sidebar({
 
   const boardMenu = (b: Board): MenuItem[] => [
     { label: 'Open', icon: 'folder', onClick: () => onBoard(b.id) },
+    { label: 'Sub-agents…', icon: 'agents', hint: `${(b.subagents?.length ?? 0) + 1}`, onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: b.id })) },
     { label: 'Project settings', icon: 'settings', onClick: () => onBoardSettings(b.id) },
     { label: 'Copy folder path', icon: 'copy', onClick: () => navigator.clipboard?.writeText(b.cwd).then(() => toast('Path copied'), () => toast('Could not copy', 'error')) },
   ];
@@ -274,11 +276,11 @@ export function Sidebar({
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
-                    <button key={e.id} className={`sb-sub ${k === 'adversary' ? 'adv' : ''}`} onClick={() => onPick(tipFrom(nodes, t.root.id))} title={String((e.input as any)?.description ?? '')}>
+                    <button key={e.id} className={`sb-sub ${k === 'adversary' ? 'adv' : ''} ${subRunning(e) ? 'run' : 'ended'}`} onClick={() => onPick(tipFrom(nodes, t.root.id))} title={String((e.input as any)?.description ?? '')}>
                       <span className="sb-elbow" />
                       <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
                       <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
-                      <span className="tx-spin sb-st" />
+                      {subRunning(e) ? <span className="tx-spin sb-st" /> : e.subState === 'failed' ? <Icon name="x" size={11} className="sb-sub-end err" /> : <Icon name="check" size={11} className="sb-sub-end" />}
                     </button>
                   );
                 })}

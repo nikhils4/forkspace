@@ -22,6 +22,7 @@ import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { AgentPane } from './Pane.tsx';
+import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
 import { ImportSessions } from './Import.tsx';
 import { LearnPanel } from './Teacher.tsx';
@@ -83,6 +84,13 @@ function Shell() {
   const [openId, setOpenIdRaw] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'boards' | 'learn' | 'import'>(null);
+  // "Sub-agents…" from a project or pane menu.
+  const [subFor, setSubFor] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setSubFor((e as CustomEvent<string>).detail);
+    addEventListener('forkspace:subagents', on);
+    return () => removeEventListener('forkspace:subagents', on);
+  }, []);
   // Desktop: the main area shows a board, or the Concepts page.
   const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work'>('board');
   const [learnPage, setLearnPage] = useState<'learn' | 'notes'>('learn');
@@ -583,6 +591,7 @@ function Shell() {
         />
       )}
       {sheet === 'board' && board && <BoardSettings board={board} onClose={() => setSheet(null)} />}
+      {subFor && store.boards.find((b) => b.id === subFor) && <SubagentsSheet board={store.boards.find((b) => b.id === subFor)!} onClose={() => setSubFor(null)} />}
       {sheet === 'import' && board && (
         <ImportSessions
           board={board}
