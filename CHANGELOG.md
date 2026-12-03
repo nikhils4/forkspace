@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.71.0
+
+- **The Update button stays readable.** While it works, its text and spinner keep the button's colours instead of fading to gray, and it shows each step
+- **Updates never fail silently.** A failure shows under the button, a stall says so with a way out, and every step goes to `~/.forkspace/server.log`
+- Install and build output can no longer make an update hang
+
 ## 0.70.0
 
 - **Every command is its own block in the terminal.** A line separates each command, and a bar beside it pulses while it runs, turns green when it works, and red with its exit code when it fails. Works with zsh and bash, after your own startup files; FORKSPACE_SHELL_INTEGRATION=0 turns it off
