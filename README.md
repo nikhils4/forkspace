@@ -170,7 +170,8 @@ Anything waiting on you glows amber, shows in the status bar, and adds a count t
 | `Enter` | Send (`Shift+Enter` for a new line) |
 | `/` or `r` | Focus the message box |
 | `⌘K` or `⌘P` | Search boards, branches, files and actions |
-| `1` `2` `3` `4` | Tasks, Canvas, Code, Map |
+| `1` `2` `3` `4` | Agent, Canvas, Code, Map |
+| `⌘\` | Show or hide the sidebar |
 | `←` `→` | Previous or next task tab |
 | `J` `K` | Next or previous step |
 | `T` | Tag the task you're reading |
@@ -184,7 +185,21 @@ Anything waiting on you glows amber, shows in the status bar, and adds a count t
 
 ## Settings
 
-In the app: **Appearance** (System, Light, Dark; also the sun and moon button in the sidebar), phone access and pairing, notifications, background mode, updates, and **Sign out others**.
+In the app: phone access and pairing, notifications, background mode, updates, and **Sign out others**.
+
+**Look and sound** sets the theme, accent colour, font, size and spacing, and the two sounds: one when an agent is ready (it finished while you were looking elsewhere) and one when it needs you. Each screen keeps its own choices, so your laptop can chime while your phone stays quiet.
+
+### Make it yours
+
+For anything else, edit `~/.forkspace/custom.css`. It loads after Forkspace's own styles and shows on every open screen the moment you save. The file starts with the colours and parts you can change. Or ask any agent: "make Forkspace warmer, with a wider sidebar". It knows where the file is and how to edit it.
+
+### What agents get from Forkspace
+
+Every agent runs with three skills from [`agent-plugin/`](agent-plugin):
+
+- **plain-language**: start with the result, short sentences, say what wasn't done, one clear question.
+- **check-your-work**: run the project's own checks, read the diff, report exactly what ran and what passed.
+- **forkspace-look**: change how Forkspace looks by editing `custom.css`, and nothing else.
 
 Environment variables:
 

@@ -14,7 +14,7 @@ const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** Package root: the folder with Forkspace's package.json (server/ in dev, build/server/ when built). */
-const ROOT = (() => {
+export const ROOT = (() => {
   let dir = HERE;
   for (let i = 0; i < 4; i++) {
     const pkg = path.join(dir, 'package.json');

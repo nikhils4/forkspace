@@ -31,10 +31,10 @@ import { placeFor, placement } from './layout.ts';
 import { useInstall } from './pwa.ts';
 import { Palette, type PaletteItem } from './Palette.tsx';
 import { Settings, settingsTab } from './Settings.tsx';
-import { request, send, toast, useStore } from './store.ts';
+import { dismissToast, request, send, toast, useStore } from './store.ts';
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
-import { clearReady, useReady, useWatchFinishes } from './review.ts';
+import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
 import { Segmented, Sheet, useIsMobile } from './ui.tsx';
 
 type View = 'chat' | 'canvas' | 'code' | 'map';
@@ -224,6 +224,22 @@ function Shell() {
     },
     [store.nodes, mobile],
   );
+
+  // Finished or needs you: say so where you'll see it, with a way to go straight there.
+  useEffect(() => {
+    setAttentionHandler((news) => {
+      for (const a of news.slice(0, 3)) {
+        const n = store.nodes[a.id];
+        if (!n || !isTurn(n)) continue;
+        const title = rootOf(store.nodes, n.id)?.title || n.prompt;
+        const short = title.length > 46 ? `${title.slice(0, 45)}…` : title;
+        const text = a.kind === 'needs' ? `Needs you: ${short}` : a.kind === 'failed' ? `Stopped with an error: ${short}` : `Ready: ${short}`;
+        toast(text, a.kind === 'needs' ? 'needs' : a.kind === 'failed' ? 'error' : 'ready', { label: 'Open', run: () => goTo(n) });
+      }
+    });
+  }, [store.nodes, goTo]);
+  // The step you're reading: finishing while you watch it isn't news.
+  useEffect(() => void setLooking(openId), [openId]);
 
   /** Go to exactly this card (a branch's latest step), without following newer forks. */
   const goExact = useCallback((t: TurnNode) => {
@@ -816,6 +832,7 @@ function Shell() {
         onBoardSettings={() => setSheet('board')}
         sidebarHidden={!railOpen}
         onShowSidebar={() => setRailOpen(true)}
+        onPick={openTip}
         extra={
           <>
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />
@@ -1013,8 +1030,20 @@ function Toasts() {
   return (
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.level}`}>
-          {t.text}
+        <div key={t.id} className={`toast ${t.level} ${t.action ? 'has-action' : ''}`}>
+          {(t.level === 'ready' || t.level === 'needs') && <span className={`toast-dot ${t.level}`} />}
+          <span className="toast-text">{t.text}</span>
+          {t.action && (
+            <button
+              className="toast-act"
+              onClick={() => {
+                t.action!.run();
+                dismissToast(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>

@@ -8,6 +8,7 @@ import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts'
 import { send, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
+import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
 
@@ -466,6 +467,7 @@ export function Dock({
   onBoardSettings,
   sidebarHidden,
   onShowSidebar,
+  onPick,
   extra,
 }: {
   board: Board | null;
@@ -477,6 +479,7 @@ export function Dock({
   onBoardSettings: () => void;
   sidebarHidden: boolean;
   onShowSidebar: () => void;
+  onPick: (tip: TurnNode) => void;
   extra?: ReactNode;
 }) {
   const { nodes, connected } = useStore();
@@ -495,13 +498,13 @@ export function Dock({
           <Icon name="sidebar" size={13} />
         </button>
       )}
-      <span className="dock-item" title={connected ? 'Connected' : 'Reconnecting'}>
+      <span className="dock-txt" title={connected ? 'Connected' : 'Reconnecting'}>
         <span className={`conn ${connected ? 'on' : ''}`} /> This computer
       </span>
       {board && (
         <>
           <span className="dock-dot">·</span>
-          <span className="dock-item mono" title={board.cwd}>
+          <span className="dock-txt mono" title={board.cwd}>
             {board.name}
           </span>
         </>
@@ -512,11 +515,7 @@ export function Dock({
         </button>
       )}
       <span className="dock-dot">·</span>
-      <button className={`dock-btn dock-agents ${waiting.length ? 'warn' : ''}`} onClick={(e) => agents.length && at(e, agentItems())} disabled={!agents.length}>
-        {agents.length > 0 && <span className="dock-pulse" />}
-        {agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'}` : 'No agents running'}
-        {waiting.length > 0 && <b>· {waiting.length} need{waiting.length === 1 ? 's' : ''} you</b>}
-      </button>
+      <DockStates onPick={onPick} />
       <span className="spacer" />
       {extra}
       <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} title="Terminal (Ctrl+`)">
@@ -526,5 +525,24 @@ export function Dock({
         <kbd>⌘K</kbd> commands
       </button>
     </footer>
+  );
+}
+
+/** The status line's count of agents by state; each one opens the first agent in it. */
+function DockStates({ onPick }: { onPick: (tip: TurnNode) => void }) {
+  const { nodes } = useStore();
+  const rows = useAgentRows();
+  if (!rows.length) return <span className="dock-txt">No agents running</span>;
+  const shown = (['needs', 'failed', 'ready', 'working'] as AgentState[]).map((st) => [st, rows.filter((t) => t.state === st)] as const).filter(([, l]) => l.length);
+  return (
+    <>
+      {shown.map(([st, list]) => (
+        <button key={st} className={`dock-btn dock-state st-${st}`} onClick={() => onPick(tipFrom(nodes, list[0].root.id))} title={list.map((t) => t.title).join('\n')}>
+          <span className="dock-state-dot" />
+          {list.length} {st === 'needs' ? (list.length === 1 ? 'needs you' : 'need you') : STATE_LABEL[st].toLowerCase()}
+        </button>
+      ))}
+      {!shown.length && <span className="dock-txt">{rows.length} idle</span>}
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { CanvasNode } from '../shared/types.ts';
+import { playSound } from './sound.ts';
 import { isLive, isTurn } from './tree.ts';
 
 // Cards that finished while you weren't looking: "Ready for review" until you click the card,
@@ -36,24 +37,50 @@ export const clearReady = (id: string | null | undefined) => {
   save(next);
 };
 
+// The step on screen right now, so finishing while you watch it isn't news.
+let looking: string | null = null;
+export const setLooking = (id: string | null) => (looking = id);
+const seen = (id: string) => looking === id && document.visibilityState === 'visible' && document.hasFocus();
+
+/** Something worth telling you about: it finished, or it needs you. The app shows it and chimes. */
+export type Attention = { id: string; kind: 'done' | 'failed' | 'needs' };
+let onAttention: (a: Attention[]) => void = () => {};
+export const setAttentionHandler = (fn: (a: Attention[]) => void) => (onAttention = fn);
+
 /** Watches every card: working → done (or failed) marks it ready; a new step from it, or deleting it, clears it. */
 export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: boolean) {
   const wasLive = useRef<Set<string> | null>(null);
+  const wasWaiting = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!loaded) return;
     const live = new Set<string>();
+    const waiting = new Set<string>();
     const next = new Set(ready);
+    const news: Attention[] = [];
     for (const n of Object.values(nodes)) {
       if (!isTurn(n)) continue;
+      if (n.status === 'waiting') {
+        waiting.add(n.id);
+        if (wasWaiting.current && !wasWaiting.current.has(n.id)) news.push({ id: n.id, kind: 'needs' });
+      }
       if (isLive(n)) {
         live.add(n.id);
         // You gave it something next: the step it grew from no longer waits for you.
         if (n.parentId) next.delete(n.parentId);
         next.delete(n.id);
-      } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) next.add(n.id);
+      } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) {
+        if (seen(n.id)) continue;
+        next.add(n.id);
+        news.push({ id: n.id, kind: n.status === 'error' ? 'failed' : 'done' });
+      }
     }
     for (const id of next) if (!nodes[id]) next.delete(id);
     wasLive.current = live;
+    wasWaiting.current = waiting;
     if (next.size !== ready.size || [...next].some((id) => !ready.has(id))) save(next);
+    if (news.length) {
+      playSound(news.some((x) => x.kind === 'needs') ? 'needs' : 'done');
+      onAttention(news);
+    }
   }, [nodes, loaded]);
 }

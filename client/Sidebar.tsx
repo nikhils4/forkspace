@@ -6,7 +6,8 @@ import { useReady } from './review.ts';
 import { threadsOf, type ThreadRow } from './status.ts';
 import { send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
-import { isFinished, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
+import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
+import { isTurn } from './tree.ts';
 
 // The left rail: your projects, then every agent across them, grouped by project. Click an agent
 // to read it, wherever it lives. Pages and settings sit at the bottom.
@@ -33,6 +34,31 @@ const folder = (b: Board) => {
 };
 
 type Page = 'board' | 'concepts' | 'notes' | 'work';
+
+/** Where an agent stands, most urgent first: it needs you, it failed, it finished and you haven't
+ * looked, it's working, or it's resting. */
+export type AgentState = 'needs' | 'failed' | 'ready' | 'working' | 'idle';
+export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'idle'];
+export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', working: 'Working', idle: 'Idle' };
+export type AgentRow = ThreadRow & { state: AgentState };
+
+/** Every open agent on every project, with its state, most urgent first. */
+export function useAgentRows(): AgentRow[] {
+  const { nodes, branches, boards } = useStore();
+  const ready = useReady();
+  return useMemo(() => {
+    const readyRoots = new Set<string>();
+    for (const id of ready) if (isTurn(nodes[id])) readyRoots.add(rootOf(nodes, id)?.id ?? '');
+    return threadsOf(nodes, branches, boards, ready)
+      .filter((t) => !isFinished(t) && t.root.boardId)
+      .map((t): AgentRow => {
+        const k = statusKind(t);
+        const state: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : 'idle';
+        return { ...t, state };
+      })
+      .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.at - a.at);
+  }, [nodes, branches, boards, ready]);
+}
 
 export function Sidebar({
   board,
@@ -66,29 +92,20 @@ export function Sidebar({
   onCollapse: () => void;
 }) {
   useTick();
-  const { nodes, branches, boards } = useStore();
-  const ready = useReady();
-  const all = useMemo(() => threadsOf(nodes, branches, boards, ready), [nodes, branches, boards, ready]);
+  const { nodes, boards } = useStore();
+  const rows = useAgentRows();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
-  const byBoard = new Map<string, ThreadRow[]>();
-  for (const t of all) {
-    if (isFinished(t) || !t.root.boardId) continue;
-    byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
-  }
-  const needs = (t: ThreadRow) => statusKind(t) === 'needs';
-  const working = (t: ThreadRow) => statusKind(t) === 'working';
-  // Needs you first, then working, then the rest; newest first within each.
-  const rank = (t: ThreadRow) => (needs(t) ? 0 : working(t) ? 1 : 2);
-  for (const list of byBoard.values()) list.sort((a, b) => rank(a) - rank(b) || b.at - a.at);
-  const totalNeeds = [...byBoard.values()].flat().filter(needs).length;
+  const byBoard = new Map<string, AgentRow[]>();
+  for (const t of rows) byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
+  const count = (st: AgentState) => rows.filter((t) => t.state === st).length;
 
   const boardMenu = (b: Board): MenuItem[] => [
     { label: 'Open', icon: 'folder', onClick: () => onBoard(b.id) },
     { label: 'Project settings', icon: 'settings', onClick: () => onBoardSettings(b.id) },
     { label: 'Copy folder path', icon: 'copy', onClick: () => navigator.clipboard?.writeText(b.cwd).then(() => toast('Path copied'), () => toast('Could not copy', 'error')) },
   ];
-  const agentMenu = (t: ThreadRow): MenuItem[] => [
+  const agentMenu = (t: AgentRow): MenuItem[] => [
     { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
     { label: 'Mark done', icon: 'check', onClick: () => send({ type: 'setCompleted', nodeId: t.root.id, completed: true }) },
     { label: 'Discard', icon: 'trash', danger: true, onClick: () => (send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true }), toast('Discarded. It’s in History.')) },
@@ -129,8 +146,9 @@ export function Sidebar({
       <div className="sb-boards">
         {boards.map((b) => {
           const list = byBoard.get(b.id) ?? [];
-          const n = list.filter(needs).length;
-          const w = list.filter(working).length;
+          const n = list.filter((t) => t.state === 'needs').length;
+          const r = list.filter((t) => t.state === 'ready').length;
+          const w = list.filter((t) => t.state === 'working').length;
           return (
             <button
               key={b.id}
@@ -144,7 +162,7 @@ export function Sidebar({
               </span>
               <span className="sb-name ellipsis">{b.name}</span>
               <span className="sb-meta ellipsis">{folder(b).toLowerCase() === b.name.toLowerCase() ? '' : folder(b)}</span>
-              {n > 0 ? <span className="sb-needs">Needs you</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}
+              {n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}
             </button>
           );
         })}
@@ -157,7 +175,9 @@ export function Sidebar({
 
       <div className="sb-sec">
         <span>
-          Agents{totalNeeds > 0 && <em className="sb-sec-needs">{totalNeeds}</em>}
+          Agents
+          {count('needs') > 0 && <em className="sb-sec-n needs" title="Need you">{count('needs')}</em>}
+          {count('ready') > 0 && <em className="sb-sec-n ready" title="Ready for you to look at">{count('ready')}</em>}
         </span>
         <button className="sb-icon sm" onClick={onNew} title="New agent (N)" aria-label="New agent" disabled={!board}>
           <Icon name="plus" size={13} />
@@ -173,14 +193,14 @@ export function Sidebar({
               return (
                 <button
                   key={t.root.id}
-                  className={`sb-agent ${on ? 'on' : ''} k-${kind}`}
+                  className={`sb-agent ${on ? 'on' : ''} st-${t.state}`}
                   onClick={() => onPick(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => at(e, agentMenu(t))}
-                  title={`${t.title}\n${t.now}`}
+                  title={`${t.title}\n${STATE_LABEL[t.state]}${t.now ? ` · ${t.now}` : ''}`}
                 >
-                  <StatusIcon kind={kind} size={12} />
+                  {t.state === 'ready' ? <span className="sb-ready-dot" /> : <StatusIcon kind={kind} size={12} />}
                   <span className="sb-agent-t ellipsis">{t.title}</span>
-                  {kind === 'needs' ? <span className="sb-needs">Needs you</span> : <span className="sb-age">{age(t.at)}</span>}
+                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' ? <span className={`sb-pill ${t.state}`}>{STATE_LABEL[t.state]}</span> : <span className="sb-age">{age(t.at)}</span>}
                 </button>
               );
             })}

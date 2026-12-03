@@ -8,6 +8,9 @@ import { Switch } from './ui.tsx';
 import { UpdateSection } from './Updates.tsx';
 import { StartCommand } from './Gate.tsx';
 import { setTheme, useTheme, type Theme } from './theme.ts';
+import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type FontChoice } from './look.ts';
+import { TONES, playTone, setSoundPrefs, useSoundPrefs, type SoundKind, type Tone } from './sound.ts';
+import { useStore } from './store.ts';
 import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
@@ -250,6 +253,169 @@ function Appearance() {
   );
 }
 
+/** Accent, font, size and spacing, for this screen. */
+function LookSection() {
+  const look = useLook();
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="sun" size={16} /> Colour and type
+      </h3>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Accent</b>
+          <span>Links, focus and what's selected.</span>
+        </div>
+        <div className="acc-swatches" role="radiogroup" aria-label="Accent">
+          {ACCENTS.map((a) => (
+            <button
+              key={a.label}
+              role="radio"
+              aria-checked={look.accent === a.value}
+              className={`acc-swatch ${look.accent === a.value ? 'on' : ''}`}
+              style={{ background: a.value ?? '#6e9bff' }}
+              title={a.label}
+              aria-label={a.label}
+              onClick={() => setLook({ accent: a.value })}
+            />
+          ))}
+          <label className="acc-swatch custom" title="Pick any colour">
+            <input type="color" value={look.accent ?? '#6e9bff'} onChange={(e) => setLook({ accent: e.target.value })} aria-label="Pick any colour" />
+          </label>
+        </div>
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Font</b>
+          <span>Commands and code always stay mono.</span>
+        </div>
+        <Segmented<FontChoice> value={look.font} onChange={(font) => setLook({ font })} options={FONTS.map((f) => ({ value: f.value, label: f.label }))} />
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Size</b>
+          <span>Everything in Forkspace, bigger or smaller.</span>
+        </div>
+        <Segmented<string> value={String(look.size)} onChange={(v) => setLook({ size: Number(v) })} options={SIZES.map((z) => ({ value: String(z), label: `${Math.round(z * 100)}%` }))} />
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Spacing</b>
+          <span>Compact fits more agents and tabs on screen.</span>
+        </div>
+        <Segmented<Density>
+          value={look.density}
+          onChange={(density) => setLook({ density })}
+          options={[
+            { value: 'comfortable', label: 'Comfortable' },
+            { value: 'compact', label: 'Compact' },
+          ]}
+        />
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
+          <span>Saved in this browser, so each screen can look its own way.</span>
+        </div>
+        <button className="btn sm ghost" onClick={resetLook}>
+          Reset
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** A chime when an agent finishes while you're away from it, and another when it needs you. */
+function SoundSection() {
+  const p = useSoundPrefs();
+  const row = (kind: SoundKind, title: string, hint: string) => (
+    <div className="setting-row">
+      <div className="setting-text">
+        <b>{title}</b>
+        <span>{hint}</span>
+      </div>
+      <div className="sound-pick">
+        <select value={p[kind]} onChange={(e) => (setSoundPrefs({ [kind]: e.target.value as Tone }), playTone(e.target.value as Tone, kind))} disabled={!p.enabled} aria-label={title}>
+          {TONES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+        <button className="btn sm" onClick={() => playTone(p[kind], kind)} disabled={!p.enabled || p[kind] === 'off'} title="Play it">
+          <Icon name="play" size={11} /> Play
+        </button>
+      </div>
+    </div>
+  );
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="bell" size={16} /> Sounds
+      </h3>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Play sounds</b>
+          <span>Only for agents you aren't looking at. Several at once make one sound.</span>
+        </div>
+        <Switch on={p.enabled} onChange={(enabled) => setSoundPrefs({ enabled })} />
+      </div>
+      {row('done', 'When an agent is ready', 'It finished, or stopped with an error.')}
+      {row('needs', 'When an agent needs you', 'It is waiting for your answer or your OK.')}
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Volume</b>
+        </div>
+        <input
+          className="volume"
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={p.volume}
+          disabled={!p.enabled}
+          onChange={(e) => setSoundPrefs({ volume: Number(e.target.value) })}
+          onPointerUp={() => playTone(p.done, 'done')}
+          aria-label="Volume"
+        />
+      </div>
+    </section>
+  );
+}
+
+/** Your own stylesheet, and how to have an agent change the look for you. */
+function CustomCssSection() {
+  const { home } = useStore();
+  const file = `${home || '~/.forkspace'}/custom.css`;
+  const ask = `Change how Forkspace looks: edit ${file}. Make it warmer, with a bigger sidebar.`;
+  const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast('Could not copy', 'error'));
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="code" size={16} /> Your own styles
+      </h3>
+      <p className="faint">
+        Anything else lives in one file. It loads after Forkspace's own styles, on every screen, and shows the moment it's saved. Easiest: ask an agent in any project to change it for you. It knows how.
+      </p>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b className="mono-path">{file}</b>
+        </div>
+        <button className="btn sm" onClick={() => copy(file, 'Path')}>
+          <Icon name="copy" size={12} /> Copy path
+        </button>
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
+          <span>Try asking an agent: “Make Forkspace warmer, with a bigger sidebar.”</span>
+        </div>
+        <button className="btn sm" onClick={() => copy(ask, 'Prompt')}>
+          <Icon name="copy" size={12} /> Copy prompt
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** Whether dictation is transcribed by Whisper on this Mac, or only by the browser. */
 function Dictation() {
   const [st, setSt] = useState<{ state: 'ready' | 'downloading' | 'missing'; progress?: number; need?: string[]; error?: string } | null>(null);
@@ -350,9 +516,10 @@ function AlwaysOn() {
   );
 }
 
-type Tab = 'general' | 'phone' | 'updates' | 'help';
+type Tab = 'general' | 'look' | 'phone' | 'updates' | 'help';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'general', label: 'General' },
+  { value: 'look', label: 'Look and sound' },
   { value: 'phone', label: 'Phone' },
   { value: 'updates', label: 'Updates' },
   { value: 'help', label: 'Help' },
@@ -391,9 +558,17 @@ export function Settings() {
         <Segmented<Tab> value={tab} onChange={pick} options={TABS} />
       </div>
 
-      {tab === 'general' && (
+      {tab === 'look' && (
         <>
           <Appearance />
+          <LookSection />
+          <SoundSection />
+          <CustomCssSection />
+        </>
+      )}
+
+      {tab === 'general' && (
+        <>
           <section className="card-section">
             <h3>
               <Icon name="bell" size={16} /> This device

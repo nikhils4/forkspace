@@ -478,7 +478,9 @@ export type ServerMsg =
   | { type: 'node'; node: CanvasNode }
   | { type: 'nodesDeleted'; ids: string[] }
   | { type: 'reply'; reqId: string; ok: boolean; error?: string; data?: unknown }
-  | { type: 'toast'; level: 'info' | 'error'; text: string };
+  | { type: 'toast'; level: 'info' | 'error'; text: string }
+  /** ~/.forkspace/custom.css was saved: load it again. */
+  | { type: 'customCss'; at: number };
 
 export interface ChangedFile {
   path: string;

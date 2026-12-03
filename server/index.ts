@@ -29,6 +29,7 @@ import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, noteAfterStep, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './github.ts';
+import { ensureCustomCss, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
 
 const PORT = Number(process.env.PORT || 4747);
@@ -61,6 +62,11 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ token: getToken() }));
+    return;
+  }
+  if (url.pathname === '/custom.css') {
+    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(readCustomCss());
     return;
   }
   if (url.pathname === '/api/check') {
@@ -336,6 +342,8 @@ function broadcast(msg: ServerMsg) {
   for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
 }
 setEmitter(broadcast);
+ensureCustomCss();
+watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
 setPrEmit(broadcast);
 startPrWatch();

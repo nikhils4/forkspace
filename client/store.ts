@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { loadCustomCss } from './look.ts';
 import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'pairing' | 'ok' | 'unreachable';
@@ -14,7 +15,7 @@ export interface Snapshot {
   nodes: Record<string, CanvasNode>;
   /** Thread notes kept in Concepts. */
   concepts: ConceptDoc[];
-  toasts: { id: number; level: 'info' | 'error'; text: string }[];
+  toasts: { id: number; level: 'info' | 'error' | 'ready' | 'needs'; text: string; action?: { label: string; run: () => void } }[];
   /** Live progress of an update started from this or another device. */
   update?: { stage: string; done?: boolean; error?: string };
 }
@@ -66,11 +67,13 @@ export const isLocalPage = () => ['localhost', '127.0.0.1', '[::1]'].includes(lo
 
 // ---- toasts ----
 let toastId = 0;
-export function toast(text: string, level: 'info' | 'error' = 'info') {
+export function toast(text: string, level: 'info' | 'error' | 'ready' | 'needs' = 'info', action?: { label: string; run: () => void }) {
   const id = ++toastId;
-  set({ toasts: [...snap.toasts, { id, level, text }] });
-  setTimeout(() => set({ toasts: snap.toasts.filter((t) => t.id !== id) }), level === 'error' ? 6000 : 3000);
+  // At most four at once: the oldest goes.
+  set({ toasts: [...snap.toasts.slice(-3), { id, level, text, action }] });
+  setTimeout(() => set({ toasts: snap.toasts.filter((t) => t.id !== id) }), level === 'error' || action ? 7000 : 3000);
 }
+export const dismissToast = (id: number) => set({ toasts: snap.toasts.filter((t) => t.id !== id) });
 
 // ---- socket ----
 let ws: WebSocket | null = null;
@@ -100,6 +103,9 @@ let backoff = 500;
 
 function onMessage(msg: ServerMsg) {
   switch (msg.type) {
+    case 'customCss':
+      loadCustomCss(msg.at);
+      return;
     case 'state':
       // A different build after reconnecting means Forkspace was updated: load the new app.
       if (build && msg.build && build !== msg.build) {

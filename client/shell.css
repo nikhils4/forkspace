@@ -491,25 +491,25 @@ body {
   font-size: 11.5px;
   color: var(--text-3);
 }
-.dock-item {
+.dock-txt {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 0 4px;
   white-space: nowrap;
 }
-.dock-item.mono {
+.dock-txt.mono {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--text-2);
 }
-.dock-item .conn {
+.dock-txt .conn {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--text-3);
 }
-.dock-item .conn.on {
+.dock-txt .conn.on {
   background: var(--ok);
 }
 .dock-dot {
@@ -637,4 +637,278 @@ code {
   .rd-stage {
     display: none !important;
   }
+}
+
+/* ---------- where each agent stands: needs you, failed, ready, working, idle ---------- */
+:root {
+  --ready: #6e9bff;
+  --ready-soft: rgba(110, 155, 255, 0.13);
+}
+:root[data-resolved='light'] {
+  --ready: #2f63d6;
+  --ready-soft: rgba(47, 99, 214, 0.09);
+}
+.sb-pill {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sb-pill.needs {
+  background: var(--warn-soft);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 24%, transparent);
+}
+.sb-pill.ready {
+  background: var(--ready-soft);
+  color: var(--ready);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ready) 24%, transparent);
+}
+.sb-pill.failed {
+  background: var(--err-soft);
+  color: var(--err);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 24%, transparent);
+}
+.sb-ready-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.sb-ready-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ready);
+  box-shadow: 0 0 0 3px var(--ready-soft);
+}
+/* Rows that want you stand out; rows that don't step back. */
+.sb-agent.st-needs .sb-agent-t,
+.sb-agent.st-ready .sb-agent-t,
+.sb-agent.st-failed .sb-agent-t {
+  color: var(--text);
+  font-weight: 500;
+}
+.sb-agent.st-idle .sb-agent-t {
+  color: var(--text-3);
+}
+.sb-agent.st-idle:hover .sb-agent-t,
+.sb-agent.st-idle.on .sb-agent-t {
+  color: var(--text);
+}
+.sb-agent.st-needs {
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.sb-agent.st-needs:hover,
+.sb-agent.st-needs.on {
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+}
+.sb-sec-n {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+.sb-sec-n.needs {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.sb-sec-n.ready {
+  background: var(--ready-soft);
+  color: var(--ready);
+}
+
+/* The status line's counts. */
+.dock .dock-state {
+  gap: 6px;
+}
+.dock-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.dock-state.st-needs {
+  color: var(--warn);
+}
+.dock-state.st-needs .dock-state-dot {
+  background: var(--warn);
+  animation: dock-pulse 1.4s ease-in-out infinite;
+}
+.dock-state.st-failed {
+  color: var(--err);
+}
+.dock-state.st-failed .dock-state-dot {
+  background: var(--err);
+}
+.dock-state.st-ready {
+  color: var(--ready);
+}
+.dock-state.st-ready .dock-state-dot {
+  background: var(--ready);
+}
+.dock-state.st-working .dock-state-dot {
+  background: var(--ok);
+  animation: dock-pulse 1.6s ease-in-out infinite;
+}
+
+/* ---------- toasts: bottom right, with a way to go there ---------- */
+.app.ws .toasts {
+  left: auto;
+  right: 16px;
+  bottom: 40px;
+  transform: none;
+  align-items: flex-end;
+  width: min(380px, calc(100vw - 32px));
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  text-align: left;
+  background: var(--surface-2);
+  border-color: var(--border-2);
+}
+.toast.has-action {
+  pointer-events: auto;
+  padding: 7px 7px 7px 12px;
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+.toast-dot.ready {
+  background: var(--ready);
+  box-shadow: 0 0 0 3px var(--ready-soft);
+}
+.toast-dot.needs {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+.toast-act {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--text);
+  color: var(--bg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.toast-act:hover {
+  background: color-mix(in srgb, var(--text) 86%, var(--bg));
+}
+
+/* ---------- settings: look and sound ---------- */
+.acc-swatches {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.acc-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+  position: relative;
+}
+.acc-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--text);
+}
+.acc-swatch.custom {
+  background: conic-gradient(#e0605a, #e8912a, #3fb67f, #3aa9c9, #6e9bff, #c26ad8, #e0605a);
+  overflow: hidden;
+}
+.acc-swatch.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sound-pick {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sound-pick select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.volume {
+  width: 160px;
+  accent-color: var(--accent);
+}
+.mono-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  word-break: break-all;
+}
+
+/* ---------- compact spacing ---------- */
+:root[data-density='compact'] .sb-board {
+  height: 26px;
+}
+:root[data-density='compact'] .sb-agent,
+:root[data-density='compact'] .sb-link {
+  height: 24px;
+}
+:root[data-density='compact'] .sb-sec {
+  padding-top: 10px;
+}
+:root[data-density='compact'] .tk-bar {
+  height: 36px;
+}
+:root[data-density='compact'] .tk-bar .tk,
+:root[data-density='compact'] .tk-bar .tk.on,
+:root[data-density='compact'] .tk-bar .tk-new {
+  height: 24px;
+}
+:root[data-density='compact'] .rd-head {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.toast {
+  max-width: 100%;
+}
+/* Errors can be long: wrap to three lines instead of running off the screen. */
+.toast.error .toast-text {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
 }

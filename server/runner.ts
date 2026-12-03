@@ -10,6 +10,19 @@ import { archiveNote } from './threadnotes.ts';
 import { capture } from './shots.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
+import { ROOT } from './updater.ts';
+import { CUSTOM_CSS } from './look.ts';
+import fs from 'node:fs';
+
+// Skills every agent gets from Forkspace (plain language, checking its work, restyling
+// Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
+const PLUGIN_DIR = path.join(ROOT, 'agent-plugin');
+const plugins = fs.existsSync(path.join(PLUGIN_DIR, '.claude-plugin', 'plugin.json')) ? [{ type: 'local' as const, path: PLUGIN_DIR, skipMcpDiscovery: true }] : [];
+const FORKSPACE_NOTES = `
+
+# Working in Forkspace
+The person reads your messages in Forkspace, often while other agents run. Before you write to them, follow the forkspace:plain-language skill. Before you say a task is done or fixed, follow the forkspace:check-your-work skill.
+Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspace looks, follow the forkspace:forkspace-look skill.`;
 
 type Emit = (msg: import('../shared/types.ts').ServerMsg) => void;
 let emit: Emit = () => {};
@@ -226,8 +239,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES },
       hooks: safetyHooks,
+      plugins,
       model: board.model || undefined,
       // A level the model doesn't take is lowered to the nearest one it does (Claude Code does this).
       ...(board.effort ? { effort: board.effort } : {}),

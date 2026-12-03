@@ -14,6 +14,9 @@ export function getTheme(): Theme {
 }
 
 const listeners = new Set<(t: Theme) => void>();
+try {
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => getTheme() === 'system' && applyTheme('system'));
+} catch {}
 
 /** Apply before first paint (called from main.tsx) and whenever it changes. */
 export function applyTheme(t: Theme = getTheme()) {
@@ -21,6 +24,8 @@ export function applyTheme(t: Theme = getTheme()) {
   if (t === 'system') delete el.dataset.theme;
   else el.dataset.theme = t;
   const dark = t === 'dark' || t === 'terminal' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  // For your own styles: which one is showing, whatever picked it.
+  el.dataset.resolved = dark ? 'dark' : 'light';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', t === 'terminal' ? '#030603' : dark ? '#0b0c10' : '#f6f6f8'));
 }
 
