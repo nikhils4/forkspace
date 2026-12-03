@@ -11,6 +11,7 @@ import { setTheme, useTheme, type Theme } from './theme.ts';
 import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type FontChoice } from './look.ts';
 import { TONES, playTone, setSoundPrefs, useSoundPrefs, type SoundKind, type Tone } from './sound.ts';
 import { useStore } from './store.ts';
+import { ConnectionsSection } from './Connections.tsx';
 import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
@@ -516,9 +517,10 @@ function AlwaysOn() {
   );
 }
 
-type Tab = 'general' | 'look' | 'phone' | 'updates' | 'help';
+type Tab = 'general' | 'connections' | 'look' | 'phone' | 'updates' | 'help';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'general', label: 'General' },
+  { value: 'connections', label: 'Connections' },
   { value: 'look', label: 'Look and sound' },
   { value: 'phone', label: 'Phone' },
   { value: 'updates', label: 'Updates' },
@@ -557,6 +559,8 @@ export function Settings() {
       <div className="settings-tabs">
         <Segmented<Tab> value={tab} onChange={pick} options={TABS} />
       </div>
+
+      {tab === 'connections' && <ConnectionsSection />}
 
       {tab === 'look' && (
         <>

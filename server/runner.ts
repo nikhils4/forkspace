@@ -54,6 +54,8 @@ const FORKSPACE_NOTES = `
 
 # Working in Forkspace
 The person reads your messages in Forkspace, often while other agents run. Before you write to them, follow the forkspace:plain-language skill. Before you say a task is done or fixed, follow the forkspace:check-your-work skill.
+Reading GitHub: use the gh command line, which is signed in. For a pull request's conversation run \`gh pr view <number> --comments\`; for review comments on code run \`gh api repos/{owner}/{repo}/pulls/<number>/comments\`; for reviews use \`gh pr view <number> --json reviews,comments\`. Don't report GitHub as unreachable without trying gh.
+Connected services (Linear, Gmail and others) appear as mcp__ tools. If one you need isn't among your tools, say which service isn't connected and that the user can connect it (Forkspace Settings, Connections); don't call it a broken connection.
 Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspace looks, follow the forkspace:forkspace-look skill.`;
 
 type Emit = (msg: import('../shared/types.ts').ServerMsg) => void;
@@ -226,7 +228,23 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   // Streamed input stays open until the answer arrives, so permission prompts keep working.
   let release = () => {};
   const finished = new Promise<void>((res) => (release = res));
+  // The first message waits (a few seconds at most) for the agent's connections (claude.ai
+  // connectors like Linear or Gmail, MCP servers) to finish connecting, so its tools are there
+  // from the start instead of the agent deciding they're broken.
+  let qRef: { mcpServerStatus: () => Promise<any[]> } | null = null;
+  async function connectionsReady() {
+    const start = Date.now();
+    while (Date.now() - start < 6000) {
+      await new Promise((r) => setTimeout(r, 250));
+      const list = await qRef?.mcpServerStatus().catch(() => null);
+      if (!list) continue;
+      const pending = list.some((x: any) => x.status === 'pending');
+      const connectors = list.some((x: any) => x.scope === 'claudeai');
+      if (!pending && (connectors || Date.now() - start > 2500)) return;
+    }
+  }
   async function* withImages() {
+    await connectionsReady();
     yield { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content: [...inline, { type: 'text' as const, text: promptText }] } };
     await finished;
   }
@@ -257,7 +275,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     });
 
   const q = query({
-    prompt: inline.length ? (withImages() as any) : promptText,
+    prompt: withImages() as any,
     options: {
       cwd: branch.cwd,
       ...(onDisk.length ? { additionalDirectories: [...new Set(onDisk.map((f) => path.dirname(f)))] } : {}),
@@ -284,11 +302,20 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     },
   });
 
+  qRef = q as any;
+  // Background sub-agents keep a run going after its first answer: the input stays open until
+  // every one of them has reported back and the agent has answered again.
+  const background = new Set<string>();
   try {
     for await (const msg of q) {
       handle(node, msg as any);
-      // The answer is in: close the image input so the run can end.
-      if ((msg as any).type === 'result') release();
+      const m = msg as any;
+      if (m.type === 'system') {
+        if (m.subtype === 'task_started' && m.is_backgrounded === true) background.add(m.task_id);
+        if (m.subtype === 'task_updated' && m.patch?.is_backgrounded === true) background.add(m.task_id);
+        if (m.subtype === 'task_notification' || (m.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(m.patch?.status))) background.delete(m.task_id);
+      }
+      if (m.type === 'result' && background.size === 0) release();
     }
     if (node.status !== 'error') node.status = r.abort.signal.aborted ? 'stopped' : 'done';
   } catch (err: any) {

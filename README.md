@@ -89,6 +89,10 @@ Each project has a teacher. It reads the real code (it can't change anything) an
 
 Reading something while you want the agent to go on with something else? Pick **Work on this in parallel…** in the pane's ⋯ menu (or the split icon on any step). What you send starts a new branch in a pane beside; your pane stays held at the step you were reading, marked **Held**, until you click **follow latest**. When the branch has a pull request with comments or failing checks, **Fix PR items in parallel** in the pane header sends them to the agent the same way. If you scroll up to read, new output never pulls you down; **Latest** takes you there.
 
+### Connections: Linear, GitHub and the rest
+
+Agents use your claude.ai connectors (Linear, Gmail, Calendar and so on) and any MCP servers you added to Claude Code. Forkspace waits for them to connect before an agent starts, so the tools are there on the first turn. **Settings → Connections** shows what your agents can use right now, what needs a sign-in, and how to add what's missing (Linear: connect it on claude.ai, or run the `claude mcp add` line shown there). Agents read GitHub, including pull request comments, through the `gh` command line; Connections shows whether it's signed in.
+
 ### Save a response for later
 
 Hover anything an agent says (or a sub-agent's report) and click **Save**. It goes to **Notes**, under **To review**, with a link back to the agent and step it came from. Mark it **Reviewed** when you're done; it stays in Notes. The sidebar shows how many are waiting.

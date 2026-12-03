@@ -28,6 +28,7 @@ import { askAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
+import { connections } from './connections.ts';
 import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
 import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
@@ -707,6 +708,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'keepNote':
       return keepNote(msg.branchId);
+    case 'connections':
+      return connections(state.boards[0]?.cwd, !!msg.fresh);
     case 'lessons':
       return lessonsOf(msg.boardId);
     case 'teach':

@@ -431,6 +431,7 @@ export interface State {
 // ---- wire protocol ----
 
 export type ClientMsg =
+  | { type: 'connections'; reqId: string; fresh?: boolean }
   | { type: 'lessons'; reqId: string; boardId: string }
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
