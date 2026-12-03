@@ -85,6 +85,10 @@ Each project has a teacher. It reads the real code (it can't change anything) an
 - Ask it anything: "Where does checkout get its prices?" It explores and answers as a lesson, with questions to ask next.
 - Open **Learn** in the sidebar or the top bar. Pick how it explains (new to code, new to this project, or expert) in project settings.
 
+### Save a response for later
+
+Hover anything an agent says (or a sub-agent's report) and click **Save**. It goes to **Notes**, under **To review**, with a link back to the agent and step it came from. Mark it **Reviewed** when you're done; it stays in Notes. The sidebar shows how many are waiting.
+
 ### Sub-agents and the adversary
 
 When an agent hands work to a sub-agent, the sub-agent shows inside the agent's pane as its own small terminal: what it reads and runs, live, and its report at the end. While it works it's listed under its agent in the sidebar.

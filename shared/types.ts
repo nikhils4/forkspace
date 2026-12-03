@@ -410,6 +410,10 @@ export interface NoteNode {
   filed?: boolean;
   /** When it was last edited (for sorting in Notes). */
   updatedAt?: number;
+  /** A response you saved from an agent: where it came from. */
+  from?: { nodeId: string; rootId: string; title: string };
+  /** Saved to look at later: still to review, or reviewed. */
+  review?: 'todo' | 'done';
 }
 
 export type CanvasNode = TurnNode | NoteNode;

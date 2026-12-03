@@ -320,7 +320,11 @@ export function Sidebar({
               onHistory();
             }}>
             <Icon name={icon} size={13} /> {label}
-            {n > 0 && <span className={`sb-count ${id === 'work' ? 'warn' : ''}`}>{n}</span>}
+            {n > 0 && (
+              <span className={`sb-count ${id === 'work' ? 'warn' : id === 'notes' ? 'accent' : ''}`} title={id === 'notes' ? `${n} saved to review` : undefined}>
+                {n}
+              </span>
+            )}
           </button>
         ))}
         <button className="sb-link" onClick={onSettings}>

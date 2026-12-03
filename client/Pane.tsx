@@ -12,6 +12,7 @@ import { RunButton, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
 import { taskName, threadsOf } from './status.ts';
+import { openNotes, saveResponse, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
 import { TagPicker } from './Tags.tsx';
 import { editsOf } from './ToolDiff.tsx';
@@ -143,7 +144,7 @@ function report(text: string) {
 }
 
 /** A sub-agent, as its own small terminal inside the call that started it: live while it works, its report at the end. */
-function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean }) {
+function SubagentBlock({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; step?: TurnNode }) {
   const running = live && subRunning(e);
   const [open, setOpen] = useState<boolean | null>(null);
   const shown = open ?? running;
@@ -199,7 +200,10 @@ function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean 
       )}
       {finalText && (
         <div className="sa-report">
-          <div className="sa-report-h">{adversary ? 'What it found' : 'Its report'}</div>
+          <div className="sa-report-h">
+            {adversary ? 'What it found' : 'Its report'}
+            {step && <SaveButton step={step} text={report(finalText)} />}
+          </div>
           <div className="tx-md">
             <Md text={report(finalText)} />
           </div>
@@ -209,9 +213,9 @@ function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean 
   );
 }
 
-function ToolRow({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean }) {
+function ToolRow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; step?: TurnNode }) {
   const [open, setOpen] = useState(false);
-  if (isSubagent(e)) return <SubagentBlock e={e} cwd={cwd} live={live} />;
+  if (isSubagent(e)) return <SubagentBlock e={e} cwd={cwd} live={live} step={step} />;
   const arg = toolSummary(e.name, e.input);
   const shortArg = cwd ? arg.split(cwd + '/').join('').split(cwd).join('.') : arg;
   const pending = e.result == null;
@@ -311,6 +315,27 @@ function PromptText({ text }: { text: string }) {
   );
 }
 
+/** Save what the agent said, to review later in Notes. Filled once it's saved. */
+function SaveButton({ step, text }: { step: TurnNode; text: string }) {
+  const { nodes } = useStore();
+  const saved = savedNote(nodes, step.id, text);
+  return (
+    <button
+      className={`tx-save ${saved ? 'on' : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (saved) return saved.review === 'todo' ? openNotes() : send({ type: 'upsertNote', note: { ...saved, review: 'todo' } });
+        saveResponse(nodes, step, text);
+      }}
+      title={saved ? (saved.review === 'todo' ? 'Saved to review. Click to open Notes' : 'Reviewed. Click to review it again') : 'Save this to review later (in Notes)'}
+      aria-label={saved ? 'Saved' : 'Save to review later'}
+    >
+      <Icon name="bookmark" size={12} fill={saved ? 'currentColor' : 'none'} />
+      {saved ? (saved.review === 'todo' ? 'Saved' : 'Reviewed') : 'Save'}
+    </button>
+  );
+}
+
 /** A live clock for the working line. */
 function Since({ at }: { at: number }) {
   useTick();
@@ -372,6 +397,7 @@ function StepBlock({
               <div className="tx-md">
                 <Md text={b.text} partial={b.partial} />
               </div>
+              {!b.partial && <SaveButton step={node} text={b.text} />}
             </div>
           ) : b.k === 'think' ? (
             <Thinking key={i} text={b.text} />
@@ -380,7 +406,7 @@ function StepBlock({
           ) : (
             <div key={i} className="tx-tools">
               {b.list.map((e) => (
-                <ToolRow key={e.id} e={e} cwd={cwd} live={live} />
+                <ToolRow key={e.id} e={e} cwd={cwd} live={live} step={node} />
               ))}
             </div>
           ),

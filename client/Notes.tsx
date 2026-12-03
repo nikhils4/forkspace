@@ -5,6 +5,7 @@ import { Icon } from './icons.tsx';
 import { NOTE_COLORS, NoteText } from './nodes.tsx';
 import { ShotThumb, openShots } from './Shots.tsx';
 import { send, toast, useStore } from './store.ts';
+import { openStep } from './saved.ts';
 import { timeAgo, useTick } from './ui.tsx';
 
 // Notes: the ones you keep for later (on-call duties, setup steps, links), off the canvas but
@@ -23,7 +24,10 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
     [nodes],
   );
   const needle = q.trim().toLowerCase();
-  const shown = filed.filter((n) => !needle || n.text.toLowerCase().includes(needle));
+  const match = (n: NoteNode) => !needle || n.text.toLowerCase().includes(needle) || !!n.from?.title.toLowerCase().includes(needle);
+  // Saved responses still to look at sit on top; everything else is the grid.
+  const toReview = filed.filter((n) => n.review === 'todo' && match(n));
+  const shown = filed.filter((n) => n.review !== 'todo' && match(n));
   const current = open ? (nodes[open] as NoteNode | undefined) : undefined;
   const boardName = (id: string) => boards.find((b) => b.id === id)?.name ?? '';
 
@@ -50,13 +54,43 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
         </button>
       </div>
 
+      {toReview.length > 0 && (
+        <section className="rv">
+          <div className="rv-h">
+            <Icon name="bookmark" size={13} /> To review <span>{toReview.length}</span>
+          </div>
+          {toReview.map((n) => (
+            <div key={n.id} className="rv-item">
+              <button className="rv-main" onClick={() => setOpen(n.id)} title="Read it">
+                <span className="rv-title">{titleOf(n)}</span>
+                <span className="rv-body">{n.text.split('\n').slice(1).join(' ').replace(/[#*`>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220)}</span>
+              </button>
+              <div className="rv-foot">
+                {n.from && (
+                  <button className="rv-from" onClick={() => openStep(n.from!.nodeId)} title="Open the agent this came from, at that step">
+                    <Icon name="chevronRight" size={11} /> From {n.from.title.slice(0, 60)}
+                  </button>
+                )}
+                <span className="faint">
+                  {boardName(n.boardId)} · saved {timeAgo(n.createdAt)}
+                </span>
+                <span className="spacer" />
+                <button className="btn sm" onClick={() => send({ type: 'upsertNote', note: { ...n, review: 'done' } })}>
+                  <Icon name="check" size={12} /> Reviewed
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       {!filed.length ? (
         <div className="empty-note">
           <Icon name="folder" size={26} />
           <div>
             Keep notes here for later, like on-call steps or setup commands.
             <br />
-            On the canvas, use the folder button on a note to move it here.
+            Hover anything an agent says and click Save to keep it here to review later.
           </div>
         </div>
       ) : (
@@ -65,7 +99,8 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
             const tasks = n.text.match(/^\s*[-*] \[( |x|X)\]/gm) ?? [];
             const done = tasks.filter((t) => /\[(x|X)\]/.test(t)).length;
             return (
-              <button key={n.id} className={`note-tile ${open === n.id ? 'on' : ''}`} style={{ ['--paper' as any]: n.color }} onClick={() => setOpen(n.id)}>
+              <button key={n.id} className={`note-tile ${open === n.id ? 'on' : ''} ${n.from ? 'saved' : ''}`} style={{ ['--paper' as any]: n.color }} onClick={() => setOpen(n.id)}>
+                {n.from && <span className="note-tile-from">Saved from {n.from.title.slice(0, 40)}</span>}
                 <span className="note-tile-title">{titleOf(n)}</span>
                 <span className="note-tile-body">{n.text.split('\n').slice(1).join(' ').replace(/[-*] \[[ xX]\] |[#*]/g, ' ').trim() || ' '}</span>
                 <span className="note-tile-foot">
@@ -80,7 +115,7 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
               </button>
             );
           })}
-          {!shown.length && <div className="faint pad">No notes match.</div>}
+          {!shown.length && !toReview.length && <div className="faint pad">No notes match.</div>}
         </div>
       )}
 

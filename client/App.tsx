@@ -84,6 +84,20 @@ function Shell() {
   const [openId, setOpenIdRaw] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'boards' | 'learn' | 'import'>(null);
+  // A saved response: open Notes, or go back to the step it came from.
+  const goToRef = useRef<(t: TurnNode) => void>(() => {});
+  useEffect(() => {
+    const notes = () => (mobile ? (setTab('learn'), setLearnPage('notes')) : setPage('notes'));
+    const step = (e: Event) => {
+      const n = store.nodes[(e as CustomEvent<string>).detail];
+      if (!n || !isTurn(n)) return toast('That step is gone.', 'error');
+      setPage('board');
+      goToRef.current(n);
+    };
+    addEventListener('forkspace:open-notes', notes);
+    addEventListener('forkspace:open-step', step);
+    return () => (removeEventListener('forkspace:open-notes', notes), removeEventListener('forkspace:open-step', step));
+  }, [mobile, store.nodes]);
   // "Sub-agents…" from a project or pane menu.
   const [subFor, setSubFor] = useState<string | null>(null);
   useEffect(() => {
@@ -280,6 +294,7 @@ function Shell() {
     setFocus({ id: t.id, n: Date.now() });
     if (!mobile) (setOpenIdRaw(t.id), clearReady(t.id));
   }, [mobile]);
+  goToRef.current = goExact;
 
   // Deep links: ?board=…&node=… (notification taps).
   const openUrl = useCallback(
@@ -806,7 +821,7 @@ function Shell() {
           board={board}
           currentRootId={reading ? (rootOf(store.nodes, reading.id)?.id ?? null) : null}
           page={page}
-          counts={{ work: workCount, notes: filedCount }}
+          counts={{ work: workCount, notes: Object.values(store.nodes).filter((n) => n.kind === 'note' && n.filed && n.review === 'todo').length }}
           onBoard={(id) => {
             setBoardId(id);
             setOpenIdRaw(null);
