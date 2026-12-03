@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.73.0
+
+- **Tabs match the sidebar.** The tabs at the top are the project's agents that aren't done, the same list as the sidebar. A finished task, opened from History or just marked done, shows as a tab only while you're on it
+- Close finished tabs is gone, since finished tabs no longer pile up
+
 ## 0.72.0
 
 - **Ran means this one ran.** A Run button only shows Ran for runs since its own step started, so when an agent asks for the same command again later, it reads Run
