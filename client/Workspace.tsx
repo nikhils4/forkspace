@@ -281,11 +281,14 @@ export function TaskTabs({
   };
   // Closing a tab: a finished task just leaves the tabs (it's in History); a live one is marked
   // done first. Either way, the tab next to it opens.
-  const close = (t: ThreadRow) => {
+  const close = (t: ThreadRow, discard = false) => {
     const at = open.findIndex((x) => x.root.id === t.root.id);
     const rest = open.filter((x) => x.root.id !== t.root.id);
     setExtra((ids) => ids.filter((id) => id !== t.root.id));
-    if (!isFinished(t)) {
+    if (discard) {
+      send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true });
+      toast('Discarded. It’s in History.');
+    } else if (!isFinished(t)) {
       send({ type: 'setCompleted', nodeId: t.root.id, completed: true });
       toast('Marked done. It’s in History.');
     }
@@ -294,7 +297,23 @@ export function TaskTabs({
       if (next) onPick(tipFrom(nodes, next.root.id));
       else onNew();
     }
+    // Its pane goes too.
+    dispatchEvent(new CustomEvent('forkspace:task-closed', { detail: t.root.id }));
   };
+  // Closing from the sidebar closes the tab the same way.
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const threadsRef = useRef(threads);
+  threadsRef.current = threads;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { rootId, discard } = (e as CustomEvent<{ rootId: string; discard?: boolean }>).detail;
+      const t = threadsRef.current.find((x) => x.root.id === rootId);
+      if (t) closeRef.current(t, discard);
+    };
+    addEventListener('forkspace:close-task', on);
+    return () => removeEventListener('forkspace:close-task', on);
+  }, []);
   // Right-click a tab: what a browser tab offers, plus what a task can do.
   const menuFor = (t: ThreadRow): MenuItem[] => {
     const done = isFinished(t);
@@ -312,7 +331,7 @@ export function TaskTabs({
               label: 'Discard',
               icon: 'trash' as const,
               danger: true,
-              onClick: () => (send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true }), toast('Discarded. It’s in History.')),
+              onClick: () => close(t, true),
             },
           ]),
       'sep',

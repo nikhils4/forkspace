@@ -2469,3 +2469,24 @@ code {
   margin-left: 0;
   margin-right: 0;
 }
+/* Close an agent from the sidebar: a small x on hover, in place of its time. */
+.sb-x {
+  display: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+.sb-agent:hover .sb-x {
+  display: grid;
+}
+.sb-agent:hover .sb-age,
+.sb-agent:hover .sb-st {
+  display: none;
+}
+.sb-x:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}

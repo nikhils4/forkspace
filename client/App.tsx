@@ -644,6 +644,15 @@ function Shell() {
     const next = panes.length ? panes.map((id, i) => (i === focusIdx ? readingRoot : id)) : [readingRoot];
     setPanes(next, panes.length ? focusIdx : 0);
   }, [readingRoot, board?.id]);
+  // A task closed (from its tab or the sidebar): its pane goes too.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      setPanesBy((all) => Object.fromEntries(Object.entries(all).map(([b, list]) => [b, list.filter((x) => x !== id)])));
+    };
+    addEventListener('forkspace:task-closed', on);
+    return () => removeEventListener('forkspace:task-closed', on);
+  }, []);
   const openBeside = (tip: TurnNode) => {
     const r = rootOf(store.nodes, tip.id)?.id;
     if (!board || !r || tip.boardId !== board.id) return openTip(tip);

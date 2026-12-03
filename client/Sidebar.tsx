@@ -33,6 +33,9 @@ const folder = (b: Board) => {
 
 type Page = 'board' | 'concepts' | 'notes' | 'work';
 
+/** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
+export const closeTask = (rootId: string, discard = false) => dispatchEvent(new CustomEvent('forkspace:close-task', { detail: { rootId, discard } }));
+
 /** Where an agent stands, most urgent first: it needs you, it failed, it finished and you haven't
  * looked, it's working, or it's resting. */
 export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
@@ -124,8 +127,8 @@ export function Sidebar({
   const agentMenu = (t: AgentRow): MenuItem[] => [
     { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
-    { label: 'Mark done', icon: 'check', onClick: () => send({ type: 'setCompleted', nodeId: t.root.id, completed: true }) },
-    { label: 'Discard', icon: 'trash', danger: true, onClick: () => (send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true }), toast('Discarded. It’s in History.')) },
+    { label: 'Mark done', icon: 'check', hint: 'closes it', onClick: () => closeTask(t.root.id) },
+    { label: 'Discard', icon: 'trash', danger: true, onClick: () => closeTask(t.root.id, true) },
   ];
   const at = (e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault();
@@ -225,6 +228,19 @@ export function Sidebar({
                       {t.state === 'working' && <span className="tx-spin sb-st" title="Working" />}
                     </>
                   )}
+                  <span
+                    className="sb-x"
+                    role="button"
+                    tabIndex={-1}
+                    title={t.state === 'working' || t.state === 'needs' ? 'Close: marks it done (it stops showing here; find it in History)' : 'Close: marks it done. Find it in History.'}
+                    aria-label={`Close ${t.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTask(t.root.id);
+                    }}
+                  >
+                    <Icon name="x" size={11} />
+                  </span>
                 </button>
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
