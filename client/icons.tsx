@@ -63,6 +63,8 @@ const P: Record<string, string> = {
   dot: 'M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
   changes: 'M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9c0 6-12 3-12 9',
   split: 'M4 5h16v14H4zM12 5v14',
+  cap: 'M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.5v4.2c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-4.2M21.5 9.5v5',
+  swords: 'M14.5 4.5L20 4l-.5 5.5L9 20l-2-2-1.5 1.5L4 18l1.5-1.5-2-2zM9.5 4L4 4l.5 5.5 3 3M16.5 13.5l3 3M15 18l3.5-3.5M20 20l-2-2',
 };
 
 export type IconName = keyof typeof P;

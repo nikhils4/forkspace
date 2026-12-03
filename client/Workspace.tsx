@@ -149,6 +149,8 @@ export function TaskTabs({
   onChanges,
   onSplit,
   canSplit,
+  learnOn,
+  onLearn,
 }: {
   board: Board;
   currentRootId: string | null;
@@ -161,6 +163,8 @@ export function TaskTabs({
   onChanges: () => void;
   onSplit: () => void;
   canSplit: boolean;
+  learnOn: boolean;
+  onLearn: () => void;
 }) {
   useTick();
   const { nodes, branches, boards } = useStore();
@@ -397,9 +401,12 @@ export function TaskTabs({
             <button className={`tk-act ${changesOn ? 'on' : ''}`} onClick={onChanges} disabled={!canSplit} title="What the focused agent changed (])">
               <Icon name="changes" size={13} /> Changes
             </button>
-            <span className="tk-sep" />
           </>
         )}
+        <button className={`tk-act ${learnOn ? 'on' : ''}`} onClick={onLearn} title="Ask how this codebase works, and read what the teacher explained">
+          <Icon name="cap" size={14} /> Learn
+        </button>
+        <span className="tk-sep" />
         <div className="tk-views" role="tablist" aria-label="Views">
           {PINNED.map((p, i) => (
             <button key={p.id} role="tab" aria-selected={view === p.id} className={`tk-view ${view === p.id ? 'on' : ''}`} onClick={() => onView(p.id)} title={`${p.label} (${i + 1})`} aria-label={p.label}>

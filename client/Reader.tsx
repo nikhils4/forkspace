@@ -16,7 +16,6 @@ import { TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { STAGE_LABEL, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
 import { isLocalPage, openTerminalFor, request, send, toast, useStore } from './store.ts';
-import { NoteButton, openThreadNote } from './ThreadNotes.tsx';
 import { PrSection } from './Threads.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, currentActivity, isLive, pathTo } from './tree.ts';
@@ -366,7 +365,6 @@ export function ThreadReader({
               {index + 1}/{path.length}
             </button>
           )}
-          <NoteButton branchId={step.branchId} />
           <button className={`icon-btn sm ${sideOpen ? 'on' : ''}`} onClick={onToggleSide} title={sideOpen ? 'Hide changes (])' : 'Show changes (])'} aria-label="Changes panel" aria-pressed={sideOpen}>
             <Icon name="sidebar" size={15} />
           </button>
@@ -773,7 +771,6 @@ export function ChangesPane({ node }: { node: TurnNode }) {
     ...(branch?.gitBranch ? [{ label: 'Copy branch name', icon: 'branch' as const, onClick: () => copy(branch.gitBranch!, 'Branch name') }] : []),
     ...(branch ? [{ label: 'Copy folder path', icon: 'folder' as const, onClick: () => copy(branch.cwd, 'Folder path') }] : []),
     { label: 'Copy prompt', icon: 'copy', onClick: () => copy(node.prompt, 'Prompt') },
-    ...(branch?.note?.markdown || branch?.note?.busy ? ['sep' as const, { label: 'Thread notes', icon: 'note' as const, onClick: () => openThreadNote(node.branchId) }] : []),
   ];
   const last = turnsOfBranch(nodes, node.branchId).slice(-1)[0] ?? node;
   return (

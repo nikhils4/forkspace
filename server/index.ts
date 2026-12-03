@@ -27,7 +27,8 @@ import { answer, isRunning, pruneBranches, queueMessage, runQueued, setActivityH
 import { askAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
-import { deleteConcept, keepNote, noteAfterStep, refreshNote, setNotesEmit } from './threadnotes.ts';
+import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
+import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
 import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
@@ -355,11 +356,12 @@ setEmitter(broadcast);
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
+setTeacherEmit(broadcast);
 setPrEmit(broadcast);
 startPrWatch();
 setActivityHook((node, final) => {
   if (!final) return;
-  noteAfterStep(node);
+  lessonAfterStep(node);
   prAfterStep(node);
 });
 
@@ -467,6 +469,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (typeof p.permissionMode === 'string' && MODES.has(p.permissionMode)) board.permissionMode = p.permissionMode as Board['permissionMode'];
       if ('model' in p) board.model = typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : undefined;
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
+      if ('challenge' in p) board.challenge = p.challenge === true || undefined;
       if (p.learn && typeof p.learn === 'object') board.learn = { on: (p.learn as any).on !== false, level: (p.learn as any).level ?? 'growing' };
       if ('previewUrl' in p) {
         const u = typeof p.previewUrl === 'string' ? p.previewUrl.trim() : '';
@@ -694,6 +697,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'keepNote':
       return keepNote(msg.branchId);
+    case 'lessons':
+      return lessonsOf(msg.boardId);
+    case 'teach':
+      return teach(msg.boardId, msg.question);
+    case 'deleteLesson':
+      deleteLesson(msg.id);
+      return { ok: true };
     case 'deleteConcept':
       deleteConcept(String(msg.id));
       return { ok: true };

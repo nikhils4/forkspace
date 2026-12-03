@@ -7,7 +7,9 @@ import { threadsOf, type ThreadRow } from './status.ts';
 import { send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
-import { isTurn } from './tree.ts';
+import { isLive, isTurn } from './tree.ts';
+import { liveSubagents } from './Pane.tsx';
+import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
 
 // The left rail: your projects, then every agent across them, grouped by project. Click an agent
@@ -69,6 +71,8 @@ export function Sidebar({
   onBoardSettings,
   onSearch,
   onPage,
+  learnOn,
+  onLearn,
   onHistory,
   onSettings,
   onCollapse,
@@ -76,7 +80,9 @@ export function Sidebar({
   board: Board | null;
   currentRootId: string | null;
   page: Page;
-  counts: { work: number; notes: number; concepts: number };
+  counts: { work: number; notes: number };
+  learnOn: boolean;
+  onLearn: () => void;
   onBoard: (id: string) => void;
   onPick: (tip: TurnNode) => void;
   onPickBeside: (tip: TurnNode) => void;
@@ -84,7 +90,7 @@ export function Sidebar({
   onNewBoard: () => void;
   onBoardSettings: (id: string) => void;
   onSearch: () => void;
-  onPage: (p: 'work' | 'notes' | 'concepts') => void;
+  onPage: (p: 'work' | 'notes') => void;
   onHistory: () => void;
   onSettings: () => void;
   onCollapse: () => void;
@@ -97,6 +103,18 @@ export function Sidebar({
   const byBoard = new Map<string, AgentRow[]>();
   for (const t of rows) byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
   const count = (st: AgentState) => rows.filter((t) => t.state === st).length;
+  // Sub-agents at work right now, under the agent that started them.
+  const subsOf = useMemo(() => {
+    const m = new Map<string, Extract<TurnEvent, { t: 'tool' }>[]>();
+    for (const n of Object.values(nodes)) {
+      if (!isTurn(n) || !isLive(n)) continue;
+      const subs = liveSubagents(n.events);
+      if (!subs.length) continue;
+      const r = rootOf(nodes, n.id)?.id;
+      if (r) m.set(r, [...(m.get(r) ?? []), ...subs]);
+    }
+    return m;
+  }, [nodes]);
 
   const boardMenu = (b: Board): MenuItem[] => [
     { label: 'Open', icon: 'folder', onClick: () => onBoard(b.id) },
@@ -188,8 +206,8 @@ export function Sidebar({
               const kind = statusKind(t);
               const on = page === 'board' && t.root.id === currentRootId;
               return (
+                <div key={t.root.id} className="sb-agent-wrap">
                 <button
-                  key={t.root.id}
                   className={`sb-agent ${on ? 'on' : ''} st-${t.state}`}
                   onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => at(e, agentMenu(t))}
@@ -206,6 +224,18 @@ export function Sidebar({
                     </>
                   )}
                 </button>
+                {(subsOf.get(t.root.id) ?? []).map((e) => {
+                  const k = String((e.input as any)?.subagent_type ?? '');
+                  return (
+                    <button key={e.id} className={`sb-sub ${k === 'adversary' ? 'adv' : ''}`} onClick={() => onPick(tipFrom(nodes, t.root.id))} title={String((e.input as any)?.description ?? '')}>
+                      <span className="sb-elbow" />
+                      <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
+                      <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
+                      <span className="tx-spin sb-st" />
+                    </button>
+                  );
+                })}
+                </div>
               );
             })}
           </div>
@@ -227,12 +257,13 @@ export function Sidebar({
           [
             ['history', 'History', 0, 'clock'],
             ['work', 'Work', counts.work, 'inbox'],
+            ['learn', 'Learn', 0, 'cap'],
             ['notes', 'Notes', counts.notes, 'folder'],
-            ['concepts', 'Concepts', counts.concepts, 'bookmark'],
           ] as [string, string, number, IconName][]
         ).map(([id, label, n, icon]) => (
-          <button key={id} className={`sb-link ${page === id ? 'on' : ''}`} onClick={(e) => {
-              if (id !== 'history') return onPage(id as 'work' | 'notes' | 'concepts');
+          <button key={id} className={`sb-link ${page === id || (id === 'learn' && learnOn) ? 'on' : ''}`} onClick={(e) => {
+              if (id === 'learn') return onLearn();
+              if (id !== 'history') return onPage(id as 'work' | 'notes');
               // The list opens beside the rail, its bottom near the link.
               const r = e.currentTarget.getBoundingClientRect();
               const aside = e.currentTarget.closest('.sb')!.getBoundingClientRect();

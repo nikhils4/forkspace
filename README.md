@@ -1,6 +1,6 @@
 # Forkspace
 
-**The editor for the age of agents.** An open source editor for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) agents: run many on one canvas, branch any conversation from any step (the code branches too), review every change as a live diff, and learn the concepts behind the code.
+**The editor for the age of agents.** An open source editor for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) agents: run many on one canvas, branch any conversation from any step (the code branches too), review every change as a live diff, and learn how your codebase works.
 
 [![Latest release](https://img.shields.io/github/v/release/nikhils4/forkspace?label=release&color=d4451b)](https://github.com/nikhils4/forkspace/releases)
 [![MIT license](https://img.shields.io/badge/license-MIT-16140f)](LICENSE)
@@ -13,7 +13,7 @@
 
 - **Direct.** Every prompt becomes a step on a canvas. Branch from any step and the code branches with it. Run many agents side by side.
 - **Review.** See each branch's files with a live diff. Follow the agent as it edits. Approve risky steps right where they happen, even from your phone.
-- **Learn.** As agents work, Forkspace explains the concepts behind their code in plain words, using your actual code.
+- **Learn.** A teacher for each project reads your code and explains how it works, why it matters and how it connects, in plain words.
 
 Runs on your machine. Use it from the browser, as an installed app, or from your phone.
 
@@ -69,7 +69,7 @@ Under the tab, three panes:
 
 **Keep** is the only thing that commits, and only when you say so: **Commit it** (as you, with your message, just the task's files), **leave the changes in your folder** uncommitted, or **open a pull request** (the agent pushes a branch and opens one with `gh`). For a task that worked in its own copy, Keep brings its changes into your folder first.
 
-Clicking a card on the canvas, a search result or a running agent opens it here. The status bar along the bottom holds the board switcher, **Work**, **Notes**, **Concepts**, running agents, **Terminal** and **Settings**. On a phone it stays the familiar chat, with tabs at the bottom.
+Clicking a card on the canvas, a search result or a running agent opens it here. The status bar along the bottom holds the board switcher, **Work**, **Notes**, **Learn**, running agents, **Terminal** and **Settings**. On a phone it stays the familiar chat, with tabs at the bottom.
 
 ### Terminal
 
@@ -77,19 +77,19 @@ Click **Terminal** in the status bar (or press `Ctrl+\``) for a real shell under
 
 Phones and other paired devices can't open a terminal unless you allow it on the computer itself (Settings, Phone). On Linux the terminal needs build tools for `node-pty`; everything else works without it.
 
-### Concepts
+### Learn: a teacher for your codebase
 
-While an agent works, a small, fast model (no tools) reads what it did and writes one concept at a time: a short plain-language explanation with the real code behind it. For example, *"Memoization: remembering past answers"* when an agent adds a cache.
+Each project has a teacher. It reads the real code (it can't change anything) and explains it in plain words: how a part works here, which part of the business it serves, and how it connects to the rest, with links to the files.
 
-- Concepts appear beside the code, in the chat, and on canvas cards.
-- **Explain** any step or file on demand.
-- Every concept is saved to your **Concepts** library.
+- After each step an agent finishes, it writes a lesson about the parts of the code that step touched. Turn this off with **After each step** in the Learn panel, or in project settings.
+- Ask it anything: "Where does checkout get its prices?" It explores and answers as a lesson, with questions to ask next.
+- Open **Learn** in the sidebar or the top bar. Pick how it explains (new to code, new to this project, or expert) in project settings.
 
-Each idea is taught once. Concepts get one short name across all your boards (like "memoization"), so the same idea showing up again links to the one you already have instead of repeating.
+### Sub-agents and the adversary
 
-The **Map** view (Concepts → Map) groups everything by where it belongs in tech: Algorithms, Performance, Web and networking, and so on. Pick a concept to read it, see what it connects to, and jump to the steps where you learned it.
+When an agent hands work to a sub-agent, the sub-agent shows inside the agent's pane as its own small terminal: what it reads and runs, live, and its report at the end. While it works it's listed under its agent in the sidebar.
 
-Turn it off per board with the **Learn** pill in the top bar.
+Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It reads the change, checks each claim, runs the tests, tries nasty inputs, and reports what breaks, most serious first, with a verdict. It never edits files. Press **Challenge** on a pane to send it after what the agent just did, or turn on **Challenge every change** for a project.
 
 ### Branching the code, not just the chat
 
@@ -117,8 +117,8 @@ No magic. Here is everything, in plain words.
 | Part | What it is |
 |---|---|
 | **The agents** | The same Claude Code you already use, through Anthropic's [Agent SDK](https://docs.anthropic.com/en/docs/claude-code/sdk). Your `~/.claude` settings, `CLAUDE.md`, MCP servers, hooks and skills all come along. |
-| **The concepts** | A small, fast Claude model (Haiku) reads what the agent just did (its steps and changes) and writes one idea in plain words. It has no tools, so it can't read or change your files by itself. |
-| **Your key** | Agents and concepts both run on your Anthropic API key, from your machine. Concepts cost a sliver of what the agents do. |
+| **The teacher** | A Claude model (Sonnet) with read-only tools (Read, Grep, Glob) explores your code and writes lessons. It can't change your files. |
+| **Your key** | Agents and the teacher both run on your own Claude sign-in or API key, from your machine. |
 | **Your code** | Never leaves your computer. Branches are plain git worktrees. Sessions are saved where Claude Code keeps them (`~/.claude/projects`), so `claude --resume` works on them too. |
 | **Forkspace** | A small Node server on your machine plus a web page. Nothing is sent anywhere except the model calls to Anthropic. |
 
@@ -145,7 +145,7 @@ Agents always run on your Mac. Your phone is a remote control.
 3. Scan the QR code with your phone, or open the address and type the 6-digit code.
 4. On iPhone: Share, then **Add to Home Screen**, and pair from the installed app.
 
-Turn on **Notifications** per device to get a ping when an agent needs you or finishes. On the phone you get Chat, Canvas and Code views, an **Agents** tab with Allow and Deny, and your Concepts.
+Turn on **Notifications** per device to get a ping when an agent needs you or finishes. On the phone you get Chat, Canvas and Code views, an **Agents** tab with Allow and Deny, and **Learn**.
 
 Any other HTTPS tunnel works too: set its address in Settings.
 
@@ -216,7 +216,8 @@ Environment variables:
 | `HOST` | `127.0.0.1` | Keep it on localhost; agents can run commands on this machine |
 | `FORKSPACE_HOME` | `~/.forkspace` | State, worktrees and logs |
 | `FORKSPACE_EDITOR` | | Editor command for **Open in editor**. Without it, Forkspace tries VS Code, Cursor, then Finder. |
-| `FORKSPACE_MENTOR_MODEL` | `haiku` | Model that writes concepts |
+| `FORKSPACE_MENTOR_MODEL` | `haiku` | Model for small jobs: titles, commit messages |
+| `FORKSPACE_TEACHER_MODEL` | `sonnet` | Model the teacher uses |
 
 ## Security
 
@@ -236,7 +237,7 @@ npm run typecheck
 npm run build      # client to dist/, server to build/
 ```
 
-- `server/`: agent runner (Claude Agent SDK), worktrees and checkpoints, concepts, sessions import, updates, auth.
+- `server/`: agent runner (Claude Agent SDK), worktrees and checkpoints, the teacher, sessions import, updates, auth.
 - `client/`: React app (canvas, chat, code view, settings), installable as a PWA.
 - `shared/`: types shared by both.
 - `site/`: the website.

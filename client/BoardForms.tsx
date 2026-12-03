@@ -254,10 +254,31 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
         <div className="field learn-field">
           <div className="setting-row">
             <div className="setting-text">
-              <b>Thread notes</b>
-              <span>After each step, Claude updates a note at the top of the thread: what changed, how it works with links to the code, and what was decided.</span>
+              <b>A lesson after each step</b>
+              <span>The teacher reads the code an agent touched and explains it in plain words: how it works, why it matters, how it connects. Find them under Learn.</span>
             </div>
             <Switch on={learn.on} onChange={(on) => update({ learn: { ...learn, on } })} />
+          </div>
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Explain it for</b>
+            </div>
+            <Segmented<LearnLevel>
+              value={learn.level}
+              onChange={(level) => update({ learn: { ...learn, level } })}
+              options={[
+                { value: 'new', label: 'New to code' },
+                { value: 'growing', label: 'New to this project' },
+                { value: 'expert', label: 'Expert' },
+              ]}
+            />
+          </div>
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Challenge every change</b>
+              <span>Before an agent says it's done, an adversary sub-agent tries to break the work. Slower, catches more.</span>
+            </div>
+            <Switch on={!!board.challenge} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { challenge: on } })} />
           </div>
         </div>
         <label className="field">

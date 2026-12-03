@@ -24,7 +24,7 @@ import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { AgentPane } from './Pane.tsx';
 import { threadsOf } from './status.ts';
 import { ImportSessions } from './Import.tsx';
-import { LearnLibrary } from './Learn.tsx';
+import { LearnPanel } from './Teacher.tsx';
 import { NotesPage } from './Notes.tsx';
 import { UpdatePill } from './Updates.tsx';
 import { setTheme, toggleTerminal, useResolvedTheme, useTheme } from './theme.ts';
@@ -85,7 +85,16 @@ function Shell() {
   const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'boards' | 'learn' | 'import'>(null);
   // Desktop: the main area shows a board, or the Concepts page.
   const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work'>('board');
-  const [learnPage, setLearnPage] = useState<'concepts' | 'notes'>('concepts');
+  const [learnPage, setLearnPage] = useState<'learn' | 'notes'>('learn');
+  // The teacher's panel, on the right of the agents.
+  const [learnOpen, setLearnOpenRaw] = useState(() => ls.get('forkspace:learn-panel') === 'open');
+  useEffect(() => ls.set('forkspace:learn-panel', learnOpen ? 'open' : 'closed'), [learnOpen]);
+  useEffect(() => {
+    // "Read" on a new-lesson note opens the panel.
+    const on = () => (setLearnOpenRaw(true), setPage('board'));
+    addEventListener('forkspace:lesson', on);
+    return () => removeEventListener('forkspace:lesson', on);
+  }, []);
   const filedCount = Object.values(store.nodes).filter((n) => n.kind === 'note' && n.filed).length;
   const [termOpen, setTermOpen] = useState(false);
   // A card's "Terminal here": show the panel and open a terminal in that card's folder.
@@ -530,7 +539,7 @@ function Shell() {
     if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTab('board'), setTermOpen(!termOpen)) });
     paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), mobile ? setTab('devices') : setSheet('devices')) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => (mobile ? (setTab('learn'), setLearnPage('notes')) : setPage('notes')) });
-    paletteItems.push({ id: 'a-learn', group: 'Actions', label: 'Concepts: notes of past threads', icon: 'spark', run: () => (mobile ? setTab('learn') : setPage('concepts')) });
+    paletteItems.push({ id: 'a-learn', group: 'Actions', label: 'Learn: ask how this codebase works', icon: 'cap', run: () => (mobile ? (setTab('learn'), setLearnPage('learn')) : (setPage('board'), setLearnOpenRaw(true))) });
     for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Boards', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => (setBoardId(b.id), setTab('board')) });
     if (board)
       for (const t of leaves(store.nodes, board.id))
@@ -710,26 +719,17 @@ function Shell() {
             <div className="page">
               <div className="page-inner">
                 <div className="page-title-row">
-                  <h1 className="page-title">{learnPage === 'notes' ? 'Notes' : 'Concepts'}</h1>
-                  <Segmented<'concepts' | 'notes'>
+                  <h1 className="page-title">{learnPage === 'notes' ? 'Notes' : 'Learn'}</h1>
+                  <Segmented<'learn' | 'notes'>
                     value={learnPage}
                     onChange={setLearnPage}
                     options={[
-                      { value: 'concepts', label: 'Concepts' },
+                      { value: 'learn', label: 'Learn' },
                       { value: 'notes', label: 'Notes' },
                     ]}
                   />
                 </div>
-                {learnPage === 'notes' ? (
-                  <NotesPage board={board ?? undefined} />
-                ) : (
-                  <LearnLibrary
-                    onOpen={(t) => {
-                      goTo(t);
-                      setView('chat');
-                    }}
-                  />
-                )}
+                {learnPage === 'notes' ? <NotesPage board={board ?? undefined} /> : board ? <LearnPanel board={board} /> : null}
               </div>
             </div>
           )}
@@ -758,7 +758,7 @@ function Shell() {
             <span>Agents</span>
           </button>
           <button className={tab === 'learn' ? 'on' : ''} onClick={() => setTab('learn')}>
-            <Icon name="spark" size={22} />
+            <Icon name="cap" size={22} />
             <span>Learn</span>
           </button>
           <button className={tab === 'devices' ? 'on' : ''} onClick={() => setTab('devices')}>
@@ -776,7 +776,7 @@ function Shell() {
 
   // ---------------- desktop ----------------
   // Like a browser: tabs on top, the page in the middle, the terminal under it, a status bar below.
-  const pageTitle = { concepts: 'Concepts', work: 'Work', notes: 'Notes' } as const;
+  const pageTitle = { concepts: 'Work', work: 'Work', notes: 'Notes' } as const;
   const togglePage = (p: 'work' | 'notes' | 'concepts') => setPage(page === p ? 'board' : p);
   return (
     <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
@@ -786,7 +786,7 @@ function Shell() {
           board={board}
           currentRootId={reading ? (rootOf(store.nodes, reading.id)?.id ?? null) : null}
           page={page}
-          counts={{ work: workCount, notes: filedCount, concepts: lessonCount }}
+          counts={{ work: workCount, notes: filedCount }}
           onBoard={(id) => {
             setBoardId(id);
             setOpenIdRaw(null);
@@ -799,6 +799,8 @@ function Shell() {
           onBoardSettings={(id) => (setBoardId(id), setSheet('board'))}
           onSearch={() => setPalette(true)}
           onPage={togglePage}
+          learnOn={learnOpen && page === 'board'}
+          onLearn={() => (setPage('board'), setLearnOpenRaw(!(learnOpen && page === 'board')))}
           onHistory={() => setPage('board')}
           onSettings={() => setSheet('devices')}
           onCollapse={() => setRailOpen(false)}
@@ -814,8 +816,10 @@ function Shell() {
           onNew={newThread}
           onView={pickTab}
           onSearch={() => setPalette(true)}
-          changesOn={sideOpen}
-          onChanges={() => setSideOpen(!sideOpen)}
+          changesOn={sideOpen && !learnOpen}
+          onChanges={() => (learnOpen ? (setLearnOpenRaw(false), setSideOpen(true)) : setSideOpen(!sideOpen))}
+          learnOn={learnOpen}
+          onLearn={() => setLearnOpenRaw(!learnOpen)}
           onSplit={split}
           canSplit={!!reading}
         />
@@ -837,14 +841,6 @@ function Shell() {
             </header>
             <div className="page">
               <div className={`page-inner ${page === 'work' ? '' : 'concepts-inner'}`}>
-                {page === 'concepts' && (
-                  <LearnLibrary
-                    onOpen={(t) => {
-                      setPage('board');
-                      goTo(t);
-                    }}
-                  />
-                )}
                 {page === 'work' && <WorkPage onGo={goExact} />}
                 {page === 'notes' && <NotesPage board={board ?? undefined} />}
               </div>
@@ -856,7 +852,7 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${reading && sideOpen ? 'with-side' : ''}`}>
+          <div className={`tp-panes ${(reading && sideOpen) || learnOpen ? 'with-side' : ''}`}>
             {reading && panes.length ? (
               <div className="px-grid" style={{ gridTemplateColumns: `repeat(${panes.length}, minmax(0, 1fr))` }}>
                 {panes.map((id, i) => (
@@ -876,7 +872,7 @@ function Shell() {
             ) : (
               <NewThreadPane count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null)} />} />
             )}
-            {reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
+            {learnOpen ? <LearnPanel board={board} onClose={() => setLearnOpenRaw(false)} /> : reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
           </div>
         )}
         {termOpen && board && (

@@ -6,6 +6,8 @@ export type Isolation = 'worktree' | 'none';
 
 export interface Board {
   id: string;
+  /** Every change gets an adversary sub-agent that tries to break it before the agent reports back. */
+  challenge?: boolean;
   name: string;
   /** Folder the agents work in. */
   cwd: string;
@@ -133,12 +135,41 @@ export interface ConceptDoc {
   at: number;
 }
 
+/** Something the teacher explained about a project's code. */
+export interface Lesson {
+  id: string;
+  boardId: string;
+  at: number;
+  /** After an agent's step, or because you asked. */
+  kind: 'step' | 'ask';
+  /** What you asked, or the prompt of the step it came from. */
+  question?: string;
+  nodeId?: string;
+  title: string;
+  markdown: string;
+  files: string[];
+  /** Questions you might ask next. */
+  next: string[];
+}
+
 export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 
 export type TurnEvent =
   | { t: 'text'; text: string; partial?: boolean }
   | { t: 'thinking'; text: string }
-  | { t: 'tool'; id: string; name: string; input: unknown; result?: string; isError?: boolean };
+  | {
+      t: 'tool';
+      id: string;
+      name: string;
+      input: unknown;
+      result?: string;
+      isError?: boolean;
+      /** A sub-agent this call started (Task/Agent): what it said and did, in order. */
+      sub?: TurnEvent[];
+      /** When the sub-agent started and finished, for its clock. */
+      subStart?: number;
+      subEnd?: number;
+    };
 
 export interface PendingPermission {
   requestId: string;
@@ -374,8 +405,11 @@ export interface State {
 // ---- wire protocol ----
 
 export type ClientMsg =
+  | { type: 'lessons'; reqId: string; boardId: string }
+  | { type: 'teach'; reqId: string; boardId: string; question: string }
+  | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge'>> }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */
@@ -479,6 +513,9 @@ export type ServerMsg =
   | { type: 'nodesDeleted'; ids: string[] }
   | { type: 'reply'; reqId: string; ok: boolean; error?: string; data?: unknown }
   | { type: 'toast'; level: 'info' | 'error'; text: string }
+  | { type: 'lessons'; boardId: string; lessons: Lesson[] }
+  /** What the teacher is doing right now on a project, or null when it's resting. */
+  | { type: 'teacher'; boardId: string; text: string | null }
   /** ~/.forkspace/custom.css was saved: load it again. */
   | { type: 'customCss'; at: number };
 

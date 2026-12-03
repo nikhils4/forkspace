@@ -18,6 +18,26 @@ import fs from 'node:fs';
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
 const PLUGIN_DIR = path.join(ROOT, 'agent-plugin');
 const plugins = fs.existsSync(path.join(PLUGIN_DIR, '.claude-plugin', 'plugin.json')) ? [{ type: 'local' as const, path: PLUGIN_DIR, skipMcpDiscovery: true }] : [];
+/** Sub-agents every agent can call on. The adversary's only job is to find what's wrong. */
+const AGENTS = {
+  adversary: {
+    description:
+      'Adversarial reviewer. Use it to attack work before you report it as done: it hunts for bugs, broken edge cases, wrong assumptions, security holes and claims that are not true. Give it what changed and what you claim works. It never edits files.',
+    prompt: `You are the adversary. Another agent just changed this codebase and believes it works. Your job is to prove it wrong.
+
+How to work:
+- Read the changed code and what calls it. Look for: logic errors, unhandled inputs (empty, null, huge, unicode, concurrent), off-by-one, broken error paths, security problems (injection, secrets, auth gaps), performance traps, and places the change contradicts how the rest of the codebase does things.
+- Check every claim you were given. If it says tests pass, run them. If it says a case is handled, find the code that handles it.
+- Try to break it for real where you can: run the tests, run the code with a nasty input. Never edit, write or delete files, and never commit.
+
+Report, most serious first, at most 7 findings. For each: what breaks, how to trigger it (file:line and the input), and how sure you are (certain, likely, possible). Then one line: "Verdict: ship it", "Verdict: fix first" or "Verdict: needs a rethink". If you find nothing real, say so plainly. Don't pad the list.`,
+    tools: ['Read', 'Grep', 'Glob', 'Bash'],
+    disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
+  },
+};
+const CHALLENGE_NOTE = `
+This project asks for every change to be challenged: before you report a change as done, give the adversary sub-agent what you changed and what you claim works, then fix what it proves and say what it found.`;
+
 const FORKSPACE_NOTES = `
 
 # Working in Forkspace
@@ -239,9 +259,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge ? CHALLENGE_NOTE : '') },
       hooks: safetyHooks,
       plugins,
+      agents: AGENTS,
       model: board.model || undefined,
       // A level the model doesn't take is lowered to the nearest one it does (Claude Code does this).
       ...(board.effort ? { effort: board.effort } : {}),
@@ -331,10 +352,47 @@ function toolResultText(content: unknown): string {
   return JSON.stringify(content);
 }
 
+/** The Task/Agent call a sub-agent message belongs to, at any depth. */
+function findTool(list: TurnEvent[], id: string): Extract<TurnEvent, { t: 'tool' }> | undefined {
+  for (const e of list) {
+    if (e.t !== 'tool') continue;
+    if (e.id === id) return e;
+    const inner = e.sub && findTool(e.sub, id);
+    if (inner) return inner;
+  }
+}
+const SUB_MAX = 300;
+const clipText = (t: string, n = 6000) => (t.length > n ? t.slice(0, n) + ' …' : t);
+
+/** A sub-agent's messages: kept inside the call that started it, so you can watch it work. */
+function handleSub(node: TurnNode, msg: any) {
+  const parent = findTool(node.events, msg.parent_tool_use_id);
+  if (!parent) return;
+  const sub = (parent.sub ??= []);
+  parent.subStart ??= Date.now();
+  if (msg.type === 'assistant') {
+    for (const b of msg.message?.content ?? []) {
+      if (b.type === 'text' && b.text?.trim()) sub.push({ t: 'text', text: clipText(b.text) });
+      else if (b.type === 'tool_use') sub.push({ t: 'tool', id: b.id, name: b.name, input: b.input });
+    }
+  } else if (msg.type === 'user' && Array.isArray(msg.message?.content)) {
+    for (const b of msg.message.content) {
+      if (b.type !== 'tool_result') continue;
+      const ev = findTool(sub, b.tool_use_id);
+      if (ev) {
+        ev.result = clip(toolResultText(b.content));
+        ev.isError = !!b.is_error;
+      }
+    }
+  } else return;
+  if (sub.length > SUB_MAX) sub.splice(0, sub.length - SUB_MAX);
+  touch(node);
+}
+
 function handle(node: TurnNode, msg: any) {
   if (msg.session_id && !node.sessionId) node.sessionId = msg.session_id;
-  // Subagent internals stay inside their tool call.
-  if (msg.parent_tool_use_id) return;
+  // A sub-agent at work: shown inside the call that started it.
+  if (msg.parent_tool_use_id) return handleSub(node, msg);
 
   switch (msg.type) {
     case 'system':
@@ -374,6 +432,7 @@ function handle(node: TurnNode, msg: any) {
         if (ev && ev.t === 'tool') {
           ev.result = clip(toolResultText(b.content));
           ev.isError = !!b.is_error;
+          if (ev.sub) ev.subEnd = Date.now();
         }
       }
       touch(node);

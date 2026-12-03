@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { TurnNode } from '../shared/types.ts';
+import type { TurnEvent, TurnNode } from '../shared/types.ts';
 import { wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
@@ -22,6 +22,9 @@ import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
 // thing it said or did as one line with its result under it, edits as red and green lines, and
 // how long it worked. A one-line header above, the prompt below. Panes sit side by side.
+
+const CHALLENGE =
+  'Use the adversary sub-agent to attack the work in this thread so far: give it what changed and what you claim works. Then tell me what it found, most serious first, and what you would change. Do not change any code yet.';
 
 const took = (ms: number) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`);
 const lines = (s: string) => s.replace(/\s+$/, '').split('\n');
@@ -104,8 +107,101 @@ function InlineDiff({ e }: { e: Tool }) {
   );
 }
 
+/** A call that started a sub-agent (Claude Code's Task or Agent tool). */
+export const isSubagent = (e: Tool) => e.name === 'Task' || e.name === 'Agent';
+const subKind = (e: Tool) => String((e.input as any)?.subagent_type ?? '');
+const subName = (e: Tool) => {
+  const k = subKind(e);
+  return k === 'adversary' ? 'Adversary' : k === 'general-purpose' || !k ? 'Sub-agent' : k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, ' ');
+};
+/** Sub-agents still at work in a step, at any depth. */
+export function liveSubagents(events: TurnEvent[]): Tool[] {
+  const out: Tool[] = [];
+  for (const e of events) {
+    if (e.t !== 'tool') continue;
+    if (isSubagent(e) && e.result == null) out.push(e);
+    if (e.sub) out.push(...liveSubagents(e.sub));
+  }
+  return out;
+}
+
+/** A sub-agent's report without the hand-back frame Claude Code wraps it in. */
+function report(text: string) {
+  let t = text;
+  const at = t.indexOf('The report follows:');
+  if (t.trimStart().startsWith('[Subagent') && at >= 0) t = t.slice(at + 'The report follows:'.length);
+  // Drop trailing bookkeeping (agent ids, usage) that some versions add.
+  t = t.replace(/\n\s*(agentId|<usage>|usage:)[\s\S]*$/i, '');
+  const lines = t.replace(/^\s*\n/, '').split('\n');
+  const pad = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)![0].length));
+  return lines.map((l) => l.slice(Number.isFinite(pad) ? pad : 0)).join('\n').trim();
+}
+
+/** A sub-agent, as its own small terminal inside the call that started it: live while it works, its report at the end. */
+function SubagentBlock({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean }) {
+  const running = live && e.result == null;
+  const [open, setOpen] = useState<boolean | null>(null);
+  const shown = open ?? running;
+  const adversary = subKind(e) === 'adversary';
+  const tools = (e.sub ?? []).filter((x) => x.t === 'tool').length;
+  const desc = String((e.input as any)?.description ?? '');
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (running && body.current) body.current.scrollTop = body.current.scrollHeight;
+  });
+  return (
+    <div className={`sa ${adversary ? 'adv' : ''} ${running ? 'run' : ''} ${e.isError ? 'err' : ''}`}>
+      <button className="sa-head" onClick={() => setOpen(!shown)}>
+        <span className="sa-ico">
+          <Icon name={adversary ? 'swords' : 'agents'} size={13} />
+        </span>
+        <b>{subName(e)}</b>
+        {desc && <span className="tx-arg">{desc}</span>}
+        <span className="sa-meta">
+          {running ? (
+            <>
+              <span className="tx-spin" /> {tools} tool{tools === 1 ? '' : 's'} · {e.subStart ? <Since at={e.subStart} /> : '…'}
+            </>
+          ) : (
+            <>
+              {tools} tool{tools === 1 ? '' : 's'}
+              {e.subStart && e.subEnd ? ` · ${took(e.subEnd - e.subStart)}` : ''}
+            </>
+          )}
+          <Icon name={shown ? 'chevronUp' : 'chevronDown'} size={12} />
+        </span>
+      </button>
+      {shown && (e.sub?.length ?? 0) > 0 && (
+        <div className="sa-body" ref={body}>
+          {e.sub!.map((x, i) =>
+            x.t === 'text' ? (
+              <div key={i} className="tx-say">
+                <span className="tx-ico tx-bullet">●</span>
+                <div className="tx-md">
+                  <Md text={x.text} />
+                </div>
+              </div>
+            ) : x.t === 'tool' ? (
+              <ToolRow key={x.id} e={x} cwd={cwd} live={running} />
+            ) : null,
+          )}
+        </div>
+      )}
+      {e.result != null && (
+        <div className="sa-report">
+          <div className="sa-report-h">{adversary ? 'What it found' : 'Its report'}</div>
+          <div className="tx-md">
+            <Md text={report(e.result)} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ToolRow({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean }) {
   const [open, setOpen] = useState(false);
+  if (isSubagent(e)) return <SubagentBlock e={e} cwd={cwd} live={live} />;
   const arg = toolSummary(e.name, e.input);
   const shortArg = cwd ? arg.split(cwd + '/').join('').split(cwd).join('.') : arg;
   const pending = e.result == null;
@@ -360,6 +456,16 @@ export function AgentPane({
 
   const items: MenuItem[] = [
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
+    ...(board
+      ? [
+          {
+            label: board.challenge ? 'Stop challenging every change' : 'Challenge every change',
+            icon: 'swords' as const,
+            hint: board.challenge ? 'on' : undefined,
+            onClick: () => send({ type: 'updateBoard', id: board.id, patch: { challenge: !board.challenge } }),
+          },
+        ]
+      : []),
     { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: menu?.x ?? 300, y: menu?.y ?? 80 }) },
     { label: 'Copy what you asked first', icon: 'copy', onClick: () => navigator.clipboard?.writeText(root.prompt).then(() => toast('Copied')) },
     ...(branchCount > 1
@@ -399,6 +505,11 @@ export function AgentPane({
             </span>
           )}
           <span className="spacer" />
+          {!live && tip.sessionId && (
+            <button className="px-challenge" onClick={() => onAsk(tip.id, CHALLENGE)} title="Have an adversary sub-agent try to break this work. Nothing changes until you say so.">
+              <Icon name="swords" size={12} /> Challenge
+            </button>
+          )}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}
           <span className={`px-state k-${kind}`} title={live ? (live.status === 'waiting' ? 'Needs you' : 'Working') : undefined}>
             {live ? live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" /> : <StatusIcon kind={kind} size={12} />}

@@ -6,7 +6,6 @@ import { Attachments } from './Shots.tsx';
 import type { TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
-import { NoteBar, openThreadNote } from './ThreadNotes.tsx';
 import { LiveLine, Md, Permission, STATUS_LABEL, StatusDot, ToolLine, branchColor } from './nodes.tsx';
 import { isLocalPage, openTerminalFor, request, toast, useStore } from './store.ts';
 import { isLive, isTurn } from './tree.ts';
@@ -83,7 +82,6 @@ export function Drawer({ node, onClose, onReply, onGo, onBranch, composer, embed
     ...(branch?.gitBranch ? [{ label: 'Copy branch name', icon: 'branch' as const, onClick: () => copy(branch.gitBranch!, 'Branch name') }] : []),
     { label: 'Copy prompt', icon: 'copy', onClick: () => copy(node.prompt, 'Prompt') },
     'sep',
-    ...(branch?.note?.markdown || branch?.note?.busy ? [{ label: 'Thread notes', icon: 'note' as const, onClick: () => openThreadNote(node.branchId) }] : []),
     ...(branch
       ? [
           {
@@ -192,7 +190,6 @@ export function Drawer({ node, onClose, onReply, onGo, onBranch, composer, embed
         <StepPullHint pull={pull} dir="up" target={onGo && prev} step={path.length - 1} />
         <SelectionAsk scroller={scroller} node={node} onBranch={onBranch} />
         <div className="ds ds-note">
-          <NoteBar branchId={node.branchId} />
         </div>
         {branch?.pr && <PrSection branch={branch} last={turnsOfBranch(nodes, node.branchId).slice(-1)[0] ?? node} />}
 
