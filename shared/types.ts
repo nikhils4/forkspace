@@ -464,7 +464,7 @@ export type ServerMsg =
   | { type: 'concepts'; concepts: ConceptDoc[] }
   /** What the map builder or a question is reading right now. */
   | { type: 'mapProgress'; boardId: string; text: string }
-  | { type: 'state'; state: State; home: string; build: string; startCommand: string }
+  | { type: 'state'; state: State; home: string; build: string; startCommand: string; /** Where your own styles live. */ customCss?: string }
   | { type: 'updateProgress'; stage: string; done?: boolean; error?: string }
   /** Pushed when a check finds something new, so every screen knows without asking. */
   | { type: 'updateInfo'; info: UpdateInfo }

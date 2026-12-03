@@ -10,6 +10,7 @@ export interface Snapshot {
   /** True once the first state snapshot arrived. */
   loaded: boolean;
   home: string;
+  customCss: string;
   boards: Board[];
   branches: Record<string, Branch>;
   nodes: Record<string, CanvasNode>;
@@ -20,7 +21,7 @@ export interface Snapshot {
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', boards: [], branches: {}, nodes: {}, concepts: [], toasts: [] };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', boards: [], branches: {}, nodes: {}, concepts: [], toasts: [] };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Snapshot>) => {
   snap = { ...snap, ...patch };
@@ -120,6 +121,7 @@ function onMessage(msg: ServerMsg) {
       set({
         loaded: true,
         home: msg.home,
+        customCss: msg.customCss ?? '',
         boards: msg.state.boards,
         branches: Object.fromEntries(msg.state.branches.map((b) => [b.id, b])),
         nodes: Object.fromEntries(msg.state.nodes.map((n) => [n.id, n])),

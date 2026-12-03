@@ -461,7 +461,7 @@ const PR_PROMPT =
   'Open a pull request for this work: make a new git branch, commit the changes with a clear message, push it, and open a PR with gh. Give it a short title and a description of what changed and why.';
 
 /** Above the reply box: what this task needs from you now, with the buttons for it. */
-type KeepMode = 'commit' | 'folder' | 'pr';
+export type KeepMode = 'commit' | 'folder' | 'pr';
 
 function CallBar({ row, onJump }: { row: ThreadRow; onJump: (id: string) => void }) {
   const { nodes } = useStore();
@@ -489,7 +489,7 @@ function CallBar({ row, onJump }: { row: ThreadRow; onJump: (id: string) => void
  * In the header, once a task has finished: a small green Keep, with a menu for the other ways to
  * keep it and for Done and Discard. Its checks (tests, lint, builds it ran) show on hover.
  */
-function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode; onKeep: (mode: KeepMode) => void }) {
+export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode; onKeep: (mode: KeepMode) => void }) {
   const { nodes, branches } = useStore();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const root = row.root;
@@ -552,7 +552,7 @@ function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode; onKee
 }
 
 /** Keep: commit on your branch, leave the changes in your folder, or have it open a PR. */
-function KeepSheet({ root, tip, start, onClose, onAsk }: { root: TurnNode; tip: TurnNode; start: KeepMode; onClose: () => void; onAsk: (prompt: string) => void }) {
+export function KeepSheet({ root, tip, start, onClose, onAsk }: { root: TurnNode; tip: TurnNode; start: KeepMode; onClose: () => void; onAsk: (prompt: string) => void }) {
   const { branches, boards } = useStore();
   const own = !branches[tip.branchId]?.worktree;
   const board = boards.find((b) => b.id === root.boardId);

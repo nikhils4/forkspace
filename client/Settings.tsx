@@ -384,8 +384,8 @@ function SoundSection() {
 
 /** Your own stylesheet, and how to have an agent change the look for you. */
 function CustomCssSection() {
-  const { home } = useStore();
-  const file = `${home || '~/.forkspace'}/custom.css`;
+  const { home, customCss } = useStore();
+  const file = customCss ? (home ? customCss.replace(home, '~') : customCss) : '~/.forkspace/custom.css';
   const ask = `Change how Forkspace looks: edit ${file}. Make it warmer, with a bigger sidebar.`;
   const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast('Could not copy', 'error'));
   return (

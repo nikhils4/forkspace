@@ -61,7 +61,7 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
       if (!isTurn(n)) continue;
       if (n.status === 'waiting') {
         waiting.add(n.id);
-        if (wasWaiting.current && !wasWaiting.current.has(n.id)) news.push({ id: n.id, kind: 'needs' });
+        if (wasWaiting.current && !wasWaiting.current.has(n.id) && !seen(n.id)) news.push({ id: n.id, kind: 'needs' });
       }
       if (isLive(n)) {
         live.add(n.id);

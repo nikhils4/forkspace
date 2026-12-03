@@ -912,3 +912,678 @@ code {
   -webkit-box-orient: vertical;
   word-break: break-word;
 }
+
+/* =========================================================
+   Panes: agents side by side, each read like a terminal.
+   ========================================================= */
+.tp-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  background: var(--bg);
+}
+.tp-panes.with-side {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+}
+.tp-panes > .cp {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.px-grid {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.px {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+  position: relative;
+}
+.px.focused {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.px-gone {
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.px-head {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.px-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text);
+}
+.px-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.px-branch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 160px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 12%, transparent);
+}
+.px-state {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+}
+.px-needs {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.px-btn {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.px-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.px .hk {
+  height: 22px;
+  border-radius: 6px;
+}
+.px .hk button {
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.px-memo {
+  flex: none;
+  padding: 6px 12px 0;
+}
+.px-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.px-doc {
+  padding: 14px 18px 18px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+/* What you asked: a shaded line with a prompt mark. */
+.tx-step + .tx-step {
+  margin-top: 18px;
+}
+.tx-you {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+.tx-caret {
+  color: var(--text-3);
+  flex: none;
+}
+.tx-you-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tx-you-acts {
+  display: none;
+  flex: none;
+  gap: 2px;
+  align-self: flex-start;
+}
+.tx-you:hover .tx-you-acts {
+  display: flex;
+}
+.tx-you-acts button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.tx-you-acts button:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.tx-body {
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tx-ico {
+  width: 14px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  height: 1.6em;
+  color: var(--text-3);
+}
+.tx-bullet {
+  color: var(--text);
+  font-size: 10px;
+}
+/* What it said. */
+.tx-say {
+  display: flex;
+  gap: 8px;
+}
+.tx-md {
+  flex: 1;
+  min-width: 0;
+}
+.tx-md,
+.tx-md p,
+.tx-md li,
+.tx-md .md-h {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.tx-md .md-h {
+  font-weight: 700;
+  margin: 8px 0 2px;
+}
+.tx-md p {
+  margin: 0 0 6px;
+}
+.tx-md p:last-child {
+  margin-bottom: 0;
+}
+.tx-md code {
+  font-size: 12px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+/* What it did: one line each, the result under it. */
+.tx-tool-line {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.tx-tool-line.static {
+  cursor: default;
+}
+.tx-tool-line b {
+  font-weight: 700;
+  flex: none;
+}
+.tx-arg {
+  min-width: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tx-tool.s-ok .tx-ico {
+  color: var(--ok);
+}
+.tx-tool.s-err .tx-ico {
+  color: var(--err);
+}
+.tx-tool.s-run .tx-ico {
+  color: var(--accent);
+}
+.tx-tool .tx-run {
+  margin-left: auto;
+  flex: none;
+  font-family: var(--font);
+  opacity: 0;
+}
+.tx-tool:hover .tx-run,
+.tx-tool .tx-run.run-done,
+.tx-tool .tx-run.run-running {
+  opacity: 1;
+}
+.tx-res {
+  display: flex;
+  gap: 8px;
+  padding-left: 22px;
+  color: var(--text-2);
+}
+.tx-res .err {
+  color: var(--err);
+}
+.tx-elbow {
+  color: var(--text-3);
+  flex: none;
+}
+.tx-diff {
+  margin: 4px 0 2px;
+  border-radius: 4px;
+  overflow: hidden;
+  font-size: 12px;
+}
+.tx-dl {
+  display: flex;
+  gap: 10px;
+  padding: 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tx-dl.del {
+  background: color-mix(in srgb, var(--err) 17%, transparent);
+}
+.tx-dl.add {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+}
+.tx-dk {
+  flex: none;
+  color: var(--text-3);
+}
+.tx-more {
+  display: block;
+  width: 100%;
+  padding: 2px 10px;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.tx-out {
+  margin: 4px 0 2px 22px;
+}
+.tx-out pre {
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tx-out pre.err {
+  color: var(--err);
+}
+.tx-think button {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-style: italic;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.tx-think-text {
+  padding-left: 22px;
+  color: var(--text-3);
+  white-space: pre-wrap;
+  font-style: italic;
+}
+.tx-plan {
+  display: flex;
+  flex-direction: column;
+}
+.tx-todo {
+  display: flex;
+  gap: 8px;
+  padding-left: 22px;
+  color: var(--text-2);
+}
+.tx-todo.p-completed {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.tx-todo.p-in_progress {
+  color: var(--text);
+}
+.tx-ask {
+  font-family: var(--font);
+}
+.tx-err {
+  display: flex;
+  gap: 8px;
+  color: var(--err);
+  white-space: pre-wrap;
+}
+.tx-star {
+  color: #d97757;
+}
+.tx-working {
+  color: #d97757;
+}
+.tx-working button {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--border-2);
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tx-working button:hover {
+  color: var(--err);
+  border-color: var(--err);
+}
+.tx-worked {
+  color: var(--text-3);
+}
+.tx-forks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-family: var(--font);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.tx-forks button {
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 12%, transparent);
+  cursor: pointer;
+}
+.tx-spin {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  display: inline-block;
+  border-radius: 50%;
+  border: 1.6px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent);
+  animation: tx-spin 0.8s linear infinite;
+}
+@keyframes tx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The prompt at the bottom: one line, like a shell. */
+.px-input {
+  position: relative;
+  flex: none;
+  border-top: 1px solid var(--border);
+}
+.px-input .composer.docked {
+  margin: 0;
+  padding: 0;
+}
+.px-input .composer-box {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 4px 6px 4px 10px !important;
+}
+.px-input .composer-target {
+  display: none;
+}
+.px-input .composer-row {
+  align-items: center;
+}
+.px-input .composer-row::before {
+  content: '›';
+  order: -1;
+  font-family: var(--mono);
+  color: var(--text-3);
+  margin-right: 2px;
+}
+.px-input textarea {
+  font-family: var(--mono) !important;
+  font-size: 12.5px !important;
+}
+.px-input .attach-btn {
+  order: 2;
+}
+.px-input .send-btn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px !important;
+}
+.px-latest {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 13px;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-2);
+  cursor: pointer;
+  z-index: 2;
+}
+.px-branching {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 0;
+  font-size: 11.5px;
+  color: var(--branch);
+}
+.px-branching button {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+/* ---------- marks ---------- */
+.claude-mark {
+  flex: none;
+}
+.pm {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1;
+}
+.pm-img {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  overflow: hidden;
+}
+.pm-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tk-st {
+  flex: none;
+  margin-left: 2px;
+}
+.tk-st.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.tk-st.dot.needs {
+  background: var(--warn);
+}
+.tk-st.dot.failed {
+  background: var(--err);
+}
+.tk-st.dot.ready {
+  background: var(--ready);
+}
+.sb-st {
+  flex: none;
+}
+.sb-st.ring {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+  opacity: 0.7;
+}
+.tk-act {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tk-act:hover:not(:disabled),
+.tk-act.on {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.tk-act:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tk-tools .tk-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--border-2);
+}
+.tk-view {
+  padding: 0 7px;
+}
+
+/* Pane header: the title gets the room; Keep is quiet until you hover it. */
+.px-title {
+  flex: 0 1 auto;
+}
+.px-where {
+  flex: 0 10 auto;
+}
+.px .hk {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent);
+}
+.px .hk button {
+  color: var(--ok);
+}
+.px .hk button:hover {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.px .hk .hk-more {
+  border-left: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+}
+.px .hk.quiet {
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+.px .hk.quiet button {
+  color: var(--text-2);
+}
+.px .hk .si {
+  display: none;
+}
+/* The prompt line's parts, in order: mark, text, attach, mic, send. */
+.px-input .composer-row > * {
+  order: 2;
+}
+.px-input .composer-row > textarea {
+  order: 1;
+}
+.px-input .composer-row > .send-btn {
+  order: 3;
+}
+.px-input .composer-row::before {
+  order: 0;
+}
+.pm-img {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.tx-dl.same {
+  color: var(--text-3);
+}

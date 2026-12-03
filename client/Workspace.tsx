@@ -9,6 +9,7 @@ import { send, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
+import { ClaudeMark } from './marks.tsx';
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
 
@@ -144,6 +145,10 @@ export function TaskTabs({
   onNew,
   onView,
   onSearch,
+  changesOn,
+  onChanges,
+  onSplit,
+  canSplit,
 }: {
   board: Board;
   currentRootId: string | null;
@@ -152,6 +157,10 @@ export function TaskTabs({
   onNew: () => void;
   onView: (v: ActiveTab) => void;
   onSearch: () => void;
+  changesOn: boolean;
+  onChanges: () => void;
+  onSplit: () => void;
+  canSplit: boolean;
 }) {
   useTick();
   const { nodes, branches, boards } = useStore();
@@ -345,7 +354,7 @@ export function TaskTabs({
                   title={`${t.title}\n${taskWord(t)}${tags.length ? `\nTags: ${tags.map((x) => x.name).join(', ')}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
                 >
                   <span className="tk-title">
-                    <StatusIcon kind={statusKind(t)} size={13} fresh={alert === 'ready'} />
+                    <ClaudeMark size={13} />
                     {renaming === t.root.id ? (
                       <input
                         className="tk-rename"
@@ -364,6 +373,7 @@ export function TaskTabs({
                     ) : (
                       <span className="ellipsis">{t.title}</span>
                     )}
+                    <TabState kind={statusKind(t)} ready={alert === 'ready'} />
                   </span>
                 </button>
                 <button className="tk-x" onClick={() => close(t)} title={isFinished(t) ? 'Close tab (it stays in History)' : 'Mark done and close'} aria-label={`Close ${t.title}`}>
@@ -379,11 +389,21 @@ export function TaskTabs({
         {beacon('right')}
       </div>
       <div className="tk-tools">
+        {view === 'stacks' && (
+          <>
+            <button className="tk-act" onClick={onSplit} disabled={!canSplit} title="Show another agent beside this one">
+              <Icon name="split" size={13} /> Split
+            </button>
+            <button className={`tk-act ${changesOn ? 'on' : ''}`} onClick={onChanges} disabled={!canSplit} title="What the focused agent changed (])">
+              <Icon name="changes" size={13} /> Changes
+            </button>
+            <span className="tk-sep" />
+          </>
+        )}
         <div className="tk-views" role="tablist" aria-label="Views">
           {PINNED.map((p, i) => (
-            <button key={p.id} role="tab" aria-selected={view === p.id} className={`tk-view ${view === p.id ? 'on' : ''}`} onClick={() => onView(p.id)} title={`${p.label} (${i + 1})`}>
+            <button key={p.id} role="tab" aria-selected={view === p.id} className={`tk-view ${view === p.id ? 'on' : ''}`} onClick={() => onView(p.id)} title={`${p.label} (${i + 1})`} aria-label={p.label}>
               <Icon name={p.icon} size={13} />
-              <span>{p.label}</span>
             </button>
           ))}
         </div>
@@ -545,4 +565,13 @@ function DockStates({ onPick }: { onPick: (tip: TurnNode) => void }) {
       {!shown.length && <span className="dock-txt">{rows.length} idle</span>}
     </>
   );
+}
+
+/** After a tab's title: a spinner while working, amber when it needs you, blue when it's ready, red when it failed. */
+function TabState({ kind, ready }: { kind: StatusKind; ready: boolean }) {
+  if (kind === 'working') return <span className="tx-spin tk-st" title="Working" />;
+  if (kind === 'needs') return <span className="tk-st dot needs" title="Needs you" />;
+  if (kind === 'failed') return <span className="tk-st dot failed" title="Failed" />;
+  if (ready) return <span className="tk-st dot ready" title="Ready" />;
+  return null;
 }

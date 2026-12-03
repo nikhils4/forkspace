@@ -29,7 +29,7 @@ import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, noteAfterStep, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './github.ts';
-import { ensureCustomCss, readCustomCss, watchCustomCss } from './look.ts';
+import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
 
 const PORT = Number(process.env.PORT || 4747);
@@ -98,6 +98,16 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname.startsWith('/api/workspace/')) return workspaceApi(req, res, url);
   if (url.pathname.startsWith('/api/shots')) return shotsApi(req, res, url);
+  if (url.pathname === '/api/board-icon') {
+    // A project's own favicon or logo, found in its folder.
+    if (!checkToken((req.headers.authorization ?? '').replace(/^Bearer /, ''))) return void (res.writeHead(401), res.end());
+    const board = getBoard(url.searchParams.get('id') ?? '');
+    const file = board ? findProjectIcon(board.cwd) ?? (board.repoRoot && board.repoRoot !== board.cwd ? findProjectIcon(board.repoRoot) : null) : null;
+    if (!file) return void (res.writeHead(404, { 'cache-control': 'no-store' }), res.end());
+    res.writeHead(200, { 'content-type': iconType(file), 'cache-control': 'private, max-age=600', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
   if (url.pathname === '/api/attachments') return attachApi(req, res, url);
   if (url.pathname === '/api/dictation') return dictationApi(req, res, url);
   let file = path.join(DIST, path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, ''));
@@ -391,7 +401,7 @@ wss.on('connection', (ws, req) => {
     visible.delete(ws);
     alive.delete(ws);
   });
-  send(ws, { type: 'state', state, home: os.homedir(), build: BUILD, startCommand: startCommand() });
+  send(ws, { type: 'state', state, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS });
   ws.on('close', () => clients.delete(ws));
   ws.on('message', async (raw) => {
     alive.set(ws, Date.now());

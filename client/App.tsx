@@ -20,7 +20,8 @@ import { Inbox, useAgents } from './Inbox.tsx';
 import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { ChangesPane, NewThreadPane, StepTree, ThreadReader } from './Reader.tsx';
+import { ChangesPane, NewThreadPane } from './Reader.tsx';
+import { AgentPane } from './Pane.tsx';
 import { threadsOf } from './status.ts';
 import { ImportSessions } from './Import.tsx';
 import { LearnLibrary } from './Learn.tsx';
@@ -132,12 +133,22 @@ function Shell() {
   useEffect(() => ls.set('forkspace:last-open', JSON.stringify(lastOpen)), [lastOpen]);
   const rawDesk = (board && activeBy[board.id]) || 'stacks';
   const desk: ActiveTab = (['stacks', 'canvas', 'code', 'map'] as string[]).includes(rawDesk) ? rawDesk : 'stacks';
-  // The right pane (what the step changed) can be hidden for more reading room.
-  const [sideOpen, setSideOpen] = useState(() => ls.get('forkspace:changes') !== 'closed');
+  // What the focused agent changed, on the right. Closed until you ask for it.
+  const [sideOpen, setSideOpen] = useState(() => ls.get('forkspace:changes-panel') === 'open');
+  useEffect(() => ls.set('forkspace:changes-panel', sideOpen ? 'open' : 'closed'), [sideOpen]);
+  // Agents side by side: which ones each project shows, and which pane has focus.
+  const [panesBy, setPanesBy] = useState<Record<string, string[]>>(() => {
+    try {
+      return JSON.parse(ls.get('forkspace:panes') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [focusBy, setFocusBy] = useState<Record<string, number>>({});
+  useEffect(() => ls.set('forkspace:panes', JSON.stringify(panesBy)), [panesBy]);
   // The left rail with projects and agents.
   const [railOpen, setRailOpen] = useState(() => ls.get('forkspace:rail') !== 'closed');
   useEffect(() => ls.set('forkspace:rail', railOpen ? 'open' : 'closed'), [railOpen]);
-  useEffect(() => ls.set('forkspace:changes', sideOpen ? 'open' : 'closed'), [sideOpen]);
   const view: View = mobile ? (board && views[board.id]) || 'chat' : desk === 'code' || desk === 'map' ? desk : 'canvas';
   const targetId = board ? (targets[board.id] ?? null) : null;
   const target = targetId && isTurn(store.nodes[targetId]) ? (store.nodes[targetId] as TurnNode) : undefined;
@@ -601,6 +612,65 @@ function Shell() {
   );
 
   // ---------------- phone ----------------
+  const reading = desk === 'stacks' && openNode && openNode.boardId === board?.id ? openNode : null;
+  const openTip = (tip: TurnNode) => {
+    setPage('board');
+    setActiveBy((x) => ({ ...x, [tip.boardId]: 'stacks' }));
+    setOpenId(tip.id);
+  };
+  // The panes on this project: agents that still exist, at most three.
+  const readingRoot = reading ? rootOf(store.nodes, reading.id)?.id ?? null : null;
+  const panes = board ? (panesBy[board.id] ?? []).filter((id) => isTurn(store.nodes[id]) && !store.nodes[id].parentId).slice(0, 3) : [];
+  const focusIdx = board ? Math.min(focusBy[board.id] ?? 0, Math.max(0, panes.length - 1)) : 0;
+  const setPanes = (list: string[], focus: number) => {
+    if (!board) return;
+    setPanesBy((x) => ({ ...x, [board.id]: list }));
+    setFocusBy((x) => ({ ...x, [board.id]: focus }));
+  };
+  // Opening an agent: focus its pane if it has one, or show it in the focused pane.
+  useEffect(() => {
+    if (!board || !readingRoot) return;
+    const at = panes.indexOf(readingRoot);
+    if (at >= 0) return void (at !== focusIdx && setFocusBy((x) => ({ ...x, [board.id]: at })));
+    const next = panes.length ? panes.map((id, i) => (i === focusIdx ? readingRoot : id)) : [readingRoot];
+    setPanes(next, panes.length ? focusIdx : 0);
+  }, [readingRoot, board?.id]);
+  const openBeside = (tip: TurnNode) => {
+    const r = rootOf(store.nodes, tip.id)?.id;
+    if (!board || !r || tip.boardId !== board.id) return openTip(tip);
+    if (!panes.includes(r)) setPanes([...panes.slice(0, 2), r], Math.min(panes.length, 2));
+    openTip(tip);
+  };
+  const split = () => {
+    if (!board) return;
+    const shown = new Set(panes.length ? panes : readingRoot ? [readingRoot] : []);
+    const next = threadsOf(store.nodes, store.branches, store.boards, readySet, board.id)
+      .filter((t) => !t.root.completed && !shown.has(t.root.id))
+      .sort((a, b) => b.at - a.at)[0];
+    if (!next) return toast('Every agent in this project is already showing. Start another with +');
+    openBeside(tipFrom(store.nodes, next.root.id));
+  };
+  const closePane = (i: number) => {
+    const rest = panes.filter((_, j) => j !== i);
+    const f = Math.min(i, rest.length - 1);
+    setPanes(rest, Math.max(0, f));
+    if (rest[f]) setOpenId(tipFrom(store.nodes, rest[f]).id);
+  };
+  const paneComposer = (t: TurnNode, done: () => void, fork: boolean) =>
+    t.sessionId && board ? (
+      <Composer
+        key={t.id}
+        docked
+        target={t}
+        board={board}
+        onSubmit={async (p, a, f) => {
+          const ok = await submit(p, a, t.id, f || fork);
+          if (ok) done();
+          return ok;
+        }}
+      />
+    ) : null;
+
   if (mobile) {
     return (
       <div className="app mobile">
@@ -706,14 +776,8 @@ function Shell() {
 
   // ---------------- desktop ----------------
   // Like a browser: tabs on top, the page in the middle, the terminal under it, a status bar below.
-  const reading = desk === 'stacks' && openNode && openNode.boardId === board?.id ? openNode : null;
   const pageTitle = { concepts: 'Concepts', work: 'Work', notes: 'Notes' } as const;
   const togglePage = (p: 'work' | 'notes' | 'concepts') => setPage(page === p ? 'board' : p);
-  const openTip = (tip: TurnNode) => {
-    setPage('board');
-    setActiveBy((x) => ({ ...x, [tip.boardId]: 'stacks' }));
-    setOpenId(tip.id);
-  };
   return (
     <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
       <div className="ws-row">
@@ -729,6 +793,7 @@ function Shell() {
             setPage('board');
           }}
           onPick={openTip}
+          onPickBeside={openBeside}
           onNew={() => (setPage('board'), newThread())}
           onNewBoard={() => setSheet('new')}
           onBoardSettings={(id) => (setBoardId(id), setSheet('board'))}
@@ -749,6 +814,10 @@ function Shell() {
           onNew={newThread}
           onView={pickTab}
           onSearch={() => setPalette(true)}
+          changesOn={sideOpen}
+          onChanges={() => setSideOpen(!sideOpen)}
+          onSplit={split}
+          canSplit={!!reading}
         />
       ) : (
         <header className="ws-tabs" />
@@ -787,31 +856,27 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp ${!reading ? 'new' : sideOpen ? '' : 'no-side'}`}>
-            {reading && <StepTree rootId={rootOf(store.nodes, reading.id).id} selectedId={reading.id} pathIds={new Set(pathTo(store.nodes, tipFrom(store.nodes, reading.id).id).map((t: TurnNode) => t.id))} onSelect={(id) => setOpenId(id)} />}
-            {reading ? (
-              <ThreadReader
-                stepId={reading.id}
-                onSelect={(id) => setOpenId(id)}
-                onBranch={(from, p) => void submit(p, [], from, true)}
-                onAsk={(id, p) => void submit(p, [], id)}
-                onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
-                sideOpen={sideOpen}
-                onToggleSide={() => setSideOpen(!sideOpen)}
-                composer={(t, done, fork) =>
-                  t.sessionId ? (
-                    <Composer key={t.id} docked target={t} board={board} onSubmit={async (p, a, f) => {
-                      const ok = await submit(p, a, t.id, f || fork);
-                      if (ok) done();
-                      return ok;
-                    }} />
-                  ) : null
-                }
-              />
+          <div className={`tp-panes ${reading && sideOpen ? 'with-side' : ''}`}>
+            {reading && panes.length ? (
+              <div className="px-grid" style={{ gridTemplateColumns: `repeat(${panes.length}, minmax(0, 1fr))` }}>
+                {panes.map((id, i) => (
+                  <AgentPane
+                    key={id}
+                    rootId={id}
+                    focused={i === focusIdx}
+                    canClose={panes.length > 1}
+                    onFocus={(tipId) => (setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
+                    onClose={() => closePane(i)}
+                    onAsk={(nodeId, p) => void submit(p, [], nodeId)}
+                    onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
+                    composer={paneComposer}
+                  />
+                ))}
+              </div>
             ) : (
               <NewThreadPane count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null)} />} />
             )}
-            {reading && sideOpen && <ChangesPane node={reading} />}
+            {reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
           </div>
         )}
         {termOpen && board && (

@@ -22,6 +22,6 @@ description: Use before you say a coding task is done, fixed or working. Covers 
 
 ## Don't
 
-- Don't commit, push, deploy or publish unless the person asked for it in this conversation. Forkspace keeps your work, and the person chooses Keep.
+- Don't commit, push, deploy or publish unless the person asked for it in this conversation. Don't hand them `git commit` commands either: Forkspace's Keep button commits the work for them.
 - Don't silence a failing test or weaken a check to get green.
 - Don't leave background servers or watchers running without saying how to stop them.

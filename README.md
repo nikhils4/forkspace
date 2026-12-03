@@ -189,6 +189,12 @@ In the app: phone access and pairing, notifications, background mode, updates, a
 
 **Look and sound** sets the theme, accent colour, font, size and spacing, and the two sounds: one when an agent is ready (it finished while you were looking elsewhere) and one when it needs you. Each screen keeps its own choices, so your laptop can chime while your phone stays quiet.
 
+### Agents side by side
+
+Each agent shows as a pane, read like a terminal: what you asked on a shaded line, then each thing it said or did with the result under it, edits as red and green lines. **Split** (top right) puts the next agent beside it, up to three. ⌘-click an agent in the sidebar to open it beside the one you're on. **Changes** shows what the focused agent changed.
+
+Projects show their own icon when their folder has one (a favicon or logo), and the sidebar sorts agents by what needs you: needs you, failed, ready, working, idle.
+
 ### Make it yours
 
 For anything else, edit `~/.forkspace/custom.css`. It loads after Forkspace's own styles and shows on every open screen the moment you save. The file starts with the colours and parts you can change. Or ask any agent: "make Forkspace warmer, with a wider sidebar". It knows where the file is and how to edit it.

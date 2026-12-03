@@ -8,16 +8,12 @@ import { send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
 import { isTurn } from './tree.ts';
+import { ClaudeMark, ProjectMark } from './marks.tsx';
 
 // The left rail: your projects, then every agent across them, grouped by project. Click an agent
 // to read it, wherever it lives. Pages and settings sit at the bottom.
 
-const HUES = ['#2fb58c', '#e8912a', '#5b8def', '#c26ad8', '#e0605a', '#3aa9c9', '#9a8cff', '#b49a3c'];
-export const boardHue = (b: Board) => {
-  let h = 0;
-  for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return HUES[h % HUES.length];
-};
+export { boardHue } from './marks.tsx';
 
 /** A short age: <1m, 4m, 3h, 2d. */
 const age = (at: number) => {
@@ -67,6 +63,7 @@ export function Sidebar({
   counts,
   onBoard,
   onPick,
+  onPickBeside,
   onNew,
   onNewBoard,
   onBoardSettings,
@@ -82,6 +79,7 @@ export function Sidebar({
   counts: { work: number; notes: number; concepts: number };
   onBoard: (id: string) => void;
   onPick: (tip: TurnNode) => void;
+  onPickBeside: (tip: TurnNode) => void;
   onNew: () => void;
   onNewBoard: () => void;
   onBoardSettings: (id: string) => void;
@@ -107,6 +105,7 @@ export function Sidebar({
   ];
   const agentMenu = (t: AgentRow): MenuItem[] => [
     { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
+    { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Mark done', icon: 'check', onClick: () => send({ type: 'setCompleted', nodeId: t.root.id, completed: true }) },
     { label: 'Discard', icon: 'trash', danger: true, onClick: () => (send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true }), toast('Discarded. It’s in History.')) },
   ];
@@ -157,9 +156,7 @@ export function Sidebar({
               onContextMenu={(e) => at(e, boardMenu(b))}
               title={b.cwd}
             >
-              <span className="sb-initial" style={{ background: boardHue(b) }}>
-                {b.name.slice(0, 1).toUpperCase()}
-              </span>
+              <ProjectMark board={b} size={18} />
               <span className="sb-name ellipsis">{b.name}</span>
               <span className="sb-meta ellipsis">{folder(b).toLowerCase() === b.name.toLowerCase() ? '' : folder(b)}</span>
               {n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}
@@ -194,13 +191,20 @@ export function Sidebar({
                 <button
                   key={t.root.id}
                   className={`sb-agent ${on ? 'on' : ''} st-${t.state}`}
-                  onClick={() => onPick(tipFrom(nodes, t.root.id))}
+                  onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => at(e, agentMenu(t))}
                   title={`${t.title}\n${STATE_LABEL[t.state]}${t.now ? ` · ${t.now}` : ''}`}
                 >
-                  {t.state === 'ready' ? <span className="sb-ready-dot" /> : <StatusIcon kind={kind} size={12} />}
+                  <ClaudeMark size={13} />
                   <span className="sb-agent-t ellipsis">{t.title}</span>
-                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' ? <span className={`sb-pill ${t.state}`}>{STATE_LABEL[t.state]}</span> : <span className="sb-age">{age(t.at)}</span>}
+                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' ? (
+                    <span className={`sb-pill ${t.state}`}>{STATE_LABEL[t.state]}</span>
+                  ) : (
+                    <>
+                      <span className="sb-age">{age(t.at)}</span>
+                      {t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : <span className="sb-st ring" title="Idle" />}
+                    </>
+                  )}
                 </button>
               );
             })}

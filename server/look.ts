@@ -56,3 +56,41 @@ export function watchCustomCss(onChange: (at: number) => void) {
     if (cur.mtimeMs !== prev.mtimeMs) onChange(cur.mtimeMs);
   });
 }
+
+// ---- a project's own icon, for the sidebar and tabs ----
+
+const ICON_FILES = [
+  'public/favicon.svg', 'public/icon.svg', 'public/logo.svg', 'public/apple-touch-icon.png', 'public/icon-192.png', 'public/favicon.png', 'public/logo.png', 'public/favicon.ico',
+  'app/icon.svg', 'app/icon.png', 'app/apple-icon.png', 'app/favicon.ico', 'src/app/icon.svg', 'src/app/icon.png', 'src/app/favicon.ico',
+  'static/favicon.svg', 'static/favicon.png', 'static/favicon.ico', 'src/assets/logo.svg', 'src/assets/logo.png', 'assets/icon.png', 'assets/logo.svg', 'assets/logo.png',
+  'icon.svg', 'logo.svg', 'logo.png', 'icon.png', 'favicon.svg', 'favicon.png', 'favicon.ico', '.github/logo.svg', '.github/logo.png', 'docs/logo.svg', 'docs/logo.png',
+];
+const ICON_TYPES: Record<string, string> = { '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+const iconCache = new Map<string, { file: string | null; at: number }>();
+
+/** The first icon-looking file in a project (or one folder down, for monorepos), or null. */
+export function findProjectIcon(dir: string): string | null {
+  const hit = iconCache.get(dir);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.file;
+  const ok = (f: string) => {
+    try {
+      const st = fs.statSync(f);
+      return st.isFile() && st.size > 0 && st.size < 512 * 1024;
+    } catch {
+      return false;
+    }
+  };
+  let file: string | null = ICON_FILES.map((f) => path.join(dir, f)).find(ok) ?? null;
+  if (!file) {
+    try {
+      for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!d.isDirectory() || d.name.startsWith('.') || d.name === 'node_modules') continue;
+        file = ['public/favicon.svg', 'public/icon.svg', 'public/favicon.png', 'public/icon-192.png', 'public/favicon.ico', 'app/icon.png', 'app/icon.svg'].map((f) => path.join(dir, d.name, f)).find(ok) ?? null;
+        if (file) break;
+      }
+    } catch {}
+  }
+  iconCache.set(dir, { file, at: Date.now() });
+  return file;
+}
+export const iconType = (file: string) => ICON_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';

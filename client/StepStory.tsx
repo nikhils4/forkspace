@@ -9,8 +9,8 @@ import { isLive } from './tree.ts';
 // A step told as a story: where it landed, where it's heading (its plan), and how it thought its
 // way there. The tools it used shrink to one quiet line between thoughts; open it for the detail.
 
-type Tool = Extract<TurnEvent, { t: 'tool' }>;
-type Beat = { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' };
+export type Tool = Extract<TurnEvent, { t: 'tool' }>;
+export type Beat = { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' };
 
 /** The latest plan it wrote (TodoWrite), if any. */
 export function planOf(node: TurnNode) {
@@ -20,7 +20,7 @@ export function planOf(node: TurnNode) {
   return todos.map((t: any) => ({ text: String(t.content ?? t.activeForm ?? ''), status: String(t.status ?? 'pending'), now: String(t.activeForm ?? t.content ?? '') }));
 }
 
-function beatsOf(node: TurnNode) {
+export function beatsOf(node: TurnNode) {
   const out: Beat[] = [];
   const lastPlan = node.events.findLastIndex((e) => e.t === 'tool' && e.name === 'TodoWrite');
   node.events.forEach((e, i) => {
