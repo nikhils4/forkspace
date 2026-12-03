@@ -6,17 +6,21 @@ import { getToken } from './store.ts';
 // Marks that say what a thing is: Claude for the agents (every agent here is Claude Code), the
 // project's own icon for a project, and a picture of the tool for each thing an agent did.
 
-/** Claude's sunburst, in Claude's orange. */
+/** Claude Code's mark: the little orange pixel creature its terminal shows. */
+const CLAWD = [
+  '..#######..',
+  '..#.###.#..',
+  '###########',
+  '..#######..',
+  '..#.#.#.#..',
+];
 export function ClaudeMark({ size = 14, mono = false }: { size?: number; mono?: boolean }) {
-  // Twelve rounded rays of slightly different lengths, like the mark.
-  const rays = [10.5, 8.2, 10, 7.6, 10.8, 8.4, 9.6, 7.8, 10.4, 8, 9.8, 7.4];
+  const w = CLAWD[0].length;
+  const h = CLAWD.length;
   return (
-    <svg className="claude-mark" width={size} height={size} viewBox="-12 -12 24 24" aria-hidden>
+    <svg className="claude-mark" width={size} height={size} viewBox={`0 ${-(w - h) / 2} ${w} ${w}`} shapeRendering="crispEdges" aria-hidden>
       <g fill={mono ? 'currentColor' : '#d97757'}>
-        {rays.map((l, i) => (
-          <rect key={i} x={-1.15} y={-l} width={2.3} height={l} rx={1.15} transform={`rotate(${i * 30 + (i % 2 ? 4 : -3)})`} />
-        ))}
-        <circle r={2.6} />
+        {CLAWD.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} /> : null)))}
       </g>
     </svg>
   );
