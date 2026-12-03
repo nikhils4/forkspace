@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.65.0
+
+- **Save a response to review later.** Hover anything an agent says and click Save. It waits in Notes under To review, with a link back to where it came from, until you mark it Reviewed. The sidebar shows how many are waiting
+- **Sub-agents you can trust.** Sub-agents that run in the background now show as working until they really finish, with a live note of what they're doing and their real report. They stay listed under their agent in the sidebar until the agent is done
+- **Make your own sub-agents.** Per project, from Sub-agents… in a project's or pane's menu: a name, when to use it, what it should do, and whether it may change files. Ask one from a pane's menu
+- **An agent counts as working until it truly ends**, and "Worked for" shows the whole run
+- **Arrange your tabs.** Drag them, pin them (they shrink to an icon at the left and stay open), or use Move left and Move right
+- **Every action, visible.** Hover an agent or project in the sidebar for a ⋯ menu
+- **Clear mapping.** The agent you're on is highlighted in the sidebar and scrolled into view when you switch tabs; a working agent keeps its spinner while you hover it
+- **Keyboard.** Enter jumps to the newest output, Esc stops a working agent, up arrow brings back your last message, Y / A / N answer permissions, ⌘⇧[ and ⌘⇧] switch tabs. Opening an agent puts the cursor in its box
+
 ## 0.64.0
 
 - **Easier to scan.** In an agent's pane, each kind of thing has its own size and background: what you asked stands out most, what the agent said is the main text, its tool runs are grouped in a quieter block with a thin green rule, and results, diffs and timings are smaller. A little smaller overall, so more fits
