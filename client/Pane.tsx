@@ -388,10 +388,11 @@ function StepBlock({
         )}
         {live ? (
           <div className="tx-working">
-            <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}… (<Since at={node.createdAt} />)
+            <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}… (<Since at={node.createdAt} />
+            {node.status === 'waiting' && node.pending && node.pending.toolName !== 'AskUserQuestion' ? ' · y allow · n skip' : ''})
             {node.status !== 'waiting' && (
               <button onClick={() => send({ type: 'stop', nodeId: node.id })} title="Stop it here. You can carry on with a new message">
-                stop
+                esc to stop
               </button>
             )}
           </div>
@@ -480,6 +481,59 @@ export function AgentPane({
   };
 
   const row = useMemo(() => (root ? threadsOf(nodes, branches, boards, ready, root.boardId).find((t) => t.root.id === rootId) : undefined), [nodes, branches, boards, ready, rootId]);
+
+  // Jump to the newest output and keep following it.
+  const toBottom = () => {
+    follow.current = true;
+    setAway(false);
+    requestAnimationFrame(() => {
+      const el = scroller.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  };
+  // A new step (you sent something, or it started the next one): go to it.
+  useEffect(() => {
+    if (tip?.id) toBottom();
+  }, [tip?.id]);
+  // Opening an agent puts the cursor in its box, ready to type.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focused) return;
+    const a = document.activeElement as HTMLElement | null;
+    // Typing somewhere else (still on the page)? Leave it there.
+    if (a && a.isConnected && a !== document.body && a.closest('input, textarea, [contenteditable], .cm-editor, .xterm') && !box.current?.contains(a) && !a.closest('.rd-new')) return;
+    const t = setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus({ preventScroll: true }), 60);
+    return () => clearTimeout(t);
+    // A new agent's box appears once its session starts: try again then.
+  }, [rootId, focused, !!tip?.sessionId]);
+  // Keys for the focused pane: Esc stops a working agent (box empty), Y / A / N answer a permission.
+  const keys = useRef<{ live?: TurnNode; pending?: TurnNode }>({});
+  useEffect(() => {
+    if (!focused) return;
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement;
+      const inField = !!el?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm');
+      const ourEmptyBox = inField && box.current?.contains(el) && el.tagName === 'TEXTAREA' && !(el as HTMLTextAreaElement).value.trim();
+      const { live, pending } = keys.current;
+      if (e.key === 'Escape' && live && live.status === 'running' && (!inField || ourEmptyBox)) {
+        e.preventDefault();
+        send({ type: 'stop', nodeId: live.id });
+        toast('Stopped. Send a message to carry on.');
+        return;
+      }
+      const p = pending?.pending;
+      if (!p || p.toolName === 'AskUserQuestion' || (inField && !ourEmptyBox)) return;
+      const k = e.key.toLowerCase();
+      const decision = k === 'y' ? 'allow' : k === 'a' && p.canAlways ? 'always' : k === 'n' ? 'skip' : null;
+      if (!decision) return;
+      e.preventDefault();
+      send({ type: 'permission', nodeId: pending!.id, requestId: p.requestId, decision });
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, [focused]);
+
   if (!root || !tip) return <div className="px px-gone">This agent was deleted.</div>;
   const board = boards.find((b) => b.id === root.boardId);
   const full = pathTo(nodes, tip.id);
@@ -489,6 +543,7 @@ export function AgentPane({
   const cwd = branches[tip.branchId]?.cwd;
   const folder = board ? (home ? board.cwd.replace(home, '~') : board.cwd) : '';
   const live = path.find(isLive);
+  keys.current = { live, pending: path.find((t) => t.pending) };
   const kind = row ? statusKind(row) : 'ready';
   const target = (branchFrom && (nodes[branchFrom] as TurnNode | undefined)) || tip;
   const branchCount = new Set(Object.values(nodes).filter((n) => n.kind === 'turn' && pathTo(nodes, n.id)[0]?.id === rootId).map((n) => (n as TurnNode).branchId)).size;
@@ -526,7 +581,7 @@ export function AgentPane({
 
   return (
     <TaskShell rootId={root.id} branchId={tip.branchId}>
-      <section className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
+      <section ref={box} className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">
           <ClaudeMark size={14} />
           <b className="px-title" title={taskName(root)}>
@@ -595,7 +650,7 @@ export function AgentPane({
             ))}
           </div>
         </div>
-        <div className="px-input">
+        <div className="px-input" onKeyDownCapture={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
           {away && (
             <button className="px-latest" onClick={() => ((follow.current = true), scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight), setAway(false))}>
               <Icon name="chevronDown" size={12} /> Latest

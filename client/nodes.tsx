@@ -365,11 +365,11 @@ export function Permission({ node, p }: { node: TurnNode; p: PendingPermission }
       )}
       <div className="perm-actions">
         <button className="btn primary" onClick={() => reply('allow')} title="Let the agent run it this once">
-          {p.safety ? 'Allow once' : 'Allow'}
+          {p.safety ? 'Allow once' : 'Allow'} <kbd className="perm-key">Y</kbd>
         </button>
         {p.canAlways && (
           <button className="btn subtle" onClick={() => reply('always')} title="Allow this kind of call for the rest of the session">
-            Always
+            Always <kbd className="perm-key">A</kbd>
           </button>
         )}
         {command && (
@@ -379,7 +379,7 @@ export function Permission({ node, p }: { node: TurnNode; p: PendingPermission }
         )}
         <span className="spacer" />
         <button className="btn danger-ghost" onClick={() => reply('skip')} title="Don’t run it. The agent keeps going with the rest and lists what it skipped at the end">
-          Skip, keep going
+          Skip, keep going <kbd className="perm-key">N</kbd>
         </button>
       </div>
       <div className="perm-foot">Skipping doesn’t stop the work. To stop the whole step, use Stop.</div>

@@ -275,6 +275,14 @@ export function TaskTabs({
   // ← → move between tasks, like switching browser tabs.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      // ⌘⇧[ and ⌘⇧] : previous and next tab, from anywhere (like a browser or an editor).
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+        e.preventDefault();
+        const at = open.findIndex((t) => t.root.id === currentRootId);
+        const next = open[(at + (e.code === 'BracketRight' ? 1 : -1) + open.length) % open.length];
+        if (next) onPick(tipFrom(nodes, next.root.id));
+        return;
+      }
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || view !== 'stacks') return;
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm')) return;
       const at = open.findIndex((t) => t.root.id === currentRootId);

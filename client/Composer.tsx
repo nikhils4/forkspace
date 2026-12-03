@@ -303,7 +303,17 @@ export function Composer({
                 e.preventDefault();
                 go();
               }
-              if (e.key === 'Escape') (e.target as HTMLTextAreaElement).blur();
+              // Like a shell: up in an empty box brings back what you last sent here, to edit and resend.
+              if (e.key === 'ArrowUp' && !text && target?.prompt && !e.shiftKey && !e.metaKey && !e.altKey) {
+                e.preventDefault();
+                setText(target.prompt);
+                requestAnimationFrame(() => {
+                  const el = ref.current;
+                  if (el) el.selectionStart = el.selectionEnd = el.value.length;
+                });
+              }
+              // Esc in an empty box is left for the pane (it stops a working agent).
+              if (e.key === 'Escape' && text) (e.target as HTMLTextAreaElement).blur();
             }}
           />
           <MicButton text={text} setText={(v) => setText(v)} onStop={() => ref.current?.focus()} boardId={board.id} />
