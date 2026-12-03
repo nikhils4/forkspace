@@ -2428,3 +2428,44 @@ code {
 .tx-you-text > span {
   white-space: pre-wrap;
 }
+
+/* Full width, in its card: the conversation, diffs and message box use the whole pane,
+   and the pane keeps its border and focus outline even when it's the only one. */
+.tp-panes.solo {
+  padding: 10px;
+}
+.px.solo {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.px.solo.focused,
+.px.focused:not(.solo) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.px.solo .px-head {
+  padding: 0 10px 0 18px;
+}
+.px-doc {
+  max-width: none;
+  margin: 0;
+  padding: 26px 28px 44px;
+}
+.px-input,
+.px.solo .px-input {
+  padding: 4px 16px 14px;
+  background: linear-gradient(to bottom, transparent, var(--surface) 40%);
+}
+.px-input .composer.docked,
+.px-branching {
+  max-width: none;
+}
+.px.solo .px-input .composer-box {
+  background: var(--surface-2) !important;
+}
+/* Diffs run edge to edge of the conversation, like a terminal. */
+.tx-diff {
+  margin-left: 0;
+  margin-right: 0;
+}
