@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.70.0
+
+- **Every command is its own block in the terminal.** A line separates each command, and a bar beside it pulses while it runs, turns green when it works, and red with its exit code when it fails. Works with zsh and bash, after your own startup files; FORKSPACE_SHELL_INTEGRATION=0 turns it off
+- **Better terminal colours.** A full palette tuned for dark and light, and faint text stays readable in light mode
+
 ## 0.69.0
 
 - **Buttons don't act for you.** Challenge and Ask a sub-agent write their instruction into the message box of the agent you clicked. Say what to focus on, change anything, then send it yourself
