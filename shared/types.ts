@@ -650,6 +650,11 @@ export interface TerminalInfo {
   running?: string;
   /** Who opened it for what, e.g. "run:<task id>" for a task's Run shell. */
   tag?: string;
+  /** From the shell's own marks (when shell integration is on): a command is running now. */
+  busy?: boolean;
+  /** How many commands have finished here, and the exit code of the last one. */
+  finished?: number;
+  lastExit?: number;
 }
 
 /** A model you can pick for a board (from your Claude account's list). */

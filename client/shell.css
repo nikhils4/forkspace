@@ -1207,6 +1207,7 @@ code {
 }
 .tx-tool:hover .tx-run,
 .tx-tool .tx-run.run-done,
+.tx-tool .tx-run.run-failed,
 .tx-tool .tx-run.run-running {
   opacity: 1;
 }

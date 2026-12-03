@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Md, ToolLine } from './nodes.tsx';
-import { RunButton } from './RunBox.tsx';
+import { RunButton, RunSince } from './RunBox.tsx';
 import { ToolDiff, editsOf } from './ToolDiff.tsx';
 import { isLive } from './tree.ts';
 
@@ -136,7 +136,8 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
   const live = isLive(node);
   const beats = beatsOf(node);
   return (
-    <div className="sy-flow">
+    <RunSince.Provider value={node.createdAt}>
+      <div className="sy-flow">
       {beats.map((b, i) =>
         b.k === 'say' ? (
           <div key={i} className="sy-say">
@@ -152,6 +153,7 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
       )}
       {!beats.length && <div className="ss-quiet">{live ? 'Getting started…' : 'Finished without a message.'}</div>}
       {node.error && <div className="error-box">{node.error}</div>}
-    </div>
+      </div>
+    </RunSince.Provider>
   );
 }

@@ -8,7 +8,7 @@ import { TaskMemo, editMemo } from './Memo.tsx';
 import { Md, Permission, branchColor, toolSummary } from './nodes.tsx';
 import { KeepButton, KeepSheet, stepLabel, type KeepMode } from './Reader.tsx';
 import { useReady } from './review.ts';
-import { RunButton, TaskShell } from './RunBox.tsx';
+import { RunButton, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
 import { taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -379,6 +379,7 @@ function StepBlock({
   const beats = beatsOf(node);
   const said = [...node.events].reverse().find((e) => e.t === 'text' && e.text.trim());
   return (
+    <RunSince.Provider value={node.createdAt}>
     <section className={`tx-step st-${node.status}`} data-step={node.id}>
       <div className="tx-you">
         <span className="tx-caret">›</span>
@@ -475,6 +476,7 @@ function StepBlock({
         </div>
       )}
     </section>
+    </RunSince.Provider>
   );
 }
 

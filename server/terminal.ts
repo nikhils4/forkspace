@@ -23,6 +23,33 @@ type Pty = {
 interface Term extends TerminalInfo {
   pty: Pty;
   buffer: string;
+  /** The end of the last chunk when it stopped inside an OSC 133 mark. */
+  oscTail?: string;
+}
+
+// Read the shell's own marks (OSC 133) to know when each command starts and how it ended, so a
+// Run button can say Ran or Failed from the real exit code instead of guessing.
+const OSC133 = /\x1b\]133;([ACD])(?:;(-?\d+))?(?:\x07|\x1b\\)/g;
+function readMarks(t: Term, d: string) {
+  const s = (t.oscTail ?? '') + d;
+  t.oscTail = undefined;
+  let changed = false;
+  for (const m of s.matchAll(OSC133)) {
+    if (m[1] === 'C') {
+      t.busy = true;
+      changed = true;
+    } else if (m[1] === 'D') {
+      t.busy = false;
+      t.finished = (t.finished ?? 0) + 1;
+      t.lastExit = Number(m[2] ?? 0) || 0;
+      changed = true;
+    }
+  }
+  // A mark split across chunks: keep its start for the next one.
+  const cut = s.lastIndexOf('\x1b');
+  const rest = s.slice(cut);
+  if (cut >= 0 && rest.length < 24 && '\x1b]133;'.startsWith(rest.slice(0, 7)) && !/\x07/.test(rest)) t.oscTail = rest;
+  if (changed) emit({ type: 'termList', boardId: t.boardId });
 }
 
 const MAX_TERMS = 10;
@@ -131,7 +158,7 @@ export function setTerminalRemoteAllowed(v: boolean) {
   fs.writeFileSync(FILE, JSON.stringify({ remoteAllowed: v }), { mode: 0o600 });
 }
 
-const info = (t: Term): TerminalInfo => ({ id: t.id, boardId: t.boardId, branchId: t.branchId, cwd: t.cwd, title: t.title, createdAt: t.createdAt, exited: t.exited, used: t.used, running: t.running, tag: t.tag });
+const info = (t: Term): TerminalInfo => ({ id: t.id, boardId: t.boardId, branchId: t.branchId, cwd: t.cwd, title: t.title, createdAt: t.createdAt, exited: t.exited, used: t.used, running: t.running, tag: t.tag, busy: t.busy, finished: t.finished, lastExit: t.lastExit });
 
 // Keep each tab's "what's running" up to date (yarn dev, node, vim…). Only tells screens when it changes.
 const SHELLS = new Set(['zsh', 'bash', 'sh', 'fish', 'login', '-zsh', '-bash', 'powershell.exe', 'cmd.exe', 'pwsh']);
@@ -177,6 +204,7 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
   pty.onData((d) => {
     t.buffer = (t.buffer + d).slice(-MAX_BUFFER);
     emit({ type: 'termData', id: t.id, data: d });
+    if (t.oscTail || d.includes('\x1b')) readMarks(t, d);
   });
   pty.onExit(({ exitCode }) => {
     t.exited = exitCode;

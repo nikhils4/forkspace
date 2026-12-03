@@ -2178,6 +2178,14 @@
   width: 10px;
   height: 10px;
 }
+.sv-run.run-failed,
+.code-run.run-failed,
+.tx-tool .tx-run.run-failed {
+  opacity: 1;
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+  background: color-mix(in srgb, var(--err) 10%, var(--surface));
+}
 .sv-run.run-again,
 .code-run.run-again {
   opacity: 1;

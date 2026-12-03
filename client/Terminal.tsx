@@ -266,7 +266,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, drawerOpen = 
     const multi = cmd.includes('\n');
     send({ type: 'termInput', id: t.id, data: multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r` });
 
-    markRunning(board.id, t.id, tag, cmd);
+    markRunning(board.id, t, tag, cmd);
   };
   // Fresh: close this shell and start a new one in the same folder, keeping its place (and tag).
   const fresh = async (t: TerminalInfo) => {
