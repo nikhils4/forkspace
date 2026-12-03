@@ -131,9 +131,11 @@ type Progress = (stage: string, extra?: { done?: boolean; error?: string }) => v
 
 function sh(cmd: string, args: string[]) {
   return new Promise<void>((resolve, reject) => {
+    // Output is read as it comes: an unread pipe fills up and the step would wait forever.
     const p = spawn(cmd, args, { cwd: ROOT, shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
-    p.stderr.on('data', (d) => (err += d));
+    p.stdout.resume();
+    p.stderr.on('data', (d) => (err = (err + d).slice(-8000)));
     p.on('error', reject);
     p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} ${args.join(' ')} failed: ${err.trim().split('\n').slice(-3).join(' ')}`))));
   });

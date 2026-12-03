@@ -45,6 +45,14 @@ export function UpdateSection() {
   const { update } = useStore();
   const [checking, setChecking] = useState(false);
   const [running, setRunning] = useState(false);
+  const [failed, setFailed] = useState('');
+  const [slow, setSlow] = useState(false);
+  // No word from the server for a while: say so, with a way out, instead of a silent gray button.
+  useEffect(() => {
+    if (!running) return setSlow(false);
+    const id = setTimeout(() => setSlow(true), 90_000);
+    return () => clearTimeout(id);
+  }, [running, update?.stage]);
   // Opening Settings always asks GitHub fresh.
   useEffect(() => {
     request<UpdateInfo>({ type: 'updateInfo', force: true }).then(publish, () => {});
@@ -62,6 +70,7 @@ export function UpdateSection() {
 
   const apply = async (setAside = false) => {
     setRunning(true);
+    setFailed('');
     try {
       const r = await request<{ restarted: boolean }>({ type: 'applyUpdate', setAside });
       if (!r.restarted) {
@@ -73,6 +82,7 @@ export function UpdateSection() {
       // The server restarts before it can answer: that's the update working, not an error.
       if (/Disconnected/.test(e.message)) return;
       toast(e.message, 'error');
+      setFailed(e.message);
       setRunning(false);
     }
   };
@@ -145,7 +155,7 @@ export function UpdateSection() {
           <button className="btn primary update-btn" onClick={() => apply(blocked)} disabled={running}>
             {running ? (
               <>
-                <span className="spinner light" /> {update?.stage ?? 'Updating…'}
+                <span className="spinner light" /> {update?.stage ?? 'Starting the update…'}
               </>
             ) : blocked ? (
               `Set aside my edits and ${label.toLowerCase()}`
@@ -153,6 +163,15 @@ export function UpdateSection() {
               label
             )}
           </button>
+          {failed && <div className="error-box">The update stopped: {failed}</div>}
+          {slow && running && (
+            <div className="error-box">
+              No progress for over a minute{update?.stage ? ` (last step: ${update.stage})` : ''}. The steps are in <code>~/.forkspace/server.log</code>.{' '}
+              <button className="linkish" onClick={() => (setRunning(false), check())}>
+                Stop waiting
+              </button>
+            </div>
+          )}
           <span className="faint small">Takes about a minute. Your boards, branches and concepts stay as they are.</span>
         </>
       )}

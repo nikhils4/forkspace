@@ -681,15 +681,20 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'applyUpdate': {
       const busy = state.nodes.some((n) => n.kind === 'turn' && (n.status === 'running' || n.status === 'waiting'));
       if (busy) throw new Error('Agents are still working. Let them finish (or stop them), then update.');
+      // Every step and any failure goes to the log too, so a stuck update is never a mystery.
+      console.log(`  Update: started from ${msg.setAside ? 'Settings (setting edits aside)' : 'Settings'}`);
       return applyUpdate(
         !!msg.setAside,
-        (stage, extra) => broadcast({ type: 'updateProgress', stage, ...extra }),
+        (stage, extra) => (console.log(`  Update: ${stage}${extra?.error ? ` (${extra.error})` : ''}`), broadcast({ type: 'updateProgress', stage, ...extra })),
         () => {
           flush();
           for (const c of clients) c.close(1012, 'Restarting after update');
           server.close();
         },
-      );
+      ).catch((e: any) => {
+        console.log(`  Update failed: ${e?.message ?? e}`);
+        throw e;
+      });
     }
     case 'tidyDictation': {
       const text = String(msg.text ?? '').slice(0, 6000);
