@@ -134,16 +134,6 @@ const alertOf = (t: ThreadRow, ready: Set<string>, nodes: Record<string, CanvasN
   return Object.values(nodes).some((n) => isTurn(n) && ready.has(n.id) && rootOf(nodes, n.id)?.id === t.root.id) ? 'ready' : null;
 };
 
-// Finished tasks you opened from History stay open as tabs until you close them. Kept per board,
-// in this browser.
-const TABS_KEY = 'forkspace:open-tabs';
-const loadTabs = (): Record<string, string[]> => {
-  try {
-    return JSON.parse(localStorage.getItem(TABS_KEY) || '{}');
-  } catch {
-    return {};
-  }
-};
 
 export function TaskTabs({
   board,
@@ -178,35 +168,13 @@ export function TaskTabs({
   const { nodes, branches, boards } = useStore();
   const ready = useReady();
   const threads = useMemo(() => threadsOf(nodes, branches, boards, ready, board.id), [nodes, branches, boards, ready, board.id]);
-  const [kept, setKept] = useState(loadTabs);
-  const extra = (kept[board.id] ?? []).filter((id) => threads.some((t) => t.root.id === id && isFinished(t)));
-  const setExtra = (fn: (ids: string[]) => string[]) =>
-    setKept((all) => {
-      const next = { ...all, [board.id]: fn(all[board.id] ?? []) };
-      try {
-        localStorage.setItem(TABS_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  // A task that finishes while its tab is open keeps its tab, like any page you have open.
+  // The tabs are this project's agents in the sidebar: every task not yet done. A finished task
+  // (opened from History, or just marked done) shows as a tab only while you're on it.
   const current = threads.find((t) => t.root.id === currentRootId);
-  const currentDone = !!current && isFinished(current);
-  useEffect(() => {
-    if (currentDone && currentRootId && !extra.includes(currentRootId)) setExtra((ids) => [...ids, currentRootId]);
-  }, [currentDone, currentRootId]);
-  // Tabs keep their place, like a browser's: live tasks oldest first, then finished ones in the
-  // order you opened them.
   const live = threads.filter((t) => !isFinished(t)).sort((a, b) => a.root.createdAt - b.root.createdAt);
-  const openDone = extra.map((id) => threads.find((t) => t.root.id === id)!).filter(Boolean);
-  // Pinned tabs stay open even once finished; everything sits where you put it.
   const layout = useTabLayout();
   const pins = layout.pins[board.id] ?? [];
-  const pinnedDone = threads.filter((t) => pins.includes(t.root.id) && isFinished(t) && !extra.includes(t.root.id));
-  const open = arrange(
-    board.id,
-    [...live, ...openDone, ...pinnedDone, ...(current && isFinished(current) && !extra.includes(current.root.id) && !pins.includes(current.root.id) ? [current] : [])],
-    (t) => t.root.id,
-  );
+  const open = arrange(board.id, [...live, ...(current && isFinished(current) ? [current] : [])], (t) => t.root.id);
   const pinned = (t: ThreadRow) => pins.includes(t.root.id);
   // Move a tab within its group (pinned or not): to another tab's place, or one step left/right.
   const moveTo = (id: string, targetId: string, after: boolean) => {
@@ -321,7 +289,6 @@ export function TaskTabs({
   const close = (t: ThreadRow, discard = false) => {
     const at = open.findIndex((x) => x.root.id === t.root.id);
     const rest = open.filter((x) => x.root.id !== t.root.id);
-    setExtra((ids) => ids.filter((id) => id !== t.root.id));
     setPinned(board.id, t.root.id, false);
     if (discard) {
       send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true });
@@ -355,7 +322,6 @@ export function TaskTabs({
   // Right-click a tab: what a browser tab offers, plus what a task can do.
   const menuFor = (t: ThreadRow): MenuItem[] => {
     const done = isFinished(t);
-    const finishedOpen = open.filter((x) => isFinished(x) && x.root.id !== t.root.id);
     const group = open.filter((x) => pinned(x) === pinned(t));
     const gi = group.findIndex((x) => x.root.id === t.root.id);
     return [
@@ -380,29 +346,13 @@ export function TaskTabs({
           ]),
       'sep',
       { label: 'Close tab', icon: 'x', hint: done ? undefined : 'marks it done', onClick: () => close(t) },
-      ...(finishedOpen.length
-        ? [
-            {
-              label: `Close finished tabs (${finishedOpen.length})`,
-              icon: 'x' as const,
-              onClick: () => {
-                const ids = new Set(finishedOpen.map((x) => x.root.id));
-                setExtra((list) => list.filter((id) => !ids.has(id)));
-                if (currentRootId && ids.has(currentRootId)) onPick(tipFrom(nodes, t.root.id));
-              },
-            },
-          ]
-        : []),
     ];
   };
   const rename = (t: ThreadRow, title: string) => {
     setRenaming(null);
     if (title.trim() && title.trim() !== t.title) send({ type: 'setTitle', nodeId: t.root.id, title: title.trim() });
   };
-  const openFromHistory = (t: ThreadRow) => {
-    if (!extra.includes(t.root.id)) setExtra((ids) => [...ids, t.root.id]);
-    onPick(tipFrom(nodes, t.root.id));
-  };
+  const openFromHistory = (t: ThreadRow) => onPick(tipFrom(nodes, t.root.id));
   return (
     <header className="ws-tabs tk-bar">
       <div className="tk-wrap">
@@ -519,8 +469,7 @@ export function TaskTabs({
 }
 
 /**
- * Every finished task: kept, done or discarded. Click as many as you like; each opens as a tab and
- * the list stays put. Reopen puts one back to work; Delete for good is the only real delete.
+ * Every finished task: kept, done or discarded. Click one to look at it; the list stays put. Reopen puts one back to work; Delete for good is the only real delete.
  */
 function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number; y: number }; rows: ThreadRow[]; openIds: Set<string>; onOpen: (t: ThreadRow) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
