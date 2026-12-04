@@ -16,7 +16,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUILT = HERE.split(path.sep).includes('build');
 /** Package root (build/server -> two levels up, server -> one). */
 export const INSTALL_DIR = path.resolve(HERE, BUILT ? '../..' : '..');
-const ENTRY = path.join(INSTALL_DIR, 'build', 'server', 'index.js');
+export const ENTRY = path.join(INSTALL_DIR, 'build', 'server', 'index.js');
 
 const uid = () => process.getuid?.() ?? 0;
 const target = () => `gui/${uid()}`;

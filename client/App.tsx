@@ -34,6 +34,7 @@ import { placeFor, placement } from './layout.ts';
 import { useInstall } from './pwa.ts';
 import { Palette, type PaletteItem } from './Palette.tsx';
 import { Settings, settingsTab } from './Settings.tsx';
+import { inMacApp, toMac } from './native.ts';
 import { dismissToast, request, send, snapshotNodes, toast, useStore } from './store.ts';
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
@@ -236,6 +237,7 @@ function Shell() {
     document.title = waiting.length ? `(${waiting.length}) Forkspace` : running.length ? '● Forkspace' : 'Forkspace';
     const nav = navigator as any;
     if (nav.setAppBadge) (waiting.length ? nav.setAppBadge(waiting.length) : nav.clearAppBadge()).catch(() => {});
+    toMac({ type: 'badge', n: waiting.length });
   }, [waiting.length, running.length]);
 
   const setTargetId = useCallback(
@@ -304,6 +306,7 @@ function Shell() {
   const openUrl = useCallback(
     (href: string) => {
       const u = new URL(href, location.origin);
+      if (u.searchParams.has('settings')) return setSheet('devices');
       const node = u.searchParams.get('node');
       const b = u.searchParams.get('board');
       if (b) setBoardId(b);
@@ -318,7 +321,10 @@ function Shell() {
     }
     const onMsg = (e: MessageEvent) => e.data?.type === 'open' && openUrl(e.data.url);
     navigator.serviceWorker?.addEventListener('message', onMsg);
-    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+    // The Mac app opens a task (a notification click) or Settings the same way.
+    const onWin = (e: MessageEvent) => e.source === window && e.origin === location.origin && onMsg(e);
+    if (inMacApp) addEventListener('message', onWin);
+    return () => (navigator.serviceWorker?.removeEventListener('message', onMsg), removeEventListener('message', onWin));
   }, [openUrl]);
 
   // Global shortcuts.

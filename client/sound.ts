@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { inMacApp, toMac } from './native.ts';
 
 // Two sounds: one when an agent finishes while you aren't looking, one when it needs you.
 // Drawn here with Web Audio, so there's nothing to download and nothing to license.
@@ -25,6 +26,7 @@ export function setSoundPrefs(patch: Partial<SoundPrefs>) {
     localStorage.setItem(KEY, JSON.stringify(prefs));
   } catch {}
   subs.forEach((f) => f());
+  void sendToMac();
 }
 export const useSoundPrefs = () =>
   useSyncExternalStore(
@@ -59,7 +61,7 @@ if (typeof window !== 'undefined') {
 }
 
 /** One note: a quick rise, then a long soft fall, with a quiet overtone for warmth. */
-function note(a: AudioContext, out: AudioNode, freq: number, at: number, len: number, type: OscillatorType, level: number, overtone = 0) {
+function note(a: BaseAudioContext, out: AudioNode, freq: number, at: number, len: number, type: OscillatorType, level: number, overtone = 0) {
   for (const [f, l] of [[freq, level], ...(overtone ? [[freq * overtone, level * 0.18]] : [])] as [number, number][]) {
     const o = a.createOscillator();
     const g = a.createGain();
@@ -94,11 +96,7 @@ const SHAPES: Record<Exclude<Tone, 'off'>, Record<SoundKind, { type: OscillatorT
   },
 };
 
-/** Play a tone now (for the Settings preview), whatever the on/off switch says. */
-export function playTone(tone: Tone, kind: SoundKind, volume = prefs.volume) {
-  if (tone === 'off') return;
-  const a = audio();
-  if (!a) return;
+function draw(a: BaseAudioContext, tone: Exclude<Tone, 'off'>, kind: SoundKind, volume: number) {
   const shape = SHAPES[tone][kind];
   const out = a.createGain();
   out.gain.value = Math.max(0, Math.min(1, volume)) * (shape.type === 'square' ? 0.12 : 0.32);
@@ -107,10 +105,57 @@ export function playTone(tone: Tone, kind: SoundKind, volume = prefs.volume) {
   for (const [f, off, len] of shape.notes) note(a, out, f, t + off, len, shape.type, 0.9, shape.overtone);
 }
 
+/** Play a tone now (for the Settings preview), whatever the on/off switch says. */
+export function playTone(tone: Tone, kind: SoundKind, volume = prefs.volume) {
+  if (tone === 'off') return;
+  const a = audio();
+  if (!a) return;
+  draw(a, tone, kind, volume);
+}
+
+/** A tone as a WAV file (base64), for the Mac app to play by itself. */
+async function wav(tone: Tone, kind: SoundKind, volume: number): Promise<string | null> {
+  if (tone === 'off' || typeof OfflineAudioContext === 'undefined') return null;
+  const rate = 44100;
+  const secs = Math.max(...SHAPES[tone][kind].notes.map(([, off, len]) => off + len)) + 0.15;
+  const a = new OfflineAudioContext(1, Math.ceil(secs * rate), rate);
+  draw(a, tone, kind, volume);
+  const pcm = (await a.startRendering()).getChannelData(0);
+  const buf = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const str = (o: number, s: string) => [...s].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF');
+  buf.setUint32(4, 36 + pcm.length * 2, true);
+  str(8, 'WAVEfmt ');
+  buf.setUint32(16, 16, true);
+  buf.setUint16(20, 1, true);
+  buf.setUint16(22, 1, true);
+  buf.setUint32(24, rate, true);
+  buf.setUint32(28, rate * 2, true);
+  buf.setUint16(32, 2, true);
+  buf.setUint16(34, 16, true);
+  str(36, 'data');
+  buf.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) buf.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
+  const bytes = new Uint8Array(buf.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// The Mac app plays the chime itself, straight from Forkspace, so it keeps your tones.
+async function sendToMac() {
+  if (!inMacApp) return;
+  const p = prefs;
+  const [done, needs] = await Promise.all([wav(p.done, 'done', p.volume), wav(p.needs, 'needs', p.volume)]).catch(() => [null, null]);
+  toMac({ type: 'sounds', enabled: p.enabled, done, needs });
+}
+void sendToMac();
+
 // Several agents finishing at once make one sound, not a chord of them.
 let last = 0;
 export function playSound(kind: SoundKind) {
-  if (!prefs.enabled) return;
+  // The Mac app chimes on its own; playing here too would sound twice.
+  if (!prefs.enabled || inMacApp) return;
   const now = Date.now();
   if (now - last < 1200) return;
   last = now;

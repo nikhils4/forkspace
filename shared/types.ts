@@ -459,6 +459,8 @@ export type ClientMsg =
   /** setAside: stash local edits that would block the update (kept in `git stash list`). */
   | { type: 'applyUpdate'; reqId: string; setAside?: boolean }
   | { type: 'serviceStatus'; reqId: string }
+  | { type: 'macAppStatus'; reqId: string }
+  | { type: 'macAppInstall'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }
   | { type: 'serviceDisable'; reqId: string }
   | { type: 'deleteBoard'; id: string }

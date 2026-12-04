@@ -14,6 +14,7 @@ import { importSessions, listImportable } from './importer.ts';
 import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
+import { installMacApp, macAppStatus, refreshMacApp } from './macapp.ts';
 import * as g from './git.ts';
 import { checkToken, getPublicUrl, getToken, isLocalRequest, newPairCode, redeemPairCode, rotateToken, setPublicUrl } from './auth.ts';
 import * as push from './push.ts';
@@ -57,6 +58,8 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+const macListeners = new Set<http.ServerResponse>();
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://x');
   if (url.pathname === '/api/local-token') {
@@ -68,6 +71,19 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ token: getToken() }));
+    return;
+  }
+  if (url.pathname === '/api/mac-events') {
+    // The Mac app listens here to chime and notify. Only from this Mac, like the key above.
+    if (!isLocalRequest(req)) {
+      res.writeHead(403, { 'content-type': 'application/json' });
+      res.end('{"error":"not local"}');
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.write(': hi\n\n');
+    macListeners.add(res);
+    req.on('close', () => macListeners.delete(res));
     return;
   }
   if (url.pathname === '/custom.css') {
@@ -353,6 +369,10 @@ setInterval(() => {
   }
 }, 25_000).unref();
 
+setInterval(() => {
+  for (const r of macListeners) r.write(': ping\n\n');
+}, 25_000).unref();
+
 function broadcast(msg: ServerMsg) {
   const data = JSON.stringify(msg);
   for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
@@ -384,15 +404,19 @@ setTerminalEmitter((msg) => {
 
 // Push to phones/desktops only when nobody is looking at Forkspace right now.
 setNotifier((node, kind) => {
-  const now = Date.now();
-  if ([...visible].some(([c, v]) => v && now - (alive.get(c) ?? 0) < 60_000)) return;
   const board = getBoard(node.boardId);
   const short = node.prompt.replace(/\s+/g, ' ').slice(0, 90);
   const url = `/?board=${node.boardId}&node=${node.id}`;
-  if (kind === 'waiting')
-    push.notify({ title: `Needs you · ${board?.name ?? 'Forkspace'}`, body: node.pending ? `Allow ${node.pending.toolName}? ${short}` : short, tag: node.id, url });
-  else
-    push.notify({ title: `${node.status === 'error' ? 'Failed' : 'Done'} · ${board?.name ?? 'Forkspace'}`, body: short, tag: node.id, url });
+  const note =
+    kind === 'waiting'
+      ? { title: `Needs you · ${board?.name ?? 'Forkspace'}`, body: node.pending ? `Allow ${node.pending.toolName}? ${short}` : short, tag: node.id, url }
+      : { title: `${node.status === 'error' ? 'Failed' : 'Done'} · ${board?.name ?? 'Forkspace'}`, body: short, tag: node.id, url };
+  // The Mac app always hears it: it chimes, and shows a banner unless you're in its window.
+  const ev = `data: ${JSON.stringify({ ...note, id: node.id, kind: kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done' })}\n\n`;
+  for (const r of macListeners) r.write(ev);
+  const now = Date.now();
+  if ([...visible].some(([c, v]) => v && now - (alive.get(c) ?? 0) < 60_000)) return;
+  push.notify(note);
 });
 
 wss.on('connection', (ws, req) => {
@@ -679,6 +703,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'serviceStatus':
       return serviceStatus();
+    case 'macAppStatus':
+      return macAppStatus();
+    case 'macAppInstall':
+      return installMacApp(PORT);
     case 'serviceEnable':
       return enableService(PORT, () => {
         flush();
@@ -1148,6 +1176,8 @@ if (HOST === '127.0.0.1') {
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Forkspace → http://localhost:${PORT}\n`);
+  // An update may have brought a new Mac app: rebuild the installed one to match.
+  refreshMacApp(PORT).catch(() => {});
   // Check for updates in the background now and every few hours.
   // Look for new releases every 15 minutes and tell every open screen when something changes.
   let seen = '';

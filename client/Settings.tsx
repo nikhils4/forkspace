@@ -16,6 +16,7 @@ import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
 import { TerminalSettings } from './TerminalSettings.tsx';
+import { inMacApp } from './native.ts';
 
 export function Step({ n, done, title, children }: { n: number; done?: boolean; title: string; children?: React.ReactNode }) {
   return (
@@ -183,6 +184,50 @@ export function Notifications() {
           setBusy(false);
         }}
       />
+    </div>
+  );
+}
+
+interface MacAppStatus {
+  supported: boolean;
+  installed: boolean;
+  reason?: string;
+}
+
+/** On this Mac, in a browser: build the native app into ~/Applications. */
+function MacApp() {
+  const [st, setSt] = useState<MacAppStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (isLocalPage() && /Mac/.test(navigator.platform)) request<MacAppStatus>({ type: 'macAppStatus' }).then(setSt, () => {});
+  }, []);
+  if (!st?.supported) return null;
+  return (
+    <div className="setting-row">
+      <div className="setting-text">
+        <b>Mac app</b>
+        <span>
+          {st.installed
+            ? 'In your Applications folder. It chimes and notifies even with its window closed.'
+            : 'Its own window and Dock icon. It chimes and notifies even with its window closed or behind other apps.'}
+        </span>
+      </div>
+      <button
+        className={`btn sm ${st.installed ? '' : 'primary'}`}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            setSt(await request<MacAppStatus>({ type: 'macAppInstall' }));
+            toast(st.installed ? 'Opening the Mac app' : 'Mac app installed. It is in Applications and opening now.');
+          } catch (e: any) {
+            toast(e.message, 'error');
+          }
+          setBusy(false);
+        }}
+      >
+        <Icon name={st.installed ? 'monitor' : 'download'} size={14} /> {busy ? 'Installing…' : st.installed ? 'Open' : 'Install'}
+      </button>
     </div>
   );
 }
@@ -577,8 +622,21 @@ export function Settings() {
             <h3>
               <Icon name="bell" size={16} /> This device
             </h3>
-            <Notifications />
-            <Install />
+            {inMacApp ? (
+              <div className="setting-row">
+                <div className="setting-text">
+                  <b>Mac app</b>
+                  <span>It chimes and shows a banner when an agent finishes or needs you, even with the window closed. Banners: System Settings → Notifications → Forkspace.</span>
+                </div>
+                <Icon name="check" size={18} className="accent-text" />
+              </div>
+            ) : (
+              <>
+                <Notifications />
+                <MacApp />
+                <Install />
+              </>
+            )}
           </section>
           <AlwaysOn />
           <Dictation />

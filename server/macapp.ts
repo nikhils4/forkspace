@@ -1,0 +1,118 @@
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { ENTRY, INSTALL_DIR } from './service.ts';
+import { HOME } from './store.ts';
+
+// The Mac app: a native window around this page that chimes and notifies by itself. Built here,
+// on your Mac, into ~/Applications/Forkspace.app from the program in mac/ (so nothing is
+// downloaded and macOS doesn't block it). Updates to Forkspace refresh it on the next start.
+
+const run = promisify(execFile);
+const SRC = path.join(INSTALL_DIR, 'mac');
+const BIN = path.join(SRC, 'Forkspace');
+const ICON = path.join(SRC, 'AppIcon.icns');
+export const MAC_APP = path.join(os.homedir(), 'Applications', 'Forkspace.app');
+const PLIST = path.join(MAC_APP, 'Contents', 'Info.plist');
+
+export interface MacAppStatus {
+  supported: boolean;
+  installed: boolean;
+  path: string;
+  reason?: string;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const version = () => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(INSTALL_DIR, 'package.json'), 'utf8')).version as string;
+  } catch {
+    return '0.0.0';
+  }
+};
+/** What this install would put in the app: changes when the program or its settings change. */
+function stamp(port: number) {
+  const h = crypto.createHash('sha256');
+  h.update(fs.readFileSync(BIN));
+  h.update(fs.readFileSync(ICON));
+  h.update(JSON.stringify([port, process.execPath, ENTRY, HOME, process.env.PATH]));
+  return h.digest('hex').slice(0, 16);
+}
+
+export function macAppStatus(): MacAppStatus {
+  const base = { path: MAC_APP };
+  if (process.platform !== 'darwin') return { ...base, supported: false, installed: false, reason: 'Only on a Mac.' };
+  if (!fs.existsSync(BIN)) return { ...base, supported: false, installed: false, reason: 'This copy of Forkspace has no Mac app in it. Update Forkspace first.' };
+  return { ...base, supported: true, installed: fs.existsSync(PLIST) };
+}
+
+function infoPlist(port: number) {
+  const keys: Record<string, string> = {
+    CFBundleName: 'Forkspace',
+    CFBundleDisplayName: 'Forkspace',
+    CFBundleIdentifier: 'dev.forkspace.mac',
+    CFBundleExecutable: 'Forkspace',
+    CFBundleIconFile: 'AppIcon',
+    CFBundlePackageType: 'APPL',
+    CFBundleShortVersionString: version(),
+    CFBundleVersion: version(),
+    LSMinimumSystemVersion: '13.0',
+    LSApplicationCategoryType: 'public.app-category.developer-tools',
+    NSMicrophoneUsageDescription: 'Forkspace uses the microphone when you dictate a message.',
+    NSSpeechRecognitionUsageDescription: 'Forkspace turns your dictation into text.',
+    ForkspaceURL: `http://localhost:${port}`,
+    ForkspaceNode: process.execPath,
+    ForkspaceEntry: ENTRY,
+    ForkspaceHome: HOME,
+    ForkspacePath: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
+    ForkspaceStamp: stamp(port),
+  };
+  const body = Object.entries(keys)
+    .map(([k, v]) => `  <key>${k}</key><string>${esc(v)}</string>`)
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+${body}
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict>
+</plist>
+`;
+}
+
+/** Build the app into ~/Applications (replacing an older one). Opens it when asked. */
+export async function installMacApp(port: number, open = true) {
+  const st = macAppStatus();
+  if (!st.supported) throw new Error(st.reason);
+  const tmp = `${MAC_APP}.new`;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(path.join(tmp, 'Contents', 'MacOS'), { recursive: true });
+  fs.mkdirSync(path.join(tmp, 'Contents', 'Resources'), { recursive: true });
+  fs.copyFileSync(BIN, path.join(tmp, 'Contents', 'MacOS', 'Forkspace'));
+  fs.chmodSync(path.join(tmp, 'Contents', 'MacOS', 'Forkspace'), 0o755);
+  fs.copyFileSync(ICON, path.join(tmp, 'Contents', 'Resources', 'AppIcon.icns'));
+  fs.writeFileSync(path.join(tmp, 'Contents', 'Info.plist'), infoPlist(port));
+  fs.writeFileSync(path.join(tmp, 'Contents', 'PkgInfo'), 'APPL????');
+  // Signed on this Mac (no Apple account needed), so notifications and the mic work.
+  await run('codesign', ['--force', '--sign', '-', '--identifier', 'dev.forkspace.mac', tmp]);
+  fs.rmSync(MAC_APP, { recursive: true, force: true });
+  fs.renameSync(tmp, MAC_APP);
+  // Tell Finder, the Dock and Spotlight about the new copy.
+  await run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', MAC_APP]).catch(() => {});
+  if (open) await run('open', [MAC_APP]).catch(() => {});
+  return macAppStatus();
+}
+
+/** After an update: if the app is installed and out of date, rebuild it quietly. */
+export async function refreshMacApp(port: number) {
+  const st = macAppStatus();
+  if (!st.supported || !st.installed) return;
+  const have = fs.readFileSync(PLIST, 'utf8').match(/<key>ForkspaceStamp<\/key><string>([^<]*)</)?.[1];
+  if (have === stamp(port)) return;
+  await installMacApp(port, false).catch((err) => console.warn(`Could not refresh the Mac app: ${err?.message ?? err}`));
+}
