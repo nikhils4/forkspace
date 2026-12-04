@@ -47,7 +47,26 @@
 [data-theme=paper]{--bg:#f3eee4;--bg2:#ece6d9;--card:#fbf8f1;--card2:#f1ebdf;--line:rgba(60,45,25,.11);--line2:rgba(60,45,25,.2);--text:#1f1b16;--dim:#5f564a;--faint:#978c7c;--acc:#d9482b;--acc2:#2d5fa8;--ink:#fff;--ok:#3d8a4f;--warn:#b8730c;color-scheme:light}
 [data-theme=glacier]{--bg:#e3edf8;--bg2:#dae6f3;--card:#f6faff;--card2:#edf3f9;--line:rgba(20,50,90,.1);--line2:rgba(20,50,90,.18);--text:#0f1b2b;--dim:#4b5d75;--faint:#8797ad;--acc:#1f7ae0;--acc2:#5a4fd6;--ink:#fff;--ok:#0f9d78;--warn:#c27a06;color-scheme:light}
 [data-theme=terminal]{--bg:#030603;--bg2:#050a05;--card:#071007;--card2:#0b180b;--line:rgba(80,255,120,.16);--line2:rgba(80,255,120,.32);--text:#b9f7b0;--dim:#6fd06a;--faint:#3f8a3d;--acc:#39ff7a;--acc2:#39ff7a;--ink:#021202;--ok:#39ff7a;--warn:#ffb000;--r:0px;--sans:var(--mono);color-scheme:dark}
-[data-theme=terminal] body{text-shadow:0 0 6px rgba(57,255,122,.22)}
+[data-theme=terminal] body{text-shadow:0 0 1px rgba(57,255,122,.9),0 0 8px rgba(57,255,122,.3);background:radial-gradient(ellipse at center,#031003 0%,#010401 75%) fixed}
+[data-theme=terminal] body::after{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0,rgba(0,0,0,.28) 1px,transparent 1px,transparent 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.55) 100%);animation:tflick 6s steps(1) infinite}
+@keyframes tflick{0%,100%{opacity:1}48%{opacity:.9}49%{opacity:1}77%{opacity:.95}}
+[data-theme=terminal] .field{display:none}
+[data-theme=terminal] .btn,[data-theme=terminal] .nav a,[data-theme=terminal] .nav button:not(.dot){border-radius:0;text-transform:lowercase}
+[data-theme=terminal] .btn{gap:6px}
+[data-theme=terminal] .btn::before,[data-theme=terminal] .btn.solid::before{content:"[";position:static;inset:auto;background:none;transform:none;opacity:.6;z-index:auto}
+[data-theme=terminal] .btn::after{content:"]";opacity:.6}
+[data-theme=terminal] .btn svg{display:none}
+[data-theme=terminal] .btn.solid{background:var(--acc);color:#000;text-shadow:none}
+[data-theme=terminal] .btn:not(.solid):hover,[data-theme=terminal] .nav a:hover{background:var(--acc);color:#000!important;text-shadow:none}
+[data-theme=terminal] .nav .go{background:var(--acc);color:#000!important}
+[data-theme=terminal] .kicker::before{content:"$ cat README";color:var(--acc);margin-right:6px}
+[data-theme=terminal] h2::before,[data-theme=terminal] .commit h3::before{content:"# ";color:var(--faint)}
+[data-theme=terminal] .demo,[data-theme=terminal] .shot,[data-theme=terminal] .look,[data-theme=terminal] .term,[data-theme=terminal] .desk,[data-theme=terminal] .chip{border-radius:0}
+[data-theme=terminal] .chip::before{content:"$";color:var(--acc)}
+[data-theme=terminal] .chip i{display:none}
+[data-theme=terminal] .lane-h .st i{border-radius:0}
+[data-theme=terminal] .word{-webkit-text-stroke:0}
+[data-theme=terminal] :is(.shot img,.toast img,.nav img,.dock img){filter:grayscale(1) sepia(1) hue-rotate(68deg) saturate(4) brightness(.95)}
 [data-theme=paper] body{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .15 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -301,7 +320,7 @@ h2 em{font-style:normal;color:var(--faint)}
 .end .ctas{justify-content:center;margin-top:40px;opacity:1;animation:none}
 .word{margin-top:120px;font-size:clamp(64px,18.5vw,290px);line-height:.9;padding-bottom:.1em;letter-spacing:-.06em;font-weight:700;text-align:center;color:transparent;user-select:none;
   background:linear-gradient(90deg,var(--acc),var(--acc2)) 0 0/var(--fill,0%) 100% no-repeat,linear-gradient(var(--card2),var(--card2));-webkit-background-clip:text;background-clip:text}
-[data-theme=terminal] .word{letter-spacing:-.04em;font-weight:500}
+[data-theme=terminal] .word{letter-spacing:-.04em;font-weight:500;font-size:clamp(44px,14.5vw,230px)}
 footer{display:flex;gap:24px;flex-wrap:wrap;align-items:center;padding:28px 0 40px;border-top:1px solid var(--line);font-size:13.5px;color:var(--faint)}
 footer nav{margin-left:auto;display:flex;gap:22px}
 footer a:hover{color:var(--text)}

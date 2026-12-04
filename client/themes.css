@@ -345,3 +345,246 @@ html.theme-fade *::after {
 .theme-card.system .mini {
   background: linear-gradient(135deg, #fbfbfa 50%, #0e0f11 50%);
 }
+
+/* =========================================================
+   Terminal, take two: tmux and vim on a green phosphor screen.
+   One colour family, inverse video for what's selected, ASCII for status,
+   a $ prompt, [ bracketed ] buttons, numbered windows and a solid status bar.
+   ========================================================= */
+:root[data-theme='terminal'] {
+  --bg: #010401;
+  --bg-2: #020602;
+  --surface: #030a03;
+  --surface-2: #061206;
+  --surface-3: #0b1f0b;
+  --border: rgba(57, 255, 122, 0.22);
+  --border-2: rgba(57, 255, 122, 0.4);
+  --text: #9dfba6;
+  --text-2: #5fd36a;
+  --text-3: #2f8a3a;
+  --accent: #39ff7a;
+  --accent-2: #39ff7a;
+  --accent-soft: rgba(57, 255, 122, 0.12);
+  --calm-card: #030a03;
+  --ready: #39ff7a;
+  --ready-soft: rgba(57, 255, 122, 0.12);
+  --t-glow: 0 0 1px rgba(57, 255, 122, 0.9), 0 0 8px rgba(57, 255, 122, 0.35);
+}
+:root[data-theme='terminal'] body {
+  background: radial-gradient(ellipse at center, #031003 0%, #010401 75%) fixed;
+  text-shadow: var(--t-glow);
+}
+/* scanlines, a soft vignette and the faintest flicker, over everything */
+:root[data-theme='terminal'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0px, rgba(0, 0, 0, 0.28) 1px, transparent 1px, transparent 3px),
+    radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.55) 100%);
+  animation: t-flicker 6s steps(1) infinite;
+}
+@keyframes t-flicker {
+  0%, 100% { opacity: 1; }
+  48% { opacity: 0.92; }
+  49% { opacity: 1; }
+  77% { opacity: 0.96; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='terminal'] body::after { animation: none; }
+}
+/* every colour in the app becomes phosphor: icons, avatars, the agent mark */
+:root[data-theme='terminal'] :is(.pm, .pm-img, .claude-mark, img:not(.keep-colour)) {
+  filter: grayscale(1) sepia(1) hue-rotate(68deg) saturate(5) brightness(0.95);
+}
+:root[data-theme='terminal'] .pm {
+  background: transparent !important;
+  color: var(--accent) !important;
+  outline: 1px solid var(--border-2);
+  filter: none;
+}
+:root[data-theme='terminal'] ::selection {
+  background: var(--accent);
+  color: #000;
+  text-shadow: none;
+}
+:root[data-theme='terminal'] ::-webkit-scrollbar-thumb {
+  background: var(--text-3);
+  border-radius: 0;
+  border: 0;
+}
+:root[data-theme='terminal'] ::-webkit-scrollbar { width: 8px; height: 8px; }
+
+/* ---- sidebar: # headings, [x] status, inverse video for the open one ---- */
+:root[data-theme='terminal'] .sb { background: var(--bg-2); border-right: 1px solid var(--border); }
+:root[data-theme='terminal'] :is(.sb-sec, .sb-group-h) {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+:root[data-theme='terminal'] .sb-group-h::before { content: '## '; }
+:root[data-theme='terminal'] :is(.sb-board, .sb-agent, .sb-link) { border-radius: 0 !important; }
+:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on, .sb-link.on) {
+  background: var(--accent) !important;
+  color: #000 !important;
+  text-shadow: none;
+}
+:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) * { color: #000 !important; }
+:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) .claude-mark { filter: brightness(0); }
+:root[data-theme='terminal'] .sb-board.on .pm { outline-color: #000; }
+:root[data-theme='terminal'] :is(.sb-board, .sb-agent):hover:not(.on) { background: var(--surface-3); }
+:root[data-theme='terminal'] .sb-st { border: 0 !important; background: none !important; width: auto; height: auto; animation: none; }
+:root[data-theme='terminal'] .sb-st.ring::before { content: '[ ]'; color: var(--text-3); font-size: 11px; }
+:root[data-theme='terminal'] .sb-st.tx-spin::before { content: '[*]'; color: var(--accent); font-size: 11px; animation: t-blink 1s steps(1) infinite; }
+:root[data-theme='terminal'] .sb-pill {
+  background: none !important;
+  border: 0 !important;
+  padding: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+:root[data-theme='terminal'] .sb-pill.needs { color: #ffb000 !important; }
+:root[data-theme='terminal'] .sb-pill.needs::before { content: '[!] '; }
+:root[data-theme='terminal'] .sb-pill.ready::before { content: '[+] '; }
+:root[data-theme='terminal'] .sb-pill.failed { color: #ff5555 !important; }
+:root[data-theme='terminal'] .sb-pill.failed::before { content: '[x] '; }
+:root[data-theme='terminal'] .sb-mark { color: var(--accent); }
+
+/* ---- tabs: tmux windows, numbered, the open one inverted with a * ---- */
+:root[data-theme='terminal'] .tk-bar { background: var(--bg-2); border-bottom: 1px solid var(--border); }
+:root[data-theme='terminal'] .tk-strip { counter-reset: tkw; gap: 0; }
+:root[data-theme='terminal'] .tk { border-radius: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+:root[data-theme='terminal'] .tk-strip .tk::before,
+:root[data-theme='terminal'] .tk-strip .tk.on::before {
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  -webkit-mask: none;
+  mask: none;
+  display: block !important;
+  counter-increment: tkw;
+  content: counter(tkw) ':';
+  color: var(--text-3);
+  align-self: center;
+  padding-left: 8px;
+}
+:root[data-theme='terminal'] .tk-strip .tk.on::before { color: #000; }
+:root[data-theme='terminal'] .tk-strip .tk::after { display: none; }
+:root[data-theme='terminal'] .tk.on { background: var(--accent) !important; }
+:root[data-theme='terminal'] .tk.on * { color: #000 !important; text-shadow: none; }
+:root[data-theme='terminal'] .tk.on .tk-x::before { content: '*'; margin-right: 4px; }
+:root[data-theme='terminal'] .tk.on .claude-mark { filter: brightness(0); }
+:root[data-theme='terminal'] :is(.tk-act, .tk-view) { border-radius: 0 !important; }
+:root[data-theme='terminal'] :is(.tk-act.on, .tk-view.on) { background: var(--surface-3) !important; color: var(--accent) !important; }
+:root[data-theme='terminal'] .tk-act-n { background: none !important; color: var(--accent) !important; }
+:root[data-theme='terminal'] .tk-act-n::before { content: '('; }
+:root[data-theme='terminal'] .tk-act-n::after { content: ')'; }
+
+/* ---- the agent pane: a vim-like title line, bracketed buttons ---- */
+:root[data-theme='terminal'] .px { border-radius: 0 !important; border: 1px solid var(--border) !important; background: var(--bg) !important; box-shadow: none !important; }
+:root[data-theme='terminal'] .px.focused { border-color: var(--border-2) !important; }
+:root[data-theme='terminal'] .px-head { background: var(--surface-2); border-bottom: 1px solid var(--border); }
+:root[data-theme='terminal'] .px.focused .px-head { background: var(--surface-3); }
+:root[data-theme='terminal'] .px-title::before { content: '"'; color: var(--text-3); }
+:root[data-theme='terminal'] .px-title::after { content: '"'; color: var(--text-3); }
+:root[data-theme='terminal'] :is(.px-challenge, .px-btn, .hk > button, .hk-more) {
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--accent) !important;
+  box-shadow: none !important;
+}
+:root[data-theme='terminal'] :is(.px-challenge, .px-btn) svg { display: none; }
+:root[data-theme='terminal'] :is(.px-challenge .px-lbl, .hk > button:first-child)::before { content: '[ '; color: var(--text-3); }
+:root[data-theme='terminal'] :is(.px-challenge .px-lbl, .hk > button:first-child)::after { content: ' ]'; color: var(--text-3); }
+:root[data-theme='terminal'] :is(.px-challenge, .px-btn, .hk > button):hover { background: var(--accent) !important; color: #000 !important; text-shadow: none; }
+:root[data-theme='terminal'] :is(.px-challenge, .hk > button):hover * { color: #000 !important; }
+
+/* ---- the transcript: $ for what you typed, plain tool lines, no boxes ---- */
+:root[data-theme='terminal'] .tx-caret { color: var(--accent); font-size: 0; }
+:root[data-theme='terminal'] .tx-caret::before { content: '$'; font-size: 13px; }
+:root[data-theme='terminal'] .tx-you { background: none !important; border: 0 !important; border-radius: 0 !important; color: #d8ffdc; }
+:root[data-theme='terminal'] .tx-tools {
+  background: none !important;
+  border: 0 !important;
+  border-left: 1px dashed var(--border-2) !important;
+  border-radius: 0 !important;
+}
+:root[data-theme='terminal'] .tx-tool-line svg { display: none; }
+:root[data-theme='terminal'] .tx-tool-line::before { content: '>'; color: var(--accent); margin-right: 6px; }
+:root[data-theme='terminal'] .tx-bullet { color: var(--accent); }
+:root[data-theme='terminal'] .md :not(pre) > code {
+  background: none !important;
+  border: 0 !important;
+  padding: 0;
+  color: #e6ffe8;
+  text-decoration: underline dotted var(--text-3);
+  text-underline-offset: 3px;
+}
+:root[data-theme='terminal'] .md pre { background: var(--surface) !important; border: 1px dashed var(--border-2) !important; border-radius: 0 !important; }
+:root[data-theme='terminal'] .md :is(strong, b, h1, h2, h3, h4) { color: #e6ffe8; }
+:root[data-theme='terminal'] .tx-star { color: var(--accent); }
+/* a block cursor blinking after the last line */
+:root[data-theme='terminal'] .px.focused .px-doc::after {
+  content: '█';
+  display: block;
+  margin: 6px 0 0 22px;
+  color: var(--accent);
+  animation: t-blink 1.06s steps(1) infinite;
+}
+@keyframes t-blink { 50% { opacity: 0; } }
+
+/* ---- the composer: a prompt line ---- */
+:root[data-theme='terminal'] .composer-box {
+  border-radius: 0 !important;
+  background: var(--bg) !important;
+  border: 1px solid var(--border-2) !important;
+  box-shadow: none !important;
+}
+:root[data-theme='terminal'] .composer-box:focus-within { border-color: var(--accent) !important; }
+:root[data-theme='terminal'] .composer-row::before {
+  content: '❯';
+  color: var(--accent);
+  align-self: center;
+  margin: 0 2px 0 4px;
+  font-weight: 700;
+}
+:root[data-theme='terminal'] .composer-box textarea { caret-color: var(--accent); caret-shape: block; }
+:root[data-theme='terminal'] :is(.send-btn, .attach-btn, .mic-btn) { border-radius: 0 !important; background: none !important; color: var(--accent) !important; }
+:root[data-theme='terminal'] .send-btn:not(:disabled):hover { background: var(--accent) !important; color: #000 !important; }
+
+/* ---- the status bar: a solid tmux bar ---- */
+:root[data-theme='terminal'] .dock {
+  background: var(--accent) !important;
+  color: #000 !important;
+  border-top: 0 !important;
+  text-shadow: none;
+}
+:root[data-theme='terminal'] .dock * { color: #000 !important; text-shadow: none; }
+:root[data-theme='terminal'] .dock::before {
+  content: '[forkspace]';
+  font-weight: 700;
+  margin-right: 10px;
+}
+:root[data-theme='terminal'] .dock :is(.dock-btn, .theme-pick, .theme-pick button, .update-pill, kbd) {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+:root[data-theme='terminal'] .dock .theme-pick button.on { background: #000 !important; }
+:root[data-theme='terminal'] .dock .theme-pick button.on * { color: var(--accent) !important; }
+:root[data-theme='terminal'] .dock :is(.conn, .update-dot) { background: #000 !important; box-shadow: none !important; }
+
+/* ---- the to-do list and other side panels ---- */
+:root[data-theme='terminal'] :is(.td, .tp-side > *) { border-radius: 0 !important; background: var(--bg) !important; border-color: var(--border) !important; }
+:root[data-theme='terminal'] .td input[type='checkbox'] { appearance: none; width: auto; height: auto; border: 0; background: none; }
+:root[data-theme='terminal'] .td input[type='checkbox']::before { content: '[ ]'; color: var(--text-2); }
+:root[data-theme='terminal'] .td input[type='checkbox']:checked::before { content: '[x]'; color: var(--accent); }
+:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) .sb-pill { color: #000 !important; }

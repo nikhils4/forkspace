@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.77.1
+
+- **Terminal looks like a terminal.** Real CRT scanlines and glow, one phosphor green for everything (icons and project pictures too), inverse video for what's selected, numbered tabs like tmux windows, a solid tmux status bar, [ ] [*] [!] for each agent's state, a $ before what you typed, [ bracketed ] buttons, a ❯ prompt and a blinking block cursor
+
 ## 0.77.0
 
 - **Five new themes.** Midnight (deep blue, cyan), Neon (synthwave pink and cyan), Dune (warm dark, amber), Paper (cream paper, red ink) and Glacier (cool blue and ice). Pick one in Settings → Look and sound, where every theme shows a small preview, or type "theme" in ⌘K. The ✦ button in the status bar steps through them. Switching fades from one look to the next
