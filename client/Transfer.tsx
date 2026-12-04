@@ -59,7 +59,7 @@ export function MoveSection() {
         <Icon name="folder" size={16} /> Move to another Mac
       </h3>
       <p className="faint">
-        One file with every board, step, note and concept, the conversations behind them, and each branch's code. Your access key and paired phones stay on this Mac.
+        One file with every board, step, note and concept, the conversations behind them, and each branch's code. Your access key stays on this Mac.
       </p>
       <div className="move-actions">
         <button className="btn sm" onClick={exportAll} disabled={exporting}>

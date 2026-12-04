@@ -16,7 +16,7 @@ Run Forkspace against a throwaway folder while you work. Agents can edit files a
 ## Before you open a pull request
 
 - `npm run typecheck` passes.
-- You tried the change in the app: desktop, and phone width if it touches the UI. Check light and dark.
+- You tried the change in the app. Check light and dark.
 - UI copy is short and plain. No jargon where a simple word works.
 - One change per pull request, with a sentence on why.
 

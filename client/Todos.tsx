@@ -4,7 +4,7 @@ import { Icon } from './icons.tsx';
 import { send } from './store.ts';
 
 // Your own to-do list and notes for a project, at the bottom right. One line per thing: tick it when
-// it's done, click it to change it. Kept on the server, so the phone and every window see the same
+// it's done, click it to change it. Kept on the server, so every window sees the same
 // list. Agents never see it.
 
 const uid = () => Math.random().toString(36).slice(2, 12);

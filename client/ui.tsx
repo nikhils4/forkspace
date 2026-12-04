@@ -1,18 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './icons.tsx';
 
-export function useIsMobile() {
-  const q = '(max-width: 767px)';
-  const [m, setM] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(q);
-    const on = () => setM(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return m;
-}
-
 export function timeAgo(t?: number) {
   if (!t) return '';
   const s = Math.max(0, (Date.now() - t) / 1000);
@@ -31,7 +19,7 @@ export function useTick(ms = 30000) {
   }, [ms]);
 }
 
-/** Bottom sheet on phones, centred dialog on desktop. */
+/** A centred dialog. */
 export function Sheet({ title, onClose, children, wide }: { title?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

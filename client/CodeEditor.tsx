@@ -95,7 +95,7 @@ export interface CodeEditorProps {
   /** Content when the thread started; shows an inline diff when `diff` is on. */
   base?: string;
   diff: boolean;
-  /** Wrap long lines (phones). */
+  /** Wrap long lines. */
   wrap?: boolean;
   /** Jump to this line (once per `jump.n`). */
   jump?: { line: number; n: number } | null;

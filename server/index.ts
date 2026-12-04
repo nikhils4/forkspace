@@ -16,11 +16,9 @@ import { applyUpdate, checkForUpdate, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
 import { installMacApp, macAppStatus, refreshMacApp } from './macapp.ts';
 import * as g from './git.ts';
-import { checkToken, getPublicUrl, getToken, isLocalRequest, newPairCode, redeemPairCode, rotateToken, setPublicUrl } from './auth.ts';
-import * as push from './push.ts';
-import { enableTailscaleServe, tailscaleInfo } from './remote.ts';
+import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
-import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, setTerminalRemoteAllowed, terminalRemoteAllowed, terminalSupported, writeTerminal } from './terminal.ts';
+import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint } from './runner.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
@@ -40,7 +38,8 @@ const PORT = Number(process.env.PORT || process.env.FORKSPACE_PORT || 4747);
 // and most others read PORT) would take Forkspace's port on IPv6, and localhost would open that app.
 process.env.FORKSPACE_PORT = String(PORT);
 delete process.env.PORT;
-const HOST = process.env.HOST || '127.0.0.1';
+// Forkspace only opens on this Mac: it listens on loopback and turns away anything else.
+const HOST = '127.0.0.1';
 // dist/ sits at the package root; this file runs from server/ (dev) or build/server/ (published).
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = [path.resolve(HERE, '../dist'), path.resolve(HERE, '../../dist')].find((d) => fs.existsSync(d)) ?? path.resolve(HERE, '../dist');
@@ -62,24 +61,19 @@ const macListeners = new Set<http.ServerResponse>();
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://x');
+  // Only this Mac, talking to us directly. Not a tunnel, a proxy or another device.
+  if (!isLocalRequest(req)) {
+    res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('Forkspace only opens on the Mac it runs on.');
+    return;
+  }
   if (url.pathname === '/api/local-token') {
-    // Only a browser on this Mac, talking to us directly, may read the key.
-    if (!isLocalRequest(req)) {
-      res.writeHead(403, { 'content-type': 'application/json' });
-      res.end('{"error":"not local"}');
-      return;
-    }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ token: getToken() }));
     return;
   }
   if (url.pathname === '/api/mac-events') {
-    // The Mac app listens here to chime and notify. Only from this Mac, like the key above.
-    if (!isLocalRequest(req)) {
-      res.writeHead(403, { 'content-type': 'application/json' });
-      res.end('{"error":"not local"}');
-      return;
-    }
+    // The Mac app listens here to chime and notify.
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.write(': hi\n\n');
     macListeners.add(res);
@@ -95,27 +89,6 @@ const server = http.createServer((req, res) => {
     const ok = checkToken((req.headers.authorization ?? '').replace(/^Bearer /, ''));
     res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ ok }));
-    return;
-  }
-  if (url.pathname === '/api/pair' && req.method === 'POST') {
-    // A JSON content type forces a CORS preflight, so random web pages can't spam guesses.
-    if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) {
-      res.writeHead(415, { 'content-type': 'application/json' });
-      res.end('{"error":"json only"}');
-      return;
-    }
-    let body = '';
-    req.on('data', (c) => (body += c).length > 1000 && req.destroy());
-    req.on('end', () => {
-      try {
-        const token = redeemPairCode(JSON.parse(body).code);
-        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(JSON.stringify({ token }));
-      } catch (err: any) {
-        res.writeHead(400, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ error: String(err?.message ?? err) }));
-      }
-    });
     return;
   }
   if (url.pathname.startsWith('/api/workspace/')) return workspaceApi(req, res, url);
@@ -328,12 +301,13 @@ const dropShots = (ids: Iterable<string>) => {
 };
 
 // ---- websocket ----
-// Agents can run commands on this machine, so every connection must carry the access key.
+// Agents can run commands on this machine, so every connection must come from it and carry the key
+// (another web page open in your browser can't read the key).
 const wss = new WebSocketServer({
   server,
   path: '/ws',
   maxPayload: 8 * 1024 * 1024,
-  verifyClient: ({ req }: { req: http.IncomingMessage }) => checkToken(new URL(req.url || '/', 'http://x').searchParams.get('t')),
+  verifyClient: ({ req }: { req: http.IncomingMessage }) => isLocalRequest(req) && checkToken(new URL(req.url || '/', 'http://x').searchParams.get('t')),
 });
 const clients = new Set<WebSocket>();
 
@@ -353,7 +327,7 @@ function filesOf(id: string): { board: Board; branch: Branch } {
 // The http server's errors (like the port being busy) are re-emitted here; without a listener Node would crash.
 wss.on('error', () => {});
 
-// Heartbeat: drop sockets that stopped answering (a phone that lost signal), so they can't
+// Heartbeat: drop sockets that stopped answering (a window that went to sleep), so they can't
 // hold "someone is looking" and swallow notifications.
 const alive = new Map<WebSocket, number>();
 setInterval(() => {
@@ -392,17 +366,9 @@ setActivityHook((node, final) => {
 
 const send = (ws: WebSocket, msg: ServerMsg) => ws.send(JSON.stringify(msg));
 
-const visible = new Map<WebSocket, boolean>();
-/** Sockets from another device (phone over a tunnel), not this machine. */
-const remoteOf = new Map<WebSocket, boolean>();
+setTerminalEmitter(broadcast);
 
-// Terminal output only goes to screens allowed to use the terminal.
-setTerminalEmitter((msg) => {
-  const data = JSON.stringify(msg);
-  for (const c of clients) if (c.readyState === c.OPEN && (!remoteOf.get(c) || terminalRemoteAllowed())) c.send(data);
-});
-
-// Push to phones/desktops only when nobody is looking at Forkspace right now.
+// The Mac app hears every finish: it chimes, and shows a banner unless you're in its window.
 setNotifier((node, kind) => {
   const board = getBoard(node.boardId);
   const short = node.prompt.replace(/\s+/g, ' ').slice(0, 90);
@@ -411,27 +377,16 @@ setNotifier((node, kind) => {
     kind === 'waiting'
       ? { title: `Needs you · ${board?.name ?? 'Forkspace'}`, body: node.pending ? `Allow ${node.pending.toolName}? ${short}` : short, tag: node.id, url }
       : { title: `${node.status === 'error' ? 'Failed' : 'Done'} · ${board?.name ?? 'Forkspace'}`, body: short, tag: node.id, url };
-  // The Mac app always hears it: it chimes, and shows a banner unless you're in its window.
   const ev = `data: ${JSON.stringify({ ...note, id: node.id, kind: kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done' })}\n\n`;
   for (const r of macListeners) r.write(ev);
-  const now = Date.now();
-  if ([...visible].some(([c, v]) => v && now - (alive.get(c) ?? 0) < 60_000)) return;
-  push.notify(note);
 });
 
-wss.on('connection', (ws, req) => {
+wss.on('connection', (ws) => {
   clients.add(ws);
-  const remote = !isLocalRequest(req);
-  remoteOf.set(ws, remote);
-  ws.on('close', () => remoteOf.delete(ws));
-  visible.set(ws, false);
   alive.set(ws, Date.now());
   ws.on('pong', () => alive.set(ws, Date.now()));
   ws.on('error', () => ws.terminate());
-  ws.on('close', () => {
-    visible.delete(ws);
-    alive.delete(ws);
-  });
+  ws.on('close', () => alive.delete(ws));
   send(ws, { type: 'state', state, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS });
   ws.on('close', () => clients.delete(ws));
   ws.on('message', async (raw) => {
@@ -772,19 +727,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const { board, branch } = filesOf(msg.branchId);
       return readFile(board, branch, msg.path);
     }
-    case 'presence':
-      for (const [c] of visible) if (c === currentWs) visible.set(c, msg.visible);
-      return;
     case 'ping':
       return 'pong';
-    case 'termSettings': {
-      if (typeof msg.remoteAllowed === 'boolean') {
-        // Only this machine can let other devices in.
-        if (remoteOf.get(currentWs)) throw new Error('Change this on the computer itself.');
-        setTerminalRemoteAllowed(msg.remoteAllowed);
-      }
-      return { supported: terminalSupported(), remoteAllowed: terminalRemoteAllowed(), here: !remoteOf.get(currentWs) };
-    }
+    case 'termSettings':
+      return { supported: terminalSupported() };
     case 'scripts': {
       // The project's run scripts (package.json), for one-tap buttons over the terminal.
       const board = getBoard(msg.boardId);
@@ -840,7 +786,6 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'termInput':
     case 'termResize':
     case 'termClose': {
-      if (remoteOf.get(currentWs) && !terminalRemoteAllowed()) throw new Error('The terminal is only available on the computer itself. You can allow other devices in Settings there.');
       if (msg.type === 'termOpen') {
         const board = getBoard(msg.boardId);
         if (!board) throw new Error('Board not found');
@@ -1051,36 +996,6 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       broadcast({ type: 'node', node: t });
       return;
     }
-    case 'remoteInfo':
-      return { tailscale: await tailscaleInfo(PORT), publicUrl: getPublicUrl(), port: PORT };
-    case 'enableTailscale':
-      await enableTailscaleServe(PORT);
-      return { tailscale: await tailscaleInfo(PORT), publicUrl: getPublicUrl(), port: PORT };
-    case 'setPublicUrl':
-      if (msg.url && !/^https?:\/\//.test(msg.url.trim())) throw new Error('Use a full URL, like https://my-mac.example.com');
-      setPublicUrl(msg.url);
-      return { tailscale: await tailscaleInfo(PORT), publicUrl: getPublicUrl(), port: PORT };
-    case 'rotateToken': {
-      const token = rotateToken();
-      push.clearSubscriptions();
-      // Everyone else has to pair again.
-      setTimeout(() => {
-        for (const c of clients) if (c !== currentWs) c.close(4001, 'Access key changed');
-      }, 200);
-      return { token };
-    }
-    case 'pairCode':
-      return newPairCode();
-    case 'pushKey':
-      return push.publicKey();
-    case 'pushSubscribe':
-      push.subscribe(msg.subscription as any);
-      return;
-    case 'pushUnsubscribe':
-      push.unsubscribe(msg.endpoint);
-      return;
-    case 'pushStatus':
-      return push.hasSubscription(msg.endpoint);
     case 'listModels':
       return listModels();
     case 'listDir': {
@@ -1161,7 +1076,7 @@ setTimeout(() => void repairStepBases().catch(() => {}), 5000);
 // localhost can mean ::1 as well as 127.0.0.1, and browsers try ::1 first. Hold it too, so a
 // window opened fresh (a notification, a restart) always reaches Forkspace and never another app
 // that took the same port on IPv6. If one has it, say so and keep trying until it lets go.
-if (HOST === '127.0.0.1') {
+{
   const v6 = http.createServer((req, res) => server.emit('request', req, res));
   v6.on('upgrade', (req, socket, head) => server.emit('upgrade', req, socket, head));
   let tries = 0;

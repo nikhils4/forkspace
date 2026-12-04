@@ -8,7 +8,7 @@ import { HOME } from './store.ts';
 
 // Real terminals in the app, on this machine, through node-pty (the same library VS Code uses).
 // Terminals belong to a board and keep their recent output, so closing the panel or a reconnect
-// from the phone never loses what was on screen.
+// never loses what was on screen.
 
 type Pty = {
   onData: (f: (d: string) => void) => void;
@@ -144,18 +144,6 @@ function shell(): { file: string; args: string[]; env: Record<string, string> } 
     } catch {}
   }
   return { file, args: ['-l'], env: {} };
-}
-
-// ---- who may use terminals from another device ----
-const FILE = path.join(HOME, 'terminal.json');
-let remoteAllowed = false;
-try {
-  remoteAllowed = !!JSON.parse(fs.readFileSync(FILE, 'utf8')).remoteAllowed;
-} catch {}
-export const terminalRemoteAllowed = () => remoteAllowed;
-export function setTerminalRemoteAllowed(v: boolean) {
-  remoteAllowed = v;
-  fs.writeFileSync(FILE, JSON.stringify({ remoteAllowed: v }), { mode: 0o600 });
 }
 
 const info = (t: Term): TerminalInfo => ({ id: t.id, boardId: t.boardId, branchId: t.branchId, cwd: t.cwd, title: t.title, createdAt: t.createdAt, exited: t.exited, used: t.used, running: t.running, tag: t.tag, busy: t.busy, finished: t.finished, lastExit: t.lastExit });

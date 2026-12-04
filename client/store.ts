@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
 import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, Lesson, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
-export type AuthState = 'checking' | 'pairing' | 'ok' | 'unreachable';
+export type AuthState = 'checking' | 'ok' | 'unreachable';
 
 export interface Snapshot {
   auth: AuthState;
@@ -21,7 +21,7 @@ export interface Snapshot {
   lessons: Record<string, Lesson[]>;
   /** What the teacher is doing on each project right now. */
   teacher: Record<string, string | null>;
-  /** Live progress of an update started from this or another device. */
+  /** Live progress of an update started from this or another window. */
   update?: { stage: string; done?: boolean; error?: string };
 }
 
@@ -68,7 +68,6 @@ const store = {
 let token: string | null = store.get();
 export const getToken = () => token;
 
-export const isLocalPage = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 // ---- toasts ----
 let toastId = 0;
@@ -201,21 +200,8 @@ function onMessage(msg: ServerMsg) {
   }
 }
 
-async function obtainToken(): Promise<'ok' | 'pairing' | 'unreachable'> {
-  // A ?pair=123456 link (from the QR code) signs this device in.
-  const params = new URLSearchParams(location.search);
-  const code = params.get('pair');
-  if (code) {
-    params.delete('pair');
-    history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
-    try {
-      await pair(code);
-      return 'ok';
-    } catch (e: any) {
-      toast(e.message, 'error');
-    }
-  }
-
+/** The access key: pages on this Mac read it from Forkspace itself. */
+async function obtainToken(): Promise<'ok' | 'unreachable'> {
   if (token) {
     try {
       const r = await fetch('/api/check', { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
@@ -228,31 +214,17 @@ async function obtainToken(): Promise<'ok' | 'pairing' | 'unreachable'> {
       return 'unreachable';
     }
   }
-
   if (!token) {
     try {
       const r = await fetch('/api/local-token', { cache: 'no-store' });
-      if (r.ok) {
-        token = (await r.json()).token;
-        store.set(token);
-        return 'ok';
-      }
-      return 'pairing';
+      if (!r.ok) return 'unreachable';
+      token = (await r.json()).token;
+      store.set(token);
     } catch {
       return 'unreachable';
     }
   }
   return 'ok';
-}
-
-export async function pair(code: string) {
-  const r = await fetch('/api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Pairing failed');
-  token = data.token;
-  store.set(token);
-  set({ auth: 'checking' });
-  connect();
 }
 
 export async function connect() {
@@ -271,7 +243,6 @@ export async function connect() {
   sock.onopen = () => {
     backoff = 500;
     set({ connected: true });
-    sendPresence();
   };
   sock.onmessage = (e) => onMessage(JSON.parse(e.data));
   sock.onclose = (e) => {
@@ -295,24 +266,16 @@ function scheduleRetry() {
   backoff = Math.min(backoff * 1.6, 8000);
 }
 
-/** Reconnect right away (e.g. the phone app came back to the foreground). */
+/** Reconnect right away (e.g. the Mac woke up). */
 export function reconnectNow() {
   if (snap.connected) return;
   backoff = 500;
   connect();
 }
 
-export function setToken(t: string) {
-  token = t;
-  store.set(t);
-}
-
-function sendPresence() {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'presence', visible: document.visibilityState === 'visible' }));
-}
 /**
- * Coming back to the app (phone unlocked, tab shown): a socket can look open but be dead after
- * the network changed. Ask the server something small; no answer in 3 s means reconnect.
+ * Coming back to the app (Mac woke up, tab shown): a socket can look open but be dead after
+ * sleep or a network change. Ask the server something small; no answer in 3 s means reconnect.
  */
 async function checkAlive() {
   if (!snap.connected) return reconnectNow();
@@ -329,7 +292,6 @@ async function checkAlive() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  sendPresence();
   if (document.visibilityState === 'visible') checkAlive();
 });
 window.addEventListener('pageshow', (e) => e.persisted && checkAlive());

@@ -50,7 +50,7 @@ export function plist(port: number) {
     PORT: String(port),
     PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
   };
-  for (const k of ['FORKSPACE_HOME', 'HOST', 'ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR', 'FORKSPACE_EDITOR', 'FORKSPACE_MENTOR_MODEL']) if (process.env[k]) env[k] = process.env[k]!;
+  for (const k of ['FORKSPACE_HOME', 'ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR', 'FORKSPACE_EDITOR', 'FORKSPACE_MENTOR_MODEL']) if (process.env[k]) env[k] = process.env[k]!;
   const envXml = Object.entries(env)
     .map(([k, v]) => `      <key>${esc(k)}</key><string>${esc(v)}</string>`)
     .join('\n');

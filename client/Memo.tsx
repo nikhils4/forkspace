@@ -15,7 +15,7 @@ export function TaskMemo({ root }: { root: TurnNode }) {
   const [text, setText] = useState(root.memo ?? '');
   const box = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // Someone else (another tab, the phone) changed it while we weren't typing.
+  // Someone else (another tab or window) changed it while we weren't typing.
   useEffect(() => {
     if (!editing) setText(root.memo ?? '');
   }, [root.memo, editing]);

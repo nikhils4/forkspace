@@ -5,7 +5,7 @@ import { CardComments, reviewText } from './Comments.tsx';
 import { composerInsert } from './Composer.tsx';
 import { DiffFile } from './DiffReview.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
-import { parseDiff } from './Drawer.tsx';
+import { parseDiff } from './diff.ts';
 import { Icon } from './icons.tsx';
 import { TaskMemo, editMemo } from './Memo.tsx';
 import { DiffStat, Permission, STATUS_LABEL, branchColor } from './nodes.tsx';
@@ -15,7 +15,7 @@ import { TagChips, TagPicker, tagsOf } from './Tags.tsx';
 import { TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { STAGE_LABEL, ownWords, pastedGist, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
-import { isLocalPage, openTerminalFor, request, send, toast, useStore } from './store.ts';
+import { openTerminalFor, request, send, toast, useStore } from './store.ts';
 import { PrSection } from './Threads.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, currentActivity, isLive, pathTo } from './tree.ts';
@@ -767,7 +767,7 @@ export function ChangesPane({ node }: { node: TurnNode }) {
   const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast('Could not copy', 'error'));
   const cmd = node.sessionId && branch ? `cd ${JSON.stringify(branch.cwd)} && claude --resume ${node.sessionId} --fork-session` : '';
   const items: MenuItem[] = [
-    ...(isLocalPage() ? [{ label: 'Open in editor', icon: 'code' as const, onClick: () => request<string>({ type: 'openEditor', nodeId: node.id }).then((app) => toast(`Opened in ${app}`), (e) => toast(e.message, 'error')) }] : []),
+    { label: 'Open in editor', icon: 'code' as const, onClick: () => request<string>({ type: 'openEditor', nodeId: node.id }).then((app) => toast(`Opened in ${app}`), (e) => toast(e.message, 'error')) },
     ...(cmd ? [{ label: 'Copy resume command', icon: 'copy' as const, hint: 'Terminal', onClick: () => copy(cmd, 'Terminal command') }] : []),
     ...(branch?.gitBranch ? [{ label: 'Copy branch name', icon: 'branch' as const, onClick: () => copy(branch.gitBranch!, 'Branch name') }] : []),
     ...(branch ? [{ label: 'Copy folder path', icon: 'folder' as const, onClick: () => copy(branch.cwd, 'Folder path') }] : []),

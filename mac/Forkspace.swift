@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.title = "Forkspace"
-    window.minSize = NSSize(width: 480, height: 400)
+    window.minSize = NSSize(width: 820, height: 500)
     window.contentView = web
     window.delegate = self
     window.isReleasedWhenClosed = false

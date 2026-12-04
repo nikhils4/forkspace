@@ -403,9 +403,6 @@
 .ss-how[open] .fr-caret {
   transform: rotate(90deg);
 }
-.ss-how .ds-steps {
-  margin-top: 10px;
-}
 .ss-forks {
   display: flex;
   flex-wrap: wrap;

@@ -16,7 +16,7 @@ import { HOME, save, state } from './store.ts';
 //   - boards, branches, steps and notes (concepts live on the steps)
 //   - the Claude Code transcripts those steps resume, so conversations continue
 //   - per board, a git bundle of its forkspace/* branches, so code branches come along
-// Not included: the access key, paired devices and push subscriptions (they belong to this machine).
+// Not included: the access key (it belongs to this machine).
 
 const run = promisify(execFile);
 const FORMAT = 'forkspace-export';

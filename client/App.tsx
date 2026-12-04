@@ -1,22 +1,19 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Attachment, Board, TurnNode } from '../shared/types.ts';
+import type { Attachment, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
 import { Canvas } from './Canvas.tsx';
-import { Chat } from './Chat.tsx';
 import { ShotViewer } from './Shots.tsx';
-import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 // The terminal (xterm) loads only when you open it.
 const MapView = lazy(() => import('./MapView.tsx').then((m) => ({ default: m.MapView })));
 const TerminalPanel = lazy(() => import('./Terminal.tsx').then((m) => ({ default: m.TerminalPanel })));
 import { bugReportUrl, ideaUrl } from './feedback.ts';
 import { CodeView, fileCache } from './CodeView.tsx';
 import { Composer, composerFocus, wantFork } from './Composer.tsx';
-import { Drawer } from './Drawer.tsx';
-import { PairScreen, Splash, StartCommand, UnreachableScreen } from './Gate.tsx';
+import { Splash, StartCommand, UnreachableScreen } from './Gate.tsx';
 import { Icon } from './icons.tsx';
-import { Inbox, useAgents } from './Inbox.tsx';
+import { useAgents } from './Inbox.tsx';
 import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -31,7 +28,6 @@ import { NotesPage } from './Notes.tsx';
 import { UpdatePill } from './Updates.tsx';
 import { setTheme, toggleTerminal, useResolvedTheme, useTheme } from './theme.ts';
 import { placeFor, placement } from './layout.ts';
-import { useInstall } from './pwa.ts';
 import { Palette, type PaletteItem } from './Palette.tsx';
 import { Settings, settingsTab } from './Settings.tsx';
 import { inMacApp, toMac } from './native.ts';
@@ -39,10 +35,9 @@ import { dismissToast, request, send, snapshotNodes, toast, useStore } from './s
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
-import { Segmented, Sheet, useIsMobile } from './ui.tsx';
+import { Sheet } from './ui.tsx';
 
-type View = 'chat' | 'canvas' | 'code' | 'map';
-type Tab = 'board' | 'agents' | 'learn' | 'devices';
+type View = 'canvas' | 'code' | 'map';
 
 const ls = {
   get: (k: string) => {
@@ -61,7 +56,6 @@ const ls = {
 
 export default function App() {
   const { auth, loaded } = useStore();
-  if (auth === 'pairing') return <PairScreen />;
   if (auth === 'unreachable' && !loaded) return <UnreachableScreen />;
   if (!loaded) return <Splash />;
   return (
@@ -73,23 +67,15 @@ export default function App() {
 
 function Shell() {
   const store = useStore();
-  const mobile = useIsMobile();
   const [boardId, setBoardId] = useState<string | null>(ls.get('forkspace:board'));
-  const [views, setViews] = useState<Record<string, View>>(() => {
-    try {
-      return JSON.parse(ls.get('forkspace:views') || '{}');
-    } catch {
-      return {};
-    }
-  });
   const [targets, setTargets] = useState<Record<string, string | null>>({});
   const [openId, setOpenIdRaw] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
-  const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'boards' | 'learn' | 'import'>(null);
+  const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'import'>(null);
   // A saved response: open Notes, or go back to the step it came from.
   const goToRef = useRef<(t: TurnNode) => void>(() => {});
   useEffect(() => {
-    const notes = () => (mobile ? (setTab('learn'), setLearnPage('notes')) : setPage('notes'));
+    const notes = () => setPage('notes');
     const step = (e: Event) => {
       const n = store.nodes[(e as CustomEvent<string>).detail];
       if (!n || !isTurn(n)) return toast('That step is gone.', 'error');
@@ -99,7 +85,7 @@ function Shell() {
     addEventListener('forkspace:open-notes', notes);
     addEventListener('forkspace:open-step', step);
     return () => (removeEventListener('forkspace:open-notes', notes), removeEventListener('forkspace:open-step', step));
-  }, [mobile, store.nodes]);
+  }, [store.nodes]);
   // "Sub-agents…" from a project or pane menu.
   const [subFor, setSubFor] = useState<string | null>(null);
   useEffect(() => {
@@ -109,7 +95,6 @@ function Shell() {
   }, []);
   // Desktop: the main area shows a board, or the Concepts page.
   const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work'>('board');
-  const [learnPage, setLearnPage] = useState<'learn' | 'notes'>('learn');
   // The teacher's panel, on the right of the agents.
   const [learnOpen, setLearnOpenRaw] = useState(() => ls.get('forkspace:learn-panel') === 'open');
   useEffect(() => ls.set('forkspace:learn-panel', learnOpen ? 'open' : 'closed'), [learnOpen]);
@@ -132,7 +117,6 @@ function Shell() {
     addEventListener('forkspace:term-for', on);
     return () => removeEventListener('forkspace:term-for', on);
   }, []);
-  const [tab, setTab] = useState<Tab>('board');
   const [palette, setPalette] = useState(false);
   const [codeOpen, setCodeOpen] = useState<{ path: string; line?: number; n: number } | null>(null);
   // Views are mounted on first visit and then kept alive, so switching never loses your place.
@@ -185,7 +169,7 @@ function Shell() {
   // The left rail with projects and agents.
   const [railOpen, setRailOpen] = useState(() => ls.get('forkspace:rail') !== 'closed');
   useEffect(() => ls.set('forkspace:rail', railOpen ? 'open' : 'closed'), [railOpen]);
-  const view: View = mobile ? (board && views[board.id]) || 'chat' : desk === 'code' || desk === 'map' ? desk : 'canvas';
+  const view: View = desk === 'code' || desk === 'map' ? desk : 'canvas';
   const targetId = board ? (targets[board.id] ?? null) : null;
   const target = targetId && isTurn(store.nodes[targetId]) ? (store.nodes[targetId] as TurnNode) : undefined;
 
@@ -212,18 +196,18 @@ function Shell() {
   // Threads view, with its thread picked on the left.
   const openLoaded = !!(openId && store.nodes[openId]);
   useEffect(() => {
-    if (mobile || !openId || !isTurn(store.nodes[openId])) return;
+    if (!openId || !isTurn(store.nodes[openId])) return;
     const n = store.nodes[openId] as TurnNode;
     if (n.boardId !== board?.id) setBoardId(n.boardId);
     setActiveBy((x) => ({ ...x, [n.boardId]: 'stacks' }));
     setLastOpen((x) => ({ ...x, [n.boardId]: n.id }));
-  }, [openId, openLoaded, mobile]);
+  }, [openId, openLoaded]);
   // Coming back to Threads (or to a board): open the step you were last reading.
   useEffect(() => {
-    if (mobile || !board || desk !== 'stacks' || page !== 'board' || openId) return;
+    if (!board || desk !== 'stacks' || page !== 'board' || openId) return;
     const id = lastOpen[board.id];
     if (id && isTurn(store.nodes[id]) && store.nodes[id].boardId === board.id) setOpenIdRaw(id);
-  }, [board?.id, desk, page, mobile]);
+  }, [board?.id, desk, page]);
   // The details panel belongs to the board: going to Concepts or Notes closes it.
   useEffect(() => {
     if (page !== 'board') setOpenIdRaw(null);
@@ -232,11 +216,8 @@ function Shell() {
   useEffect(() => {
     if (board) ls.set('forkspace:board', board.id);
   }, [board?.id]);
-  useEffect(() => ls.set('forkspace:views', JSON.stringify(views)), [views]);
   useEffect(() => {
     document.title = waiting.length ? `(${waiting.length}) Forkspace` : running.length ? '● Forkspace' : 'Forkspace';
-    const nav = navigator as any;
-    if (nav.setAppBadge) (waiting.length ? nav.setAppBadge(waiting.length) : nav.clearAppBadge()).catch(() => {});
     toMac({ type: 'badge', n: waiting.length });
   }, [waiting.length, running.length]);
 
@@ -268,11 +249,12 @@ function Shell() {
       setBoardId(t.boardId);
       const dest = isLive(t) ? t.id : latestLeaf(store.nodes, t.id).id;
       setTargets((x) => ({ ...x, [t.boardId]: dest }));
-      setTab('board');
       setFocus({ id: dest, n: Date.now() });
-      if (!mobile) (setPage('board'), setOpenIdRaw(dest), clearReady(dest));
+      setPage('board');
+      setOpenIdRaw(dest);
+      clearReady(dest);
     },
-    [store.nodes, mobile],
+    [store.nodes],
   );
 
   // Finished or needs you: say so where you'll see it, with a way to go straight there.
@@ -296,13 +278,13 @@ function Shell() {
     setBoardId(t.boardId);
     setPage('board');
     setTargets((x) => ({ ...x, [t.boardId]: isLive(t) || t.sessionId ? t.id : x[t.boardId] ?? null }));
-    setTab('board');
     setFocus({ id: t.id, n: Date.now() });
-    if (!mobile) (setOpenIdRaw(t.id), clearReady(t.id));
-  }, [mobile]);
+    setOpenIdRaw(t.id);
+    clearReady(t.id);
+  }, []);
   goToRef.current = goExact;
 
-  // Deep links: ?board=…&node=… (notification taps).
+  // Deep links: ?board=…&node=… (a Mac app notification).
   const openUrl = useCallback(
     (href: string) => {
       const u = new URL(href, location.origin);
@@ -319,12 +301,10 @@ function Shell() {
       openUrl(location.href);
       history.replaceState(null, '', '/');
     }
-    const onMsg = (e: MessageEvent) => e.data?.type === 'open' && openUrl(e.data.url);
-    navigator.serviceWorker?.addEventListener('message', onMsg);
-    // The Mac app opens a task (a notification click) or Settings the same way.
-    const onWin = (e: MessageEvent) => e.source === window && e.origin === location.origin && onMsg(e);
-    if (inMacApp) addEventListener('message', onWin);
-    return () => (navigator.serviceWorker?.removeEventListener('message', onMsg), removeEventListener('message', onWin));
+    // The Mac app opens a task (a notification click) or Settings.
+    const onMsg = (e: MessageEvent) => e.source === window && e.origin === location.origin && e.data?.type === 'open' && openUrl(e.data.url);
+    if (inMacApp) addEventListener('message', onMsg);
+    return () => removeEventListener('message', onMsg);
   }, [openUrl]);
 
   // Global shortcuts.
@@ -374,20 +354,16 @@ function Shell() {
         }
       }
       if (e.key === 'Escape' && !openId && !sheet && page !== 'board') return setPage('board');
-      if (!mobile && board && desk === 'stacks' && (e.key === ']' || e.key === '[')) return setSideOpen((v) => !v);
-      if (!mobile && board && ['1', '2', '3', '4'].includes(e.key)) {
+      if (board && desk === 'stacks' && (e.key === ']' || e.key === '[')) return setSideOpen((v) => !v);
+      if (board && ['1', '2', '3', '4'].includes(e.key)) {
         setPage('board');
         return pickTab((['stacks', 'canvas', 'code', 'map'] as const)[Number(e.key) - 1]);
       }
       if (e.key === 'Escape' && !openId && !sheet) setTargetId(null);
-      if (board && ['1', '2', '3'].includes(e.key)) {
-        setPage('board');
-        setViews((v) => ({ ...v, [board.id]: (['chat', 'canvas', 'code'] as const)[Number(e.key) - 1] }));
-      }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [openId, targetId, sheet, board?.id, setTargetId, page, desk, mobile]);
+  }, [openId, targetId, sheet, board?.id, setTargetId, page, desk]);
 
   const submit = async (prompt: string, attachments: Attachment[] = [], parentId: string | null = targetId, fork = false) => {
     if (!board) return false;
@@ -399,7 +375,7 @@ function Shell() {
       if (queued) return toast('Queued. It runs as the next step when this one finishes.'), true;
       setTargetId(id);
       setFocus({ id, n: Date.now() });
-      if (!mobile && !parentId) setOpenIdRaw(id);
+      if (!parentId) setOpenIdRaw(id);
       return id as string | true;
     } catch (err: any) {
       toast(err.message, 'error');
@@ -425,15 +401,12 @@ function Shell() {
     setTimeout(() => composerFocus.current?.focus(), 60);
   };
 
-  const setView = (v: View) => board && setViews((x) => ({ ...x, [board.id]: v }));
   // A `path:line` in a thread note opens that file in the Code view, on the note's board.
   useEffect(() => {
     setCodeOpener((bid, path, line) => {
       setBoardId(bid);
       setPage('board');
-      setTab('board');
       setOpenIdRaw(null);
-      setViews((x) => ({ ...x, [bid]: 'code' }));
       setActiveBy((x) => ({ ...x, [bid]: 'code' }));
       setCodeOpen({ path, line, n: Date.now() });
     });
@@ -447,20 +420,11 @@ function Shell() {
   // Concepts: thread notes kept.
   const lessonCount = store.concepts.length;
 
-  // The details panel has its own message box, always for the step it shows.
-  const drawerComposer =
-    board && openNode && openNode.sessionId ? (
-      <Composer key={openNode.id} docked target={openNode} board={board} onSubmit={(p, a, f) => submit(p, a, openNode.id, f).then(Boolean)} />
-    ) : null;
-
   const boardView = board ? (
     <div className="stage" key={board.id}>
       <div className="view">
-        <div className={`pane ${view === 'chat' ? 'on' : ''}`} aria-hidden={view !== 'chat'} inert={view !== 'chat'}>
-          {mobile && wasOpened('chat') && <Chat board={board} targetId={targetId} setTargetId={setTargetId} openDetails={setOpenId} onImport={() => setSheet('import')} />}
-        </div>
         <div className={`pane ${view === 'canvas' ? 'on' : ''}`} aria-hidden={view !== 'canvas'} inert={view !== 'canvas'}>
-          {wasOpened('canvas') && <Canvas board={board} targetId={targetId} setTargetId={setTargetId} openDetails={setOpenId} focus={focus} active={view === 'canvas' && page === 'board' && (mobile || desk === 'canvas')} />}
+          {wasOpened('canvas') && <Canvas board={board} targetId={targetId} setTargetId={setTargetId} openDetails={setOpenId} focus={focus} active={view === 'canvas' && page === 'board' && desk === 'canvas'} />}
         </div>
         <div className={`pane ${view === 'code' ? 'on' : ''}`} aria-hidden={view !== 'code'} inert={view !== 'code'}>
           {wasOpened('code') && <CodeView board={board} target={target} setTargetId={setTargetId} openRequest={codeOpen} />}
@@ -472,8 +436,7 @@ function Shell() {
                 board={board}
                 onOpenFile={(f, line) => {
                   setCodeOpen({ path: f, line, n: Date.now() });
-                  if (mobile) setView('code');
-                  else pickTab('code');
+                  pickTab('code');
                 }}
                 onStartThread={async (prompt) => {
                   const position = placeFor(store.nodes, board.id, null, { x: 0, y: 0 });
@@ -488,8 +451,7 @@ function Shell() {
                 onOpenThread={(id) => {
                   setTargetId(id);
                   setFocus({ id, n: Date.now() });
-                  if (mobile) setView('canvas');
-                  else setOpenIdRaw(id);
+                  setOpenIdRaw(id);
                 }}
               />
             </Suspense>
@@ -497,73 +459,27 @@ function Shell() {
         </div>
       </div>
       {/* The map has its own box, for questions about the code. */}
-      {(mobile ? view !== 'map' && !drawerComposer : desk === 'canvas' || desk === 'code') && (
-        <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f).then(Boolean)} onClear={() => setTargetId(null)} drawerOpen={mobile && !!openNode} />
+      {(desk === 'canvas' || desk === 'code') && (
+        <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f).then(Boolean)} onClear={() => setTargetId(null)} />
       )}
     </div>
   ) : (
     <Welcome onNew={() => setSheet('new')} />
   );
 
-  const viewSwitch = board && (
-    <Segmented
-      value={view}
-      onChange={setView}
-      options={[
-        {
-          value: 'chat',
-          label: (
-            <>
-              <Icon name="chat" size={14} />
-              {!mobile && <span className="seg-label">Chat</span>}
-            </>
-          ),
-        },
-        {
-          value: 'canvas',
-          label: (
-            <>
-              <Icon name="canvas" size={14} />
-              {!mobile && <span className="seg-label">Canvas</span>}
-            </>
-          ),
-        },
-        {
-          value: 'code',
-          label: (
-            <>
-              <Icon name="code" size={14} />
-              {!mobile && <span className="seg-label">Code</span>}
-            </>
-          ),
-        },
-        {
-          value: 'map',
-          label: (
-            <>
-              <Icon name="grid" size={14} />
-              {!mobile && <span className="seg-label">Map</span>}
-            </>
-          ),
-        },
-      ]}
-    />
-  );
-
   const paletteItems: PaletteItem[] = [];
   if (palette) {
-    const views: [View, string, 'chat' | 'canvas' | 'code' | 'grid'][] = [
-      ['chat', 'Chat view', 'chat'],
+    const views: [View, string, 'canvas' | 'code' | 'grid'][] = [
       ['canvas', 'Canvas view', 'canvas'],
       ['code', 'Code view', 'code'],
       ['map', 'Map of the codebase', 'grid'],
     ];
-    for (const [v, label, icon] of views) if (board && (mobile || v !== 'chat')) paletteItems.push({ id: `v-${v}`, group: 'Views', label, icon, run: () => (mobile ? setView(v) : pickTab(v as ActiveTab)) });
-    if (board && !mobile) paletteItems.push({ id: 'v-stacks', group: 'Views', label: 'Threads', icon: 'overview', run: () => pickTab('stacks') });
+    for (const [v, label, icon] of views) if (board) paletteItems.push({ id: `v-${v}`, group: 'Views', label, icon, run: () => pickTab(v as ActiveTab) });
+    if (board) paletteItems.push({ id: 'v-stacks', group: 'Views', label: 'Threads', icon: 'overview', run: () => pickTab('stacks') });
     paletteItems.push(
-      { id: 'a-new', group: 'Actions', label: 'New thread', icon: 'plus', run: () => (mobile ? (setOpenId(null), setTargetId(null), setTab('board'), setTimeout(() => composerFocus.current?.focus(), 50)) : newThread()) },
+      { id: 'a-new', group: 'Actions', label: 'New thread', icon: 'plus', run: newThread },
       { id: 'a-board', group: 'Actions', label: 'New board', icon: 'folder', run: () => setSheet('new') },
-      { id: 'a-devices', group: 'Actions', label: 'Set up your phone', icon: 'phone', run: () => (settingsTab('phone'), mobile ? setTab('devices') : setSheet('devices')) },
+      { id: 'a-devices', group: 'Actions', label: 'Settings', icon: 'settings', run: () => setSheet('devices') },
     );
     paletteItems.push(
       { id: 'a-bug', group: 'Actions', label: 'Report a bug', icon: 'external', run: () => open(bugReportUrl(), '_blank') },
@@ -571,11 +487,11 @@ function Shell() {
     );
     if (board) paletteItems.push({ id: 'a-settings', group: 'Actions', label: 'Board settings', icon: 'settings', run: () => setSheet('board') });
     if (board) paletteItems.push({ id: 'a-import', group: 'Actions', label: 'Bring in Claude Code sessions', icon: 'download', run: () => setSheet('import') });
-    if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTab('board'), setTermOpen(!termOpen)) });
-    paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), mobile ? setTab('devices') : setSheet('devices')) });
-    paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => (mobile ? (setTab('learn'), setLearnPage('notes')) : setPage('notes')) });
-    paletteItems.push({ id: 'a-learn', group: 'Actions', label: 'Learn: ask how this codebase works', icon: 'cap', run: () => (mobile ? (setTab('learn'), setLearnPage('learn')) : (setPage('board'), setLearnOpenRaw(true))) });
-    for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Boards', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => (setBoardId(b.id), setTab('board')) });
+    if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTermOpen(!termOpen)) });
+    paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), setSheet('devices')) });
+    paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
+    paletteItems.push({ id: 'a-learn', group: 'Actions', label: 'Learn: ask how this codebase works', icon: 'cap', run: () => (setPage('board'), setLearnOpenRaw(true)) });
+    for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Boards', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => setBoardId(b.id) });
     if (board)
       for (const t of leaves(store.nodes, board.id))
         paletteItems.push({ id: `t-${t.id}`, group: 'Branches', label: t.prompt, hint: STATUS_LABEL[t.status], color: branchColor(t.branchId), run: () => goTo(t) });
@@ -590,9 +506,7 @@ function Shell() {
           icon: 'file',
           keywords: f,
           run: () => {
-            if (mobile) setView('code');
-            else pickTab('code');
-            setTab('board');
+            pickTab('code');
             setCodeOpen({ path: f, n: Date.now() });
           },
         });
@@ -607,7 +521,6 @@ function Shell() {
           onCreated={(b) => {
             setBoardId(b.id);
             setSheet(null);
-            setTab('board');
             // The folder already has Claude Code history? Offer to bring it in.
             request<{ imported: boolean }[]>({ type: 'listSessions', boardId: b.id })
               .then((l) => l.some((s) => !s.imported) && setSheet('import'))
@@ -635,28 +548,10 @@ function Shell() {
           <Settings />
         </Sheet>
       )}
-      {sheet === 'boards' && (
-        <Sheet title="Boards" onClose={() => setSheet(null)}>
-          <BoardList
-            boards={store.boards}
-            current={board?.id}
-            onPick={(id) => {
-              setBoardId(id);
-              setSheet(null);
-            }}
-            onNew={() => setSheet('new')}
-            onSettings={(id) => {
-              setBoardId(id);
-              setSheet('board');
-            }}
-          />
-        </Sheet>
-      )}
       <Toasts />
     </>
   );
 
-  // ---------------- phone ----------------
   const reading = desk === 'stacks' && openNode && openNode.boardId === board?.id ? openNode : null;
   const openTip = (tip: TurnNode) => {
     setPage('board');
@@ -769,100 +664,6 @@ function Shell() {
     const id = await submit(prompt, [], parentId, false);
     if (typeof id === 'string') addBeside(id, i);
   };
-
-  if (mobile) {
-    return (
-      <div className="app mobile">
-        <ConnectionBanner />
-        {tab === 'board' && (
-          <header className="m-top">
-            {board ? (
-              <button className="m-board" onClick={() => setSheet('boards')}>
-                <span className="board-initial">{board.name.slice(0, 1).toUpperCase()}</span>
-                <span className="ellipsis">{board.name}</span>
-                <Icon name="chevronDown" size={14} />
-              </button>
-            ) : (
-              <span className="m-board">Forkspace</span>
-            )}
-            <span className="spacer" />
-            <button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search">
-              <Icon name="spark" size={19} />
-            </button>
-            {viewSwitch}
-            {board && (
-              <button className="icon-btn" onClick={() => setSheet('board')} aria-label="Board settings">
-                <Icon name="more" size={20} strokeWidth={2.75} />
-              </button>
-            )}
-          </header>
-        )}
-        <main className="m-main">
-          {tab === 'board' && boardView}
-          {tab === 'board' && termOpen && board && (
-            <Suspense fallback={null}>
-              <TerminalPanel board={board} branchId={target?.branchId} openFor={termFor} onClose={() => setTermOpen(false)} />
-            </Suspense>
-          )}
-          {tab === 'agents' && <Inbox onOpen={goTo} />}
-          {tab === 'learn' && (
-            <div className="page">
-              <div className="page-inner">
-                <div className="page-title-row">
-                  <h1 className="page-title">{learnPage === 'notes' ? 'Notes' : 'Learn'}</h1>
-                  <Segmented<'learn' | 'notes'>
-                    value={learnPage}
-                    onChange={setLearnPage}
-                    options={[
-                      { value: 'learn', label: 'Learn' },
-                      { value: 'notes', label: 'Notes' },
-                    ]}
-                  />
-                </div>
-                {learnPage === 'notes' ? <NotesPage board={board ?? undefined} /> : board ? <LearnPanel board={board} /> : null}
-              </div>
-            </div>
-          )}
-          {tab === 'devices' && (
-            <div className="page">
-              <div className="page-inner">
-                <h1 className="page-title">Settings</h1>
-                <Settings />
-                <a className="credit center" href="https://github.com/nikhils4" target="_blank" rel="noreferrer">
-                  Forkspace · Built by <b>nikhils4</b>
-                </a>
-              </div>
-            </div>
-          )}
-        </main>
-        <nav className="tabbar">
-          <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>
-            <Icon name="branch" size={22} />
-            <span>Board</span>
-          </button>
-          <button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>
-            <span className="tab-icon">
-              <Icon name="inbox" size={22} />
-              {waiting.length + running.length > 0 && <span className={`tab-badge ${waiting.length ? 'warn' : ''}`}>{waiting.length || running.length}</span>}
-            </span>
-            <span>Agents</span>
-          </button>
-          <button className={tab === 'learn' ? 'on' : ''} onClick={() => setTab('learn')}>
-            <Icon name="cap" size={22} />
-            <span>Learn</span>
-          </button>
-          <button className={tab === 'devices' ? 'on' : ''} onClick={() => setTab('devices')}>
-            <Icon name="settings" size={22} />
-            <span>Settings</span>
-          </button>
-        </nav>
-        {openNode && <Drawer node={openNode} onClose={() => setOpenId(null)} onReply={(id) => (setTargetId(id), setTimeout(() => composerFocus.current?.focus(), 0))} onGo={(id) => (setOpenId(id), setFocus({ id, n: Date.now() }))} onBranch={(p) => void submit(p, [], openNode.id, true)} composer={drawerComposer} />}
-        {sheets}
-      <ShotViewer />
-      <NoteSheet />
-      </div>
-    );
-  }
 
   // ---------------- desktop ----------------
   // Like a browser: tabs on top, the page in the middle, the terminal under it, a status bar below.
@@ -1000,7 +801,6 @@ function Shell() {
         extra={
           <>
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />
-            <InstallButton />
             <ThemeToggle />
           </>
         }
@@ -1009,98 +809,6 @@ function Shell() {
       {sheets}
       <ShotViewer />
       <NoteSheet />
-    </div>
-  );
-}
-
-function BoardList({
-  boards,
-  current,
-  onPick,
-  onNew,
-  onSettings,
-}: {
-  boards: Board[];
-  current?: string;
-  onPick: (id: string) => void;
-  onNew?: () => void;
-  onSettings?: (id: string) => void;
-}) {
-  const { nodes } = useStore();
-  const [menu, setMenu] = useState<{ x: number; y: number; board: Board } | null>(null);
-  const items = (b: Board): MenuItem[] => {
-    const steps = Object.values(nodes).filter((n) => n.boardId === b.id).length;
-    return [
-      { label: 'Open', icon: 'canvas', onClick: () => onPick(b.id) },
-      ...(onSettings ? [{ label: 'Board settings', icon: 'settings' as const, onClick: () => onSettings(b.id) }] : []),
-      'sep',
-      {
-        label: 'Start fresh',
-        icon: 'refresh',
-        disabled: steps === 0,
-        confirm: `Click again to clear ${steps} card${steps === 1 ? '' : 's'}`,
-        onClick: () => {
-          send({ type: 'clearBoard', id: b.id });
-          onPick(b.id);
-          toast(`${b.name} is fresh`);
-        },
-      },
-      {
-        label: 'Delete board',
-        icon: 'trash',
-        danger: true,
-        confirm: 'Click again to delete',
-        onClick: () => {
-          send({ type: 'deleteBoard', id: b.id });
-          toast(`Deleted ${b.name}`);
-        },
-      },
-    ];
-  };
-  return (
-    <div className="board-list">
-      {menu && <ContextMenu key={`${menu.x},${menu.y}`} x={menu.x} y={menu.y} items={items(menu.board)} onClose={() => setMenu(null)} />}
-      {boards.map((b) => {
-        const live = Object.values(nodes).filter((n): n is TurnNode => isTurn(n) && n.boardId === b.id && isLive(n));
-        const needs = live.filter((n) => n.status === 'waiting').length;
-        return (
-          <div key={b.id} className="board-row">
-            <button
-              className={`board-item ${b.id === current ? 'on' : ''}`}
-              onClick={() => onPick(b.id)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setMenu({ x: e.clientX, y: e.clientY, board: b });
-              }}
-            >
-              <span className="board-initial">{b.name.slice(0, 1).toUpperCase()}</span>
-              <span className="ellipsis">{b.name}</span>
-              <span className="spacer" />
-              {needs > 0 ? <span className="count warn">{needs}</span> : live.length > 0 ? <span className="count">{live.length}</span> : null}
-            </button>
-            <button
-              className={`board-more ${menu?.board.id === b.id ? 'open' : ''}`}
-              aria-label={`More for ${b.name}`}
-              title="More"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setMenu({ x: r.left, y: r.bottom + 4, board: b });
-              }}
-            >
-              <Icon name="more" size={16} />
-            </button>
-          </div>
-        );
-      })}
-      {boards.length === 0 && <div className="side-empty">No boards yet</div>}
-      {onNew && (
-        <button className="board-item add" onClick={onNew}>
-          <span className="board-initial">
-            <Icon name="plus" size={14} />
-          </span>
-          New board
-        </button>
-      )}
     </div>
   );
 }
@@ -1176,16 +884,6 @@ function ConnectionBanner() {
     <div className="conn-banner">
       <span className="spinner" /> {updating ? 'Updating Forkspace. Back in a moment…' : 'Reconnecting to your Mac…'}
     </div>
-  );
-}
-
-function InstallButton() {
-  const { canPrompt, prompt } = useInstall();
-  if (!canPrompt) return null;
-  return (
-    <button className="side-link accent" onClick={prompt}>
-      <Icon name="download" size={15} /> Install app
-    </button>
   );
 }
 

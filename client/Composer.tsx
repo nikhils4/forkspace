@@ -6,7 +6,6 @@ import { Icon } from './icons.tsx';
 import { branchColor } from './nodes.tsx';
 import { request, toast, useStore } from './store.ts';
 import { isLive } from './tree.ts';
-import { useIsMobile } from './ui.tsx';
 
 const draftKey = (boardId: string) => `forkspace:draft:${boardId}`;
 const readDraft = (k: string) => {
@@ -49,24 +48,21 @@ const useForkFor = () =>
     () => forkFor,
   );
 
-/** The message box: under the board, and (docked) inside the details panel for that step. */
+/** The message box: under the board, and (docked) under an agent's pane for that step. */
 export function Composer({
   target,
   board,
   onSubmit,
   onClear,
-  drawerOpen,
   docked = false,
 }: {
   target?: TurnNode;
   board: Board;
   onSubmit: (p: string, attachments: Attachment[], fork?: boolean) => Promise<boolean>;
   onClear?: () => void;
-  drawerOpen?: boolean;
   docked?: boolean;
 }) {
   const { branches } = useStore();
-  const mobile = useIsMobile();
   const key = docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
   const [text, setText] = useState(() => readDraft(key));
   const [busy, setBusy] = useState(false);
@@ -114,42 +110,13 @@ export function Composer({
     };
   }, []);
 
-  // The details panel floats over the right side: the box moves into the space left of it
-  // (narrower, centred there) so the mic and send buttons never hide behind the panel.
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    if (!drawerOpen) {
-      el.style.removeProperty('--drawer-cover');
-      return;
-    }
-    const measure = () => {
-      const d = document.querySelector('.drawer') as HTMLElement | null;
-      if (!d) return;
-      const r = el.getBoundingClientRect();
-      const dr = d.getBoundingClientRect();
-      const cover = dr.left > r.left + 200 ? Math.max(0, r.right - dr.left + 14) : 0;
-      el.style.setProperty('--drawer-cover', `${cover}px`);
-    };
-    const raf = requestAnimationFrame(measure);
-    const d = document.querySelector('.drawer');
-    const ro = new ResizeObserver(measure);
-    if (d) ro.observe(d);
-    addEventListener('resize', measure);
-    return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-      removeEventListener('resize', measure);
-    };
-  }, [drawerOpen]);
-
   // Auto-grow.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, mobile ? 160 : 240) + 'px';
-  }, [text, mobile]);
+    el.style.height = Math.min(el.scrollHeight, 240) + 'px';
+  }, [text]);
 
   // Attachments: picked, pasted or dropped. Each uploads straight away; Send waits for them.
   const [atts, setAtts] = useState<Pending[]>([]);
@@ -199,8 +166,6 @@ export function Composer({
       setText('');
       atts.forEach((a) => a.preview && URL.revokeObjectURL(a.preview));
       setAtts([]);
-      // Phones: drop the keyboard so you can watch the agent work.
-      if (mobile) ref.current?.blur();
     }
     setBusy(false);
   };
@@ -292,7 +257,6 @@ export function Composer({
             ref={ref}
             value={text}
             rows={1}
-            enterKeyHint={mobile ? 'enter' : 'send'}
             placeholder={target?.status === 'waiting' ? 'The agent is waiting on you: answer above, or queue a message…' : targetBusy ? 'Agent is working. Send anything you forgot: it goes next…' : target ? 'What next?' : 'Describe a task for a new agent…'}
             onChange={(e) => setText(e.target.value)}
             onPaste={(e) => {
@@ -302,7 +266,7 @@ export function Composer({
               addFiles(files);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !mobile && !e.nativeEvent.isComposing) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 go();
               }
@@ -322,7 +286,7 @@ export function Composer({
           <MicButton text={text} setText={(v) => setText(v)} onStop={() => ref.current?.focus()} boardId={board.id} />
           <button
             className="send-btn"
-            // Keep focus in the textarea: on phones a blur here hides the keyboard and shifts the layout mid-tap.
+            // Keep focus in the textarea.
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
             disabled={!canSend} onClick={go} aria-label="Send" title={targetBusy ? 'Queue it: runs as soon as the agent finishes (Enter)' : uploading ? 'Attaching…' : 'Send (Enter)'}>

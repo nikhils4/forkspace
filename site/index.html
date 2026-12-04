@@ -380,11 +380,11 @@ footer a:hover{color:var(--text)}
           </div>
         </div>
         <div class="card half rv">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></div>
-          <h4>On your phone</h4>
-          <p>Pair over Tailscale with a 6 digit code. Get a ping, tap Allow, keep walking.</p>
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+          <h4>A Mac app</h4>
+          <p>Its own window and Dock icon. A chime and a banner when an agent finishes or needs you, even with the window closed.</p>
           <div class="mini">
-            <div>Allow Bash?<span class="ok">Allow</span></div>
+            <div>Done · acme-shop<span class="ok">Open</span></div>
           </div>
         </div>
         <div class="card half rv">
@@ -453,7 +453,7 @@ npm start" aria-label="Copy all"><svg viewBox="0 0 24 24" fill="none" stroke="cu
         <details><summary>Why an API key and not my Claude.ai login?</summary><p>Anthropic asks third party apps built on Claude Code to use API keys. Set <code>ANTHROPIC_API_KEY</code> before you start it.</p></details>
         <details><summary>Does my code leave my computer?</summary><p>No. Forkspace is a small Node server and a web page on your machine. The only calls out are the model calls to Anthropic, and the connectors you set up yourself.</p></details>
         <details><summary>Will agents commit or push?</summary><p>Forkspace never commits on its own. Keep is the only thing that does, when you press it. Pushing, merging and deleting on GitHub are refused. Posting a PR comment asks you first, every time.</p></details>
-        <details><summary>Can I use it from my phone?</summary><p>Yes. Agents keep running on your computer and the phone is a remote. Turn it on in Settings, pair over Tailscale with a 6 digit code, and add it to your home screen for notifications.</p></details>
+        <details><summary>Can I use it from my phone?</summary><p>No. Forkspace only opens on the Mac it runs on, so nothing else can reach your agents. Install the Mac app from Settings to hear when an agent finishes.</p></details>
         <details><summary>How do updates work?</summary><p>When a new version is out, the status bar says so. Open Settings, read what changed and click Update. It won't update while agents are running.</p></details>
       </div>
     </div>

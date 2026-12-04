@@ -480,8 +480,6 @@ export type ClientMsg =
   | { type: 'diff'; reqId: string; nodeId: string }
   | { type: 'listDir'; reqId: string; path: string }
   | { type: 'listModels'; reqId: string }
-  | { type: 'presence'; visible: boolean }
-  | { type: 'remoteInfo'; reqId: string }
   | { type: 'ping'; reqId: string }
   | { type: 'captureShot'; reqId: string; nodeId: string }
   | { type: 'removeShot'; nodeId: string; shotId: string }
@@ -508,29 +506,15 @@ export type ClientMsg =
   | { type: 'termInput'; id: string; data: string }
   | { type: 'termResize'; id: string; cols: number; rows: number }
   | { type: 'termClose'; id: string }
-  | { type: 'termSettings'; reqId: string; remoteAllowed?: boolean }
+  | { type: 'termSettings'; reqId: string }
   | { type: 'setCompleted'; nodeId: string; completed: boolean }
   | { type: 'setDiscarded'; nodeId: string; discarded: boolean }
   | { type: 'setTaskTags'; nodeId: string; tags: string[] }
   | { type: 'setTaskMemo'; nodeId: string; memo: string }
   | { type: 'setStart'; rootId: string; stepId: string | null }
   | { type: 'keep'; reqId: string; nodeId: string; mode: 'commit' | 'folder'; message?: string }
-  | { type: 'enableTailscale'; reqId: string }
-  | { type: 'setPublicUrl'; reqId: string; url: string }
-  | { type: 'rotateToken'; reqId: string }
-  | { type: 'pushKey'; reqId: string }
-  | { type: 'pairCode'; reqId: string }
   | { type: 'files'; reqId: string; branchId: string }
-  | { type: 'readFile'; reqId: string; branchId: string; path: string }
-  | { type: 'pushSubscribe'; reqId: string; subscription: unknown }
-  | { type: 'pushUnsubscribe'; reqId: string; endpoint: string }
-  | { type: 'pushStatus'; reqId: string; endpoint: string };
-
-export interface RemoteInfo {
-  tailscale: { installed: boolean; running: boolean; url?: string; serving: boolean };
-  publicUrl?: string;
-  port: number;
-}
+  | { type: 'readFile'; reqId: string; branchId: string; path: string };
 
 export type ServerMsg =
   | { type: 'concepts'; concepts: ConceptDoc[] }

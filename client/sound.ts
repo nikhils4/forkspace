@@ -3,7 +3,6 @@ import { inMacApp, toMac } from './native.ts';
 
 // Two sounds: one when an agent finishes while you aren't looking, one when it needs you.
 // Drawn here with Web Audio, so there's nothing to download and nothing to license.
-// Kept per browser: your laptop can chime while your phone stays quiet.
 
 export type Tone = 'chime' | 'bell' | 'soft' | 'pop' | 'off';
 export type SoundKind = 'done' | 'needs';

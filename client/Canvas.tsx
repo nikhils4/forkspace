@@ -24,7 +24,6 @@ import { CARD_W, heights } from './layout.ts';
 import { NOTE_COLORS, NoteCard, TurnCard, branchColor } from './nodes.tsx';
 import { openTerminalFor, request, send, toast, useStore } from './store.ts';
 import { isLive, isTurn } from './tree.ts';
-import { useIsMobile } from './ui.tsx';
 import { useResolvedTheme } from './theme.ts';
 
 const nodeTypes = { turn: TurnCard, note: NoteCard };
@@ -71,7 +70,6 @@ export function Canvas({
       } catch {}
       return !v;
     });
-  const mobile = useIsMobile();
   const theme = useResolvedTheme();
   // Notes filed away in Notes stay off the canvas.
   const items = useMemo(() => Object.values(store.nodes).filter((n) => n.boardId === board.id && !(n.kind === 'note' && n.filed)), [store.nodes, board.id]);
@@ -163,7 +161,7 @@ export function Canvas({
       const shiftX = cr ? (cr.width - visibleW) / 2 : 0;
       const composer = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--composer-h')) || 120;
       const visibleH = Math.max(200, viewH - composer - 16);
-      const zoom = !keepZoom && rf.getZoom() < 0.55 ? (mobile ? 0.75 : 0.9) : rf.getZoom();
+      const zoom = !keepZoom && rf.getZoom() < 0.55 ? 0.9 : rf.getZoom();
       const w = internal.measured?.width ?? CARD_W;
       // Zoomed far out the card is drawn short; use its remembered full-size height.
       const h = heights.get(id) ?? internal.measured?.height ?? 320;
@@ -173,7 +171,7 @@ export function Canvas({
       // setCenter centres in the whole canvas; shift so it centres above the composer instead.
       rf.setCenter(pos.x + w / 2 + shiftX / zoom, focusY + composer / 2 / zoom, { zoom, duration: 480 });
     },
-    [rf, store.nodes, mobile],
+    [rf, store.nodes],
   );
 
   /**
@@ -191,12 +189,12 @@ export function Canvas({
       const composer = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--composer-h')) || 120;
       const W = el.clientWidth;
       const H = Math.max(200, el.clientHeight - composer - 16);
-      const pad = mobile ? 24 : 64;
-      const zoom = Math.max(0.1, Math.min((W - pad * 2) / Math.max(b.width, 1), (H - pad * 2) / Math.max(b.height, 1), mobile ? 0.8 : 1));
+      const pad = 64;
+      const zoom = Math.max(0.1, Math.min((W - pad * 2) / Math.max(b.width, 1), (H - pad * 2) / Math.max(b.height, 1), 1));
       rf.setViewport({ x: W / 2 - (b.x + b.width / 2) * zoom, y: H / 2 - (b.y + b.height / 2) * zoom, zoom }, { duration });
       return true;
     },
-    [rf, mobile],
+    [rf],
   );
 
   // Opening a board (or switching to the canvas for the first time) centres its cards.
@@ -676,7 +674,7 @@ export function Canvas({
         }}
         onNodeDoubleClick={(_, n) => isTurn(store.nodes[n.id]) && openDetails(n.id)}
         onPaneClick={(e) => {
-          if (e.detail === 2 && !mobile) addNote(rf.screenToFlowPosition({ x: e.clientX - 110, y: e.clientY - 24 }));
+          if (e.detail === 2) addNote(rf.screenToFlowPosition({ x: e.clientX - 110, y: e.clientY - 24 }));
         }}
         onConnect={(c) => {
           if (!c.source || !c.target || c.source === c.target) return;
@@ -692,11 +690,11 @@ export function Canvas({
         maxZoom={2}
         colorMode={theme}
         proOptions={{ hideAttribution: true }}
-        panOnScroll={!mobile}
-        // Desktop: drag on empty canvas draws a box to select several cards; pan with two fingers,
-        // the scroll wheel, Space + drag or the middle mouse button. Phones: drag pans.
-        selectionOnDrag={!mobile}
-        panOnDrag={mobile ? true : [1]}
+        panOnScroll
+        // Drag on empty canvas draws a box to select several cards; pan with two fingers,
+        // the scroll wheel, Space + drag or the middle mouse button.
+        selectionOnDrag
+        panOnDrag={[1]}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Meta', 'Shift', 'Control']}
         selectionKeyCode={null}
@@ -726,7 +724,7 @@ export function Canvas({
             centerOn(id);
           }}
         />
-        {!mobile && showMap && (
+        {showMap && (
           <MiniMap
             pannable
             zoomable
@@ -743,7 +741,7 @@ export function Canvas({
           <div className="canvas-empty-card">
             <Icon name="spark" size={22} />
             <div>Describe a task below to start the first thread.</div>
-            <div className="faint">{mobile ? 'Tap + to drop a note anywhere.' : 'Double-click anywhere for a note. Drag or scroll to pan, pinch or ⌘-scroll to zoom.'}</div>
+            <div className="faint">Double-click anywhere for a note. Drag or scroll to pan, pinch or ⌘-scroll to zoom.</div>
           </div>
         </div>
       )}
@@ -761,17 +759,7 @@ export function Canvas({
         />
       )}
 
-      {mobile ? (
-        <div className="canvas-tools">
-          <button className="fab" onClick={() => addNote()} title="New note" aria-label="New note">
-            <Icon name="note" size={18} />
-          </button>
-          <button className="fab" onClick={() => fitVisible(400)} title="Fit everything" aria-label="Fit everything">
-            <Icon name="canvas" size={18} />
-          </button>
-        </div>
-      ) : (
-        // One quiet bar for the view: zoom, fit, tidy, note, comments, overview.
+      {/* One quiet bar for the view: zoom, fit, tidy, note, comments, overview. */}
         <div className="canvas-bar" role="toolbar" aria-label="Canvas">
           <button onClick={() => rf.zoomOut({ duration: 200 })} title="Zoom out (⌘−)" aria-label="Zoom out">
             <Icon name="minus" size={15} />
@@ -797,7 +785,6 @@ export function Canvas({
             <Icon name="overview" size={15} />
           </button>
         </div>
-      )}
     </div>
   );
 }

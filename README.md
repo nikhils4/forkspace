@@ -29,7 +29,6 @@ Then, in **Settings**:
 
 - **Keep running in the background** (macOS): starts Forkspace at login and restarts it if it stops.
 - **Mac app** (macOS): a native Forkspace app in your Applications folder. It chimes and shows a banner when an agent finishes or needs you, even with its window closed. Built on your Mac, so there's nothing to download and macOS doesn't block it.
-- **Install the app (other systems)** from your browser for its own window and Dock icon.
 
 Forkspace is a third party app, so it signs in with an API key. Anthropic asks third party apps not to use Claude.ai logins.
 
@@ -112,17 +111,6 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 
 Whatever the mode, a guard refuses pushing, merging, closing, deleting and other changes to GitHub. Posting a pull request comment or review reply asks you first, every time.
 
-## On your phone
-
-Agents run on your computer. Your phone is a remote.
-
-1. Install [Tailscale](https://tailscale.com/download) on both, signed in to the same account.
-2. In **Settings**, turn on **Use Forkspace on your phone**.
-3. Scan the QR code, or open the address and type the 6 digit code.
-4. On iPhone: Share, then **Add to Home Screen**, and pair from the installed app.
-
-Turn on **Notifications** per device to get a ping when an agent needs you or finishes.
-
 ## Make it yours
 
 **Settings → Look and sound** sets theme, accent, font, size, spacing and the two sounds.
@@ -177,12 +165,11 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 ## Security
 
 - Your code never leaves your computer. The only calls out are model calls to Anthropic and the connectors you set up.
-- Every connection needs an access key. Pages on the computer itself get it automatically; other devices pair with a 6 digit code that expires after 5 minutes, with wrong guesses rate limited.
-- A request only counts as local when it reaches the server directly over loopback, with a localhost `Host` header and no proxy headers.
+- Forkspace only opens on the Mac it runs on. It listens on loopback and turns away anything that isn't a direct local request: a loopback connection with a localhost `Host` header and no proxy headers. Tunnels and other devices get nothing.
+- Every connection also needs an access key, which pages on this Mac read from Forkspace itself. Other web pages in your browser can't.
 - File reads are locked to the project folder.
-- **Sign out others** (Settings) rotates the key, so every paired device pairs again.
 
-Forkspace runs agents with your user's permissions. Use Tailscale or another private tunnel for remote access; don't expose the port publicly. See [SECURITY.md](SECURITY.md).
+Forkspace runs agents with your user's permissions. See [SECURITY.md](SECURITY.md).
 
 ## Development
 
@@ -193,7 +180,8 @@ npm run build      # client to dist/, server to build/
 ```
 
 - `server/`: agent runner (Claude Agent SDK), worktrees and snapshots, the teacher, the guard, updates, auth.
-- `client/`: the React app, installable as a PWA.
+- `client/`: the React app.
+- `mac/`: the Mac app (one Swift file; `mac/build.sh` rebuilds the checked-in program).
 - `agent-plugin/`: the skills every agent gets.
 - `shared/`: types shared by both.
 - `site/`: the website.

@@ -4,7 +4,7 @@ import { Icon } from './icons.tsx';
 import { Permission, STATUS_LABEL, StatusDot, branchColor } from './nodes.tsx';
 import { request, toast, useStore } from './store.ts';
 import { isLive, leaves, pathTo, turnsOf } from './tree.ts';
-import { Segmented, Switch, useIsMobile } from './ui.tsx';
+import { Segmented, Switch } from './ui.tsx';
 
 const CodeEditor = lazy(() => import('./CodeEditor.tsx'));
 
@@ -144,7 +144,6 @@ export function CodeView({
   openRequest: { path: string; line?: number; n: number } | null;
 }) {
   const { nodes, branches } = useStore();
-  const mobile = useIsMobile();
   const tips = useMemo(() => leaves(nodes, board.id), [nodes, board.id]);
   const focusTurn = target ?? tips[0];
   // No thread yet: show the project's own folder (opening a file from the Map, say).
@@ -370,11 +369,6 @@ export function CodeView({
   const editor = (
     <div className="code-main">
       <div className="code-head">
-        {mobile && current && (
-          <button className="icon-btn" onClick={() => setCurrent(null)} aria-label="Back to files">
-            <Icon name="chevronLeft" />
-          </button>
-        )}
         {current ? (
           <div className="crumbs ellipsis" title={current}>
             {current.split('/').map((part, i, all) => (
@@ -402,7 +396,7 @@ export function CodeView({
         {liveTurn && (
           <label className="follow" title="Open each file as the agent edits it">
             <span className={`dot ${liveTurn.status}`} />
-            {!mobile && 'Follow agent'}
+            Follow agent
             <Switch on={follow} onChange={setFollow} />
           </label>
         )}
@@ -438,7 +432,7 @@ export function CodeView({
           <div className="code-placeholder faint">This file was deleted on this branch.</div>
         ) : (
           <Suspense fallback={<div className="faint pad">Loading editor…</div>}>
-            <CodeEditor path={current} text={file.text} base={file.base} diff={showDiff && canDiff} wrap={mobile} jump={jump && jump.path === current ? jump : null} />
+            <CodeEditor path={current} text={file.text} base={file.base} diff={showDiff && canDiff} wrap={false} jump={jump && jump.path === current ? jump : null} />
           </Suspense>
         )}
       </div>
@@ -478,8 +472,6 @@ export function CodeView({
       })}
     </div>
   );
-
-  if (mobile) return <div className="code-view mobile">{current ? editor : sidebar}</div>;
 
   return (
     <div className="code-view">
