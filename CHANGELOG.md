@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.78.1
+
+- **Side answers stay in view.** After you ask a follow-up, the side question now follows the answer to the end as it's written, like the chat does. Scroll up to reread and it leaves you there
+
 ## 0.78.0
 
 - **Learn a thread in depth.** A Learn button on each thread (also in its ⋯ menu) writes a walkthrough when you ask for it: the code on the left with the lines highlighted, and on the right each step in the order the code runs, first in plain words and then the technical detail, with the data at that point. Around it: the big picture (where it sits in the whole app, one example followed start to end, the logic behind every rule, edge cases and failures), the tables it touches with their fields, every file and its role, a glossary, and answers to the questions people are likely to ask you. Step through with ← and →. It's saved, listed in the Learn panel, and stays after the thread is deleted
