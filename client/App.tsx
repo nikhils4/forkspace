@@ -765,7 +765,7 @@ function Shell() {
                     solo={panes.length === 1}
                     onFocus={(tipId) => (setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
                     onClose={() => closePane(i)}
-                    onAsk={(nodeId, p) => void submit(p, [], nodeId)}
+                    onAsk={(nodeId, p, fork) => void submit(p, [], nodeId, !!fork)}
                     onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
                     composer={paneComposer(i)}
                   />

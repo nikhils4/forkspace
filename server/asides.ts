@@ -16,10 +16,11 @@ const MODEL = process.env.FORKSPACE_ASK_MODEL || 'sonnet';
 const READ_ONLY = ['Read', 'Grep', 'Glob'];
 const running = new Map<string, AbortController>();
 
-const SYSTEM = `You answer a developer's quick side question about part of an earlier answer, while they read it.
-Be brief: two to six sentences, or a few short bullets. Plain words first, then the specifics.
+const SYSTEM = `You answer a developer's side question about part of an earlier answer, while they read it. They want to understand it well enough to explain it to anyone.
+Plain words first: say what it is and why it is there in everyday language. Then the technical detail: how it works, with real names and \`path:line\`. Explain each technical term in a few plain words the first time it appears.
+Keep it short by default: a few sentences or short bullets. Go longer when they ask you to explain in depth.
 When they ask what something means, say what it is, why it is there, and what it means for the product or the user, not only the code.
-You may read the code (Read, Grep, Glob) to be accurate. Never change anything. Cite files as path:line when useful.`;
+You may read the code (Read, Grep, Glob) to be accurate. Never change anything.`;
 
 // Answers cut off by a restart can't continue.
 for (const n of state.nodes)
@@ -32,12 +33,15 @@ const lastText = (node: TurnNode) => {
   return '';
 };
 
-export function askAside(node: TurnNode, quote: string, question: string): Aside {
+export function askAside(node: TurnNode, quote: string, question: string, root?: string): Aside {
   const branch = getBranch(node.branchId);
   const board = getBoard(node.boardId);
   if (!branch || !board) throw new Error('Card not found');
-  const aside: Aside = { id: nanoid(8), quote: quote.slice(0, 4000), question: question.slice(0, 2000), answer: '', at: Date.now(), busy: true };
-  node.asides = [...(node.asides ?? []), aside].slice(-30);
+  // A follow-up keeps the quote and the earlier questions and answers of its conversation.
+  const first = root ? node.asides?.find((a) => a.id === root && !a.root) : undefined;
+  const earlier = first ? (node.asides ?? []).filter((a) => (a.id === first.id || a.root === first.id) && a.answer) : [];
+  const aside: Aside = { id: nanoid(8), quote: (first?.quote ?? quote).slice(0, 4000), question: question.slice(0, 2000), answer: '', at: Date.now(), busy: true, ...(first ? { root: first.id } : {}) };
+  node.asides = [...(node.asides ?? []), aside].slice(-80);
   touch(node);
 
   const abort = new AbortController();
@@ -51,7 +55,8 @@ export function askAside(node: TurnNode, quote: string, question: string): Aside
       resume = node.sessionId;
     } catch {}
   const context = resume ? '' : `The task was:\n${node.prompt}\n\nThe answer was:\n${lastText(node).slice(0, 12000)}\n\n`;
-  const prompt = `${context}Side question about this part of the answer:\n"""\n${aside.quote}\n"""\n\n${aside.question}`;
+  const before = earlier.length ? `\n\nAsked about it so far:\n${earlier.map((a) => `Q: ${a.question}\nA: ${a.answer.slice(0, 3000)}`).join('\n\n')}\n\nFollow-up:` : '';
+  const prompt = `${context}Side question about this part of the answer:\n"""\n${aside.quote}\n"""${before}\n\n${aside.question}`;
 
   void (async () => {
     try {
@@ -109,9 +114,10 @@ export function askAside(node: TurnNode, quote: string, question: string): Aside
   return aside;
 }
 
-export function dropAside(node: TurnNode, id: string) {
-  running.get(id)?.abort();
-  node.asides = (node.asides ?? []).filter((a) => a.id !== id);
+export function dropAside(node: TurnNode, id: string, all = false) {
+  const gone = (a: Aside) => a.id === id || (all && a.root === id);
+  for (const a of node.asides ?? []) if (gone(a)) running.get(a.id)?.abort();
+  node.asides = (node.asides ?? []).filter((a) => !gone(a));
   if (!node.asides.length) node.asides = undefined;
   touch(node);
 }

@@ -860,11 +860,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!t) throw new Error('Step not found');
       const question = String(msg.question ?? '').trim();
       if (!question) throw new Error('Ask a question.');
-      return askAside(t, String(msg.quote ?? '').trim(), question);
+      return askAside(t, String(msg.quote ?? '').trim(), question, msg.root ? String(msg.root) : undefined);
     }
     case 'dropAside': {
       const t = getTurn(msg.nodeId);
-      if (t) dropAside(t, String(msg.id));
+      if (t) dropAside(t, String(msg.id), !!msg.all);
       return;
     }
     case 'mapGet': {

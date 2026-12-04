@@ -19,6 +19,7 @@ import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
 import { LearnButton, openWalk } from './Walkthrough.tsx';
+import { PaneAsk } from './SideAsk.tsx';
 import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
@@ -510,7 +511,8 @@ export function AgentPane({
   solo?: boolean;
   onFocus: (tipId: string) => void;
   onClose: () => void;
-  onAsk: (nodeId: string, prompt: string) => void;
+  /** `fork`: always start a new branch from that step. */
+  onAsk: (nodeId: string, prompt: string, fork?: boolean) => void;
   onRedo: (node: TurnNode) => void;
   composer: (target: TurnNode, done: () => void, fork: boolean, beside?: { holdAt: string }) => ReactNode;
 }) {
@@ -812,6 +814,7 @@ export function AgentPane({
               />
             ))}
           </div>
+          <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p) => onAsk(nodeId, p, true)} />
         </div>
         <div className="px-input" onKeyDownCapture={(e) => !beside && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
           {away && (

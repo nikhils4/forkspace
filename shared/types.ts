@@ -298,6 +298,8 @@ export interface Aside {
   id: string;
   /** The text you selected. */
   quote: string;
+  /** A follow-up: the first question of its side conversation. */
+  root?: string;
   question: string;
   answer: string;
   at: number;
@@ -555,8 +557,10 @@ export type ClientMsg =
   | { type: 'mapForget'; reqId: string; boardId: string; at: number }
   /** Practice: you knew it (or not). Spaces out when you see it next. */
   | { type: 'setComments'; nodeId: string; comments: CardComment[] }
-  | { type: 'askAside'; reqId: string; nodeId: string; quote: string; question: string }
-  | { type: 'dropAside'; nodeId: string; id: string }
+  /** `root`: a follow-up in the side conversation that started with this question. */
+  | { type: 'askAside'; reqId: string; nodeId: string; quote: string; question: string; root?: string }
+  /** `all`: also remove every follow-up in its conversation. */
+  | { type: 'dropAside'; nodeId: string; id: string; all?: boolean }
   | { type: 'termOpen'; reqId: string; boardId: string; branchId?: string; cols: number; rows: number; tag?: string }
   | { type: 'termList'; reqId: string; boardId: string }
   | { type: 'scripts'; reqId: string; boardId: string; branchId?: string }
