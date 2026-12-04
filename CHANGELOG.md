@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.77.2
+
+- **Website: clearer theme button.** The rainbow dot in the header looked like a loader. It is now a labelled Theme button with the current colour
+
 ## 0.77.1
 
 - **Terminal looks like a terminal.** Real CRT scanlines and glow, one phosphor green for everything (icons and project pictures too), inverse video for what's selected, numbered tabs like tmux windows, a solid tmux status bar, [ ] [*] [!] for each agent's state, a $ before what you typed, [ bracketed ] buttons, a ❯ prompt and a blinking block cursor

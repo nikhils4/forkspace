@@ -51,7 +51,7 @@
 [data-theme=terminal] body::after{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0,rgba(0,0,0,.28) 1px,transparent 1px,transparent 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.55) 100%);animation:tflick 6s steps(1) infinite}
 @keyframes tflick{0%,100%{opacity:1}48%{opacity:.9}49%{opacity:1}77%{opacity:.95}}
 [data-theme=terminal] .field{display:none}
-[data-theme=terminal] .btn,[data-theme=terminal] .nav a,[data-theme=terminal] .nav button:not(.dot){border-radius:0;text-transform:lowercase}
+[data-theme=terminal] .btn,[data-theme=terminal] .nav a,[data-theme=terminal] .nav button{border-radius:0;text-transform:lowercase}
 [data-theme=terminal] .btn{gap:6px}
 [data-theme=terminal] .btn::before,[data-theme=terminal] .btn.solid::before{content:"[";position:static;inset:auto;background:none;transform:none;opacity:.6;z-index:auto}
 [data-theme=terminal] .btn::after{content:"]";opacity:.6}
@@ -101,7 +101,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .nav .go{background:var(--text);color:var(--bg)!important;font-weight:500}
 .nav .go:hover{background:var(--acc)!important}
 .nav .sep{width:1px;height:18px;background:var(--line2);margin:0 2px}
-.nav .dot{width:16px;height:16px;border-radius:50%;padding:0;background:conic-gradient(from 0deg,#7c9bff,#ff4fd8,#ffb347,#39ff7a,#5ee6ff,#7c9bff);margin:0 6px}
+.nav .dot{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.nav .dot i{width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent);flex-shrink:0}
+[data-theme=terminal] .nav .dot i{border-radius:0}
 
 /* ---------- hero ---------- */
 .hero{padding-top:150px;position:relative}
@@ -381,7 +383,7 @@ footer a:hover{color:var(--text)}
   <a class="hide-s" href="#looks">Themes</a>
   <a class="hide-s" href="#mac">Mac app</a>
   <a class="hide-s" href="https://github.com/nikhils4/forkspace">GitHub <span class="mono" id="stars" style="color:var(--faint)"></span></a>
-  <button class="dot" id="shuffle" aria-label="Next theme" title="Next theme"></button>
+  <button class="dot" id="shuffle" aria-label="Next theme" title="Next theme"><i></i>Theme</button>
   <a class="go" href="#start">Get started</a>
 </nav>
 
