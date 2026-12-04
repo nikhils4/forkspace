@@ -71,3 +71,58 @@ export function Switch({ on, onChange, disabled }: { on: boolean; onChange: (v: 
     </button>
   );
 }
+
+// ---- a yes/no question, as a small dialog over everything ----
+type Ask = { title: string; body?: string; ok: string; cancel?: string; danger?: boolean; resolve: (yes: boolean) => void };
+let asking: Ask | null = null;
+const askSubs = new Set<() => void>();
+const setAsking = (a: Ask | null) => ((asking = a), askSubs.forEach((f) => f()));
+
+/** Ask before doing something you might not have meant. Resolves true only on the OK button. */
+export function ask(q: Omit<Ask, 'resolve'>): Promise<boolean> {
+  asking?.resolve(false);
+  return new Promise((resolve) => setAsking({ ...q, resolve }));
+}
+
+export function AskHost() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    askSubs.add(f);
+    return () => void askSubs.delete(f);
+  }, []);
+  const a = asking;
+  useEffect(() => {
+    if (!a) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      done(false);
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, [a]);
+  if (!a) return null;
+  function done(yes: boolean) {
+    setAsking(null);
+    a!.resolve(yes);
+  }
+  return (
+    <div className="sheet-bg ask-bg" onMouseDown={(e) => e.target === e.currentTarget && done(false)}>
+      <div className="sheet ask" role="alertdialog" aria-modal="true" aria-labelledby="ask-title">
+        <h3 id="ask-title">{a.title}</h3>
+        {a.body && <p>{a.body}</p>}
+        <div className="ask-actions">
+          {/* The safe choice has focus, so a stray Enter or click changes nothing. */}
+          <button className="btn" autoFocus onClick={() => done(false)}>
+            {a.cancel ?? 'Cancel'}
+          </button>
+          <button className={`btn ${a.danger ? 'danger' : 'primary'}`} onClick={() => done(true)}>
+            {a.ok}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

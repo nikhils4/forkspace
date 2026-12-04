@@ -35,7 +35,7 @@ import { dismissToast, request, send, snapshotNodes, toast, useStore } from './s
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
-import { Sheet } from './ui.tsx';
+import { AskHost, Sheet } from './ui.tsx';
 
 type View = 'canvas' | 'code' | 'map';
 
@@ -549,6 +549,7 @@ function Shell() {
         </Sheet>
       )}
       <Toasts />
+      <AskHost />
     </>
   );
 

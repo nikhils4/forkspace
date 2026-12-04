@@ -6,7 +6,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
 import { send, toast, useStore } from './store.ts';
-import { timeAgo, useTick } from './ui.tsx';
+import { ask, timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
@@ -291,8 +291,20 @@ export function TaskTabs({
     );
   };
   // Closing a tab: a finished task just leaves the tabs (it's in History); a live one is marked
-  // done first. Either way, the tab next to it opens.
-  const close = (t: ThreadRow, discard = false) => {
+  // done first. Either way, the tab next to it opens. An agent still at work asks first: an ×
+  // is easy to hit by mistake.
+  const close = async (t: ThreadRow, discard = false) => {
+    const k = statusKind(t);
+    if (k === 'working' || k === 'needs') {
+      const yes = await ask({
+        title: k === 'working' ? 'This agent is still working' : 'This agent is waiting on you',
+        body: `“${t.title.length > 60 ? `${t.title.slice(0, 59)}…` : t.title}” ${discard ? 'is discarded' : 'is marked done'} and moves to History. Closing doesn't stop the agent; you can reopen it there.`,
+        ok: discard ? 'Discard' : 'Close it',
+        cancel: 'Keep it open',
+        danger: true,
+      });
+      if (!yes) return;
+    }
     const at = open.findIndex((x) => x.root.id === t.root.id);
     const rest = open.filter((x) => x.root.id !== t.root.id);
     setPinned(board.id, t.root.id, false);

@@ -3110,3 +3110,31 @@ code {
 .td-clear:hover {
   color: var(--text);
 }
+
+/* ask(): a small yes/no dialog over everything */
+.ask-bg {
+  z-index: 200;
+}
+.sheet.ask {
+  width: min(400px, 100%);
+  padding: 20px 20px 16px;
+  gap: 8px;
+}
+.sheet.ask h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sheet.ask p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}

@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.76.0
+
+- **Forkspace is local only.** It only opens on the Mac it runs on: phone access, pairing, Tailscale, browser notifications and the install-from-browser app are gone. The Mac app does the chime and notifications. A narrow window keeps the desktop layout, with the side panel under the agent
+- **Closing a working agent asks first.** The × on a tab or in the sidebar asks before closing an agent that's still working or waiting on you. Keep it open is the default, so a stray click or Enter changes nothing
+
 ## 0.75.0
 
 - **A Mac app.** Settings → General → Mac app → Install puts Forkspace in your Applications folder with its own window and Dock icon. It chimes and shows a Mac notification when an agent finishes or needs you, even with its window closed or behind other apps. Click a notification to open that task. Built on your Mac, so nothing to download and macOS doesn't block it. Allow notifications the first time it asks

@@ -27,6 +27,17 @@ if (sh('git', ['tag', '-l', `v${next}`])) die(`v${next} already exists.`);
 const dirty = sh('git', ['status', '--porcelain', '--untracked-files=no']).split('\n').filter((l) => l && !/ (CHANGELOG\.md|package(-lock)?\.json)$/.test(l));
 if (dirty.length) die(`Commit these first:\n  ${dirty.join('\n  ')}`);
 
+// The Mac app's program is checked in. If its source changed since it was last built, rebuild it
+// here (needs Xcode's command line tools) so the release carries the new app.
+const lastAt = (p) => Number(sh('git', ['log', '-1', '--format=%ct', '--', p]) || 0);
+if (lastAt('mac/Forkspace.swift') > lastAt('mac/Forkspace')) {
+  if (process.platform !== 'darwin') die('mac/Forkspace.swift changed: release from a Mac so the app is rebuilt.');
+  sh('sh', ['mac/build.sh']);
+  sh('git', ['add', 'mac/Forkspace']);
+  sh('git', ['commit', '-q', '-m', 'Rebuild the Mac app']);
+  console.log('  Rebuilt the Mac app.');
+}
+
 pkg.version = next;
 fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
 if (fs.existsSync('package-lock.json')) {
