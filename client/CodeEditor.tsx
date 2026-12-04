@@ -11,8 +11,8 @@ import { yaml } from '@codemirror/lang-yaml';
 import { HighlightStyle, bracketMatching, foldGutter, syntaxHighlighting } from '@codemirror/language';
 import { unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { EditorState, type Extension } from '@codemirror/state';
-import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
+import { Compartment, EditorState, RangeSetBuilder, type Extension, type Text } from '@codemirror/state';
+import { Decoration, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef } from 'react';
 
@@ -87,6 +87,7 @@ const theme = EditorView.theme({
   '.cm-searchMatch': { background: 'color-mix(in srgb, var(--warn) 25%, transparent)' },
   '.cm-searchMatch-selected': { background: 'color-mix(in srgb, var(--warn) 45%, transparent)' },
   '.cm-selectionMatch': { background: 'var(--accent-soft)' },
+  '.cm-walk-line': { background: 'color-mix(in srgb, var(--accent) 13%, transparent)', boxShadow: 'inset 3px 0 0 var(--accent)' },
 });
 
 export interface CodeEditorProps {
@@ -99,10 +100,23 @@ export interface CodeEditorProps {
   wrap?: boolean;
   /** Jump to this line (once per `jump.n`). */
   jump?: { line: number; n: number } | null;
+  /** Lines to keep highlighted (a walkthrough step); scrolled into view when they change. */
+  mark?: { from: number; to: number } | null;
 }
 
-export default function CodeEditor({ path, text, base, diff, wrap, jump }: CodeEditorProps) {
+const markLine = Decoration.line({ class: 'cm-walk-line' });
+function marks(doc: Text, mark?: { from: number; to: number } | null): Extension {
+  if (!mark) return [];
+  const b = new RangeSetBuilder<Decoration>();
+  const from = Math.min(Math.max(1, mark.from), doc.lines);
+  const to = Math.min(Math.max(from, mark.to), doc.lines);
+  for (let i = from; i <= to; i++) b.add(doc.line(i).from, doc.line(i).from, markLine);
+  return EditorView.decorations.of(b.finish());
+}
+
+export default function CodeEditor({ path, text, base, diff, wrap, jump, mark }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
+  const markSlot = useRef(new Compartment());
   const view = useRef<EditorView | null>(null);
   const lastPath = useRef(path);
 
@@ -122,6 +136,7 @@ export default function CodeEditor({ path, text, base, diff, wrap, jump }: CodeE
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
       EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': `Contents of ${path}` }),
+      markSlot.current.of([]),
     ];
     if (wrap) extensions.push(EditorView.lineWrapping);
     if (diff && base != null && base !== text)
@@ -140,6 +155,18 @@ export default function CodeEditor({ path, text, base, diff, wrap, jump }: CodeE
     view.current.scrollDOM.scrollTop = scroll;
     lastPath.current = path;
   }, [path, text, base, diff, wrap]);
+
+  // Highlight the step's lines and bring them to the middle of the view.
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    const effects: any[] = [markSlot.current.reconfigure(marks(v.state.doc, mark))];
+    if (mark) {
+      const l = v.state.doc.line(Math.min(Math.max(1, mark.from), v.state.doc.lines));
+      effects.push(EditorView.scrollIntoView(l.from, { y: mark.to - mark.from > 25 ? 'start' : 'center', yMargin: 40 }));
+    }
+    v.dispatch({ effects });
+  }, [mark?.from, mark?.to, path, text, base, diff, wrap]);
 
   const jumped = useRef(0);
   useEffect(() => {

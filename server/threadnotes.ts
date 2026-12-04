@@ -54,7 +54,7 @@ export function threadBranchId(branchId: string): string {
 }
 
 /** Every step in a thread, across all its branches, oldest first. */
-function threadTurns(rootBranchId: string): TurnNode[] {
+export function threadTurns(rootBranchId: string): TurnNode[] {
   const root = turnsOf(rootBranchId).find((t) => !turnById(t.parentId));
   if (!root) return turnsOf(rootBranchId);
   const kids = new Map<string, TurnNode[]>();
@@ -80,7 +80,7 @@ function earlier(first: TurnNode | undefined) {
   return out;
 }
 
-async function stepDiff(cwd: string, t: TurnNode) {
+export async function stepDiff(cwd: string, t: TurnNode) {
   if (!t.baseCommit || !t.commit) return '';
   const stat = await g.git(cwd, 'diff', '--stat', t.baseCommit, t.commit).catch(() => '');
   const patch = await g.git(cwd, 'diff', '--no-color', '-U2', t.baseCommit, t.commit).catch(() => '');

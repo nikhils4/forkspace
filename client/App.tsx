@@ -1,5 +1,6 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
+import { WalkSheet } from './Walkthrough.tsx';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
@@ -811,6 +812,7 @@ function Shell() {
       {sheets}
       <ShotViewer />
       <NoteSheet />
+      <WalkSheet />
     </div>
   );
 }

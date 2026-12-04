@@ -18,6 +18,7 @@ import { TagPicker } from './Tags.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
+import { LearnButton, openWalk } from './Walkthrough.tsx';
 import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
@@ -699,6 +700,7 @@ export function AgentPane({
           'sep' as const,
         ]
       : []),
+    { label: 'Learn this thread in depth…', icon: 'cap', hint: 'walkthrough', onClick: () => openWalk(tip.branchId) },
     { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: menu?.x ?? 300, y: menu?.y ?? 80 }) },
     { label: 'Copy what you asked first', icon: 'copy', onClick: () => navigator.clipboard?.writeText(root.prompt).then(() => toast('Copied')) },
     ...(branchCount > 1
@@ -764,6 +766,7 @@ export function AgentPane({
               <span className="px-lbl">Challenge</span>
             </button>
           )}
+          {!live && <LearnButton branchId={tip.branchId} />}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}
           <span className={`px-state k-${kind}`} title={live ? (live.status === 'waiting' ? 'Needs you' : 'Working') : undefined}>
             {live ? live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" /> : <StatusIcon kind={kind} size={12} />}

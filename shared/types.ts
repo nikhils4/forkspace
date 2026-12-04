@@ -158,6 +158,60 @@ export interface ConceptDoc {
   at: number;
 }
 
+/** One stop in a walkthrough: a piece of code, explained plainly first, then technically. */
+export interface WalkStep {
+  title: string;
+  path: string;
+  /** First and last line to show highlighted. */
+  line: number;
+  end?: number;
+  /** What happens here, in everyday words. */
+  plain: string;
+  /** The technical detail, with each term explained. Markdown. */
+  tech: string;
+  /** What the data looks like at this point, as a small realistic example. */
+  data?: string;
+}
+
+/** A table, collection or data model the work touches. */
+export interface WalkTable {
+  name: string;
+  path?: string;
+  line?: number;
+  /** What it holds and why, in plain words. */
+  plain: string;
+  /** How the work uses it: reads, writes, adds a column. */
+  use?: string;
+  fields: { name: string; type?: string; note?: string }[];
+}
+
+/** A deep, on-demand walkthrough of a thread's work: code on one side, steps on the other. Kept until deleted. */
+export interface Walkthrough {
+  id: string;
+  boardId: string;
+  boardName: string;
+  /** The thread's first branch (where its note lives too). */
+  branchId: string;
+  title: string;
+  /** The whole thing in a few plain sentences. */
+  summary: string;
+  /** Where this sits in the whole app, markdown. */
+  place: string;
+  /** One realistic example followed from start to end, markdown. */
+  flow: string;
+  /** The logic behind it: every rule, why it's built this way, options turned down, edge cases, failures, limits. Markdown. */
+  logic?: string;
+  steps: WalkStep[];
+  tables: WalkTable[];
+  files: { path: string; role: string }[];
+  terms: { term: string; plain: string }[];
+  qa: { q: string; a: string }[];
+  /** Which steps of the thread it covers. */
+  stepIds: string[];
+  createdAt: number;
+  at: number;
+}
+
 /** Something the teacher explained about a project's code. */
 export interface Lesson {
   id: string;
@@ -444,6 +498,11 @@ export type ClientMsg =
   | { type: 'lessons'; reqId: string; boardId: string }
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
+  /** Every saved walkthrough. */
+  | { type: 'walks'; reqId: string }
+  /** Write (or write again) the deep walkthrough for a thread. */
+  | { type: 'walkBuild'; reqId: string; branchId: string }
+  | { type: 'walkDelete'; reqId: string; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
   | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'subagents' | 'todos'>> }
   /** Rewrite a thread's note now. */
@@ -536,6 +595,10 @@ export type ServerMsg =
   | { type: 'reply'; reqId: string; ok: boolean; error?: string; data?: unknown }
   | { type: 'toast'; level: 'info' | 'error'; text: string }
   | { type: 'lessons'; boardId: string; lessons: Lesson[] }
+  /** The saved walkthroughs changed. */
+  | { type: 'walks'; walks: Walkthrough[] }
+  /** What a thread's walkthrough writer is doing (null when done), or why it failed. */
+  | { type: 'walkStatus'; branchId: string; text: string | null; error?: string }
   /** What the teacher is doing right now on a project, or null when it's resting. */
   | { type: 'teacher'; boardId: string; text: string | null }
   /** ~/.forkspace/custom.css was saved: load it again. */

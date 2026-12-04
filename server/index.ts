@@ -29,6 +29,7 @@ import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { connections } from './connections.ts';
 import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
+import { allWalks, buildWalk, deleteWalk, setWalkEmit } from './walkthrough.ts';
 import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
@@ -356,6 +357,7 @@ ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
 setTeacherEmit(broadcast);
+setWalkEmit(broadcast);
 setPrEmit(broadcast);
 startPrWatch();
 setActivityHook((node, final) => {
@@ -716,6 +718,12 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'deleteLesson':
       deleteLesson(msg.id);
       return { ok: true };
+    case 'walks':
+      return allWalks();
+    case 'walkBuild':
+      return buildWalk(msg.branchId);
+    case 'walkDelete':
+      return deleteWalk(String(msg.id));
     case 'deleteConcept':
       deleteConcept(String(msg.id));
       return { ok: true };
