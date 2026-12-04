@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.78.3
+
+- **Side questions have the full message box.** Attach images and files (the clip, paste or drop), dictate with the mic, and write several lines (Shift+Enter), in the first question and in follow-ups. Claude sees what you attached, and still has it for later follow-ups in the same side conversation. Sending it as a branch takes the files along too
+
 ## 0.78.2
 
 - **Your questions stand out in side questions.** Each question you ask is now a card marked "You asked", tinted in your theme's accent color, so it's easy to spot between long answers. While you scroll through an answer, its question stays pinned at the top
