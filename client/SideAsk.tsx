@@ -172,13 +172,38 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
   const conv = conversation(node, rootId);
   const [q, setQ] = useState('');
   const list = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
   const last = conv.at(-1);
-  // A new question: show it from its start, so the answer reads top-down.
-  useEffect(() => {
-    const qa = list.current?.querySelectorAll('.sa-qa');
-    const el = qa?.[qa.length - 1] as HTMLElement | undefined;
-    if (el && list.current && conv.length > 1) list.current.scrollTop = el.offsetTop - 8;
+  // Follow the answer to the end as it's written, like the chat does, until you scroll up.
+  const stick = useRef(true);
+  const seen = useRef(0);
+  const toEnd = () => {
+    const sc = list.current;
+    if (sc && stick.current) sc.scrollTop = sc.scrollHeight;
+  };
+  useLayoutEffect(() => {
+    const sc = list.current;
+    if (!sc || conv.length === seen.current) return;
+    const opening = seen.current === 0;
+    seen.current = conv.length;
+    // Opening a finished conversation: show its latest question from the start.
+    if (opening && conv.length > 1 && !conv.some((a) => a.busy)) {
+      const qa = sc.querySelectorAll<HTMLElement>('.sa-qa');
+      sc.scrollTop = qa[qa.length - 1].offsetTop - 8;
+      stick.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+      return;
+    }
+    // You asked something: go to the end and keep following.
+    stick.current = true;
+    toEnd();
   }, [conv.length]);
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const ro = new ResizeObserver(toEnd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   if (!node || !conv.length) return <div className="sa-empty faint">This side question was removed.</div>;
   const first = conv[0];
   const busy = conv.some((a) => a.busy);
@@ -220,7 +245,15 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
           <Icon name="x" size={14} />
         </button>
       </header>
-      <div className="sa-scroll" ref={list}>
+      <div
+        className="sa-scroll"
+        ref={list}
+        onScroll={(e) => {
+          const sc = e.currentTarget;
+          stick.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+        }}
+      >
+        <div ref={inner}>
         <blockquote className="sa-quote">{first.quote}</blockquote>
         {conv.map((a) => (
           <div key={a.id} className="sa-qa">
@@ -237,6 +270,7 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
             </div>
           </div>
         ))}
+        </div>
       </div>
       <form
         className="sa-foot"
