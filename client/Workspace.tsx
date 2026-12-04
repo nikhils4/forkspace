@@ -149,6 +149,9 @@ export function TaskTabs({
   canSplit,
   learnOn,
   onLearn,
+  todoOn,
+  todoCount,
+  onTodo,
 }: {
   board: Board;
   currentRootId: string | null;
@@ -163,6 +166,9 @@ export function TaskTabs({
   canSplit: boolean;
   learnOn: boolean;
   onLearn: () => void;
+  todoOn: boolean;
+  todoCount: number;
+  onTodo: () => void;
 }) {
   useTick();
   const { nodes, branches, boards } = useStore();
@@ -452,6 +458,11 @@ export function TaskTabs({
         <button className={`tk-act ${learnOn ? 'on' : ''}`} onClick={onLearn} title="Ask how this codebase works, and read what the teacher explained">
           <Icon name="cap" size={14} /> Learn
         </button>
+        {view === 'stacks' && (
+          <button className={`tk-act ${todoOn ? 'on' : ''}`} onClick={onTodo} title="Your to-do list and notes for this project">
+            <Icon name="list" size={13} /> To-do{todoCount > 0 && <span className="tk-act-n">{todoCount}</span>}
+          </button>
+        )}
         <span className="tk-sep" />
         <div className="tk-views" role="tablist" aria-label="Views">
           {PINNED.map((p, i) => (

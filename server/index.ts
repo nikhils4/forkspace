@@ -493,6 +493,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
           .slice(0, 40)
           .map((t: any) => ({ id: t.id.slice(0, 24), name: t.name.trim().slice(0, 32), color: TAG_COLORS.includes(t.color) ? t.color : 'grey' }));
       }
+      if (Array.isArray(p.todos)) {
+        const seen = new Set<string>();
+        board.todos = p.todos
+          .filter((t: any) => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text.trim() && !seen.has(t.id) && seen.add(t.id))
+          .slice(0, 500)
+          .map((t: any) => ({ id: t.id.slice(0, 24), text: t.text.slice(0, 4000), done: t.done === true || undefined, at: Number(t.at) || Date.now() }));
+      }
       if (Array.isArray(p.links))
         board.links = p.links
           .filter((l: any) => l && typeof l.id === 'string' && typeof l.source === 'string' && typeof l.target === 'string')

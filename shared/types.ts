@@ -44,6 +44,15 @@ export interface Board {
   imported?: string[];
   /** Quick tags you made for this project's tasks (security, infra…). */
   tags?: TaskTag[];
+  /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
+  todos?: Todo[];
+}
+
+export interface Todo {
+  id: string;
+  text: string;
+  done?: boolean;
+  at: number;
 }
 
 export interface TaskTag {
@@ -436,7 +445,7 @@ export type ClientMsg =
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'subagents'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'subagents' | 'todos'>> }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */

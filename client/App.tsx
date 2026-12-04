@@ -21,6 +21,7 @@ import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
+import { TodoPanel } from './Todos.tsx';
 import { AgentPane } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
@@ -166,6 +167,9 @@ function Shell() {
   const desk: ActiveTab = (['stacks', 'canvas', 'code', 'map'] as string[]).includes(rawDesk) ? rawDesk : 'stacks';
   // What the focused agent changed, on the right. Closed until you ask for it.
   const [sideOpen, setSideOpen] = useState(() => ls.get('forkspace:changes-panel') === 'open');
+  // Your to-do list, at the bottom of the right column. Open unless you hid it.
+  const [todoOpen, setTodoOpen] = useState(() => ls.get('forkspace:todo-panel') !== 'closed');
+  useEffect(() => ls.set('forkspace:todo-panel', todoOpen ? 'open' : 'closed'), [todoOpen]);
   useEffect(() => ls.set('forkspace:changes-panel', sideOpen ? 'open' : 'closed'), [sideOpen]);
   // Agents side by side: which ones each project shows, and which pane has focus.
   const [panesBy, setPanesBy] = useState<Record<string, string[]>>(() => {
@@ -900,6 +904,9 @@ function Shell() {
           onChanges={() => (learnOpen ? (setLearnOpenRaw(false), setSideOpen(true)) : setSideOpen(!sideOpen))}
           learnOn={learnOpen}
           onLearn={() => setLearnOpenRaw(!learnOpen)}
+          todoOn={todoOpen}
+          todoCount={(board?.todos ?? []).filter((t) => !t.done).length}
+          onTodo={() => setTodoOpen(!todoOpen)}
           onSplit={split}
           canSplit={!!reading}
         />
@@ -932,7 +939,7 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${(reading && sideOpen) || learnOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !((reading && sideOpen) || learnOpen) ? 'solo' : ''}`}>
+          <div className={`tp-panes ${(reading && sideOpen) || learnOpen || todoOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !((reading && sideOpen) || learnOpen || todoOpen) ? 'solo' : ''}`}>
             {reading && panes.length ? (
               <div className="px-grid" style={{ gridTemplateColumns: `repeat(${panes.length}, minmax(0, 1fr))` }}>
                 {panes.map((id, i) => (
@@ -957,7 +964,12 @@ function Shell() {
             ) : (
               <NewThreadPane count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />
             )}
-            {learnOpen ? <LearnPanel board={board} onClose={() => setLearnOpenRaw(false)} /> : reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
+            {((reading && sideOpen) || learnOpen || todoOpen) && (
+              <div className={`tp-side ${(reading && sideOpen) || learnOpen ? '' : 'only-todo'}`}>
+                {learnOpen ? <LearnPanel board={board} onClose={() => setLearnOpenRaw(false)} /> : reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
+                {todoOpen && <TodoPanel board={board} onClose={() => setTodoOpen(false)} />}
+              </div>
+            )}
           </div>
         )}
         {termOpen && board && (
