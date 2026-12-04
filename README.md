@@ -8,7 +8,7 @@ An open source workspace for [Claude Code](https://docs.anthropic.com/en/docs/cl
 [![MIT license](https://img.shields.io/badge/license-MIT-27272a)](LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-3f3f46)](https://nodejs.org)
 
-![Forkspace: two agents side by side, one running two sub-agents, with the sidebar sorted by what needs you](site/assets/shot-hero.webp)
+![Forkspace: agents in tabs, the sidebar sorted by what needs you, and a to-do list](site/assets/v2-hero.webp)
 
 [Website](https://forkspace-app.netlify.app) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/nikhils4/forkspace/discussions)
 

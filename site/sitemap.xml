@@ -3,8 +3,8 @@
   <url>
     <loc>https://forkspace-app.netlify.app/</loc>
     <lastmod>2026-12-03</lastmod>
-    <image:image><image:loc>https://forkspace-app.netlify.app/assets/shot-hero.webp</image:loc></image:image>
-    <image:image><image:loc>https://forkspace-app.netlify.app/assets/shot-adv-crop.webp</image:loc></image:image>
-    <image:image><image:loc>https://forkspace-app.netlify.app/assets/shot-learn-crop.webp</image:loc></image:image>
+    <image:image><image:loc>https://forkspace-app.netlify.app/assets/v2-hero.webp</image:loc></image:image>
+    <image:image><image:loc>https://forkspace-app.netlify.app/assets/v2-adversary.webp</image:loc></image:image>
+    <image:image><image:loc>https://forkspace-app.netlify.app/assets/v2-learn.webp</image:loc></image:image>
   </url>
 </urlset>
