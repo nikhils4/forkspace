@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.75.0
+
+- **A Mac app.** Settings → General → Mac app → Install puts Forkspace in your Applications folder with its own window and Dock icon. It chimes and shows a Mac notification when an agent finishes or needs you, even with its window closed or behind other apps. Click a notification to open that task. Built on your Mac, so nothing to download and macOS doesn't block it. Allow notifications the first time it asks
+- **The chime plays on every finish.** It now chimes even for the task you're watching. The Ready pop-up still stays out of your way there
+
 ## 0.74.0
 
 - **A to-do list at the bottom right.** Your own to-dos and notes for each project, under Changes and Learn. Enter adds one, tick it when done, click it to change it. The same list on every window and your phone; agents never see it. To-do in the top bar shows or hides it
