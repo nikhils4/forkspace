@@ -1,6 +1,6 @@
 # Forkspace
 
-> Forkspace is a free, open source (MIT) workspace for Claude Code agents, built on the Claude Agent SDK. It runs on your own machine. Run many agents side by side, see at a glance which one needs you, branch any step (in git repos the code branches too, one git worktree per branch), let an adversary sub-agent try to break each change, and learn how your codebase works from a read-only teacher.
+> Forkspace is a free, open source (MIT) workspace for Claude Code agents, built on the Claude Agent SDK. It runs only on your own machine, with a native Mac app. Run many agents side by side, see at a glance which one needs you, branch any step (in git repos the code branches too, one git worktree per branch), let an adversary sub-agent try to break each change, and learn how your codebase works from a read-only teacher.
 
 - Website: https://forkspace-app.netlify.app/
 - Source and install: https://github.com/nikhils4/forkspace
@@ -23,6 +23,7 @@
 - Connections: claude.ai connectors and MCP servers ready on the first turn; GitHub through the gh CLI
 - Safety guard: pushing, merging and deleting on GitHub are refused; pull request comments ask first
 - Real terminal; Run never blocks on a busy shell
-- Phone access over Tailscale with 6 digit pairing and notifications
+- Mac app: built on your Mac from Settings; chimes on every finish, notifications when you're away, Dock badge for agents waiting on you
+- Local only: the server answers this computer and nothing else
 - Themes, sounds and a custom.css file agents can edit for you
 - Import existing Claude Code sessions; one click versioned updates
