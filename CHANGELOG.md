@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.78.2
+
+- **Your questions stand out in side questions.** Each question you ask is now a card marked "You asked", tinted in your theme's accent color, so it's easy to spot between long answers. While you scroll through an answer, its question stays pinned at the top
+
 ## 0.78.1
 
 - **Side answers stay in view.** After you ask a follow-up, the side question now follows the answer to the end as it's written, like the chat does. Scroll up to reread and it leaves you there
