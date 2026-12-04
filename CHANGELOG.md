@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.74.0
+
+- **A to-do list at the bottom right.** Your own to-dos and notes for each project, under Changes and Learn. Enter adds one, tick it when done, click it to change it. The same list on every window and your phone; agents never see it. To-do in the top bar shows or hides it
+- **Notifications open Forkspace.** A dev server started from a Forkspace terminal or agent could take Forkspace's port, so a notification opened "Cannot GET" instead. Forkspace no longer hands its port down, and keeps localhost for itself
+- **The chime plays when you've looked away.** The agent you had open never chimed while its window was focused. Now it stays quiet only if you used the window in the last 15 seconds
+
 ## 0.73.0
 
 - **Tabs match the sidebar.** The tabs at the top are the project's agents that aren't done, the same list as the sidebar. A finished task, opened from History or just marked done, shows as a tab only while you're on it
