@@ -1,7 +1,8 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
-import type { Aside, TurnNode } from '../shared/types.ts';
+import type { Aside, Attachment, TurnNode } from '../shared/types.ts';
+import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import { check, safetyHooks } from './guard.ts';
 import { touch } from './runner.ts';
 import { ensureSessionAt } from './sessions.ts';
@@ -33,14 +34,38 @@ const lastText = (node: TurnNode) => {
   return '';
 };
 
-export function askAside(node: TurnNode, quote: string, question: string, root?: string): Aside {
+/** Small images go in as images; everything else (and images too big to send) as paths it reads. */
+function files(list: Attachment[]) {
+  const images: { type: 'image'; source: { type: 'base64'; media_type: 'image/png'; data: string } }[] = [];
+  const paths: string[] = [];
+  for (const a of list) {
+    const img = a.kind === 'image' ? imageBytes(a) : null;
+    if (img && img.bytes.length <= INLINE_IMAGE_MAX) images.push({ type: 'image', source: { type: 'base64', media_type: img.type as 'image/png', data: img.bytes.toString('base64') } });
+    else {
+      const f = attachmentPath(a);
+      if (f) paths.push(f);
+    }
+  }
+  return { images, paths };
+}
+
+export function askAside(node: TurnNode, quote: string, question: string, root?: string, attachments: Attachment[] = []): Aside {
   const branch = getBranch(node.branchId);
   const board = getBoard(node.boardId);
   if (!branch || !board) throw new Error('Card not found');
   // A follow-up keeps the quote and the earlier questions and answers of its conversation.
   const first = root ? node.asides?.find((a) => a.id === root && !a.root) : undefined;
   const earlier = first ? (node.asides ?? []).filter((a) => (a.id === first.id || a.root === first.id) && a.answer) : [];
-  const aside: Aside = { id: nanoid(8), quote: (first?.quote ?? quote).slice(0, 4000), question: question.slice(0, 2000), answer: '', at: Date.now(), busy: true, ...(first ? { root: first.id } : {}) };
+  const aside: Aside = {
+    id: nanoid(8),
+    quote: (first?.quote ?? quote).slice(0, 4000),
+    question: question.slice(0, 2000),
+    answer: '',
+    at: Date.now(),
+    busy: true,
+    ...(first ? { root: first.id } : {}),
+    ...(attachments.length ? { attachments } : {}),
+  };
   node.asides = [...(node.asides ?? []), aside].slice(-80);
   touch(node);
 
@@ -55,8 +80,25 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
       resume = node.sessionId;
     } catch {}
   const context = resume ? '' : `The task was:\n${node.prompt}\n\nThe answer was:\n${lastText(node).slice(0, 12000)}\n\n`;
-  const before = earlier.length ? `\n\nAsked about it so far:\n${earlier.map((a) => `Q: ${a.question}\nA: ${a.answer.slice(0, 3000)}`).join('\n\n')}\n\nFollow-up:` : '';
-  const prompt = `${context}Side question about this part of the answer:\n"""\n${aside.quote}\n"""${before}\n\n${aside.question}`;
+  const named = (a: Aside) => (a.attachments?.length ? ` [attached: ${a.attachments.map((x) => x.name).join(', ')}]` : '');
+  const before = earlier.length ? `\n\nAsked about it so far:\n${earlier.map((a) => `Q: ${a.question}${named(a)}\nA: ${a.answer.slice(0, 3000)}`).join('\n\n')}\n\nFollow-up:` : '';
+  // This question's files, plus the ones sent earlier in this side conversation (so a follow-up
+  // like "and in the second screenshot?" still has them). At most the 6 newest images go in as images.
+  const all = [...earlier.flatMap((a) => a.attachments ?? []), ...attachments];
+  const { images, paths } = files(all);
+  const shown = images.slice(-6);
+  const disk = paths.length ? `\n\n[Attached ${paths.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${paths.map((f) => `- ${f}`).join('\n')}]` : '';
+  const ask = aside.question || 'Look at what I attached and tell me what it shows, in relation to this.';
+  const text = `${context}Side question about this part of the answer:\n"""\n${aside.quote}\n"""${before}\n\n${ask}${disk}`;
+  // With images the question goes in as one message holding them; without, as plain text. The
+  // message stream stays open until the answer is done, as it does for a normal step.
+  let release = () => {};
+  const finished = new Promise<void>((res) => (release = res));
+  async function* withImages() {
+    yield { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content: [...shown, { type: 'text' as const, text }] } };
+    await finished;
+  }
+  const prompt = shown.length ? withImages() : text;
 
   void (async () => {
     try {
@@ -98,6 +140,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
             }
           }
         } else if (msg.type === 'result') {
+          release();
           if (msg.subtype === 'success' && typeof msg.result === 'string' && msg.result.trim()) aside.answer = msg.result.trim();
           else if (msg.subtype !== 'success') aside.error = msg.subtype === 'error_max_turns' ? 'It took too long. Try a narrower question.' : 'Could not answer that.';
         }
@@ -105,6 +148,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
     } catch (e: any) {
       if (!abort.signal.aborted) aside.error = String(e?.message ?? e).slice(0, 300);
     } finally {
+      release();
       running.delete(aside.id);
       aside.busy = undefined;
       aside.doing = undefined;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
@@ -512,7 +512,7 @@ export function AgentPane({
   onFocus: (tipId: string) => void;
   onClose: () => void;
   /** `fork`: always start a new branch from that step. */
-  onAsk: (nodeId: string, prompt: string, fork?: boolean) => void;
+  onAsk: (nodeId: string, prompt: string, fork?: boolean, attachments?: Attachment[]) => void;
   onRedo: (node: TurnNode) => void;
   composer: (target: TurnNode, done: () => void, fork: boolean, beside?: { holdAt: string }) => ReactNode;
 }) {
@@ -814,7 +814,7 @@ export function AgentPane({
               />
             ))}
           </div>
-          <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p) => onAsk(nodeId, p, true)} />
+          <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p, atts) => onAsk(nodeId, p, true, atts)} />
         </div>
         <div className="px-input" onKeyDownCapture={(e) => !beside && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
           {away && (

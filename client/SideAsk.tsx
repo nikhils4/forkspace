@@ -1,9 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { Aside, TurnNode } from '../shared/types.ts';
+import type { Aside, Attachment, TurnNode } from '../shared/types.ts';
+import { type Attach, AttachButton, AttachChips, useAttach } from './Attach.tsx';
 import { asidePrompt } from './Asides.tsx';
 import { composerFocus, composerInsert } from './Composer.tsx';
 import { Icon } from './icons.tsx';
+import { MicButton, stopDictation } from './Mic.tsx';
+import { Attachments } from './Shots.tsx';
 import { Md } from './nodes.tsx';
 import { request, send, toast, useSelect } from './store.ts';
 import { timeAgo } from './ui.tsx';
@@ -13,7 +16,7 @@ import { timeAgo } from './ui.tsx';
 // branch. The text you asked about stays highlighted with a small mark at its end; click the mark
 // for the whole side conversation, with room for follow-ups.
 
-type OnBranch = (nodeId: string, prompt: string) => void;
+type OnBranch = (nodeId: string, prompt: string, attachments?: Attachment[]) => void;
 
 const SUGGEST = ['What is this?', 'Explain simply', 'Why this way?', 'Show me in the code', 'What if it fails?'];
 const FOLLOW = ['Explain simply', 'Go deeper', 'Give an example', 'Show me in the code', 'Why not another way?', 'What if it fails?'];
@@ -31,9 +34,9 @@ const quoteOf = (q: string) =>
     .map((l) => `> ${l}`)
     .join('\n');
 
-async function ask(nodeId: string, quote: string, question: string, root?: string) {
+async function ask(nodeId: string, quote: string, question: string, root?: string, attachments: Attachment[] = []) {
   try {
-    return await request<Aside>({ type: 'askAside', nodeId, quote, question, root });
+    return await request<Aside>({ type: 'askAside', nodeId, quote, question, root, ...(attachments.length ? { attachments } : {}) });
   } catch (e: any) {
     toast(e.message, 'error');
     return null;
@@ -165,12 +168,110 @@ function Marks({ scroller, steps, paneKey, onOpen }: { scroller: RefObject<HTMLD
   );
 }
 
+// ---- the message box: like the main one, with files and the microphone ----
+
+/**
+ * Type, paste or drop files, or dictate. Enter sends (Shift+Enter for a new line), ⌘↵ does the
+ * other action (send as a branch). `onSend` returns true when the text should be cleared.
+ */
+function AskBox({
+  attach,
+  value,
+  setValue,
+  boardId,
+  placeholder,
+  disabled,
+  inputRef,
+  send,
+  alt,
+  onSend,
+  onAlt,
+}: {
+  attach: Attach;
+  value: string;
+  setValue: (v: string) => void;
+  boardId: string;
+  placeholder: string;
+  disabled?: boolean;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  send: { label: ReactNode; title: string };
+  alt?: { label: ReactNode; title: string; needsText?: boolean };
+  onSend: (text: string, files: Attachment[]) => Promise<boolean> | boolean;
+  onAlt?: (text: string, files: Attachment[]) => void;
+}) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  const ref = inputRef ?? own;
+  const [sending, setSending] = useState(false);
+  // Grows with the text, up to about eight lines.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+  }, [value]);
+  const blocked = !!disabled || attach.uploading || sending;
+  const hasSomething = !!value.trim() || attach.ready.length > 0;
+  const go = async (other = false) => {
+    if (blocked || (other ? !onAlt || (alt?.needsText && !hasSomething) : !hasSomething)) return;
+    setSending(true);
+    // Still dictating? Stop and use what it heard, tidied.
+    const dictated = await stopDictation();
+    const text = (dictated ?? value).trim();
+    const files = attach.ready;
+    const ok = other ? (onAlt!(text, files), true) : await onSend(text, files);
+    if (ok) {
+      setValue('');
+      attach.clear();
+    }
+    setSending(false);
+  };
+  return (
+    <div className={`sa-box ${attach.dragOver ? 'drag-over' : ''} ${disabled ? 'off' : ''}`} {...attach.dropProps(() => ref.current?.focus())}>
+      <AttachChips attach={attach} />
+      <div className="sa-box-row">
+        <AttachButton attach={attach} size={15} />
+        <textarea
+          ref={ref}
+          rows={1}
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled}
+          onChange={(e) => setValue(e.target.value)}
+          onPaste={attach.onPaste}
+          onKeyDown={(e) => {
+            // Keys typed here are for this box, not the pane's shortcuts.
+            e.stopPropagation();
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+            if (e.metaKey || e.ctrlKey) {
+              e.preventDefault();
+              void go(true);
+            } else if (!e.shiftKey) {
+              e.preventDefault();
+              void go();
+            }
+          }}
+        />
+        <MicButton text={value} setText={setValue} onStop={() => ref.current?.focus()} boardId={boardId} />
+        <button type="button" className="btn sm primary" disabled={blocked || !hasSomething} onClick={() => void go()} title={attach.uploading ? 'Attaching…' : send.title}>
+          {sending ? <span className="spinner light" /> : send.label}
+        </button>
+        {alt && (
+          <button type="button" className="btn sm" disabled={blocked || (alt.needsText && !hasSomething)} onClick={() => void go(true)} title={alt.title}>
+            {alt.label}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ---- one side conversation: used in the popup and in the window ----
 
 function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: { nodeId: string; rootId: string; compact?: boolean; onBranch: OnBranch; onClose: () => void; onExpand?: () => void }) {
   const node = useSelect((s) => s.nodes[nodeId]) as TurnNode | undefined;
   const conv = conversation(node, rootId);
   const [q, setQ] = useState('');
+  const attach = useAttach();
   const list = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const last = conv.at(-1);
@@ -207,15 +308,20 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
   if (!node || !conv.length) return <div className="sa-empty faint">This side question was removed.</div>;
   const first = conv[0];
   const busy = conv.some((a) => a.busy);
-  const follow = (text: string) => {
+  const follow = (text: string, files: Attachment[] = []) => {
     const t = text.trim();
-    if (!t || busy) return;
-    setQ('');
-    void ask(nodeId, first.quote, t, rootId);
+    if ((!t && !files.length) || busy) return false;
+    void ask(nodeId, first.quote, t, rootId, files);
+    return true;
   };
-  const branch = (text?: string) => {
-    const t = (text ?? q).trim() || last?.question || first.question;
-    onBranch(nodeId, asidePrompt({ quote: first.quote, question: t }));
+  // A suggestion chip takes the files waiting in the box along with it.
+  const chip = (text: string) => {
+    if (attach.uploading || !follow(text, attach.ready)) return;
+    attach.clear();
+  };
+  const branch = (text: string, files: Attachment[]) => {
+    const t = text.trim() || last?.question || first.question;
+    onBranch(nodeId, asidePrompt({ quote: first.quote, question: t }), files);
     onClose();
   };
   return (
@@ -257,7 +363,8 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
         <blockquote className="sa-quote">{first.quote}</blockquote>
         {conv.map((a) => (
           <div key={a.id} className="sa-qa">
-            <div className="sa-q">{a.question}</div>
+            <div className="sa-q">{a.question || <span className="faint">Sent {a.attachments?.length === 1 ? 'a file' : 'files'}</span>}</div>
+            <Attachments list={a.attachments} label={a.question || 'Side question'} />
             <div className="sa-a">
               {a.answer ? <Md text={a.answer} partial={a.busy} /> : null}
               {a.busy && (
@@ -272,41 +379,29 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
         ))}
         </div>
       </div>
-      <form
-        className="sa-foot"
-        onSubmit={(e) => {
-          e.preventDefault();
-          follow(q);
-        }}
-      >
+      <div className="sa-foot">
         {!busy && (
           <div className="aside-chips">
-            {FOLLOW.map((s) => (
-              <button key={s} type="button" className="chip" onClick={() => follow(s)}>
-                {s}
+            {FOLLOW.map((x) => (
+              <button key={x} type="button" className="chip" onClick={() => chip(x)}>
+                {x}
               </button>
             ))}
           </div>
         )}
-        <div className="sa-input">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={busy ? 'Answering…' : 'Ask a follow-up…'}
-            disabled={busy}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), branch());
-            }}
-          />
-          <button type="submit" className="btn sm primary" disabled={busy || !q.trim()}>
-            Ask
-          </button>
-          <button type="button" className="btn sm" onClick={() => branch()} disabled={busy} title="Send this as a real step on a new branch from here (⌘↵)">
-            <Icon name="branch" size={12} /> Branch
-          </button>
-        </div>
-      </form>
+        <AskBox
+          attach={attach}
+          value={q}
+          setValue={setQ}
+          boardId={node.boardId}
+          placeholder={busy ? 'Answering…' : 'Ask a follow-up… (paste or drop files, or use the mic)'}
+          disabled={busy}
+          send={{ label: 'Ask', title: 'Ask (Enter)' }}
+          alt={{ label: <><Icon name="branch" size={12} /> Branch</>, title: 'Send this as a real step on a new branch from here (⌘↵)' }}
+          onSend={follow}
+          onAlt={branch}
+        />
+      </div>
     </div>
   );
 }
@@ -352,8 +447,9 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
   const [open, setOpen] = useState<{ nodeId: string; rootId: string } | null>(null);
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const done = () => (setSpot(null), setMode('bar'), setQ(''));
+  const input = useRef<HTMLTextAreaElement>(null);
+  const attach = useAttach();
+  const done = () => (setSpot(null), setMode('bar'), setQ(''), attach.clear());
 
   useEffect(() => {
     const el = scroller.current;
@@ -379,7 +475,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
     // A click elsewhere lets the toolbar go (but not a half-typed question).
     const down = (e: MouseEvent) => {
       if ((e.target as HTMLElement).closest('.aside-pop, .sa-layer')) return;
-      setSpot((s) => (s && (mode === 'bar' || (mode !== 'ask' && mode !== 'branch') || !q.trim()) ? null : s));
+      setSpot((s) => (s && (mode === 'bar' || (mode !== 'ask' && mode !== 'branch') || (!q.trim() && !attach.atts.length)) ? null : s));
     };
     el.addEventListener('mouseup', up);
     el.addEventListener('keyup', up);
@@ -389,7 +485,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
       el.removeEventListener('keyup', up);
       el.removeEventListener('mousedown', down);
     };
-  }, [scroller, mode, q]);
+  }, [scroller, mode, q, attach.atts.length]);
 
   // Esc closes the popup before anything else; A or ? opens the ask box from the toolbar.
   useEffect(() => {
@@ -421,20 +517,23 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
     b.style.left = `${Math.min(Math.max(12, spot.left - b.offsetWidth / 2), el.clientWidth - b.offsetWidth - 12)}px`;
   });
 
-  const submit = async (text: string, as: 'ask' | 'branch') => {
+  const boardId = steps.find((x) => x.id === spot?.nodeId)?.boardId ?? steps[0]?.boardId ?? '';
+  const submit = async (text: string, as: 'ask' | 'branch', files: Attachment[] = []) => {
     const t = text.trim();
-    if (!t || !spot) return;
+    if ((!t && !files.length) || !spot) return false;
     if (as === 'branch') {
-      onBranch(spot.nodeId, asidePrompt({ quote: spot.quote, question: t }));
+      onBranch(spot.nodeId, asidePrompt({ quote: spot.quote, question: t || 'Look at what I attached.' }), files);
       window.getSelection()?.removeAllRanges();
-      return done();
+      done();
+      return true;
     }
+    const a = await ask(spot.nodeId, spot.quote, t, undefined, files);
+    if (!a) return false;
     setQ('');
-    const a = await ask(spot.nodeId, spot.quote, t);
-    if (a) {
-      setMode({ rootId: a.id });
-      window.getSelection()?.removeAllRanges();
-    }
+    attach.clear();
+    setMode({ rootId: a.id });
+    window.getSelection()?.removeAllRanges();
+    return true;
   };
 
   return (
@@ -455,13 +554,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
               }}
             />
           ) : mode === 'ask' || mode === 'branch' ? (
-            <form
-              className="aside-ask"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submit(q, mode);
-              }}
-            >
+            <div className="aside-ask">
               <div className="sa-modes" role="tablist">
                 <button type="button" className={mode === 'ask' ? 'on' : ''} onClick={() => setMode('ask')} title="Answered in a popup. Never added to the thread">
                   <Icon name="spark" size={12} /> Side question
@@ -471,32 +564,34 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
                 </button>
               </div>
               <div className="aside-quote">{spot.quote}</div>
-              <div className="aside-input">
-                <Icon name={mode === 'branch' ? 'branch' : 'spark'} size={14} />
-                <input
-                  ref={input}
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder={mode === 'branch' ? 'What should the agent do with this?' : 'Ask about this…'}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), void submit(q, mode === 'ask' ? 'branch' : 'ask'));
-                  }}
-                />
-                <button type="submit" className="icon-btn sm" disabled={!q.trim()} aria-label={mode === 'branch' ? 'Send as a branch' : 'Ask'}>
-                  <Icon name="send" size={14} />
-                </button>
-              </div>
+              <AskBox
+                attach={attach}
+                value={q}
+                setValue={setQ}
+                boardId={boardId}
+                inputRef={input}
+                placeholder={mode === 'branch' ? 'What should the agent do with this?' : 'Ask about this… (paste or drop files, or use the mic)'}
+                send={mode === 'branch' ? { label: <><Icon name="branch" size={12} /> Branch</>, title: 'Send as a new branch (Enter)' } : { label: 'Ask', title: 'Ask (Enter)' }}
+                onSend={(t, files) => submit(t, mode, files)}
+                onAlt={(t, files) => void submit(t, mode === 'ask' ? 'branch' : 'ask', files)}
+              />
               {mode === 'ask' && (
                 <div className="aside-chips">
-                  {SUGGEST.map((s) => (
-                    <button key={s} type="button" className="chip" onClick={() => void submit(s, 'ask')}>
-                      {s}
+                  {SUGGEST.map((x) => (
+                    <button
+                      key={x}
+                      type="button"
+                      className="chip"
+                      disabled={attach.uploading}
+                      onClick={() => void submit(x, 'ask', attach.ready)}
+                    >
+                      {x}
                     </button>
                   ))}
                 </div>
               )}
               <div className="sa-hint faint">{mode === 'branch' ? 'Starts a new branch from this step. The thread itself stays as it is.' : 'Answered here. Never added to the thread. ⌘↵ sends it as a branch instead.'}</div>
-            </form>
+            </div>
           ) : (
             <div className="aside-bar" role="toolbar">
               <button onClick={() => setMode('ask')} title="Ask a side question about this (A)">

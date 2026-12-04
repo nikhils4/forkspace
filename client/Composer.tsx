@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MicButton, stopDictation } from './Mic.tsx';
 import type { Attachment, Board, TurnNode } from '../shared/types.ts';
-import { fileSize, uploadAttachment } from './Shots.tsx';
+import { AttachButton, AttachChips, useAttach } from './Attach.tsx';
 import { Icon } from './icons.tsx';
 import { branchColor } from './nodes.tsx';
 import { request, toast, useStore } from './store.ts';
@@ -20,8 +20,6 @@ const writeDraft = (k: string, v: string) => {
     v ? localStorage.setItem(k, v) : localStorage.removeItem(k);
   } catch {}
 };
-
-type Pending = { key: string; name: string; size: number; preview?: string; att?: Attachment };
 
 export const composerFocus = { current: null as HTMLTextAreaElement | null };
 
@@ -119,38 +117,8 @@ export function Composer({
   }, [text]);
 
   // Attachments: picked, pasted or dropped. Each uploads straight away; Send waits for them.
-  const [atts, setAtts] = useState<Pending[]>([]);
-  const [dragOver, setDragOver] = useState(false);
-  const uploading = atts.some((a) => !a.att);
-  const ready = atts.flatMap((a) => (a.att ? [a.att] : []));
-  const addFiles = (files: File[]) => {
-    for (const f of files.slice(0, 20 - atts.length)) {
-      const key = Math.random().toString(36).slice(2);
-      const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-      const preview = f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined;
-      setAtts((l) => [...l, { key, name, size: f.size, preview }]);
-      uploadAttachment(f, name).then(
-        (att) => setAtts((l) => l.map((a) => (a.key === key ? { ...a, att } : a))),
-        (e: Error) => {
-          toast(e.message, 'error');
-          setAtts((l) => l.filter((a) => a.key !== key));
-        },
-      );
-    }
-  };
-  const removeAtt = (key: string) =>
-    setAtts((l) => {
-      const a = l.find((x) => x.key === key);
-      if (a?.preview) URL.revokeObjectURL(a.preview);
-      return l.filter((x) => x.key !== key);
-    });
-  const pick = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.onchange = () => addFiles([...(input.files ?? [])]);
-    input.click();
-  };
+  const attach = useAttach();
+  const { ready, uploading } = attach;
   const canSend = (!!text.trim() || ready.length > 0) && !uploading && !busy;
   const queued = target?.queued ?? [];
 
@@ -164,8 +132,7 @@ export function Composer({
     if (await onSubmit(prompt, ready, forced)) {
       if (forced) wantFork(null);
       setText('');
-      atts.forEach((a) => a.preview && URL.revokeObjectURL(a.preview));
-      setAtts([]);
+      attach.clear();
     }
     setBusy(false);
   };
@@ -175,21 +142,9 @@ export function Composer({
   return (
     <div className={`composer ${docked ? 'docked' : ''}`} ref={box}>
       <div
-        className={`composer-box ${dragOver ? 'drag-over' : ''}`}
+        className={`composer-box ${attach.dragOver ? 'drag-over' : ''}`}
         style={color ? { ['--branch' as any]: color } : undefined}
-        onDragOver={(e) => {
-          if (![...e.dataTransfer.types].includes('Files')) return;
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDragOver(false)}
-        onDrop={(e) => {
-          if (!e.dataTransfer.files.length) return;
-          e.preventDefault();
-          setDragOver(false);
-          addFiles([...e.dataTransfer.files]);
-          ref.current?.focus();
-        }}
+        {...attach.dropProps(() => ref.current?.focus())}
       >
         <div className="composer-target">
           {target ? (
@@ -230,41 +185,16 @@ export function Composer({
           )}
         </div>
         {target && queued.length > 0 && <QueuedList node={target} live={targetBusy} />}
-        {atts.length > 0 && (
-          <div className="composer-atts">
-            {atts.map((a) => (
-              <span key={a.key} className={`catt ${a.preview ? 'img' : ''} ${a.att ? '' : 'up'}`} title={`${a.name} · ${fileSize(a.size)}`}>
-                {a.preview ? <img src={a.preview} alt="" /> : <Icon name="file" size={14} />}
-                {!a.preview && (
-                  <span className="catt-text">
-                    <span className="ellipsis">{a.name}</span>
-                    <em>{fileSize(a.size)}</em>
-                  </span>
-                )}
-                {!a.att && <span className="spinner" />}
-                <button onClick={() => removeAtt(a.key)} aria-label={`Remove ${a.name}`} title="Remove">
-                  <Icon name="x" size={10} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <AttachChips attach={attach} />
         <div className="composer-row">
-          <button className="attach-btn" onClick={pick} onPointerDown={(e) => e.preventDefault()} aria-label="Attach images or files" title="Attach images or files (or paste / drop them here)">
-            <Icon name="clip" size={17} />
-          </button>
+          <AttachButton attach={attach} />
           <textarea
             ref={ref}
             value={text}
             rows={1}
             placeholder={target?.status === 'waiting' ? 'The agent is waiting on you: answer above, or queue a message…' : targetBusy ? 'Agent is working. Send anything you forgot: it goes next…' : target ? 'What next?' : 'Describe a task for a new agent…'}
             onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => {
-              const files = [...e.clipboardData.files];
-              if (!files.length) return;
-              e.preventDefault();
-              addFiles(files);
-            }}
+            onPaste={attach.onPaste}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();

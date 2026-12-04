@@ -859,8 +859,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const t = getTurn(msg.nodeId);
       if (!t) throw new Error('Step not found');
       const question = String(msg.question ?? '').trim();
-      if (!question) throw new Error('Ask a question.');
-      return askAside(t, String(msg.quote ?? '').trim(), question, msg.root ? String(msg.root) : undefined);
+      const files = checkAttachments(msg.attachments);
+      if (!question && !files.length) throw new Error('Ask a question.');
+      return askAside(t, String(msg.quote ?? '').trim(), question, msg.root ? String(msg.root) : undefined, files);
     }
     case 'dropAside': {
       const t = getTurn(msg.nodeId);

@@ -301,6 +301,8 @@ export interface Aside {
   /** A follow-up: the first question of its side conversation. */
   root?: string;
   question: string;
+  /** Images and files you sent with the question. */
+  attachments?: Attachment[];
   answer: string;
   at: number;
   /** Still being answered. */
@@ -558,7 +560,7 @@ export type ClientMsg =
   /** Practice: you knew it (or not). Spaces out when you see it next. */
   | { type: 'setComments'; nodeId: string; comments: CardComment[] }
   /** `root`: a follow-up in the side conversation that started with this question. */
-  | { type: 'askAside'; reqId: string; nodeId: string; quote: string; question: string; root?: string }
+  | { type: 'askAside'; reqId: string; nodeId: string; quote: string; question: string; root?: string; attachments?: Attachment[] }
   /** `all`: also remove every follow-up in its conversation. */
   | { type: 'dropAside'; nodeId: string; id: string; all?: boolean }
   | { type: 'termOpen'; reqId: string; boardId: string; branchId?: string; cols: number; rows: number; tag?: string }

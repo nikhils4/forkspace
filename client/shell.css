@@ -3821,25 +3821,72 @@ code {
 .sa-foot .aside-chips {
   margin-bottom: 6px;
 }
-.sa-input {
-  display: flex;
-  align-items: center;
+.sa-box {
+  padding: 4px 4px 4px 6px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--bg);
+  transition: border-color 0.15s;
+}
+.sa-box:focus-within {
+  border-color: var(--accent);
+}
+.sa-box.drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+}
+.sa-box.off {
+  opacity: 0.7;
+}
+.sa-box .composer-atts {
+  padding: 4px 2px 6px;
   gap: 6px;
 }
-.sa-input input {
+.sa-box .catt {
+  height: 40px;
+}
+.sa-box .catt.img {
+  width: 40px;
+}
+.sa-box-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.sa-box-row textarea {
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--border-2);
-  border-radius: 8px;
-  background: var(--bg);
+  min-height: 30px;
+  padding: 6px 4px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.45;
   color: var(--text);
 }
-.sa-input input:focus {
-  outline: none;
-  border-color: var(--accent);
+.sa-box-row :is(.attach-btn, .mic-btn) {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  margin: 0;
+}
+.sa-box-row .btn {
+  height: 30px;
+  flex: none;
+}
+.sa-box-row .btn .spinner {
+  width: 12px;
+  height: 12px;
+}
+.aside-ask .sa-box {
+  margin-top: 8px;
+}
+.aside-ask .aside-chips {
+  margin-top: 8px;
 }
 .sa-empty {
   padding: 16px;
