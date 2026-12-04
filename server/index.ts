@@ -34,7 +34,11 @@ import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './githu
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
 
-const PORT = Number(process.env.PORT || 4747);
+const PORT = Number(process.env.PORT || process.env.FORKSPACE_PORT || 4747);
+// Terminals and agents inherit this environment. Left as PORT, a dev server started there (Express
+// and most others read PORT) would take Forkspace's port on IPv6, and localhost would open that app.
+process.env.FORKSPACE_PORT = String(PORT);
+delete process.env.PORT;
 const HOST = process.env.HOST || '127.0.0.1';
 // dist/ sits at the package root; this file runs from server/ (dev) or build/server/ (published).
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1118,6 +1122,22 @@ async function repairStepBases() {
   if (changed) save();
 }
 setTimeout(() => void repairStepBases().catch(() => {}), 5000);
+
+// localhost can mean ::1 as well as 127.0.0.1, and browsers try ::1 first. Hold it too, so a
+// window opened fresh (a notification, a restart) always reaches Forkspace and never another app
+// that took the same port on IPv6. If one has it, say so and keep trying until it lets go.
+if (HOST === '127.0.0.1') {
+  const v6 = http.createServer((req, res) => server.emit('request', req, res));
+  v6.on('upgrade', (req, socket, head) => server.emit('upgrade', req, socket, head));
+  let tries = 0;
+  v6.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code !== 'EADDRINUSE') return; // no IPv6 here: nothing to guard
+    // The first few seconds may just be the old Forkspace letting go after an update.
+    if (++tries === 6) console.warn(`\n  Another app is using port ${PORT} on IPv6, so http://localhost:${PORT} may open it instead of Forkspace. Stop that app, or use http://127.0.0.1:${PORT}.\n`);
+    setTimeout(() => v6.listen(PORT, '::1'), tries < 6 ? 1000 : 30_000).unref();
+  });
+  v6.listen(PORT, '::1');
+}
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Forkspace → http://localhost:${PORT}\n`);

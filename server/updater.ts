@@ -198,7 +198,7 @@ function restart(beforeRestart: () => void) {
   const log = fs.openSync(path.join(HOME, 'server.log'), 'a');
   const child = spawn(process.execPath, process.argv.slice(1), {
     cwd: process.cwd(),
-    env: process.env,
+    env: process.env, // FORKSPACE_PORT keeps the port
     detached: true,
     stdio: ['ignore', log, log],
   });
