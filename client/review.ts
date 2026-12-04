@@ -37,10 +37,13 @@ export const clearReady = (id: string | null | undefined) => {
   save(next);
 };
 
-// The step on screen right now, so finishing while you watch it isn't news.
+// The step on screen right now, so finishing while you watch it isn't news. Watching means you used
+// this window in the last few seconds: an open, focused window you walked away from still chimes.
 let looking: string | null = null;
 export const setLooking = (id: string | null) => (looking = id);
-const seen = (id: string) => looking === id && document.visibilityState === 'visible' && document.hasFocus();
+let activeAt = 0;
+if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(ev, () => (activeAt = Date.now()), { passive: true, capture: true });
+const seen = (id: string) => looking === id && document.visibilityState === 'visible' && document.hasFocus() && Date.now() - activeAt < 15_000;
 
 /** Something worth telling you about: it finished, or it needs you. The app shows it and chimes. */
 export type Attention = { id: string; kind: 'done' | 'failed' | 'needs' };

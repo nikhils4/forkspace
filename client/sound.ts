@@ -40,7 +40,8 @@ export const TONES: { value: Tone; label: string }[] = [
   { value: 'off', label: 'Off' },
 ];
 
-// Browsers only allow sound after you've touched the page once; unlock on the first tap or key.
+// Browsers only allow sound after you've touched the page; wake it on every tap or key, in case the
+// browser put it to sleep since (a reload after an update, the Mac waking up).
 let ctx: AudioContext | null = null;
 const audio = () => {
   if (!ctx) {
@@ -52,9 +53,9 @@ const audio = () => {
   return ctx;
 };
 if (typeof window !== 'undefined') {
-  const unlock = () => (audio(), removeEventListener('pointerdown', unlock), removeEventListener('keydown', unlock));
-  addEventListener('pointerdown', unlock);
-  addEventListener('keydown', unlock);
+  const unlock = () => void (ctx?.state !== 'running' && audio());
+  addEventListener('pointerdown', unlock, { capture: true });
+  addEventListener('keydown', unlock, { capture: true });
 }
 
 /** One note: a quick rise, then a long soft fall, with a quiet overtone for warmth. */
