@@ -26,7 +26,7 @@ import { ImportSessions } from './Import.tsx';
 import { LearnPanel } from './Teacher.tsx';
 import { NotesPage } from './Notes.tsx';
 import { UpdatePill } from './Updates.tsx';
-import { setTheme, toggleTerminal, useResolvedTheme, useTheme } from './theme.ts';
+import { THEMES, setTheme, toggleTerminal, useResolvedTheme, useTheme } from './theme.ts';
 import { placeFor, placement } from './layout.ts';
 import { Palette, type PaletteItem } from './Palette.tsx';
 import { Settings, settingsTab } from './Settings.tsx';
@@ -489,6 +489,7 @@ function Shell() {
     if (board) paletteItems.push({ id: 'a-import', group: 'Actions', label: 'Bring in Claude Code sessions', icon: 'download', run: () => setSheet('import') });
     if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTermOpen(!termOpen)) });
     paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), setSheet('devices')) });
+    for (const x of THEMES) paletteItems.push({ id: `t-${x.id}`, group: 'Themes', label: `Theme: ${x.label}`, hint: x.note, icon: x.dark ? 'moon' : 'sun', run: () => setTheme(x.id) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
     paletteItems.push({ id: 'a-learn', group: 'Actions', label: 'Learn: ask how this codebase works', icon: 'cap', run: () => (setPage('board'), setLearnOpenRaw(true)) });
     for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Boards', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => setBoardId(b.id) });
@@ -831,20 +832,25 @@ function Welcome({ onNew }: { onNew: () => void }) {
   );
 }
 
-/** Light, dark or terminal, one tap each. "System" lives in Settings. */
+/** Light, dark, the colour themes and terminal, one tap each. "System" lives in Settings. */
+const COLOURS = THEMES.filter((x) => !['light', 'dark', 'terminal'].includes(x.id));
 function ThemeToggle() {
   const resolved = useResolvedTheme();
   const t = useTheme();
-  const on = t === 'terminal' ? 'terminal' : resolved;
+  const colour = COLOURS.find((x) => x.id === t);
+  const on = t === 'terminal' ? 'terminal' : colour ? 'colour' : resolved;
+  // The paint button steps through the colour themes, starting where you left off.
+  const next = COLOURS[(COLOURS.findIndex((x) => x.id === t) + 1) % COLOURS.length];
   const opts = [
-    { v: 'light', icon: 'sun', label: 'Light' },
-    { v: 'dark', icon: 'moon', label: 'Dark' },
-    { v: 'terminal', icon: 'code', label: 'Terminal mode (⌥⌘T)' },
+    { v: 'light', icon: 'sun', label: 'Light', run: () => setTheme('light') },
+    { v: 'dark', icon: 'moon', label: 'Dark', run: () => setTheme('dark') },
+    { v: 'colour', icon: 'spark', label: colour ? `${colour.label}. Click for ${next.label}` : `Colour themes: ${next.label}`, run: () => setTheme(next.id) },
+    { v: 'terminal', icon: 'code', label: 'Terminal mode (⌥⌘T)', run: () => on !== 'terminal' && toggleTerminal() },
   ] as const;
   return (
     <div className="theme-pick" role="radiogroup" aria-label="Theme">
       {opts.map((o) => (
-        <button key={o.v} role="radio" aria-checked={on === o.v} className={on === o.v ? 'on' : ''} title={o.label} aria-label={o.label} onClick={() => (o.v === 'terminal' ? on !== 'terminal' && toggleTerminal() : setTheme(o.v))}>
+        <button key={o.v} role="radio" aria-checked={on === o.v} className={on === o.v ? 'on' : ''} title={o.label} aria-label={o.label} onClick={o.run}>
           <Icon name={o.icon} size={14} />
         </button>
       ))}

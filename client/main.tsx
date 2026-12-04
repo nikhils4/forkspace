@@ -10,6 +10,7 @@ import './styles.css';
 import './calm.css';
 import './workspace.css';
 import './shell.css';
+import './themes.css';
 
 applyTheme();
 applyLook();

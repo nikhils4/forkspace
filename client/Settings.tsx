@@ -4,7 +4,7 @@ import { getToken, request, toast } from './store.ts';
 import { Switch } from './ui.tsx';
 import { UpdateSection } from './Updates.tsx';
 import { StartCommand } from './Gate.tsx';
-import { setTheme, useTheme, type Theme } from './theme.ts';
+import { THEMES, setTheme, useTheme } from './theme.ts';
 import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type FontChoice } from './look.ts';
 import { TONES, playTone, setSoundPrefs, useSoundPrefs, type SoundKind, type Tone } from './sound.ts';
 import { useStore } from './store.ts';
@@ -72,21 +72,38 @@ function Appearance() {
       <h3>
         <Icon name="spark" size={16} /> Appearance
       </h3>
-      <div className="setting-row">
-        <div className="setting-text">
-          <b>Theme</b>
-          <span>System follows your Mac. Terminal turns the whole app into a shell: mono, green on black.</span>
-        </div>
-        <Segmented<Theme>
-          value={t}
-          onChange={setTheme}
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-            { value: 'terminal', label: 'Terminal' },
-          ]}
-        />
+      <div className="setting-text">
+        <b>Theme</b>
+        <span>System follows your Mac between Light and Dark. Terminal turns the whole app into a shell.</span>
+      </div>
+      <div className="theme-grid" role="radiogroup" aria-label="Theme">
+        <button role="radio" aria-checked={t === 'system'} className={`theme-card system ${t === 'system' ? 'on' : ''}`} onClick={() => setTheme('system')}>
+          <div className="mini" />
+          <b>System</b>
+          <span>Follows your Mac</span>
+        </button>
+        {THEMES.map((x) => {
+          const [bg, panel, accent, ink] = x.swatch;
+          const line = { background: ink };
+          return (
+            <button key={x.id} role="radio" aria-checked={t === x.id} className={`theme-card ${t === x.id ? 'on' : ''}`} onClick={() => setTheme(x.id)}>
+              <div className="mini" style={{ background: bg, borderRadius: x.id === 'terminal' ? 0 : undefined }}>
+                <div className="side" style={{ background: panel }}>
+                  <i style={{ ...line, width: '80%' }} />
+                  <i style={{ background: accent, width: '60%' }} />
+                  <i style={{ ...line, width: '70%', opacity: 0.4 }} />
+                </div>
+                <div className="main" style={{ background: panel }}>
+                  <i style={{ ...line, width: '90%' }} />
+                  <i style={{ ...line, width: '65%', opacity: 0.4 }} />
+                  <i style={{ background: accent }} />
+                </div>
+              </div>
+              <b>{x.label}</b>
+              <span>{x.note}</span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
