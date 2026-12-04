@@ -37,8 +37,8 @@ export const clearReady = (id: string | null | undefined) => {
   save(next);
 };
 
-// The step on screen right now, so finishing while you watch it isn't news. Watching means you used
-// this window in the last few seconds: an open, focused window you walked away from still chimes.
+// The step on screen right now, so finishing while you watch it gets no toast or Ready badge. Watching
+// means you used this window in the last few seconds. The chime plays either way.
 let looking: string | null = null;
 export const setLooking = (id: string | null) => (looking = id);
 let activeAt = 0;
@@ -60,11 +60,15 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
     const waiting = new Set<string>();
     const next = new Set(ready);
     const news: Attention[] = [];
+    let chime: 'done' | 'needs' | null = null;
     for (const n of Object.values(nodes)) {
       if (!isTurn(n)) continue;
       if (n.status === 'waiting') {
         waiting.add(n.id);
-        if (wasWaiting.current && !wasWaiting.current.has(n.id) && !seen(n.id)) news.push({ id: n.id, kind: 'needs' });
+        if (wasWaiting.current && !wasWaiting.current.has(n.id)) {
+          chime = 'needs';
+          if (!seen(n.id)) news.push({ id: n.id, kind: 'needs' });
+        }
       }
       if (isLive(n)) {
         live.add(n.id);
@@ -72,6 +76,7 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
         if (n.parentId) next.delete(n.parentId);
         next.delete(n.id);
       } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) {
+        chime ??= 'done';
         if (seen(n.id)) continue;
         next.add(n.id);
         news.push({ id: n.id, kind: n.status === 'error' ? 'failed' : 'done' });
@@ -81,9 +86,7 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
     wasLive.current = live;
     wasWaiting.current = waiting;
     if (next.size !== ready.size || [...next].some((id) => !ready.has(id))) save(next);
-    if (news.length) {
-      playSound(news.some((x) => x.kind === 'needs') ? 'needs' : 'done');
-      onAttention(news);
-    }
+    if (chime) playSound(chime);
+    if (news.length) onAttention(news);
   }, [nodes, loaded]);
 }
