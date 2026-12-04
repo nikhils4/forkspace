@@ -25,5 +25,5 @@
 - Real terminal; Run never blocks on a busy shell
 - Mac app: built on your Mac from Settings; chimes on every finish, notifications when you're away, Dock badge for agents waiting on you
 - Local only: the server answers this computer and nothing else
-- Themes, sounds and a custom.css file agents can edit for you
+- Eight themes (Light, Dark, Midnight, Neon, Dune, Paper, Glacier, Terminal), sounds and a custom.css file agents can edit for you
 - Import existing Claude Code sessions; one click versioned updates

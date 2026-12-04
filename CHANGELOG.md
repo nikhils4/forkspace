@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.77.0
+
+- **Five new themes.** Midnight (deep blue, cyan), Neon (synthwave pink and cyan), Dune (warm dark, amber), Paper (cream paper, red ink) and Glacier (cool blue and ice). Pick one in Settings → Look and sound, where every theme shows a small preview, or type "theme" in ⌘K. The ✦ button in the status bar steps through them. Switching fades from one look to the next
+- **A new website.** Live agents you can answer with Y, a branch that draws itself as you scroll, and every theme to try on the page itself
+
 ## 0.76.1
 
 - **A new website.** The project site is redesigned around the Mac app, with fresh screenshots and a light theme. Nothing in the app changed
