@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.76.1
+
+- **A new website.** The project site is redesigned around the Mac app, with fresh screenshots and a light theme. Nothing in the app changed
+
 ## 0.76.0
 
 - **Forkspace is local only.** It only opens on the Mac it runs on: phone access, pairing, Tailscale, browser notifications and the install-from-browser app are gone. The Mac app does the chime and notifications. A narrow window keeps the desktop layout, with the side panel under the agent
