@@ -116,6 +116,18 @@ export async function diff(dir: string, from: string, to: string) {
   return git(dir, 'diff', '--no-color', from, to);
 }
 
+/** The files that differ between two commits. */
+export async function changedFiles(dir: string, from: string, to: string): Promise<string[]> {
+  return (await git(dir, '-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', from, to).catch(() => '')).split('\n').filter(Boolean);
+}
+
+/** A diff between two commits, only for these files (paths taken literally, in batches so any number fits). */
+export async function diffOf(dir: string, from: string, to: string, files: string[]): Promise<string> {
+  const out: string[] = [];
+  for (let i = 0; i < files.length; i += 400) out.push(await git(dir, '--literal-pathspecs', 'diff', '--no-color', from, to, '--', ...files.slice(i, i + 400)));
+  return out.filter(Boolean).join('\n');
+}
+
 /**
  * Changes in a folder since `base`, as it is right now: edited, deleted and brand-new files
  * (new files git doesn't know yet included). Nothing is staged or committed.

@@ -662,12 +662,30 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!turn?.baseCommit || !board?.repoRoot || !branch) return '';
       const dir = branch.worktree ?? branch.cwd;
       if (msg.whole) {
-        // From where the task's first step started to this step's end (or the folder now, while it works).
-        let first: TurnNode = turn;
-        for (let p = turn.parentId ? getTurn(turn.parentId) : undefined; p; p = p.parentId ? getTurn(p.parentId) : undefined) if (p.baseCommit) first = p;
+        // This thread only: its own steps, up to this one, and only the files those steps touched.
+        // Not the thread it was forked from, not commits pulled meanwhile, not other threads' edits.
+        const steps: TurnNode[] = [];
+        for (let p: TurnNode | undefined = turn; p && p.branchId === turn.branchId; p = p.parentId ? getTurn(p.parentId) : undefined) if (p.baseCommit) steps.unshift(p);
         // The latest step: the folder as it is now (it can hold more than the step saved, like joined parts).
-        const end = turn.commit && !isRunning(turn.id) && branch.headNodeId !== turn.id ? turn.commit : await g.snapshot(dir);
-        return g.diff(dir, first.baseCommit!, end);
+        const latest = isRunning(turn.id) || branch.headNodeId === turn.id || !turn.commit;
+        const end = latest ? await g.snapshot(dir) : turn.commit!;
+        // Team parts built at once and joined into this thread count as its work too.
+        const parts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !!n.baseCommit && state.branches.find((b) => b.id === n.branchId)?.team?.partOf?.branchId === branch.id);
+        const files = new Set<string>();
+        for (const s of [...steps, ...parts]) {
+          const running = isRunning(s.id) || (s === turn && !s.commit);
+          if (running) {
+            // Still working: from where this step's own work starts, if the folder moved meanwhile.
+            const head = await g.git(dir, 'rev-parse', 'HEAD').catch(() => '');
+            const from = await g.stepBase(dir, s.baseCommit!, await g.startHeadOf(dir, s.baseCommit!, s.snap ?? !branch.worktree), head);
+            for (const f of await g.changedFiles(dir, from, end)) files.add(f);
+            continue;
+          }
+          const to = s.commit ?? state.nodes.find((n): n is TurnNode => n.kind === 'turn' && n.parentId === s.id && n.branchId === s.branchId && !!n.baseCommit)?.baseCommit;
+          const where = state.branches.find((b) => b.id === s.branchId);
+          if (to) for (const f of await g.changedFiles(where?.worktree ?? where?.cwd ?? dir, s.baseCommit!, to)) files.add(f);
+        }
+        return g.diffOf(dir, steps[0].baseCommit!, end, [...files]);
       }
       if (turn.commit) return g.diff(dir, turn.baseCommit, turn.commit);
       // Not saved yet (still working, or stopped before it could be): the step after it on this
