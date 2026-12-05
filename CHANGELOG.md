@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.79.0
+
+- **Team mode.** Turn it on in a project's settings or a pane's ⋯ menu. Each new task then starts with a brief: the goal, the approach, numbered checks that prove it's done, what it leaves alone, and any plans or notes that disagree with the code. You approve it once, or reply with changes. Then it builds, Forkspace runs your project's checks itself, and a fresh adversary that never saw the build tries every check in the brief and reviews the diff. Real problems go back as the next step, up to 3 rounds; anything outside the brief, minor or only a guess is set aside. The team card shows every round, each check with its proof, and stops to ask you when it can't settle. Set which checks run in project settings, or leave it empty and Forkspace finds them
+
 ## 0.78.3
 
 - **Side questions have the full message box.** Attach images and files (the clip, paste or drop), dictate with the mic, and write several lines (Shift+Enter), in the first question and in follow-ups. Claude sees what you attached, and still has it for later follow-ups in the same side conversation. Sending it as a branch takes the files along too
