@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.85.1
+
+- **To-do groups by priority first.** Urgent, High, Medium, Low, then No priority. Switch to Status any time
+- **Clearer sections.** Each group has a small label and a thin line in its colour: red for Urgent, amber for High and In progress, green for Done
+- **Changes move you to the top.** Give an item a new priority or status and it goes to the top of that group, lit up for a moment. In the Status view the most urgent items come first in each group
+- **Cleaner header.** Just To-do; the project name and count are gone
+
 ## 0.85.0
 
 - **A better to-do list.** Items now have a status (In progress, To do, Backlog, Done) and a priority (Urgent, High, Medium, Low). Group by status or by priority, fold any group, and add straight into one with its +. Drag to reorder, or drag into another group to change its status or priority. Keys on a focused row: 0 to 4 for priority, x for done, Alt+↑/↓ to move, Enter to edit. Your old items carry over as To do and Done
