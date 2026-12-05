@@ -59,6 +59,10 @@ For git repos, each branch works in its own git worktree under `~/.forkspace/wor
 
 **Same folder** mode works without git, but every agent edits the same files.
 
+## See what changed, and ask about it
+
+**Changes** (or `]`) opens every changed file in a window: the whole task or just the last step. Select any code to ask about it, branch from it or quote it in your reply. Comment on lines and send your comments to the agent as one review.
+
 ## Work in parallel without losing your place
 
 Reading something and want the agent to go on with something else? Pick **Work on this in parallel…** in the pane's ⋯ menu. What you send starts a new branch in a pane beside; your pane stays held at the step you were reading until you click **follow latest**.
@@ -160,7 +164,7 @@ Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (
 | `←` `→` | Previous or next tab |
 | `Y` `N` `A` | Allow, skip, always (on a question) |
 | `Esc` | Stop the agent |
-| `]` | Show or hide what changed |
+| `]` | Open or close Changes |
 | `⌘\` | Show or hide the sidebar |
 | `` Ctrl+` `` | Terminal |
 

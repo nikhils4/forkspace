@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.84.0
+
+- **Changes open in a window.** Changes (or `]`) opens every changed file in a large window over a blurred workspace: the files on the left with their counts, the diffs on the right. Switch between the whole task and just the last step. Select any code to ask about it: the answer appears beside it and never joins the thread, and the question carries the file name. Or start a branch from it, or quote it in your reply. Line comments, Edited chips and the pull request panel work there too
+
 ## 0.83.0
 
 - **Team mode per tab.** The box where you start a task has a Team / Solo switch: Team for a feature, Solo for a quick fix. It starts at the project's default and goes back to it after each task, so a small fix never turns into a team by accident. Each tab's header shows a Team chip when it's on and a quiet icon when it's not; click it to switch that tab. Turn a solo tab to Team and your next message starts with a brief

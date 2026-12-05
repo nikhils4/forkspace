@@ -1,0 +1,69 @@
+/* Changes, in a window over a blurred workspace. */
+.chm-back {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  backdrop-filter: blur(8px) saturate(0.9);
+  -webkit-backdrop-filter: blur(8px) saturate(0.9);
+  animation: chm-in 0.14s ease-out;
+}
+@keyframes chm-in { from { opacity: 0; } }
+.chm {
+  width: min(1240px, 94vw);
+  height: min(860px, 90vh);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-2);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  font-family: var(--font);
+}
+.chm-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.chm-head b { font-size: 14px; }
+.chm-count { font-size: 12px; color: var(--text-3); }
+.chm-hint { font-size: 11.5px; color: var(--text-3); }
+.chm-body { flex: 1; min-height: 0; display: flex; }
+.chm-files {
+  flex: none;
+  width: 240px;
+  overflow-y: auto;
+  padding: 8px;
+  border-right: 1px solid var(--border);
+  display: grid;
+  align-content: start;
+  gap: 1px;
+}
+.chm-files button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.chm-files button:hover { background: var(--surface-2); color: var(--text); }
+.chm-files .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-files b { font-weight: 550; }
+.chm-scroll { position: relative; flex: 1; min-width: 0; overflow-y: auto; padding: 12px 16px 40px; scrollbar-width: thin; }
+.chm-diffs .cp-files { gap: 10px; }
+:root[data-theme='terminal'] :is(.chm, .chm-files button) { border-radius: 0; }
+@media (max-width: 760px) { .chm-files { display: none; } .chm-hint { display: none; } }

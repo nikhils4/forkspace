@@ -432,6 +432,8 @@ function Window({ nodeId, rootId, onBranch, onClose }: { nodeId: string; rootId:
 interface Spot {
   nodeId: string;
   quote: string;
+  /** Selected inside a file's diff: which file. */
+  file?: string;
   top: number;
   left: number;
 }
@@ -465,7 +467,8 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
       if (!step?.dataset.step) return;
       const r = range.getBoundingClientRect();
       const s = el.getBoundingClientRect();
-      setSpot({ nodeId: step.dataset.step, quote: text.trim().slice(0, 4000), top: r.bottom - s.top + el.scrollTop + 6, left: r.left - s.left + r.width / 2 });
+      const file = host.closest<HTMLElement>('[data-path]')?.dataset.path;
+      setSpot({ nodeId: step.dataset.step, quote: text.trim().slice(0, 4000), file, top: r.bottom - s.top + el.scrollTop + 6, left: r.left - s.left + r.width / 2 });
       setMode('bar');
     };
     const up = (e: Event) => {
@@ -519,8 +522,10 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
 
   const boardId = steps.find((x) => x.id === spot?.nodeId)?.boardId ?? steps[0]?.boardId ?? '';
   const submit = async (text: string, as: 'ask' | 'branch', files: Attachment[] = []) => {
-    const t = text.trim();
-    if ((!t && !files.length) || !spot) return false;
+    const said = text.trim();
+    if ((!said && !files.length) || !spot) return false;
+    // Code picked from a diff: say which file, so the answer can open it.
+    const t = spot.file && said ? `About this code in ${spot.file} (from the changes): ${said}` : said;
     if (as === 'branch') {
       onBranch(spot.nodeId, asidePrompt({ quote: spot.quote, question: t || 'Look at what I attached.' }), files);
       window.getSelection()?.removeAllRanges();

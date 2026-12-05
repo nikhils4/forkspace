@@ -694,7 +694,7 @@ export type ClientMsg =
   | { type: 'move'; moves: { id: string; position: Position; width?: number; height?: number }[] }
   | { type: 'deleteNodes'; ids: string[] }
   | { type: 'openEditor'; reqId: string; nodeId: string }
-  | { type: 'diff'; reqId: string; nodeId: string }
+  | { type: 'diff'; reqId: string; nodeId: string; /** Everything since the task started, not just this step. */ whole?: boolean }
   | { type: 'listDir'; reqId: string; path: string }
   | { type: 'listModels'; reqId: string }
   | { type: 'ping'; reqId: string }

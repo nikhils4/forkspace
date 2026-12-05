@@ -661,6 +661,14 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const branch = turn && getBranch(turn.branchId);
       if (!turn?.baseCommit || !board?.repoRoot || !branch) return '';
       const dir = branch.worktree ?? branch.cwd;
+      if (msg.whole) {
+        // From where the task's first step started to this step's end (or the folder now, while it works).
+        let first: TurnNode = turn;
+        for (let p = turn.parentId ? getTurn(turn.parentId) : undefined; p; p = p.parentId ? getTurn(p.parentId) : undefined) if (p.baseCommit) first = p;
+        // The latest step: the folder as it is now (it can hold more than the step saved, like joined parts).
+        const end = turn.commit && !isRunning(turn.id) && branch.headNodeId !== turn.id ? turn.commit : await g.snapshot(dir);
+        return g.diff(dir, first.baseCommit!, end);
+      }
       if (turn.commit) return g.diff(dir, turn.baseCommit, turn.commit);
       // Not saved yet (still working, or stopped before it could be): the step after it on this
       // branch marks where it ended; if there is none, show the folder as it is right now.

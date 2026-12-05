@@ -1,4 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react';
+import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
 import { WalkSheet } from './Walkthrough.tsx';
@@ -87,8 +88,10 @@ function Shell() {
     addEventListener('forkspace:open-notes', notes);
     const settings = (e: Event) => (setBoardId((e as CustomEvent<string>).detail), setSheet('board'));
     addEventListener('forkspace:board-settings', settings);
+    const file = (e: Event) => setChanges((c) => c ?? { file: String((e as CustomEvent).detail) });
+    addEventListener('forkspace:file', file);
     addEventListener('forkspace:open-step', step);
-    return () => (removeEventListener('forkspace:open-notes', notes), removeEventListener('forkspace:open-step', step), removeEventListener('forkspace:board-settings', settings));
+    return () => (removeEventListener('forkspace:open-notes', notes), removeEventListener('forkspace:open-step', step), removeEventListener('forkspace:board-settings', settings), removeEventListener('forkspace:file', file));
   }, [store.nodes]);
   // "Sub-agents…" from a project or pane menu.
   const [subFor, setSubFor] = useState<string | null>(null);
@@ -155,11 +158,12 @@ function Shell() {
   const rawDesk = (board && activeBy[board.id]) || 'stacks';
   const desk: ActiveTab = (['stacks', 'canvas', 'code', 'map'] as string[]).includes(rawDesk) ? rawDesk : 'stacks';
   // What the focused agent changed, on the right. Closed until you ask for it.
-  const [sideOpen, setSideOpen] = useState(() => ls.get('forkspace:changes-panel') === 'open');
+  // Changes open in a window now; the old side panel stays shut.
+  const [sideOpen] = useState(false);
+  const [changes, setChanges] = useState<{ file?: string } | null>(null);
   // Your to-do list, at the bottom of the right column. Open unless you hid it.
   const [todoOpen, setTodoOpen] = useState(() => ls.get('forkspace:todo-panel') !== 'closed');
   useEffect(() => ls.set('forkspace:todo-panel', todoOpen ? 'open' : 'closed'), [todoOpen]);
-  useEffect(() => ls.set('forkspace:changes-panel', sideOpen ? 'open' : 'closed'), [sideOpen]);
   // Agents side by side: which ones each project shows, and which pane has focus.
   const [panesBy, setPanesBy] = useState<Record<string, string[]>>(() => {
     try {
@@ -358,7 +362,7 @@ function Shell() {
         }
       }
       if (e.key === 'Escape' && !openId && !sheet && page !== 'board') return setPage('board');
-      if (board && desk === 'stacks' && (e.key === ']' || e.key === '[')) return setSideOpen((v) => !v);
+      if (board && desk === 'stacks' && (e.key === ']' || e.key === '[')) return setChanges((v) => (v ? null : {}));
       if (board && ['1', '2', '3', '4'].includes(e.key)) {
         setPage('board');
         return pickTab((['stacks', 'canvas', 'code', 'map'] as const)[Number(e.key) - 1]);
@@ -715,8 +719,8 @@ function Shell() {
           onNew={newThread}
           onView={pickTab}
           onSearch={() => setPalette(true)}
-          changesOn={sideOpen && !learnOpen}
-          onChanges={() => (learnOpen ? (setLearnOpenRaw(false), setSideOpen(true)) : setSideOpen(!sideOpen))}
+          changesOn={!!changes}
+          onChanges={() => setChanges(changes ? null : {})}
           learnOn={learnOpen}
           onLearn={() => setLearnOpenRaw(!learnOpen)}
           todoOn={todoOpen}
@@ -795,6 +799,17 @@ function Shell() {
       </main>
       </div>
       </div>
+      {changes && board && reading && (
+        <ChangesModal
+          node={tipFrom(store.nodes, reading.id)}
+          file={changes.file}
+          onClose={() => setChanges(null)}
+          onBranch={(nodeId, p, atts) => {
+            setChanges(null);
+            void submit(p, atts ?? [], nodeId, true);
+          }}
+        />
+      )}
       <Dock
         board={board}
         agents={[...waiting, ...running]}
