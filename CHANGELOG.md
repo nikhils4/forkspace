@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.85.0
+
+- **A better to-do list.** Items now have a status (In progress, To do, Backlog, Done) and a priority (Urgent, High, Medium, Low). Group by status or by priority, fold any group, and add straight into one with its +. Drag to reorder, or drag into another group to change its status or priority. Keys on a focused row: 0 to 4 for priority, x for done, Alt+↑/↓ to move, Enter to edit. Your old items carry over as To do and Done
+
 ## 0.84.3
 
 - **Changes shows only this thread's work.** It could list thousands of files: everything since the thread began, including commits pulled or made meanwhile, edits from other threads in the same folder, and the thread it was forked from. Now it shows only the files this thread's own steps changed (and its Team parts)
