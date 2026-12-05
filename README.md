@@ -180,7 +180,8 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_HOME` | `~/.forkspace` | State, worktrees and logs |
 | `FORKSPACE_EDITOR` | | Command for **Open in editor**. Without it, Forkspace tries VS Code, Cursor, then Finder. |
 | `FORKSPACE_MENTOR_MODEL` | `haiku` | Small jobs: titles, commit messages |
-| `FORKSPACE_TEACHER_MODEL` | `sonnet` | The teacher |
+| `FORKSPACE_TEACHER_MODEL` | `sonnet` | The teacher, and Team mode's weekly notes sweep |
+| `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer |
 
 ## Security
 

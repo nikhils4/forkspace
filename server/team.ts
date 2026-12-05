@@ -306,6 +306,14 @@ async function prove(board: Board, branch: Branch, node: TurnNode) {
       set(branch, {});
     }
     if (ctl.signal.aborted) return;
+    // Tokens are spent on review only when it can matter: broken checks go straight back to the
+    // builder, and a part waits for the one review of the whole task after the join.
+    const broken = round.checks.some((c) => !c.ok && !c.skipped);
+    if (broken || t.partOf) {
+      delete round.busy;
+      round.summary = broken ? 'Checks failed, so the review waits until they pass.' : 'Its checks pass. The whole task gets one review once the parts are joined.';
+      return void (await decide(board, branch, node, round));
+    }
     round.busy = 'adversary';
     set(branch, { stage: 'challenging' });
     const verdict = await adversary(board, branch, node, round, ctl);
@@ -333,7 +341,12 @@ async function prove(board: Board, branch: Branch, node: TurnNode) {
   } finally {
     if (active.get(branch.id) === ctl) active.delete(branch.id);
   }
+  await decide(board, branch, node, round);
+}
 
+/** After a round: done, a fix step, or over to you. */
+async function decide(board: Board, branch: Branch, node: TurnNode, round: TeamRound) {
+  const t = branch.team!;
   const failing = round.checks.filter((c) => !c.ok && !c.skipped);
   if (round.verdict === 'rethink') {
     set(branch, { stage: 'stuck', note: 'The adversary thinks the approach needs a rethink. Read its findings and decide.' });
@@ -484,7 +497,8 @@ const WRITES = /(^|[\s;&|])(rm|mv|cp|chmod|chown|truncate|dd|tee|sed\s+-i|git\s+
 async function adversary(board: Board, branch: Branch, node: TurnNode, round: TeamRound, ctl: AbortController) {
   const t = branch.team!;
   const dir = branch.worktree ?? branch.cwd;
-  const to = node.commit ?? (await g.snapshot(dir));
+  // The folder as it is now: after a join there is no step that holds the joined code.
+  const to = await g.snapshot(dir);
   let diff = t.startCommit ? await g.diff(dir, t.startCommit, to).catch(() => '') : '';
   const cut = diff.length > 60_000;
   if (cut) diff = diff.slice(0, 60_000);
@@ -519,8 +533,9 @@ async function adversary(board: Board, branch: Branch, node: TurnNode, round: Te
       systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${ADVERSARY_RULES}${rulesNote(board, 'adversary')}` },
       hooks: safetyHooks,
       outputFormat: { type: 'json_schema', schema: VERDICT_SCHEMA },
-      maxTurns: 60,
-      model: board.model || undefined,
+      maxTurns: 30,
+      // Reviewing a diff against a brief doesn't need the builder's big model.
+      model: process.env.FORKSPACE_ADVERSARY_MODEL || 'sonnet',
       ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
     },
   });
@@ -581,7 +596,7 @@ async function partSettled(branchId: string) {
   const board = branch && getBoard(branch.boardId);
   const parts = t?.brief?.parts;
   if (!branch || !t || !board || !parts?.length || joining.has(branchId)) return;
-  if (t.stage !== 'building') return;
+  if (t.stage !== 'building' || t.rounds.length) return;
   const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
   if (!head || head.teamRole !== 'brief') return;
   const kids = parts.map((p) => ({ p, b: p.branchId ? getBranch(p.branchId) : undefined }));
@@ -621,6 +636,12 @@ async function partSettled(branchId: string) {
       }
     }
     set(branch, { note: undefined });
+    // Clean join: no agent step needed. Forkspace checks and reviews the whole thing straight away.
+    if (!clashes.length) {
+      set(branch, { note: `${parts.length === 2 ? 'Both' : `All ${parts.length}`} parts joined cleanly. Checking the whole task.` });
+      void prove(board, branch, head).catch((err) => set(branch, { stage: 'stuck', note: `Checking failed: ${String(err?.message ?? err).slice(0, 300)}` }));
+      return;
+    }
     const prompt = [
       `All ${parts.length} parts were built at once, each in its own copy, and each passed its own checks and adversary. Forkspace has laid their changes into this folder: ${parts.map((p) => `${p.id} (${p.title})`).join(', ')}.`,
       clashes.length ? `Part ${clashes.join(' and ')} touched the same lines as another part. Look for conflict markers (<<<<<<<) and settle them.` : '',

@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.82.0
+
+- **Team mode costs much less.** The adversary now reviews on Sonnet instead of the builder's model. When Forkspace's own checks fail, the work goes straight back to the builder without a review, since there's nothing to review yet. Parts built at once get their checks run but no review of their own; the whole task gets one review after the join, and a clean join needs no extra agent step. The same two-part task went from about $6.40 to $2.51 with every check still proven. Set FORKSPACE_ADVERSARY_MODEL to use another model
+- **See what a task costs.** The team card shows the running cost of the task: every step, review and part
+
 ## 0.81.0
 
 - **A calmer pane header.** Just the task, its folder and branch on the left, Keep and the ⋯ menu on the right. Challenge and Learn this thread moved to the top of ⋯, saved responses show as a small bookmark with a count, and the branch chip no longer shouts in colour

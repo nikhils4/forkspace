@@ -45,6 +45,8 @@ export function TeamCard({ branch }: { branch: Branch }) {
   const at = reached(t);
   const act = (action: 'approve' | 'stop' | 'resume', parallel = false) => send({ type: 'team', branchId: branch.id, action, parallel });
   const branches = useSelect((s) => s.branches);
+  const nodes = useSelect((s) => s.nodes);
+  const cost = teamCost(branch, branches, nodes);
   const parent = t.partOf ? branches[t.partOf.branchId] : undefined;
   const last = t.rounds.at(-1);
   const done = t.stage === 'done';
@@ -67,6 +69,11 @@ export function TeamCard({ branch }: { branch: Branch }) {
         <b>{NOW[t.stage]}</b>
         {t.stage === 'challenging' && last?.summary && <span className="tm-doing">{last.summary}</span>}
         <span className="spacer" />
+        {cost > 0 && (
+          <span className="tm-cost" title="What this task has cost so far: every team step, check review and part">
+            ${cost.toFixed(2)}
+          </span>
+        )}
         {t.stage === 'brief' && t.brief?.parts && branch.worktree && (
           <button className="tm-ghost" title="Each part is built in its own copy at the same time, checked on its own, then joined and checked together" onClick={() => act('approve', true)}>
             Build {t.brief.parts.length} parts at once
@@ -211,6 +218,17 @@ export function TeamCard({ branch }: { branch: Branch }) {
   );
 }
 
+/** Every team step on this thread and its parts, plus each adversary review. */
+function teamCost(branch: Branch, branches: Record<string, Branch>, nodes: Record<string, any>): number {
+  const ids = [branch.id, ...(branch.team?.brief?.parts ?? []).map((p) => p.branchId).filter((x): x is string => !!x)];
+  let sum = 0;
+  for (const id of ids) {
+    for (const n of Object.values(nodes)) if (n.kind === 'turn' && n.branchId === id && n.teamRole && n.costUsd) sum += n.costUsd;
+    for (const r of branches[id]?.team?.rounds ?? []) sum += r.costUsd ?? 0;
+  }
+  return sum;
+}
+
 function doneLine(t: TeamRun) {
   const r = t.rounds.at(-1);
   const ran = r?.checks.filter((c) => !c.skipped).length ?? 0;
@@ -218,7 +236,7 @@ function doneLine(t: TeamRun) {
   const parts = [`Finished in ${t.rounds.length} ${t.rounds.length === 1 ? 'round' : 'rounds'}.`];
   parts.push(ran ? `${ran} ${ran === 1 ? 'check passes' : 'checks pass'}.` : 'No checks were run.');
   if (skipped) parts.push(`${skipped} couldn't run.`);
-  parts.push('The adversary found nothing left to fix.');
+  parts.push(r?.verdict ? 'The adversary found nothing left to fix.' : (r?.summary ?? ''));
   return parts.join(' ');
 }
 
