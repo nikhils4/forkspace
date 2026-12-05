@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.84.2
+
+- **Changes is simpler.** No more Whole task and Last step switch. Changes shows every file the task changed, and that's it
+
 ## 0.84.1
 
 - **Changes no longer freeze on big tasks.** The window drew every line of every file at once, so a task with a lockfile or build output (tens of thousands of lines) locked the page on "Loading…". Now closed files draw nothing, big files show 400 lines at a time with Show more, lockfiles, minified files and build output start closed and are marked generated, and only the first few small files open. The diff draws in the background, so Close and Esc always work. 30,000 changed lines now open in about a quarter of a second
@@ -10,7 +14,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.84.0
 
-- **Changes open in a window.** Changes (or `]`) opens every changed file in a large window over a blurred workspace: the files on the left with their counts, the diffs on the right. Switch between the whole task and just the last step. Select any code to ask about it: the answer appears beside it and never joins the thread, and the question carries the file name. Or start a branch from it, or quote it in your reply. Line comments, Edited chips and the pull request panel work there too
+- **Changes open in a window.** Changes (or `]`) opens every changed file in a large window over a blurred workspace: the files on the left with their counts, the diffs on the right. Select any code to ask about it: the answer appears beside it and never joins the thread, and the question carries the file name. Or start a branch from it, or quote it in your reply. Line comments, Edited chips and the pull request panel work there too
 
 ## 0.83.0
 
