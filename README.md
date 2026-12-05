@@ -75,7 +75,7 @@ Every agent can call an **adversary**: a sub-agent whose only job is to break th
 
 ## Team mode
 
-Turn on **Team mode** for a project: click **Team off** in the status line, or use project settings. It's per project: every new task in that project, in any tab, runs as a team; tasks already started keep the way they began. Each new task then runs as a small team:
+**Team mode is per tab.** Flip **Solo / Team** in the box where you start a task: Team for a feature, Solo for a quick fix. Each tab's header shows a **Team** chip when it's on; click it to switch that tab or pick the reviewer (Sonnet, cheaper, or the builder's model, most thorough). Turn a solo tab to Team and your next message starts with a brief. Project settings set the default for new tabs. A Team task runs as a small team:
 
 1. **Understand.** The agent reads the code without changing anything and writes a brief: the goal, the approach, numbered checks that prove it's done, and what it will leave alone. It also lists plans, notes or CLAUDE.md lines that disagree with the code, because the code wins.
 2. **Approve.** You read the brief and press **Approve and build**, or reply with changes. This is the only stop.

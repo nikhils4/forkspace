@@ -3,7 +3,7 @@ import type { Board, Branch, TeamCheck, TeamFinding, TeamRound, TeamRule, TeamRu
 import { Icon } from './icons.tsx';
 import { openStep } from './saved.ts';
 import { send, useSelect } from './store.ts';
-import { Switch, timeAgo } from './ui.tsx';
+import { Segmented, Switch, timeAgo } from './ui.tsx';
 import './team.css';
 
 // The team card at the bottom of a Team mode thread: where the task stands, the brief you
@@ -452,12 +452,71 @@ export function TeamMemory({ board }: { board: Board }) {
   );
 }
 
-// ---------- Team mode, explained where you can see it ----------
+// ---------- Team mode per tab ----------
 
-const FLOW = ['Brief', 'You approve', 'Build', 'Checks and adversary', 'Done, or it asks you'];
+// The new-task box's Team switch. It starts at the project's default and goes back to it after
+// each new task, so a quick fix never ends up a team by accident.
+const nextTeam = new Map<string, boolean>();
+const nextSubs = new Set<() => void>();
+export const teamForNew = (b: Board) => nextTeam.get(b.id) ?? !!b.team;
+export function resetTeamForNew(boardId: string) {
+  nextTeam.delete(boardId);
+  nextSubs.forEach((f) => f());
+}
 
-/** What Team mode is, whether it's on for this project, and what this tab is. Opens from the status line and from a team thread's header. */
-export function TeamModePop({ board, branch, at, onClose, onSettings }: { board: Board; branch?: Branch; at: { x: number; y: number; above?: boolean }; onClose: () => void; onSettings?: () => void }) {
+/** The Team switch in the box where you start a new task. */
+export function TeamNewToggle({ board }: { board: Board }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((x) => x + 1);
+    nextSubs.add(f);
+    return () => void nextSubs.delete(f);
+  }, []);
+  const on = teamForNew(board);
+  return (
+    <button
+      type="button"
+      className={`tm-new ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      onClick={() => {
+        nextTeam.set(board.id, !on);
+        nextSubs.forEach((f) => f());
+      }}
+      title={on ? 'This task runs as a team: a brief for you to approve, then build, checks and a review. Click for a single agent instead' : 'A single agent, quick and cheap. Click to run this task as a team: brief, your approval, build, checks and a review'}
+    >
+      <Icon name="agents" size={12} />
+      {on ? 'Team' : 'Solo'}
+    </button>
+  );
+}
+
+/** In every tab's header: quiet when the tab is solo, a clear Team chip when it's on. Opens the tab's Team card. */
+export function TeamTabChip({ board, branch }: { board: Board; branch: Branch }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const on = !!branch.team || !!branch.teamNext;
+  return (
+    <>
+      <button
+        className={`px-team tmp-anchor ${on ? 'on' : 'off'}`}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt(at ? null : { x: r.left, y: r.bottom + 6 });
+        }}
+        title={on ? 'Team mode is on for this tab' : 'Single agent. Click to turn Team mode on for this tab'}
+        aria-label={on ? 'Team mode on for this tab' : 'Team mode off for this tab'}
+      >
+        <Icon name="agents" size={11} />
+        {on && <span>{branch.teamNext && !branch.team ? 'Team next' : 'Team'}</span>}
+      </button>
+      {at && <TeamModePop board={board} branch={branch} at={at} onClose={() => setAt(null)} onSettings={() => dispatchEvent(new CustomEvent('forkspace:board-settings', { detail: board.id }))} />}
+    </>
+  );
+}
+
+const FLOW = ['Brief', 'You approve', 'Build', 'Checks and review', 'Done, or it asks you'];
+
+/** One tab's Team mode: the switch, who reviews, and what it means. */
+export function TeamModePop({ board, branch, at, onClose, onSettings }: { board: Board; branch: Branch; at: { x: number; y: number; above?: boolean }; onClose: () => void; onSettings?: () => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     const down = (e: MouseEvent) => !(e.target as HTMLElement).closest?.('.tmp, .tmp-anchor') && onClose();
@@ -465,39 +524,50 @@ export function TeamModePop({ board, branch, at, onClose, onSettings }: { board:
     addEventListener('mousedown', down);
     return () => (removeEventListener('keydown', key), removeEventListener('mousedown', down));
   }, [onClose]);
-  const on = !!board.team;
+  const on = !!branch.team || !!branch.teamNext;
+  const busy = !!branch.team && BUSY.has(branch.team.stage);
   const style = { left: Math.max(8, Math.min(at.x, innerWidth - 348)), ...(at.above ? { bottom: innerHeight - at.y } : { top: at.y }) };
+  const flip = (v: boolean) => {
+    if (!v && busy && !confirm('The team is working on this. Turning Team mode off stops it and this tab carries on as a single agent. Turn it off?')) return;
+    send({ type: 'teamTab', branchId: branch.id, on: v });
+  };
   return (
-    <div className="tmp" style={style} role="dialog" aria-label="Team mode">
+    <div className="tmp" style={style} role="dialog" aria-label="Team mode for this tab">
       <div className="tmp-head">
         <b>Team mode</b>
-        <span className={`tm-chip ${on ? 'pass' : ''}`}>{on ? 'on' : 'off'}</span>
+        <span className="tm-dim">this tab</span>
         <span className="spacer" />
-        <Switch on={on} onChange={(v) => send({ type: 'updateBoard', id: board.id, patch: { team: v } })} />
+        <Switch on={on} onChange={flip} />
       </div>
-      <p>Each new task works like a small team: a plan first, your yes, then the build, checked by Forkspace and by a fresh reviewer.</p>
+      <p>
+        {branch.team
+          ? `On. ${NOW[branch.team.stage]}.`
+          : branch.teamNext
+            ? 'On. Your next message starts with a brief for you to approve.'
+            : 'Off. A single agent works on this tab: quick and cheap, best for small fixes.'}
+      </p>
       <ol className="tmp-flow">
         {FLOW.map((s) => (
           <li key={s}>{s}</li>
         ))}
       </ol>
-      <dl className="tmp-scope">
-        <dt>Applies to</dt>
-        <dd>
-          Every new task in <b>{board.name}</b>, in any tab. Other projects have their own switch.
-        </dd>
-        <dt>Already started</dt>
-        <dd>Keep working the way they began. Turning it on or off doesn't change them.</dd>
-        {branch && (
-          <>
-            <dt>This tab</dt>
-            <dd>{branch.team ? `A Team task. ${NOW[branch.team.stage]}.` : 'Started without Team mode, so it works as a single agent.'}</dd>
-          </>
-        )}
-      </dl>
+      <div className="tmp-row">
+        <span className="tm-dim">Reviewer</span>
+        <Segmented<'sonnet' | 'builder'>
+          value={branch.reviewer === 'builder' ? 'builder' : 'sonnet'}
+          onChange={(r) => send({ type: 'teamTab', branchId: branch.id, reviewer: r })}
+          options={[
+            { value: 'sonnet', label: 'Sonnet, cheaper' },
+            { value: 'builder', label: 'Builder’s model, thorough' },
+          ]}
+        />
+      </div>
+      <p className="tm-dim">
+        Use Team for features, a single agent for small fixes. New tabs in {board.name} start {board.team ? 'with Team on' : 'solo'}; the switch in the new task box picks for each one.
+      </p>
       {onSettings && (
         <button className="linkish" onClick={() => (onClose(), onSettings())}>
-          Checks, learned rules, notes sweep and pull request fixes are in project settings
+          Project defaults, checks, learned rules and the notes sweep
         </button>
       )}
     </div>

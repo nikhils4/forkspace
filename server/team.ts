@@ -81,7 +81,7 @@ export function teamNote(node: TurnNode, board: Board, branch: Branch) {
 }
 
 /** A new step on a team branch: which role it plays, and what that does to the team. */
-export function roleFor(board: Board, branch: Branch, parent: TurnNode | null, asked?: TurnNode['teamRole']): TurnNode['teamRole'] {
+export function roleFor(board: Board, branch: Branch, parent: TurnNode | null, asked?: TurnNode['teamRole'], team?: boolean): TurnNode['teamRole'] {
   // A part of a bigger brief, in its own new copy: it gets its own team with just its part.
   if (asked === 'build' && startingPart && !branch.team) {
     const { from, part } = startingPart;
@@ -91,7 +91,10 @@ export function roleFor(board: Board, branch: Branch, parent: TurnNode | null, a
     branch.purpose = part.title.slice(0, 60);
   }
   if (asked) return asked;
-  if (!parent && board.team) {
+  // A new tab with Team mode (your pick in the box, else the project's default), or a solo tab you
+  // switched to Team: this message starts with a brief.
+  if ((!parent && (team ?? board.team)) || (parent && branch.teamNext && !branch.team)) {
+    branch.teamNext = undefined;
     const now = Date.now();
     branch.team = { stage: 'understanding', rounds: [], maxRounds: MAX_ROUNDS, startedAt: now, updatedAt: now };
     return 'brief';
@@ -514,6 +517,7 @@ async function adversary(board: Board, branch: Branch, node: TurnNode, round: Te
     .filter(Boolean)
     .join('\n\n');
 
+  const thorough = branch.reviewer === 'builder';
   const canUseTool: CanUseTool = async (name, input) => {
     if (EDIT_TOOLS.includes(name)) return { behavior: 'deny', message: 'The adversary never edits files.' };
     if (check(name, input)) return { behavior: 'deny', message: 'Not allowed by Forkspace safety rules. Carry on without it.' };
@@ -533,9 +537,10 @@ async function adversary(board: Board, branch: Branch, node: TurnNode, round: Te
       systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${ADVERSARY_RULES}${rulesNote(board, 'adversary')}` },
       hooks: safetyHooks,
       outputFormat: { type: 'json_schema', schema: VERDICT_SCHEMA },
-      maxTurns: 30,
-      // Reviewing a diff against a brief doesn't need the builder's big model.
-      model: process.env.FORKSPACE_ADVERSARY_MODEL || 'sonnet',
+      // Big changes, or the thorough reviewer, get room to look at everything.
+      maxTurns: thorough || diff.length > 20_000 ? 60 : 30,
+      // Sonnet by default: cheaper, and reviewing a diff against a brief rarely needs more.
+      model: thorough ? board.model || undefined : process.env.FORKSPACE_ADVERSARY_MODEL || 'sonnet',
       ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
     },
   });
@@ -751,4 +756,57 @@ export function onPrRead(branch: Branch) {
     return;
   }
   void fixPr(branch.id, true).catch(() => {});
+}
+
+// ---------- per tab ----------
+
+/** Turn Team mode on or off for one tab, or pick who reviews it. */
+export async function teamTab(branchId: string, on?: boolean, reviewer?: 'sonnet' | 'builder') {
+  const branch = getBranch(branchId);
+  if (!branch) throw new Error('Task not found');
+  if (reviewer) branch.reviewer = reviewer === 'builder' ? 'builder' : undefined;
+  if (on === true && !branch.team) branch.teamNext = true;
+  if (on === false) {
+    branch.teamNext = undefined;
+    if (branch.team) {
+      if (!['done', 'stuck', 'stopped', 'paused', 'brief'].includes(branch.team.stage)) await teamAction(branchId, 'stop').catch(() => {});
+      branch.team = undefined;
+    }
+  }
+  save();
+  emitBranch(branch);
+}
+
+// ---------- the brief really is read only ----------
+
+/** Writing to a file with a shell redirect (but not 2>&1 or to /dev/null). */
+const REDIRECT = /(^|[^0-9&>])>>?\s*(?!&|\/dev\/null)[^\s|;&]/;
+
+/** Hooks for a brief step: Forkspace's safety rules, plus no edits and no shell writes. Hooks run in
+ * every permission mode (Full access skips canUseTool, never hooks). */
+export const briefHooks = {
+  PreToolUse: [
+    ...(safetyHooks.PreToolUse ?? []),
+    {
+      hooks: [
+        async (input: any) => {
+          const cmd = String(input?.tool_input?.command ?? '');
+          const writes = EDIT_TOOLS.includes(input?.tool_name) || (input?.tool_name === 'Bash' && (WRITES.test(cmd) || REDIRECT.test(cmd)));
+          return writes
+            ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'Team mode: this step only reads and writes a brief. Nothing changes until the person approves it.' } }
+            : {};
+        },
+      ],
+    },
+  ],
+};
+
+/** A step that continues a conversation doesn't get new system instructions, so a team step's
+ * instructions also go in front of its message: a brief in a tab that was solo until now, and the
+ * build that follows your approval. */
+export function teamPrefix(node: TurnNode, board: Board, branch: Branch, parent: TurnNode | null) {
+  if (!parent || !node.teamRole) return '';
+  if (node.teamRole === 'brief') return `[Forkspace instructions for this step]${BRIEF_NOTE}${rulesNote(board, 'builder')}\n\n[The person's message]\n`;
+  if (node.teamRole === 'build' && branch.team?.brief) return `[Forkspace instructions for this step]${buildNote(board, branch)}${rulesNote(board, 'builder')}\n\n[The person's message]\n`;
+  return '';
 }

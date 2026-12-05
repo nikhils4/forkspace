@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.83.0
+
+- **Team mode per tab.** The box where you start a task has a Team / Solo switch: Team for a feature, Solo for a quick fix. It starts at the project's default and goes back to it after each task, so a small fix never turns into a team by accident. Each tab's header shows a Team chip when it's on and a quiet icon when it's not; click it to switch that tab. Turn a solo tab to Team and your next message starts with a brief
+- **Pick the reviewer per tab.** Sonnet (cheaper, the default) or the builder's own model (most thorough), from the tab's Team card. Big changes and the thorough reviewer get room for twice as many steps
+- **Briefs really change nothing.** A brief step could still edit files through the shell. Now edits, shell writes and redirects to files are refused until you approve, in every permission mode, and a brief in a tab that was solo until then gets the full brief instructions
+- The status line's Team button is gone: the switch lives in the new task box and on each tab. Project settings now set the default for new tabs
+
 ## 0.82.0
 
 - **Team mode costs much less.** The adversary now reviews on Sonnet instead of the builder's model. When Forkspace's own checks fail, the work goes straight back to the builder without a review, since there's nothing to review yet. Parts built at once get their checks run but no review of their own; the whole task gets one review after the join, and a clean join needs no extra agent step. The same two-part task went from about $6.40 to $2.51 with every check still proven. Set FORKSPACE_ADVERSARY_MODEL to use another model

@@ -13,7 +13,7 @@ import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { ROOT } from './updater.ts';
 import { CUSTOM_CSS } from './look.ts';
 import fs from 'node:fs';
-import { afterTurn, readOnlyStep, roleFor, teamNote } from './team.ts';
+import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } from './team.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -139,7 +139,7 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole']): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -149,7 +149,7 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   if (parent && !parent.sessionId) throw new Error('That turn never started a session, so it cannot be continued.');
 
   const branch = await pickBranch(board, parent ?? null, fork);
-  const teamRole = roleFor(board, branch, parent ?? null, role);
+  const teamRole = roleFor(board, branch, parent ?? null, role, team);
   const node: TurnNode = {
     kind: 'turn',
     ...(teamRole ? { teamRole } : {}),
@@ -209,7 +209,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (node.baseCommit) node.snap = true;
   }
 
-  let promptText = node.prompt;
+  let promptText = teamPrefix(node, board, branch, parent) + node.prompt;
   if (parent?.sessionId) {
     ensureSessionAt(parent.sessionId, branch.cwd);
     const parentCwd = getBranch(parent.branchId)?.cwd;
@@ -217,7 +217,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       promptText =
         `[Forkspace: this conversation was forked into a separate copy of the project. ` +
         `Your working directory is now ${branch.cwd}. Earlier messages may mention ${parentCwd}; ` +
-        `use the new path for all reads and edits.]\n\n${node.prompt}`;
+        `use the new path for all reads and edits.]\n\n${promptText}`;
   }
 
   // Attachments: small images go in as images; everything else as a path Claude reads.
@@ -299,7 +299,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
       systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) },
-      hooks: safetyHooks,
+      hooks: readOnlyStep(node) ? briefHooks : safetyHooks,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
       // A one-line "what it's doing" for each sub-agent, shown live in Forkspace.

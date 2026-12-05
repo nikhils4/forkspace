@@ -22,7 +22,7 @@ import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, open
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint } from './runner.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
-import { fixPr, onPrRead, recoverTeams, teamAction } from './team.ts';
+import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, isRunning, pruneBranches, queueMessage, runQueued, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, dropAside } from './asides.ts';
@@ -538,7 +538,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         queueMessage(parent, prompt, goodPos(msg.position) ? msg.position : { x: parent.position.x, y: parent.position.y + 300 }, attachments);
         return { id: parent.id, queued: true };
       }
-      const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork);
+      const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined);
       return { id: node.id };
     }
     case 'stop':
@@ -552,6 +552,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return;
     case 'sweep':
       await sweepAction(msg.boardId, msg.action);
+      return;
+    case 'teamTab':
+      await teamTab(msg.branchId, msg.on, msg.reviewer);
       return;
     case 'prFix':
       await fixPr(msg.branchId);

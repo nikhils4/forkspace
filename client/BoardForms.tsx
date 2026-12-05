@@ -284,8 +284,8 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
           </div>
           <div className="setting-row">
             <div className="setting-text">
-              <b>Team mode</b>
-              <span>Each new task: the agent writes a brief with the checks that prove it's done, you approve it, it builds, Forkspace runs your checks, and a fresh adversary reviews the work. Up to 3 rounds of fixes, then it's yours.</span>
+              <b>New tabs start with Team mode</b>
+              <span>The default for new tasks. Flip it per task with the Team switch in the new task box, or per tab from its header. A team writes a brief you approve, builds, runs your checks and gets a fresh review. Up to 3 rounds of fixes.</span>
             </div>
             <Switch on={!!board.team} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { team: on } })} />
           </div>

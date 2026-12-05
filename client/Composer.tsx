@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { TeamNewToggle } from './Team.tsx';
 import { MicButton, stopDictation } from './Mic.tsx';
 import type { Attachment, Board, TurnNode } from '../shared/types.ts';
 import { AttachButton, AttachChips, useAttach } from './Attach.tsx';
@@ -181,6 +182,7 @@ export function Composer({
                 <Icon name="plus" size={12} /> New thread
               </span>
               <span className="target-text faint">{board.name}</span>
+              <TeamNewToggle board={board} />
             </>
           )}
         </div>

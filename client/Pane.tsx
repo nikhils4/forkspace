@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { TeamCard, TeamModePop } from './Team.tsx';
+import { TeamCard, TeamTabChip } from './Team.tsx';
 import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
@@ -533,7 +533,6 @@ export function AgentPane({
   const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
-  const [teamPop, setTeamPop] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -745,19 +744,7 @@ export function AgentPane({
               {branches[tip.branchId]?.purpose || 'branch'}
             </span>
           )}
-          {branches[tip.branchId]?.team && board && (
-            <button
-              className="px-team tmp-anchor"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setTeamPop(teamPop ? null : { x: r.left, y: r.bottom + 6 });
-              }}
-              title="This is a Team mode task. Click for what that means"
-            >
-              <Icon name="agents" size={11} />
-              Team
-            </button>
-          )}
+          {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
           <span className="spacer" />
           {held && (
             <button className="px-held" onClick={onUnhold} title="This pane is held here while other work runs beside it. Click to follow the latest again.">
@@ -858,9 +845,6 @@ export function AgentPane({
           />
         )}
         {tagging && board && <TagPicker board={board} root={root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
-        {teamPop && board && (
-          <TeamModePop board={board} branch={branches[tip.branchId]} at={teamPop} onClose={() => setTeamPop(null)} onSettings={() => dispatchEvent(new CustomEvent('forkspace:board-settings', { detail: board.id }))} />
-        )}
         {keeping && <KeepSheet root={root} tip={tip} start={keeping} onClose={() => setKeeping(null)} onAsk={(p) => onAsk(tip.id, p)} />}
       </section>
     </TaskShell>

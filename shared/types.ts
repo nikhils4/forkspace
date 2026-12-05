@@ -22,7 +22,7 @@ export interface Board {
   subagents?: CustomSubagent[];
   /** Every change gets an adversary sub-agent that tries to break it before the agent reports back. */
   challenge?: boolean;
-  /** Team mode: every new task goes understand → your approval → build → checks → adversary rounds → evidence. */
+  /** Team mode for new tabs: they start with it on (you can still flip it per tab). */
   team?: boolean;
   /** Commands Forkspace runs itself after each build (blank: found from package.json, Cargo.toml, go.mod). */
   checks?: string[];
@@ -108,6 +108,10 @@ export interface Branch {
   purpose?: string;
   /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
   team?: TeamRun;
+  /** You turned Team mode on for this tab: your next message starts with a brief. */
+  teamNext?: boolean;
+  /** Who reviews this tab's Team work: Sonnet (cheaper, the default) or the builder's own model (most thorough). */
+  reviewer?: 'sonnet' | 'builder';
 }
 
 export type TeamStage = 'understanding' | 'brief' | 'building' | 'proving' | 'challenging' | 'fixing' | 'done' | 'stuck' | 'paused' | 'stopped';
@@ -678,7 +682,8 @@ export type ClientMsg =
   | { type: 'deleteBoard'; id: string }
   /** Start fresh: remove every step, note and worktree but keep the board and its settings. */
   | { type: 'clearBoard'; id: string }
-  | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean }
+  | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean }
+  | { type: 'teamTab'; branchId: string; on?: boolean; reviewer?: 'sonnet' | 'builder' }
   | { type: 'stop'; nodeId: string }
   /** Drop one message waiting on a working step. */
   | { type: 'unqueue'; reqId: string; nodeId: string; id: string }

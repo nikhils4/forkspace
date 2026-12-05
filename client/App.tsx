@@ -1,4 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react';
+import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
 import { WalkSheet } from './Walkthrough.tsx';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -373,7 +374,9 @@ function Shell() {
     const { position, moves } = placement(store.nodes, board.id, parentId, { x: 0, y: 0 });
     try {
       if (moves.length) send({ type: 'move', moves });
-      const { id, queued } = await request<{ id: string; queued?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork });
+      const team = parentId ? undefined : teamForNew(board);
+      const { id, queued } = await request<{ id: string; queued?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team });
+      if (!parentId) resetTeamForNew(board.id);
       // Sent to a step that's still working: it waits on that card and runs next.
       if (queued) return toast('Queued. It runs as the next step when this one finishes.'), true;
       setTargetId(id);
