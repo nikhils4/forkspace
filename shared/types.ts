@@ -61,9 +61,19 @@ export interface Board {
 export interface Todo {
   id: string;
   text: string;
+  /** Kept in step with status (status 'done'), for older versions that only know this. */
   done?: boolean;
+  /** Missing on items made before statuses: done ? 'done' : 'todo'. */
+  status?: TodoStatus;
+  priority?: TodoPriority;
   at: number;
 }
+
+/** In the order the list shows them. */
+export const TODO_STATUSES = ['doing', 'todo', 'backlog', 'done'] as const;
+export type TodoStatus = (typeof TODO_STATUSES)[number];
+/** 1 urgent, 2 high, 3 medium, 4 low; none when missing. */
+export type TodoPriority = 1 | 2 | 3 | 4;
 
 export interface TaskTag {
   id: string;

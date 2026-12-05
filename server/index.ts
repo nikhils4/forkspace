@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nanoid } from 'nanoid';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { EFFORT_LEVELS, TAG_COLORS, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode } from '../shared/types.ts';
+import { EFFORT_LEVELS, TAG_COLORS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode } from '../shared/types.ts';
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
@@ -492,7 +492,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         board.todos = p.todos
           .filter((t: any) => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text.trim() && !seen.has(t.id) && seen.add(t.id))
           .slice(0, 500)
-          .map((t: any) => ({ id: t.id.slice(0, 24), text: t.text.slice(0, 4000), done: t.done === true || undefined, at: Number(t.at) || Date.now() }));
+          .map((t: any) => {
+            const status = TODO_STATUSES.includes(t.status) ? t.status : t.done === true ? 'done' : undefined;
+            const priority = [1, 2, 3, 4].includes(t.priority) ? t.priority : undefined;
+            return { id: t.id.slice(0, 24), text: t.text.slice(0, 4000), done: status ? status === 'done' || undefined : t.done === true || undefined, status, priority, at: Number(t.at) || Date.now() };
+          });
       }
       if (Array.isArray(p.links))
         board.links = p.links

@@ -21,7 +21,7 @@ import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
-import { TodoPanel } from './Todos.tsx';
+import { openTodos, TodoPanel } from './Todos.tsx';
 import { AgentPane } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
@@ -724,7 +724,7 @@ function Shell() {
           learnOn={learnOpen}
           onLearn={() => setLearnOpenRaw(!learnOpen)}
           todoOn={todoOpen}
-          todoCount={(board?.todos ?? []).filter((t) => !t.done).length}
+          todoCount={openTodos(board?.todos).length}
           onTodo={() => setTodoOpen(!todoOpen)}
           onSplit={split}
           canSplit={!!reading}

@@ -63,6 +63,8 @@ For git repos, each branch works in its own git worktree under `~/.forkspace/wor
 
 **Changes** (or `]`) opens every file the task changed in a window. Select any code to ask about it, branch from it or quote it in your reply. Comment on lines and send your comments to the agent as one review.
 
+**To-do** is your own list for the project, beside the threads; agents never see it. Each item has a status (In progress, To do, Backlog, Done) and a priority (Urgent, High, Medium, Low). Group the list by either, drag items to reorder them or to move them between groups, and click the icons to change them. With a row focused: 0 to 4 sets the priority, x marks it done, Alt+↑/↓ moves it, Enter edits it.
+
 ## Work in parallel without losing your place
 
 Reading something and want the agent to go on with something else? Pick **Work on this in parallel…** in the pane's ⋯ menu. What you send starts a new branch in a pane beside; your pane stays held at the step you were reading until you click **follow latest**.
