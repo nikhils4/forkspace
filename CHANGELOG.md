@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.84.3
+
+- **Changes shows only this thread's work.** It could list thousands of files: everything since the thread began, including commits pulled or made meanwhile, edits from other threads in the same folder, and the thread it was forked from. Now it shows only the files this thread's own steps changed (and its Team parts)
+
 ## 0.84.2
 
 - **Changes is simpler.** No more Whole task and Last step switch. Changes shows every file the task changed, and that's it
