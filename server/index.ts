@@ -22,6 +22,7 @@ import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, open
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint } from './runner.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
+import { recoverTeams, teamAction } from './team.ts';
 import { answer, isRunning, pruneBranches, queueMessage, runQueued, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
@@ -360,6 +361,7 @@ setTeacherEmit(broadcast);
 setWalkEmit(broadcast);
 setPrEmit(broadcast);
 startPrWatch();
+recoverTeams();
 setActivityHook((node, final) => {
   if (!final) return;
   lessonAfterStep(node);
@@ -456,6 +458,12 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('model' in p) board.model = typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : undefined;
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
       if ('challenge' in p) board.challenge = p.challenge === true || undefined;
+      if ('team' in p) board.team = p.team === true || undefined;
+      if ('checks' in p)
+        board.checks = Array.isArray(p.checks)
+          ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)
+          : undefined;
+      if (board.checks && !board.checks.length) board.checks = undefined;
       if (Array.isArray(p.subagents))
         board.subagents = (p.subagents as any[])
           .filter((a) => a && typeof a.name === 'string' && /^[a-z0-9][a-z0-9-]{0,31}$/.test(a.name) && a.name !== 'adversary')
@@ -530,6 +538,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'stop':
       stop(msg.nodeId);
+      return;
+    case 'team':
+      await teamAction(msg.branchId, msg.action);
       return;
     case 'unqueue': {
       const n = getTurn(msg.nodeId);

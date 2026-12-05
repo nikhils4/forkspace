@@ -22,6 +22,10 @@ export interface Board {
   subagents?: CustomSubagent[];
   /** Every change gets an adversary sub-agent that tries to break it before the agent reports back. */
   challenge?: boolean;
+  /** Team mode: every new task goes understand → your approval → build → checks → adversary rounds → evidence. */
+  team?: boolean;
+  /** Commands Forkspace runs itself after each build (blank: found from package.json, Cargo.toml, go.mod). */
+  checks?: string[];
   name: string;
   /** Folder the agents work in. */
   cwd: string;
@@ -96,6 +100,79 @@ export interface Branch {
   pr?: PrInfo;
   /** What this branch is for, in a few words (shown on the thread's map). */
   purpose?: string;
+  /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
+  team?: TeamRun;
+}
+
+export type TeamStage = 'understanding' | 'brief' | 'building' | 'proving' | 'challenging' | 'fixing' | 'done' | 'stuck' | 'paused' | 'stopped';
+
+/** What the agent will build, and the checks that say it's done. You approve this once. */
+export interface TeamBrief {
+  goal: string;
+  approach: string[];
+  /** Numbered checks: each one has to be shown true before the work counts as done. */
+  checks: { id: string; text: string; how: string }[];
+  outOfScope: string[];
+  /** Plans, notes or CLAUDE.md lines that disagree with the code (the code wins). */
+  stale: { file: string; says: string; actual: string }[];
+  questions: string[];
+}
+
+export interface TeamCheck {
+  cmd: string;
+  ok: boolean;
+  /** Not run, and why (no dependencies installed, say). */
+  skipped?: string;
+  /** The end of its output. */
+  tail: string;
+  ms: number;
+}
+
+export interface TeamFinding {
+  what: string;
+  where?: string;
+  trigger?: string;
+  sure: 'certain' | 'likely' | 'possible';
+  severity: 'high' | 'medium' | 'low';
+  /** About this change and its brief (else set aside, so the work doesn't drift). */
+  inScope: boolean;
+}
+
+/** One build or fix, then Forkspace's own checks, then a fresh adversary. */
+export interface TeamRound {
+  n: number;
+  nodeId: string;
+  checks: TeamCheck[];
+  verdict?: 'ship' | 'fix' | 'rethink';
+  /** What has to be fixed. */
+  findings: TeamFinding[];
+  /** Raised, but outside the brief or only a guess: shown, never sent back. */
+  setAside: TeamFinding[];
+  summary?: string;
+  busy?: 'checks' | 'adversary';
+  error?: string;
+  costUsd?: number;
+}
+
+export interface TeamEvidence {
+  id: string;
+  status: 'pass' | 'fail' | 'unsure';
+  proof: string;
+}
+
+export interface TeamRun {
+  stage: TeamStage;
+  brief?: TeamBrief;
+  /** Where the build started: the adversary reads everything since. */
+  startCommit?: string;
+  rounds: TeamRound[];
+  maxRounds: number;
+  /** The builder's proof for each check in the brief. */
+  evidence?: TeamEvidence[];
+  /** Why it stopped or needs you, in a line. */
+  note?: string;
+  startedAt: number;
+  updatedAt: number;
 }
 
 /** Something on a pull request that still needs doing. */
@@ -393,6 +470,8 @@ export interface MapAnswer {
 
 export interface TurnNode {
   kind: 'turn';
+  /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
+  teamRole?: 'brief' | 'build' | 'fix';
   /** Your comments on this card. */
   comments?: CardComment[];
   /** Quick side questions about this card's answer. */
@@ -508,7 +587,9 @@ export type ClientMsg =
   | { type: 'walkBuild'; reqId: string; branchId: string }
   | { type: 'walkDelete'; reqId: string; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'team' | 'checks' | 'subagents' | 'todos'>> }
+  /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
+  | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume' }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */

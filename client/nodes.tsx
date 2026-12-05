@@ -174,10 +174,13 @@ export function CodeBlock({ code, className = 'code', lang = '' }: { code: strin
   );
 }
 
+/** Team mode's brief and evidence blocks are for Forkspace: they show as the team card instead. */
+const hideTeamBlocks = (text: string) => (text.includes('```forkspace-') ? text.replace(/```forkspace-(brief|evidence)[\s\S]*?(```|$)/g, '').trimEnd() : text);
+
 export function Md({ text, partial }: { text: string; partial?: boolean }) {
   return (
     <div className={`md ${partial ? 'partial' : ''}`}>
-      <Markdown text={text} code={(code, lang, key) => <CodeBlock key={key} code={code} lang={lang} />} />
+      <Markdown text={hideTeamBlocks(text)} code={(code, lang, key) => <CodeBlock key={key} code={code} lang={lang} />} />
     </div>
   );
 }

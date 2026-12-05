@@ -73,6 +73,19 @@ Every agent can call an **adversary**: a sub-agent whose only job is to break th
 
 **Make your own** from **Sub-agents…** in a project's or pane's ⋯ menu: a name, when to use it, what it should do, and whether it may change files.
 
+## Team mode
+
+Turn on **Team mode** for a project (project settings, or a pane's ⋯ menu). Each new task then runs as a small team:
+
+1. **Understand.** The agent reads the code without changing anything and writes a brief: the goal, the approach, numbered checks that prove it's done, and what it will leave alone. It also lists plans, notes or CLAUDE.md lines that disagree with the code, because the code wins.
+2. **Approve.** You read the brief and press **Approve and build**, or reply with changes. This is the only stop.
+3. **Build.** The same agent builds exactly the brief.
+4. **Check.** Forkspace runs your project's checks itself: typecheck, lint and test from package.json, cargo check or go vet, or commands you set.
+5. **Challenge.** A fresh adversary that never saw the build reads only the brief and the diff, tries every check in the brief itself, and returns a verdict with proof for each. Findings outside the brief, minor ones and guesses are set aside, so the work doesn't drift.
+6. **Fix or finish.** Failing checks and real findings go back as the next step. After 3 rounds that still don't settle, it stops and asks you. When it's clean you get the evidence: each check with its proof, every round and what was set aside.
+
+Step in any time by replying. The team waits, and **Carry on** has it check again.
+
 ## Learn: a teacher for your codebase
 
 Each project has a teacher. It reads the real code (it can't change anything) and explains it in plain words: how a part works here, what part of the business it serves and how it connects to the rest, with links to the lines.

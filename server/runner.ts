@@ -13,6 +13,7 @@ import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { ROOT } from './updater.ts';
 import { CUSTOM_CSS } from './look.ts';
 import fs from 'node:fs';
+import { afterTurn, readOnlyStep, roleFor, teamNote } from './team.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -82,6 +83,8 @@ export const setActivityHook = (fn: Activity) => (activityFn = fn);
 type Notify = (node: TurnNode, kind: 'waiting' | 'finished') => void;
 let notifyFn: Notify = () => {};
 export const setNotifier = (fn: Notify) => (notifyFn = fn);
+export const notifyNode: Notify = (node, kind) => notifyFn(node, kind);
+export const emitBranch = (branch: Branch) => emit({ type: 'branch', branch });
 
 // ---- throttled node broadcast ----
 const dirty = new Set<string>();
@@ -134,7 +137,7 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole']): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -144,8 +147,10 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   if (parent && !parent.sessionId) throw new Error('That turn never started a session, so it cannot be continued.');
 
   const branch = await pickBranch(board, parent ?? null, fork);
+  const teamRole = roleFor(board, branch, parent ?? null, role);
   const node: TurnNode = {
     kind: 'turn',
+    ...(teamRole ? { teamRole } : {}),
     id: nanoid(10),
     boardId,
     parentId,
@@ -285,11 +290,13 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       ...(parent?.resumeAt ? { resumeSessionAt: parent.resumeAt } : {}),
       abortController: r.abort,
       permissionMode: board.permissionMode,
+      // Team mode's first step only reads and writes a brief.
+      ...(readOnlyStep(node) ? { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'] } : {}),
       allowDangerouslySkipPermissions: board.permissionMode === 'bypassPermissions',
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge ? CHALLENGE_NOTE : '') },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) },
       hooks: safetyHooks,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -352,10 +359,12 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     // You sent more while it worked: that goes next, in the same thread, without waiting for you.
     // (Stopped or failed: the messages stay on the card until you send or drop them.)
     const goesOn = node.status === 'done' && !!node.queued?.length;
-    if ((node.status === 'done' && !goesOn) || node.status === 'error') notifyFn(node, 'finished');
+    // Team steps say so themselves once the team has decided what happens next.
+    if (!node.teamRole && ((node.status === 'done' && !goesOn) || node.status === 'error')) notifyFn(node, 'finished');
     // Every finished step counts for the thread's notes, stopped or failed ones too.
     activityFn(node, true);
     if (goesOn) runQueued(node).catch(() => {});
+    else if (node.teamRole) afterTurn(node);
   }
 }
 

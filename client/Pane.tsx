@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { TeamCard } from './Team.tsx';
 import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
@@ -685,6 +686,15 @@ export function AgentPane({
             hint: board.challenge ? 'on' : undefined,
             onClick: () => send({ type: 'updateBoard', id: board.id, patch: { challenge: !board.challenge } }),
           },
+          {
+            label: board.team ? 'Turn off Team mode' : 'Team mode for new tasks',
+            icon: 'agents' as const,
+            hint: board.team ? 'on' : undefined,
+            onClick: () => {
+              send({ type: 'updateBoard', id: board.id, patch: { team: !board.team } });
+              toast(board.team ? 'Team mode is off.' : 'Team mode is on. New tasks start with a brief for you to approve.');
+            },
+          },
         ]
       : []),
     ...(board
@@ -813,6 +823,7 @@ export function AgentPane({
                 onGo={(id) => setTipId(tipFrom(nodes, id).id)}
               />
             ))}
+            {branches[tip.branchId]?.team && <TeamCard branch={branches[tip.branchId]!} />}
           </div>
           <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p, atts) => onAsk(nodeId, p, true, atts)} />
         </div>

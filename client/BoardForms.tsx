@@ -223,7 +223,8 @@ export function NewBoard({ onClose, onCreated }: { onClose: () => void; onCreate
 export function BoardSettings({ board, onClose }: { board: Board; onClose: () => void }) {
   const [name, setName] = useState(board.name);
   const [preview, setPreview] = useState(board.previewUrl ?? '');
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'learn' | 'previewUrl'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -280,7 +281,33 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             </div>
             <Switch on={!!board.challenge} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { challenge: on } })} />
           </div>
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Team mode</b>
+              <span>Each new task: the agent writes a brief with the checks that prove it's done, you approve it, it builds, Forkspace runs your checks, and a fresh adversary reviews the work. Up to 3 rounds of fixes, then it's yours.</span>
+            </div>
+            <Switch on={!!board.team} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { team: on } })} />
+          </div>
         </div>
+        {board.team && (
+          <label className="field">
+            <span className="field-label">Checks Forkspace runs</span>
+            <textarea
+              rows={3}
+              value={checks}
+              placeholder={'One command per line, like\nnpm run typecheck\nnpm test'}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setChecks(e.target.value)}
+              onBlur={() => {
+                const list = checks.split('\n').map((c) => c.trim()).filter(Boolean);
+                if (list.join('\n') !== (board.checks ?? []).join('\n')) update({ checks: list });
+              }}
+            />
+            <span className="field-hint">Leave empty and Forkspace finds them: typecheck, lint and test in package.json, cargo check, go vet.</span>
+          </label>
+        )}
         <label className="field">
           <span className="field-label">Your app's address</span>
           <input

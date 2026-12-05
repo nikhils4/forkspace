@@ -47,6 +47,9 @@ const at = (t: TurnNode) => t.finishedAt ?? t.createdAt;
 export function branchStage(turns: TurnNode[], branch: Branch | undefined, ready: Set<string>, completed = false): Stage {
   if (turns.some((t) => t.status === 'waiting')) return 'needs';
   if (turns.some((t) => t.status === 'running')) return 'working';
+  const team = branch?.team?.stage;
+  if (team === 'brief' || team === 'stuck' || team === 'paused') return 'needs';
+  if (team === 'proving' || team === 'challenging') return 'working';
   const last = turns[turns.length - 1];
   const pr = prStage(branch?.pr);
   if (pr && pr !== 'review') return pr;
