@@ -7,6 +7,7 @@ import { useReady } from './review.ts';
 import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
 import { send, toast, useStore } from './store.ts';
 import { ask, timeAgo, useTick } from './ui.tsx';
+import { TeamModePop } from './Team.tsx';
 import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
@@ -584,6 +585,7 @@ export function Dock({
     const r = e.currentTarget.getBoundingClientRect();
     setMenu({ x: r.left, y: r.top - 6, items });
   };
+  const [teamPop, setTeamPop] = useState<{ x: number; y: number; above?: boolean } | null>(null);
   const agentItems = (): MenuItem[] => agents.map((t) => ({ label: rootOf(nodes, t.id)?.title || t.prompt, icon: (t.status === 'waiting' ? 'bell' : 'spark') as IconName, hint: t.status === 'waiting' ? 'Needs you' : 'Working', onClick: () => onAgent(t) }));
   return (
     <footer className="dock">
@@ -609,6 +611,19 @@ export function Dock({
           <Icon name="shield" size={12} /> Full access
         </button>
       )}
+      {board && (
+        <button
+          className={`dock-btn dock-team tmp-anchor ${board.team ? 'on' : ''}`}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setTeamPop(teamPop ? null : { x: r.left, y: r.top - 8, above: true });
+          }}
+          title="Team mode: what it is and whether it's on for this project"
+        >
+          <Icon name="agents" size={12} /> Team {board.team ? 'on' : 'off'}
+        </button>
+      )}
+      {board && teamPop && <TeamModePop board={board} at={teamPop} onClose={() => setTeamPop(null)} onSettings={onBoardSettings} />}
       <span className="dock-dot">·</span>
       <DockStates onPick={onPick} />
       <span className="spacer" />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Board, Branch, TeamCheck, TeamFinding, TeamRound, TeamRule, TeamRun, TeamStage } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { openStep } from './saved.ts';
@@ -430,6 +430,58 @@ export function TeamMemory({ board }: { board: Board }) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------- Team mode, explained where you can see it ----------
+
+const FLOW = ['Brief', 'You approve', 'Build', 'Checks and adversary', 'Done, or it asks you'];
+
+/** What Team mode is, whether it's on for this project, and what this tab is. Opens from the status line and from a team thread's header. */
+export function TeamModePop({ board, branch, at, onClose, onSettings }: { board: Board; branch?: Branch; at: { x: number; y: number; above?: boolean }; onClose: () => void; onSettings?: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const down = (e: MouseEvent) => !(e.target as HTMLElement).closest?.('.tmp, .tmp-anchor') && onClose();
+    addEventListener('keydown', key);
+    addEventListener('mousedown', down);
+    return () => (removeEventListener('keydown', key), removeEventListener('mousedown', down));
+  }, [onClose]);
+  const on = !!board.team;
+  const style = { left: Math.max(8, Math.min(at.x, innerWidth - 348)), ...(at.above ? { bottom: innerHeight - at.y } : { top: at.y }) };
+  return (
+    <div className="tmp" style={style} role="dialog" aria-label="Team mode">
+      <div className="tmp-head">
+        <b>Team mode</b>
+        <span className={`tm-chip ${on ? 'pass' : ''}`}>{on ? 'on' : 'off'}</span>
+        <span className="spacer" />
+        <Switch on={on} onChange={(v) => send({ type: 'updateBoard', id: board.id, patch: { team: v } })} />
+      </div>
+      <p>Each new task works like a small team: a plan first, your yes, then the build, checked by Forkspace and by a fresh reviewer.</p>
+      <ol className="tmp-flow">
+        {FLOW.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <dl className="tmp-scope">
+        <dt>Applies to</dt>
+        <dd>
+          Every new task in <b>{board.name}</b>, in any tab. Other projects have their own switch.
+        </dd>
+        <dt>Already started</dt>
+        <dd>Keep working the way they began. Turning it on or off doesn't change them.</dd>
+        {branch && (
+          <>
+            <dt>This tab</dt>
+            <dd>{branch.team ? `A Team task. ${NOW[branch.team.stage]}.` : 'Started without Team mode, so it works as a single agent.'}</dd>
+          </>
+        )}
+      </dl>
+      {onSettings && (
+        <button className="linkish" onClick={() => (onClose(), onSettings())}>
+          Checks, learned rules, notes sweep and pull request fixes are in project settings
+        </button>
+      )}
     </div>
   );
 }

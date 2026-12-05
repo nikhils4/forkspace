@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { TeamCard } from './Team.tsx';
+import { TeamCard, TeamModePop } from './Team.tsx';
 import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
@@ -19,7 +19,7 @@ import { TagPicker } from './Tags.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
-import { LearnButton, openWalk } from './Walkthrough.tsx';
+import { openWalk } from './Walkthrough.tsx';
 import { PaneAsk } from './SideAsk.tsx';
 import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 
@@ -533,6 +533,7 @@ export function AgentPane({
   const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
+  const [teamPop, setTeamPop] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -676,31 +677,25 @@ export function AgentPane({
     setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
   };
   const items: MenuItem[] = [
-    { label: 'Work on this in parallel…', icon: 'split', hint: 'opens beside', onClick: () => startParallel(tip) },
+    ...(!live && tip.sessionId ? [{ label: 'Challenge this work', icon: 'swords' as const, hint: 'adversary', onClick: () => (onFocus(tip.id), composerInsert(CHALLENGE, box.current)) }] : []),
+    { label: 'Learn this thread', icon: 'cap', hint: 'walkthrough', onClick: () => openWalk(tip.branchId) },
+    'sep',
+    { label: 'Work in parallel', icon: 'split', hint: 'beside', onClick: () => startParallel(tip) },
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
     ...(board
       ? [
           {
             label: board.challenge ? 'Stop challenging every change' : 'Challenge every change',
             icon: 'swords' as const,
-            hint: board.challenge ? 'on' : undefined,
+            hint: board.challenge ? 'on' : 'project',
             onClick: () => send({ type: 'updateBoard', id: board.id, patch: { challenge: !board.challenge } }),
-          },
-          {
-            label: board.team ? 'Turn off Team mode' : 'Team mode for new tasks',
-            icon: 'agents' as const,
-            hint: board.team ? 'on' : undefined,
-            onClick: () => {
-              send({ type: 'updateBoard', id: board.id, patch: { team: !board.team } });
-              toast(board.team ? 'Team mode is off.' : 'Team mode is on. New tasks start with a brief for you to approve.');
-            },
           },
         ]
       : []),
     ...(board
       ? [
           'sep' as const,
-          ...[{ name: 'adversary' }, ...(board.subagents ?? [])].map((a) => ({
+          ...(board.subagents ?? []).map((a) => ({
             label: `Ask ${a.name}…`,
             icon: (a.name === 'adversary' ? 'swords' : 'agents') as 'swords' | 'agents',
             onClick: () => {
@@ -712,7 +707,6 @@ export function AgentPane({
           'sep' as const,
         ]
       : []),
-    { label: 'Learn this thread in depth…', icon: 'cap', hint: 'walkthrough', onClick: () => openWalk(tip.branchId) },
     { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: menu?.x ?? 300, y: menu?.y ?? 80 }) },
     { label: 'Copy what you asked first', icon: 'copy', onClick: () => navigator.clipboard?.writeText(root.prompt).then(() => toast('Copied')) },
     ...(branchCount > 1
@@ -751,6 +745,19 @@ export function AgentPane({
               {branches[tip.branchId]?.purpose || 'branch'}
             </span>
           )}
+          {branches[tip.branchId]?.team && board && (
+            <button
+              className="px-team tmp-anchor"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setTeamPop(teamPop ? null : { x: r.left, y: r.bottom + 6 });
+              }}
+              title="This is a Team mode task. Click for what that means"
+            >
+              <Icon name="agents" size={11} />
+              Team
+            </button>
+          )}
           <span className="spacer" />
           {held && (
             <button className="px-held" onClick={onUnhold} title="This pane is held here while other work runs beside it. Click to follow the latest again.">
@@ -765,20 +772,14 @@ export function AgentPane({
                 const r = e.currentTarget.getBoundingClientRect();
                 setSavedMenu({ x: r.left, y: r.bottom + 4 });
               }}
-              title="Responses you saved from this agent"
+              title={`${savedHere.length} saved from this agent. Click to open one`}
+              aria-label={`${savedHere.length} saved`}
             >
               <Icon name="bookmark" size={12} fill="currentColor" />
-              <span className="px-lbl">{savedHere.length} saved</span>
+              <span>{savedHere.length}</span>
               {savedHere.some((n) => n.review === 'todo') && <span className="px-saved-dot" />}
             </button>
           )}
-          {!live && tip.sessionId && (
-            <button className="px-challenge" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Writes an adversary instruction into the message box. Edit it, say what to focus on, then send.">
-              <Icon name="swords" size={12} />
-              <span className="px-lbl">Challenge</span>
-            </button>
-          )}
-          {!live && <LearnButton branchId={tip.branchId} />}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}
           <span className={`px-state k-${kind}`} title={live ? (live.status === 'waiting' ? 'Needs you' : 'Working') : undefined}>
             {live ? live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" /> : <StatusIcon kind={kind} size={12} />}
@@ -857,6 +858,9 @@ export function AgentPane({
           />
         )}
         {tagging && board && <TagPicker board={board} root={root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
+        {teamPop && board && (
+          <TeamModePop board={board} branch={branches[tip.branchId]} at={teamPop} onClose={() => setTeamPop(null)} onSettings={() => dispatchEvent(new CustomEvent('forkspace:board-settings', { detail: board.id }))} />
+        )}
         {keeping && <KeepSheet root={root} tip={tip} start={keeping} onClose={() => setKeeping(null)} onAsk={(p) => onAsk(tip.id, p)} />}
       </section>
     </TaskShell>

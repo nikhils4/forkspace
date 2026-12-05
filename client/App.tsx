@@ -84,8 +84,10 @@ function Shell() {
       goToRef.current(n);
     };
     addEventListener('forkspace:open-notes', notes);
+    const settings = (e: Event) => (setBoardId((e as CustomEvent<string>).detail), setSheet('board'));
+    addEventListener('forkspace:board-settings', settings);
     addEventListener('forkspace:open-step', step);
-    return () => (removeEventListener('forkspace:open-notes', notes), removeEventListener('forkspace:open-step', step));
+    return () => (removeEventListener('forkspace:open-notes', notes), removeEventListener('forkspace:open-step', step), removeEventListener('forkspace:board-settings', settings));
   }, [store.nodes]);
   // "Sub-agents…" from a project or pane menu.
   const [subFor, setSubFor] = useState<string | null>(null);

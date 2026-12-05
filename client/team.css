@@ -240,3 +240,35 @@
 .tm-sweep { font-size: 12.5px; }
 .tm-mem-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 :root[data-theme='terminal'] .tm-rule-row { border-radius: 0; }
+
+/* Team mode popover */
+.tmp {
+  position: fixed;
+  z-index: 60;
+  width: 340px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+  font-family: var(--font);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.tmp p { margin: 0; color: var(--text-2); }
+.tmp-head { display: flex; align-items: center; gap: 8px; }
+.tmp-head b { font-size: 13.5px; }
+.tmp-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; counter-reset: f; }
+.tmp-flow li { counter-increment: f; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 11.5px; }
+.tmp-flow li::before { content: counter(f) ' '; color: var(--text-3); }
+.tmp-scope { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
+.tmp-scope dt { color: var(--text-3); white-space: nowrap; }
+.tmp-scope dd { margin: 0; color: var(--text-2); }
+.tmp .linkish { text-align: left; font-size: 12px; }
+.dock-team.on { color: var(--accent) !important; }
+.px-team { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.px-team:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+:root[data-theme='terminal'] :is(.tmp, .tmp-flow li, .px-team) { border-radius: 0; }

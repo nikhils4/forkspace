@@ -1012,8 +1012,11 @@ code {
   padding: 1px 6px;
   border-radius: 5px;
   font-size: 11px;
+  color: var(--text-3);
+  background: var(--surface-2);
+}
+.px-branch svg {
   color: var(--branch);
-  background: color-mix(in srgb, var(--branch) 12%, transparent);
 }
 .px-state {
   flex: none;
@@ -2681,15 +2684,15 @@ code {
   border: 0;
   border-radius: 6px;
   background: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
   font: inherit;
   font-size: 11.5px;
-  color: var(--accent);
+  color: var(--text-3);
   cursor: pointer;
   position: relative;
 }
 .px-saved:hover {
-  background: var(--accent-soft);
+  color: var(--text);
+  background: var(--surface-2);
 }
 .px-saved-dot {
   width: 6px;

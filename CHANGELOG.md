@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.81.0
+
+- **A calmer pane header.** Just the task, its folder and branch on the left, Keep and the ⋯ menu on the right. Challenge and Learn this thread moved to the top of ⋯, saved responses show as a small bookmark with a count, and the branch chip no longer shouts in colour
+- **Team mode where you can see it.** The status line shows Team on or off for the project you're in. Click it for what Team mode does, a switch, and what it applies to: every new task in that project, in any tab, while tasks already started keep the way they began. Team tasks also carry a small Team tag in their header that opens the same card
+
 ## 0.80.0
 
 - **Team mode learns rules.** When a pull request reviewer or the adversary catches something the builder had to fix, Forkspace asks whether it teaches anything beyond that one change. If it does, it proposes a rule with what taught it, and you keep it or drop it in project settings. Kept rules go to every brief, build and adversary, and an adversary that catches a change breaking one says which. Rules lapse after 90 days unless they catch something or you renew them, so the list stays short. Add your own too

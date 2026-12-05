@@ -69,13 +69,13 @@ If you scroll up to read, new output never pulls you down; **Latest** takes you 
 
 When an agent hands work to a sub-agent, it shows inside the pane as its own small terminal, live, with its report at the end. Click it in the sidebar to jump there.
 
-Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Press **Challenge** on a pane and it writes the instruction into the message box. Add what to focus on, change anything you like, then send. Or turn on **Challenge every change** for a project.
+Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Pick **Challenge this work** in a pane's ⋯ menu and it writes the instruction into the message box. Add what to focus on, change anything you like, then send. Or turn on **Challenge every change** for a project.
 
 **Make your own** from **Sub-agents…** in a project's or pane's ⋯ menu: a name, when to use it, what it should do, and whether it may change files.
 
 ## Team mode
 
-Turn on **Team mode** for a project (project settings, or a pane's ⋯ menu). Each new task then runs as a small team:
+Turn on **Team mode** for a project: click **Team off** in the status line, or use project settings. It's per project: every new task in that project, in any tab, runs as a team; tasks already started keep the way they began. Each new task then runs as a small team:
 
 1. **Understand.** The agent reads the code without changing anything and writes a brief: the goal, the approach, numbered checks that prove it's done, and what it will leave alone. It also lists plans, notes or CLAUDE.md lines that disagree with the code, because the code wins.
 2. **Approve.** You read the brief and press **Approve and build**, or reply with changes. This is the only stop.
