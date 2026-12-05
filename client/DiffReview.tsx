@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { CardComment, TurnNode } from '../shared/types.ts';
 import { CommentBox, CommentItem, save, uid } from './Comments.tsx';
 import { Icon } from './icons.tsx';
@@ -24,10 +24,16 @@ function numbered(lines: string[]) {
   });
 }
 
-export function DiffFile({ node, f, open }: { node: TurnNode; f: File; open: boolean }) {
+/** Lines shown before "Show more": a 20,000-line lockfile must never freeze the page. */
+const CHUNK = 400;
+
+export function DiffFile({ node, f, open, note }: { node: TurnNode; f: File; open: boolean; note?: string }) {
   const [at, setAt] = useState<number | 'file' | null>(null);
+  // Closed files render no lines at all; open ones render CHUNK lines at a time.
+  const [isOpen, setOpen] = useState(open);
+  const [shown, setShown] = useState(CHUNK);
   const mine = (node.comments ?? []).filter((c) => c.path === f.path);
-  const rows = numbered(f.lines);
+  const rows = useMemo(() => numbered(f.lines), [f.lines]);
   const add = (row: number | 'file', text: string | null) => {
     setAt(null);
     if (!text?.trim()) return;
@@ -43,7 +49,7 @@ export function DiffFile({ node, f, open }: { node: TurnNode; f: File; open: boo
   };
   const fileLevel = mine.filter((c) => !c.line && !c.code);
   return (
-    <details className="cp-file" data-path={f.path} open={open}>
+    <details className="cp-file" data-path={f.path} open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>
         <Icon name="chevronRight" size={12} className="fr-caret" />
         <span className="cp-name ellipsis" title={f.path}>
@@ -51,6 +57,7 @@ export function DiffFile({ node, f, open }: { node: TurnNode; f: File; open: boo
           {f.path.includes('/') && <span className="faint"> {f.path.slice(0, f.path.lastIndexOf('/'))}</span>}
         </span>
         {f.isNew && <span className="fr-tag">new</span>}
+        {note && <span className="fr-tag">{note}</span>}
         {mine.filter((c) => !c.done).length > 0 && (
           <span className="cp-ccount" title="Your comments on this file">
             <Icon name="comment" size={11} /> {mine.filter((c) => !c.done).length}
@@ -80,8 +87,8 @@ export function DiffFile({ node, f, open }: { node: TurnNode; f: File; open: boo
           {at === 'file' && <CommentBox initial="" onDone={(t) => add('file', t)} placeholder="About this file… (Enter to save)" />}
         </div>
       )}
-      <div className="dr">
-        {rows.map((r, i) => {
+      {isOpen && <div className="dr">
+        {rows.slice(0, shown).map((r, i) => {
           const list = under(i);
           return (
             <Fragment key={i}>
@@ -105,7 +112,12 @@ export function DiffFile({ node, f, open }: { node: TurnNode; f: File; open: boo
             </Fragment>
           );
         })}
-      </div>
+        {rows.length > shown && (
+          <button className="dr-more" onClick={() => setShown((n) => n + CHUNK * 5)}>
+            Show {Math.min(rows.length - shown, CHUNK * 5).toLocaleString()} more of {(rows.length - shown).toLocaleString()} lines
+          </button>
+        )}
+      </div>}
     </details>
   );
 }

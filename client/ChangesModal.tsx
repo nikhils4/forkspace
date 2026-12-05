@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { DiffFile } from './DiffReview.tsx';
 import { parseDiff } from './diff.ts';
@@ -22,19 +22,31 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
   const branch = branches[node.branchId];
   const [scope, setScope] = useState<Scope>('whole');
   const [diff, setDiff] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [tries, setTries] = useState(0);
+  const ask = useRef(0);
   const [at, setAt] = useState<string | null>(file ?? null);
   const scroll = useRef<HTMLDivElement>(null);
   const working = isLive(node);
   const toolsDone = node.events.filter((e) => e.t === 'tool' && e.result != null).length;
 
-  useEffect(() => {
-    setDiff(null);
-    request<string>({ type: 'diff', nodeId: node.id, whole: scope === 'whole' }).then(setDiff, () => setDiff(''));
-  }, [node.id, node.commit, scope]);
+  // Only the latest answer counts (switching scope while one is on its way), and drawing a big
+  // diff happens as a transition, so Close and Esc keep working while it renders.
+  const load = (fresh: boolean) => {
+    const n = ++ask.current;
+    if (fresh) (setDiff(null), setError(null), setSlow(false));
+    const t = fresh ? setTimeout(() => n === ask.current && setSlow(true), 4000) : undefined;
+    request<string>({ type: 'diff', nodeId: node.id, whole: scope === 'whole' }).then(
+      (d) => n === ask.current && startTransition(() => setDiff(d ?? '')),
+      (e) => n === ask.current && fresh && setError(String(e?.message ?? e)),
+    ).finally(() => clearTimeout(t));
+  };
+  useEffect(() => load(true), [node.id, node.commit, scope, tries]);
   // While the agent works, keep up with its edits.
   useEffect(() => {
     if (!working) return;
-    const t = setTimeout(() => request<string>({ type: 'diff', nodeId: node.id, whole: scope === 'whole' }).then(setDiff, () => {}), 800);
+    const t = setTimeout(() => load(false), 800);
     return () => clearTimeout(t);
   }, [toolsDone, node.status]);
 
@@ -51,7 +63,17 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
     return () => removeEventListener('forkspace:file', on);
   }, []);
 
-  const files = parseDiff(diff ?? '');
+  const files = useMemo(() => parseDiff(diff ?? ''), [diff]);
+  // Open the first few small files; lockfiles, build output and anything past the budget start closed.
+  const opens = useMemo(() => {
+    let budget = 1500;
+    return files.map((f, i) => {
+      const gen = generated(f.path);
+      const open = !gen && i < 6 && f.lines.length <= budget;
+      if (open) budget -= f.lines.length;
+      return { open, gen };
+    });
+  }, [files]);
   const go = (path: string) => {
     const el = scroll.current?.querySelector(`[data-path="${CSS.escape(path)}"]`) as HTMLDetailsElement | null;
     if (!el) return;
@@ -116,16 +138,23 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
             <div data-step={node.id} className="chm-diffs">
               {!node.baseCommit ? (
                 <p className="cp-quiet">{node.imported ? 'Made in Claude Code before it came here, so changes weren’t recorded.' : 'Changes show for projects in git.'}</p>
+              ) : error ? (
+                <div className="chm-state">
+                  <p>Couldn't read the changes: {error}</p>
+                  <button className="btn sm" onClick={() => setTries((n) => n + 1)}>
+                    Try again
+                  </button>
+                </div>
               ) : diff == null ? (
-                <p className="cp-quiet">Loading…</p>
+                <Skeleton slow={slow} />
               ) : !files.length ? (
                 <p className="cp-quiet">
                   <Icon name="check" size={13} /> {working ? 'Nothing changed yet.' : scope === 'whole' ? 'This task changed no files.' : 'The last step changed no files.'}
                 </p>
               ) : (
                 <div className="cp-files">
-                  {files.map((f) => (
-                    <DiffFile key={f.path} node={node} f={f} open />
+                  {files.map((f, i) => (
+                    <DiffFile key={`${scope}:${f.path}`} node={node} f={f} open={opens[i].open} note={opens[i].gen ? 'generated' : undefined} />
                   ))}
                 </div>
               )}
@@ -135,6 +164,27 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Lockfiles, minified bundles, build output and snapshots: long, and rarely what you want to read. */
+const GENERATED = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|Gemfile\.lock|composer\.lock)$|\.min\.(js|css)$|\.map$|\.snap$|(^|\/)(dist|build|out|\.next|coverage|vendor)\//;
+const generated = (path: string) => GENERATED.test(path);
+
+/** While the diff is on its way: the shape of what's coming, not a word. */
+function Skeleton({ slow }: { slow: boolean }) {
+  return (
+    <div className="chm-skel" aria-busy="true" aria-label="Reading the changes">
+      {[0, 1, 2].map((f) => (
+        <div key={f} className="chm-skel-file">
+          <i className="sk sk-head" />
+          {[78, 52, 64, 40, 70, 30].slice(0, f === 0 ? 6 : 3).map((w, i) => (
+            <i key={i} className="sk" style={{ width: `${w}%` }} />
+          ))}
+        </div>
+      ))}
+      {slow && <p className="chm-slow">Still reading. Big projects take a moment; you can close this any time.</p>}
     </div>
   );
 }
