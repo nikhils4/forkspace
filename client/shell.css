@@ -3362,6 +3362,92 @@ code {
   pointer-events: none;
 }
 
+/* to-do sections: a quiet label and a thin line in the group's colour */
+.td-title {
+  white-space: nowrap;
+}
+.td-group {
+  --g: var(--text-3);
+  margin-top: 16px;
+}
+.td-group:first-of-type {
+  margin-top: 12px;
+}
+.td-group.g-p-1 {
+  --g: var(--err);
+}
+.td-group.g-p-2,
+.td-group.g-s-doing {
+  --g: var(--warn);
+}
+.td-group.g-p-3,
+.td-group.g-s-todo {
+  --g: var(--text-2);
+}
+.td-group.g-p-done,
+.td-group.g-s-done {
+  --g: var(--ok);
+}
+.td-gh {
+  gap: 2px;
+  min-height: 24px;
+}
+.td-gt {
+  flex: none;
+  gap: 7px;
+  padding: 3px 4px 3px 2px;
+  color: var(--g);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.td-gt > svg:first-child {
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.td-gh:hover .td-gt > svg:first-child,
+.td-gt[aria-expanded='false'] > svg:first-child {
+  opacity: 1;
+}
+.td-gn {
+  color: var(--text-3);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.td-gline {
+  flex: 1;
+  height: 1px;
+  margin: 0 4px 0 6px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--g) 50%, transparent), color-mix(in srgb, var(--g) 6%, transparent));
+}
+.td-group.g-p-0 .td-gline,
+.td-group.g-p-4 .td-gline,
+.td-group.g-s-backlog .td-gline {
+  background: linear-gradient(90deg, var(--border-2), transparent);
+}
+/* In the priority view the section says it: the row icon only shows on hover. */
+.td.v-priority .td-pbtn.set {
+  opacity: 0;
+}
+.td.v-priority .td-row:hover .td-pbtn,
+.td.v-priority .td-row.menu-open .td-pbtn {
+  opacity: 1;
+}
+.td-row.flash {
+  animation: td-flash 1.1s ease-out;
+}
+@keyframes td-flash {
+  0%,
+  35% {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
 /* ask(): a small yes/no dialog over everything */
 .ask-bg {
   z-index: 200;

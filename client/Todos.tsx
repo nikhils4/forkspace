@@ -114,12 +114,14 @@ type Drop = { id: string; before: boolean } | { group: GroupKey } | null;
 
 function Row({
   t,
+  flash,
   change,
   remove,
   move,
   drag,
 }: {
   t: Todo;
+  flash: boolean;
   change: (patch: Partial<Todo>) => void;
   remove: () => void;
   move: (by: -1 | 1) => void;
@@ -137,7 +139,8 @@ function Row({
   const over = drag.over && 'id' in drag.over && drag.over.id === t.id ? (drag.over.before ? 'over-before' : 'over-after') : '';
   return (
     <li
-      className={`td-row s-${s} ${drag.on ? 'dragging' : ''} ${over} ${menu ? 'menu-open' : ''}`}
+      data-id={t.id}
+      className={`td-row s-${s} ${flash ? 'flash' : ''} ${drag.on ? 'dragging' : ''} ${over} ${menu ? 'menu-open' : ''}`}
       draggable={!editing}
       tabIndex={0}
       onDragStart={(e) => (e.dataTransfer.setData('text/plain', t.text), (e.dataTransfer.effectAllowed = 'move'), drag.start())}
@@ -221,8 +224,8 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   // Changes show at once here; the server's copy wins when it comes back.
   const [list, setList] = useState<Todo[]>(board.todos ?? []);
   useEffect(() => setList(board.todos ?? []), [board.id, board.todos]);
-  const [view, setViewRaw] = useState<View>(() => (ls.get('forkspace:todo-view') === 'priority' ? 'priority' : 'status'));
-  const setView = (v: View) => (setViewRaw(v), ls.set('forkspace:todo-view', v));
+  const [view, setViewRaw] = useState<View>(() => (ls.get('forkspace:todo-group') === 'status' ? 'status' : 'priority'));
+  const setView = (v: View) => (setViewRaw(v), ls.set('forkspace:todo-group', v));
   const [shut, setShutRaw] = useState<Set<GroupKey>>(() => new Set(JSON.parse(ls.get('forkspace:todo-shut') ?? '["s:done","p:done"]')));
   const toggle = (k: GroupKey) => {
     const n = new Set(shut);
@@ -250,7 +253,24 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     save(first < 0 ? [...list, item] : [...list.slice(0, first), item, ...list.slice(first)]);
     return true;
   };
-  const change = (id: string, patch: Partial<Todo>) => save(list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const [flash, setFlash] = useState<string | null>(null);
+  const change = (id: string, patch: Partial<Todo>) => {
+    const old = list.find((x) => x.id === id);
+    if (!old) return;
+    const next = { ...old, ...patch };
+    // Moved to another group: it goes to the top of that group.
+    if (groupOf(next) !== groupOf(old)) {
+      const rest = list.filter((x) => x.id !== id);
+      const first = rest.findIndex((x) => groupOf(x) === groupOf(next));
+      save(first < 0 ? [...rest, next] : [...rest.slice(0, first), next, ...rest.slice(first)]);
+    } else save(list.map((x) => (x.id === id ? next : x)));
+    // It may jump to another group: light it up where it lands.
+    if ('priority' in patch || 'status' in patch) {
+      setFlash(id);
+      setTimeout(() => setFlash((f) => (f === id ? null : f)), 1100);
+      requestAnimationFrame(() => document.querySelector(`.td-row[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    }
+  };
   const remove = (id: string) => save(list.filter((x) => x.id !== id));
 
   const groupOf = (t: Todo): GroupKey => (view === 'status' ? `s:${statusOf(t)}` : statusOf(t) === 'done' ? 'p:done' : `p:${t.priority ?? 0}`);
@@ -262,25 +282,32 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
           { key: 'p:done', label: 'Done', icon: <StatusIcon s="done" />, items: [], set: { status: 'done' } },
         ];
   for (const t of list) groups.find((g) => g.key === groupOf(t))?.items.push(t);
+  // In the status view, the most urgent come first in each group (your order breaks ties).
+  const rank = (t: Todo) => t.priority ?? 5;
+  if (view === 'status') for (const g of groups) g.items.sort((a, b) => rank(a) - rank(b));
 
   /** Move one item to sit before or after another (or at the end of a group), taking that group's status or priority. */
   const place = (id: string, target: Drop) => {
+    if (!target) return;
     const item = list.find((x) => x.id === id);
     if (!item || !target) return;
     let into: Group | undefined;
     let rest = list.filter((x) => x.id !== id);
     let at: number;
+    let takes: Partial<Todo> = {};
     if ('id' in target) {
       if (target.id === id) return;
       const other = list.find((x) => x.id === target.id);
       into = groups.find((g) => g.key === (other && groupOf(other)));
+      // Dropped beside an item in the status view: take its priority, so the sort keeps it there.
+      if (view === 'status' && other) takes = { priority: other.priority };
       at = rest.findIndex((x) => x.id === target.id) + (target.before ? 0 : 1);
     } else {
       into = groups.find((g) => g.key === target.group);
       const last = rest.map((x) => groupOf(x)).lastIndexOf(target.group);
       at = last < 0 ? rest.length : last + 1;
     }
-    let moved = { ...item };
+    let moved = { ...item, ...takes };
     if (into && groupOf(item) !== into.key) {
       moved = { ...moved, ...into.set };
       // Pulled out of Done in the priority view: it's open again.
@@ -296,11 +323,11 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     if (other) place(t.id, { id: other.id, before: by < 0 });
   };
 
-  const open = openTodos(list).length;
   const rowFor = (t: Todo) => (
     <Row
       key={t.id}
       t={t}
+      flash={flash === t.id}
       change={(patch) => change(t.id, patch)}
       remove={() => remove(t.id)}
       move={(by) => move(t, by)}
@@ -316,15 +343,13 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   );
 
   return (
-    <aside className="td" aria-label="To-do">
+    <aside className={`td v-${view}`} aria-label="To-do">
       <header className="lp-head td-head">
         <Icon name="list" size={14} />
-        <b>To-do</b>
-        <span className="lp-sub">{board.name}</span>
-        {open > 0 && <span className="td-n">{open}</span>}
+        <b className="td-title">To-do</b>
         <span className="spacer" />
         <div className="td-view" role="tablist" aria-label="Group by">
-          {(['status', 'priority'] as View[]).map((v) => (
+          {(['priority', 'status'] as View[]).map((v) => (
             <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} title={`Group by ${v}`}>
               {v === 'status' ? 'Status' : 'Priority'}
             </button>
@@ -361,7 +386,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
             return (
               <section
                 key={g.key}
-                className={`td-group ${dropHere ? 'over' : ''} ${g.items.length ? '' : 'empty'}`}
+                className={`td-group g-${g.key.replace(':', '-')} ${dropHere ? 'over' : ''} ${g.items.length ? '' : 'empty'}`}
                 onDragOver={(e) => {
                   e.preventDefault();
                   if (e.target === e.currentTarget || (e.target as HTMLElement).closest('.td-gh')) !(over && 'group' in over && over.group === g.key) && setOver({ group: g.key });
@@ -381,7 +406,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                     <span>{g.label}</span>
                     <span className="td-gn">{g.items.length}</span>
                   </button>
-                  <span className="spacer" />
+                  <span className="td-gline" />
                   {g.key.endsWith('done') && g.items.length > 0 && !isShut && (
                     <button className="td-clear" onClick={() => save(list.filter((x) => statusOf(x) !== 'done'))}>
                       Clear
