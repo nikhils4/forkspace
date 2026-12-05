@@ -61,7 +61,7 @@ For git repos, each branch works in its own git worktree under `~/.forkspace/wor
 
 ## See what changed, and ask about it
 
-**Changes** (or `]`) opens every changed file in a window: the whole task or just the last step. Select any code to ask about it, branch from it or quote it in your reply. Comment on lines and send your comments to the agent as one review.
+**Changes** (or `]`) opens every file the task changed in a window. Select any code to ask about it, branch from it or quote it in your reply. Comment on lines and send your comments to the agent as one review.
 
 ## Work in parallel without losing your place
 

@@ -8,19 +8,15 @@ import { request, useStore } from './store.ts';
 import { PrSection } from './Threads.tsx';
 import { turnsOfBranch } from './status.ts';
 import { isLive, pathTo } from './tree.ts';
-import { Segmented } from './ui.tsx';
 import './changes.css';
 
-// Changes, in a window over everything else: the files on the left, every diff on the right, the
-// whole task or just the last step. Select any code to ask about it (answered beside it, never
+// Changes, in a window over everything else: the files on the left, every diff the task made on the
+// right. Select any code to ask about it (answered beside it, never
 // added to the thread), branch from it, or quote it in a reply. Comment on lines as before.
-
-type Scope = 'whole' | 'step';
 
 export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode; file?: string | null; onClose: () => void; onBranch: (nodeId: string, prompt: string, attachments?: Attachment[]) => void }) {
   const { nodes, branches } = useStore();
   const branch = branches[node.branchId];
-  const [scope, setScope] = useState<Scope>('whole');
   const [diff, setDiff] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -31,18 +27,18 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
   const working = isLive(node);
   const toolsDone = node.events.filter((e) => e.t === 'tool' && e.result != null).length;
 
-  // Only the latest answer counts (switching scope while one is on its way), and drawing a big
+  // Only the latest answer counts, and drawing a big
   // diff happens as a transition, so Close and Esc keep working while it renders.
   const load = (fresh: boolean) => {
     const n = ++ask.current;
     if (fresh) (setDiff(null), setError(null), setSlow(false));
     const t = fresh ? setTimeout(() => n === ask.current && setSlow(true), 4000) : undefined;
-    request<string>({ type: 'diff', nodeId: node.id, whole: scope === 'whole' }).then(
+    request<string>({ type: 'diff', nodeId: node.id, whole: true }).then(
       (d) => n === ask.current && startTransition(() => setDiff(d ?? '')),
       (e) => n === ask.current && fresh && setError(String(e?.message ?? e)),
     ).finally(() => clearTimeout(t));
   };
-  useEffect(() => load(true), [node.id, node.commit, scope, tries]);
+  useEffect(() => load(true), [node.id, node.commit, tries]);
   // While the agent works, keep up with its edits.
   useEffect(() => {
     if (!working) return;
@@ -106,14 +102,6 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
           )}
           <span className="spacer" />
           <span className="chm-hint">Select code to ask about it</span>
-          <Segmented<Scope>
-            value={scope}
-            onChange={setScope}
-            options={[
-              { value: 'whole', label: 'Whole task' },
-              { value: 'step', label: 'Last step' },
-            ]}
-          />
           <button className="icon-btn sm" onClick={onClose} aria-label="Close" title="Close (Esc)">
             <Icon name="x" size={14} />
           </button>
@@ -149,12 +137,12 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
                 <Skeleton slow={slow} />
               ) : !files.length ? (
                 <p className="cp-quiet">
-                  <Icon name="check" size={13} /> {working ? 'Nothing changed yet.' : scope === 'whole' ? 'This task changed no files.' : 'The last step changed no files.'}
+                  <Icon name="check" size={13} /> {working ? 'Nothing changed yet.' : 'This task changed no files.'}
                 </p>
               ) : (
                 <div className="cp-files">
                   {files.map((f, i) => (
-                    <DiffFile key={`${scope}:${f.path}`} node={node} f={f} open={opens[i].open} note={opens[i].gen ? 'generated' : undefined} />
+                    <DiffFile key={f.path} node={node} f={f} open={opens[i].open} note={opens[i].gen ? 'generated' : undefined} />
                   ))}
                 </div>
               )}
