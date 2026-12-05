@@ -86,6 +86,13 @@ Turn on **Team mode** for a project (project settings, or a pane's ⋯ menu). Ea
 
 Step in any time by replying. The team waits, and **Carry on** has it check again.
 
+**What the team remembers**, in project settings under Team mode:
+
+- **Rules.** When a pull request reviewer or the adversary catches something the builder had to fix, Forkspace proposes a rule if it teaches something beyond that one change. You keep or drop it. Kept rules go to every brief, build and adversary. They lapse after 90 days unless they catch a change breaking them, or you renew them.
+- **Weekly notes sweep.** A read-only check of CLAUDE.md, the README, docs and plans against the code. **Fix these notes** starts a task to update them.
+- **Pull requests.** When a finished task's pull request gets a failing check or a new review comment, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. Agents never push.
+- **Parts at once.** If a brief splits into 2 or 3 parts that change different files, **Build parts at once** builds each in its own copy, checks each, then joins them and checks the whole.
+
 ## Learn: a teacher for your codebase
 
 Each project has a teacher. It reads the real code (it can't change anything) and explains it in plain words: how a part works here, what part of the business it serves and how it connects to the rest, with links to the lines.

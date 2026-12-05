@@ -85,6 +85,8 @@ let notifyFn: Notify = () => {};
 export const setNotifier = (fn: Notify) => (notifyFn = fn);
 export const notifyNode: Notify = (node, kind) => notifyFn(node, kind);
 export const emitBranch = (branch: Branch) => emit({ type: 'branch', branch });
+export const emitBoard = (board: Board) => emit({ type: 'board', board });
+export const emitToast = (text: string, level: 'info' | 'error' = 'info') => emit({ type: 'toast', level, text });
 
 // ---- throttled node broadcast ----
 const dirty = new Set<string>();

@@ -17,6 +17,9 @@ const QUIET_DAYS = 14;
 
 let emit: (m: ServerMsg) => void = () => {};
 export const setPrEmit = (fn: (m: ServerMsg) => void) => (emit = fn);
+let afterRead: (b: Branch) => void = () => {};
+/** Called after each good read of a branch's pull request (Team mode fixes new failures on its own). */
+export const setPrHook = (fn: (b: Branch) => void) => (afterRead = fn);
 const push = (b: Branch) => emit({ type: 'branch', branch: b });
 
 let ghOk: boolean | null = null;
@@ -164,6 +167,7 @@ export async function refreshPr(branchId: string) {
   }
   save();
   push(b);
+  if (!b.pr?.error) afterRead(b);
   return b.pr;
 }
 

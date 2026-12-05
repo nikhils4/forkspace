@@ -26,6 +26,12 @@ export interface Board {
   team?: boolean;
   /** Commands Forkspace runs itself after each build (blank: found from package.json, Cargo.toml, go.mod). */
   checks?: string[];
+  /** Team mode: rules learned from review comments and fixed findings. Every brief, build and adversary reads the active ones. */
+  rules?: TeamRule[];
+  /** Team mode: the weekly read of notes, plans and CLAUDE.md against the code. */
+  sweep?: TeamSweep;
+  /** Team mode: failing PR checks and new review comments start a fix on their own (unset: on). */
+  autoFix?: boolean;
   name: string;
   /** Folder the agents work in. */
   cwd: string;
@@ -116,6 +122,55 @@ export interface TeamBrief {
   /** Plans, notes or CLAUDE.md lines that disagree with the code (the code wins). */
   stale: { file: string; says: string; actual: string }[];
   questions: string[];
+  /** Parts that touch different files and don't depend on each other: each is built in its own copy at once. */
+  parts?: TeamPart[];
+}
+
+export interface TeamPart {
+  id: string;
+  title: string;
+  /** Ids of the brief's checks this part owns. */
+  checks: string[];
+  /** Files only this part changes. */
+  files: string[];
+  /** The thread building it, once started. */
+  branchId?: string;
+}
+
+export interface TeamStaleNote {
+  file: string;
+  says: string;
+  actual: string;
+}
+
+/** A lesson the team keeps: from a review comment, a finding it had to fix, the sweep, or you. */
+export interface TeamRule {
+  id: string;
+  text: string;
+  /** What happened that taught it. */
+  why: string;
+  source: 'finding' | 'review' | 'sweep' | 'you';
+  /** The PR comment, or the thread it came from. */
+  link?: string;
+  /** Proposed rules wait for you to keep them; only active ones are used. */
+  status: 'proposed' | 'active';
+  addedAt: number;
+  /** Rules lapse unless they keep catching things or you renew them. */
+  expiresAt: number;
+  /** Times an adversary caught a change breaking it. */
+  hits: number;
+}
+
+export interface TeamSweep {
+  at?: number;
+  running?: boolean;
+  items: TeamStaleNote[];
+  /** Rules the code now contradicts. */
+  staleRules?: string[];
+  error?: string;
+  costUsd?: number;
+  /** The thread fixing the notes, if you started one. */
+  fixBranchId?: string;
 }
 
 export interface TeamCheck {
@@ -136,6 +191,8 @@ export interface TeamFinding {
   severity: 'high' | 'medium' | 'low';
   /** About this change and its brief (else set aside, so the work doesn't drift). */
   inScope: boolean;
+  /** The project rule it breaks, if any. */
+  rule?: string;
 }
 
 /** One build or fix, then Forkspace's own checks, then a fresh adversary. */
@@ -171,6 +228,14 @@ export interface TeamRun {
   evidence?: TeamEvidence[];
   /** Why it stopped or needs you, in a line. */
   note?: string;
+  /** This thread builds one part of another thread's brief. */
+  partOf?: { branchId: string; partId: string };
+  /** Pull request items already sent to a fix, so each goes once. */
+  prHandled?: string[];
+  /** Fixes started from the pull request on their own. */
+  prFixes?: number;
+  /** Review comments sent to the builder, to learn from once it has dealt with them. */
+  prLearn?: { items: string[]; link: string; nodeId?: string };
   startedAt: number;
   updatedAt: number;
 }
@@ -471,7 +536,7 @@ export interface MapAnswer {
 export interface TurnNode {
   kind: 'turn';
   /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
-  teamRole?: 'brief' | 'build' | 'fix';
+  teamRole?: 'brief' | 'build' | 'fix' | 'join';
   /** Your comments on this card. */
   comments?: CardComment[];
   /** Quick side questions about this card's answer. */
@@ -587,9 +652,12 @@ export type ClientMsg =
   | { type: 'walkBuild'; reqId: string; branchId: string }
   | { type: 'walkDelete'; reqId: string; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'team' | 'checks' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
-  | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume' }
+  | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
+  | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
+  | { type: 'sweep'; boardId: string; action: 'run' | 'fix' | 'dismiss' }
+  | { type: 'prFix'; reqId: string; branchId: string }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */

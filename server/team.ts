@@ -2,11 +2,13 @@ import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Board, Branch, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
+import os from 'node:os';
+import type { Board, Branch, PrItem, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
 import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
 import { emitBranch, isRunning, notifyNode, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
+import { learn, ruleHit, rulesNote } from './teamlearn.ts';
 
 // Team mode. Every new task on a board with it on goes:
 //   understand (read only, writes a brief with numbered checks) → you approve it once →
@@ -39,8 +41,9 @@ This project works as a team. In this step your only job is to understand the ta
 - Each check must be something that can be shown true: a test that passes, a command and its output, a page that behaves a certain way. Not "code is clean".
 - End your message with the same brief as JSON in a fenced block tagged forkspace-brief, exactly this shape:
 \`\`\`forkspace-brief
-{"goal":"…","approach":["…"],"checks":[{"id":"C1","text":"…","how":"how to show it"}],"outOfScope":["…"],"stale":[{"file":"path","says":"…","actual":"…"}],"questions":["…"]}
+{"goal":"…","approach":["…"],"checks":[{"id":"C1","text":"…","how":"how to show it"}],"outOfScope":["…"],"stale":[{"file":"path","says":"…","actual":"…"}],"questions":["…"],"parts":[]}
 \`\`\`
+- parts is almost always empty. Fill it only when the work splits into 2 or 3 parts that change different files and don't need each other's changes to work, so each can be built in its own copy at the same time: {"id":"P1","title":"…","checks":["C1"],"files":["path"]}. Every check belongs to one part. When in doubt, leave it empty: one builder is better for anything connected.
 Forkspace hides that block and shows it to the person as a card to approve. If they reply with changes, write the whole brief again.`;
 
 function briefText(b: TeamBrief) {
@@ -72,13 +75,21 @@ ${briefText(t.brief!)}
 
 /** Added to a team step's instructions. Steps you write yourself get nothing extra. */
 export function teamNote(node: TurnNode, board: Board, branch: Branch) {
-  if (node.teamRole === 'brief') return BRIEF_NOTE;
-  if ((node.teamRole === 'build' || node.teamRole === 'fix') && branch.team?.brief) return buildNote(board, branch);
+  if (node.teamRole === 'brief') return BRIEF_NOTE + rulesNote(board, 'builder');
+  if (node.teamRole && branch.team?.brief) return buildNote(board, branch) + rulesNote(board, 'builder');
   return '';
 }
 
 /** A new step on a team branch: which role it plays, and what that does to the team. */
 export function roleFor(board: Board, branch: Branch, parent: TurnNode | null, asked?: TurnNode['teamRole']): TurnNode['teamRole'] {
+  // A part of a bigger brief, in its own new copy: it gets its own team with just its part.
+  if (asked === 'build' && startingPart && !branch.team) {
+    const { from, part } = startingPart;
+    startingPart = null;
+    const now = Date.now();
+    branch.team = { stage: 'building', brief: partBrief(from.team!.brief!, part), startCommit: from.team!.startCommit, partOf: { branchId: from.id, partId: part.id }, rounds: [], maxRounds: MAX_ROUNDS, startedAt: now, updatedAt: now };
+    branch.purpose = part.title.slice(0, 60);
+  }
   if (asked) return asked;
   if (!parent && board.team) {
     const now = Date.now();
@@ -134,7 +145,40 @@ export function parseBrief(text: string): TeamBrief | null {
     .map((s: any) => ({ file: str(s?.file, 300), says: str(s?.says, 600), actual: str(s?.actual, 600) }))
     .filter((s: any) => s.file && (s.says || s.actual))
     .slice(0, 12);
-  return { goal, approach: strs(raw.approach), checks, outOfScope: strs(raw.outOfScope), stale, questions: strs(raw.questions, 8) };
+  return { goal, approach: strs(raw.approach), checks, outOfScope: strs(raw.outOfScope), stale, questions: strs(raw.questions, 8), ...partsOf(raw.parts, checks) };
+}
+
+/** Parts are only kept when they really are separate: 2 or 3, no file shared, every check owned once. */
+function partsOf(raw: unknown, checks: TeamBrief['checks']): { parts?: TeamPart[] } {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 3) return {};
+  const ids = new Set(checks.map((c) => c.id));
+  const parts: TeamPart[] = raw.map((p: any, i: number) => ({
+    id: str(p?.id, 8) || `P${i + 1}`,
+    title: str(p?.title, 200),
+    checks: strs(p?.checks).filter((c) => ids.has(c)),
+    files: strs(p?.files, 30).map((f) => f.replace(/^\.\//, '')),
+  }));
+  const files = parts.flatMap((p) => p.files);
+  const owned = parts.flatMap((p) => p.checks);
+  const ok =
+    parts.every((p) => p.title && p.files.length && p.checks.length) &&
+    new Set(files).size === files.length &&
+    new Set(owned).size === owned.length &&
+    owned.length === ids.size &&
+    new Set(parts.map((p) => p.id)).size === parts.length;
+  return ok ? { parts } : {};
+}
+
+function partBrief(b: TeamBrief, part: TeamPart): TeamBrief {
+  const others = (b.parts ?? []).filter((p) => p.id !== part.id);
+  return {
+    goal: `${part.title}. This is part ${part.id} of a bigger task: ${b.goal}`,
+    approach: b.approach,
+    checks: b.checks.filter((c) => part.checks.includes(c.id)),
+    outOfScope: [...b.outOfScope, ...others.map((p) => `${p.title} (another part, built at the same time in another copy: ${p.files.join(', ')})`)],
+    stale: [],
+    questions: [],
+  };
 }
 
 
@@ -145,7 +189,13 @@ function set(branch: Branch, patch: Partial<TeamRun>) {
   Object.assign(branch.team, patch, { updatedAt: Date.now() });
   save();
   emitBranch(branch);
+  // A part finished or got stuck: the task it belongs to may be ready to join up.
+  const of = branch.team.partOf;
+  if (of && (patch.stage === 'done' || patch.stage === 'stuck')) queueMicrotask(() => void partSettled(of.branchId).catch(() => {}));
 }
+
+/** The next new copy started by teamAction is this part's. */
+let startingPart: { from: Branch; part: TeamPart } | null = null;
 
 /** A team step finished: move the task on. */
 export function afterTurn(node: TurnNode) {
@@ -174,7 +224,7 @@ export function afterTurn(node: TurnNode) {
 }
 
 /** Approve the brief, stop the team, or carry on after you stepped in. */
-export async function teamAction(branchId: string, action: 'approve' | 'stop' | 'resume') {
+export async function teamAction(branchId: string, action: 'approve' | 'stop' | 'resume', parallel = false) {
   const branch = getBranch(branchId);
   const t = branch?.team;
   if (!branch || !t) throw new Error('This task has no team.');
@@ -189,6 +239,10 @@ export async function teamAction(branchId: string, action: 'approve' | 'stop' | 
     if (isRunning(head.id)) stop(head.id);
     for (const r of t.rounds) delete r.busy;
     set(branch, { stage: 'stopped', note: 'You stopped the team. Carry on picks it up again.' });
+    for (const p of t.brief?.parts ?? []) {
+      const child = p.branchId ? getBranch(p.branchId) : undefined;
+      if (child?.team && !['done', 'stuck', 'stopped'].includes(child.team.stage)) await teamAction(child.id, 'stop').catch(() => {});
+    }
     return;
   }
   if (isRunning(head.id)) throw new Error('Wait for the agent to finish this step first.');
@@ -196,6 +250,23 @@ export async function teamAction(branchId: string, action: 'approve' | 'stop' | 
 
   if (action === 'approve') {
     if (t.stage !== 'brief' || !t.brief) throw new Error('There is no brief waiting for approval.');
+    const parts = t.brief.parts;
+    if (parallel && parts?.length) {
+      if (!branch.worktree) throw new Error('Building parts at once needs each task in its own copy. Turn that on for this project, or approve it as one.');
+      set(branch, { stage: 'building', startCommit: head.commit ?? head.baseCommit, note: `Building ${parts.length} parts at once, each in its own copy.`, rounds: [], evidence: undefined, maxRounds: MAX_ROUNDS });
+      for (const [i, part] of parts.entries()) {
+        startingPart = { from: branch, part };
+        try {
+          const node = await startTurn(board.id, head.id, `Brief approved. Build part ${part.id} only: ${part.title}.`, { x: head.position.x + (i + 1) * 520, y: head.position.y + 300 }, [], true, 'build');
+          part.branchId = node.branchId;
+        } finally {
+          startingPart = null;
+        }
+      }
+      set(branch, {});
+      return;
+    }
+    if (parts) delete t.brief.parts;
     set(branch, { stage: 'building', startCommit: head.commit ?? head.baseCommit, note: undefined, rounds: [], evidence: undefined, maxRounds: MAX_ROUNDS });
     await startTurn(board.id, head.id, 'Brief approved. Build it.', below(head), [], false, 'build');
     return;
@@ -208,6 +279,12 @@ export async function teamAction(branchId: string, action: 'approve' | 'stop' | 
     return;
   }
   if (t.stage === 'brief') throw new Error('Approve the brief, or reply to it with changes.');
+  // Parts built at once and not joined yet: join them when they're all done.
+  if (t.brief.parts?.some((p) => p.branchId) && !t.rounds.length && head.teamRole === 'brief') {
+    set(branch, { stage: 'building', note: undefined });
+    await partSettled(branch.id);
+    return;
+  }
   set(branch, { maxRounds: t.rounds.length + MAX_ROUNDS, note: undefined, startCommit: t.startCommit ?? head.baseCommit });
   void prove(board, branch, head).catch((err) => set(branch, { stage: 'stuck', note: `Checking failed: ${String(err?.message ?? err).slice(0, 300)}` }));
 }
@@ -237,7 +314,10 @@ async function prove(board: Board, branch: Branch, node: TurnNode) {
     round.verdict = verdict.verdict;
     round.summary = verdict.summary;
     round.costUsd = verdict.costUsd;
-    for (const f of verdict.findings) (mustFix(f) ? round.findings : round.setAside).push(f);
+    for (const f of verdict.findings) {
+      (mustFix(f) ? round.findings : round.setAside).push(f);
+      if (f.rule && mustFix(f)) ruleHit(board, f.rule);
+    }
     // A check in the brief that doesn't hold is always a must-fix, whatever else it said.
     for (const e of verdict.evidence)
       if (e.status === 'fail' && !round.findings.some((f) => f.what.includes(e.id)))
@@ -259,8 +339,17 @@ async function prove(board: Board, branch: Branch, node: TurnNode) {
     set(branch, { stage: 'stuck', note: 'The adversary thinks the approach needs a rethink. Read its findings and decide.' });
     notifyNode(node, 'waiting');
   } else if (!failing.length && !round.findings.length) {
-    set(branch, { stage: 'done', note: undefined });
+    set(branch, { stage: 'done', note: branch.pr && t.prFixes ? 'Fixed in this copy. Push it to update the pull request.' : undefined });
     notifyNode(node, 'finished');
+    // What the builder had to fix might teach the project something for next time.
+    const fixed = t.rounds.flatMap((r) => r.findings.filter((f) => !f.what.match(/^C\d+ doesn't hold/)).map((f) => `${f.what}${f.where ? ` (${f.where})` : ''}`));
+    if (fixed.length) void learn(board.id, { source: 'finding', items: fixed, link: branch.id, cwd: branch.cwd }).catch(() => {});
+    if (t.prLearn) {
+      const step = t.prLearn.nodeId ? getTurn(t.prLearn.nodeId) : undefined;
+      const reply = step ? lastText(step) : '';
+      void learn(board.id, { source: 'review', items: t.prLearn.items, link: t.prLearn.link, cwd: branch.cwd, reply }).catch(() => {});
+      t.prLearn = undefined;
+    }
   } else if (round.n >= t.maxRounds) {
     set(branch, { stage: 'stuck', note: `Still ${problems(failing.length, round.findings.length)} after ${round.n} rounds. Over to you.` });
     notifyNode(node, 'waiting');
@@ -370,6 +459,7 @@ const VERDICT_SCHEMA = {
           sure: { type: 'string', enum: ['certain', 'likely', 'possible'] },
           severity: { type: 'string', enum: ['high', 'medium', 'low'] },
           inScope: { type: 'boolean', description: 'True only if it is about this change or a check in the brief.' },
+          rule: { type: 'string', description: "The id of the project rule it breaks, if it breaks one. Leave empty otherwise." },
         },
         required: ['what', 'sure', 'severity', 'inScope'],
       },
@@ -426,7 +516,7 @@ async function adversary(board: Board, branch: Branch, node: TurnNode, round: Te
       canUseTool,
       allowedTools: ['Read', 'Grep', 'Glob'],
       disallowedTools: EDIT_TOOLS,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${ADVERSARY_RULES}` },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${ADVERSARY_RULES}${rulesNote(board, 'adversary')}` },
       hooks: safetyHooks,
       outputFormat: { type: 'json_schema', schema: VERDICT_SCHEMA },
       maxTurns: 60,
@@ -459,6 +549,7 @@ async function adversary(board: Board, branch: Branch, node: TurnNode, round: Te
     sure: ['certain', 'likely', 'possible'].includes(f?.sure) ? f.sure : 'possible',
     severity: ['high', 'medium', 'low'].includes(f?.severity) ? f.severity : 'medium',
     inScope: f?.inScope !== false,
+    ...(/^R\d+$/.test(str(f?.rule, 8)) ? { rule: str(f?.rule, 8) } : {}),
   }));
   const verdict: TeamRound['verdict'] = ['ship', 'fix', 'rethink'].includes(out.verdict) ? out.verdict : 'fix';
   const ids = new Set(t.brief!.checks.map((c) => c.id));
@@ -477,4 +568,166 @@ export function recoverTeams() {
     t.stage = t.brief || t.stage !== 'understanding' ? 'paused' : 'stuck';
     t.note = 'Forkspace restarted in the middle of this. Press Carry on to pick it up.';
   }
+}
+
+// ---------- parts built at once ----------
+
+const joining = new Set<string>();
+
+/** A part settled. When every part is done, lay their changes into this task's copy and check it all together. */
+async function partSettled(branchId: string) {
+  const branch = getBranch(branchId);
+  const t = branch?.team;
+  const board = branch && getBoard(branch.boardId);
+  const parts = t?.brief?.parts;
+  if (!branch || !t || !board || !parts?.length || joining.has(branchId)) return;
+  if (t.stage !== 'building') return;
+  const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+  if (!head || head.teamRole !== 'brief') return;
+  const kids = parts.map((p) => ({ p, b: p.branchId ? getBranch(p.branchId) : undefined }));
+  const stuck = kids.filter((k) => k.b?.team && k.b.team.stage !== 'done' && !['building', 'fixing', 'proving', 'challenging'].includes(k.b.team.stage));
+  const done = kids.filter((k) => k.b?.team?.stage === 'done');
+  if (stuck.length) {
+    set(branch, { stage: 'stuck', note: `Part ${stuck.map((k) => k.p.id).join(' and ')} needs you. Sort it out in its thread, then press Carry on here.` });
+    notifyNode(head, 'waiting');
+    return;
+  }
+  if (done.length < parts.length) {
+    set(branch, { note: `${done.length} of ${parts.length} parts done. Building the rest.` });
+    return;
+  }
+
+  joining.add(branchId);
+  try {
+    const dir = branch.worktree!;
+    const from = t.startCommit!;
+    const clashes: string[] = [];
+    for (const { p, b } of kids) {
+      const tip = b!.headNodeId ? getTurn(b!.headNodeId) : undefined;
+      const to = tip?.commit ?? (await g.snapshot(b!.worktree ?? b!.cwd));
+      const patch = await g.git(dir, 'diff', '--binary', '--no-renames', from, to);
+      if (!patch.trim()) continue;
+      const file = path.join(os.tmpdir(), `forkspace-part-${process.pid}-${Date.now()}.patch`);
+      fs.writeFileSync(file, patch + '\n');
+      try {
+        await g.git(dir, 'apply', '--whitespace=nowarn', file);
+      } catch {
+        // Overlapping edits: let git mark the clash in the files, then keep the index as it was.
+        await g.git(dir, 'apply', '--3way', '--whitespace=nowarn', file).catch(() => {});
+        await g.git(dir, 'reset', '-q').catch(() => {});
+        clashes.push(p.id);
+      } finally {
+        fs.rmSync(file, { force: true });
+      }
+    }
+    set(branch, { note: undefined });
+    const prompt = [
+      `All ${parts.length} parts were built at once, each in its own copy, and each passed its own checks and adversary. Forkspace has laid their changes into this folder: ${parts.map((p) => `${p.id} (${p.title})`).join(', ')}.`,
+      clashes.length ? `Part ${clashes.join(' and ')} touched the same lines as another part. Look for conflict markers (<<<<<<<) and settle them.` : '',
+      'Make sure the parts work together, fix anything that broke where they meet, then show every check in the brief.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    await startTurn(board.id, head.id, prompt, below(head), [], false, 'join');
+  } finally {
+    joining.delete(branchId);
+  }
+}
+
+// ---------- the pull request: failing checks and review comments ----------
+
+const prKey = (it: PrItem) => `${it.kind}|${it.url ?? ''}|${it.title}`;
+const MAX_PR_FIXES = 3;
+
+/** Why a failing GitHub Actions job failed, from its log. Other CI: just the link. */
+async function failedLog(it: PrItem, cwd: string) {
+  const job = it.url?.match(/\/actions\/runs\/\d+\/job\/(\d+)/)?.[1];
+  if (!job) return '';
+  return new Promise<string>((resolve) => {
+    let buf = '';
+    const child = spawn('gh', ['run', 'view', '--job', job, '--log-failed'], { cwd });
+    const add = (d: Buffer) => (buf = (buf + d.toString()).slice(-6000));
+    child.stdout.on('data', add);
+    child.stderr.on('data', add);
+    const timer = setTimeout(() => child.kill('SIGTERM'), 30_000);
+    child.on('error', () => resolve(''));
+    child.on('close', () => {
+      clearTimeout(timer);
+      // Each line starts "job\tstep\ttimestamp": keep what was said.
+      resolve(buf.split('\n').map((l) => l.split('\t').slice(2).join('\t').replace(/^\S+Z\s/, '') || l).join('\n').slice(-3000));
+    });
+  });
+}
+
+async function prPrompt(branch: Branch, items: PrItem[]) {
+  const lines: string[] = [];
+  for (const it of items) {
+    if (it.kind === 'check') {
+      const log = await failedLog(it, branch.cwd);
+      lines.push(`- Failing check: ${it.title}${it.url ? ` (${it.url})` : ''}${log ? `\n\`\`\`\n${log}\n\`\`\`` : ''}`);
+    } else if (it.kind === 'conflict') lines.push('- The pull request has merge conflicts with its base branch. Bring the base branch in and settle them.');
+    else if (it.kind === 'changes') continue;
+    else lines.push(`- ${it.kind === 'bug' ? 'A bug finder' : (it.who ?? 'A reviewer')} commented${it.path ? ` on ${it.path}${it.line ? `:${it.line}` : ''}` : ''}: ${(it.body ?? it.title).slice(0, 1500)}`);
+  }
+  return [
+    `The pull request${branch.pr ? ` #${branch.pr.number}` : ''} needs this:`,
+    lines.join('\n'),
+    'Fix what is right to fix, staying inside the brief. If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. You can\'t push; Forkspace tells the person to push when it\'s done.',
+  ].join('\n\n');
+}
+
+/** Send what's open on the pull request to the agent: from the PR panel, or on its own. */
+export async function fixPr(branchId: string, auto = false) {
+  const branch = getBranch(branchId);
+  const board = branch && getBoard(branch.boardId);
+  const pr = branch?.pr;
+  if (!branch || !board || !pr) throw new Error('No pull request is linked to this task.');
+  const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+  if (!head) throw new Error('Nothing to work from yet.');
+  if (isRunning(head.id) || active.has(branchId)) throw new Error('Wait for it to finish this step first.');
+  const t = branch.team;
+  const all = (pr.items ?? []).filter((i) => i.kind !== 'changes');
+  const items = auto ? all.filter((i) => !t?.prHandled?.includes(prKey(i))) : all;
+  if (!items.length) throw new Error('Nothing on the pull request needs fixing.');
+  const prompt = await prPrompt(branch, items);
+
+  // Review comments the builder has to act on might teach the project something.
+  // Learned from once the builder has dealt with them, so declined comments teach nothing.
+  const said = items.filter((i) => i.kind === 'comment' || i.kind === 'bug').map((i) => (i.body ?? i.title).slice(0, 500));
+  const prLearn = said.length ? { items: said, link: pr.url } : undefined;
+
+  if (t?.brief) {
+    set(branch, {
+      stage: 'fixing',
+      note: undefined,
+      prHandled: [...new Set([...(t.prHandled ?? []), ...all.map(prKey)])].slice(-200),
+      prFixes: (t.prFixes ?? 0) + (auto ? 1 : 0),
+      maxRounds: t.rounds.length + MAX_ROUNDS,
+      startCommit: t.startCommit ?? head.baseCommit,
+      prLearn,
+    });
+    const node = await startTurn(board.id, head.id, prompt, below(head), [], false, 'fix');
+    if (t.prLearn) t.prLearn.nodeId = node.id;
+  } else await startTurn(board.id, head.id, prompt, below(head));
+}
+
+/** After Forkspace reads a pull request: on Team mode tasks that are finished, new failures and comments start a fix on their own. */
+export function onPrRead(branch: Branch) {
+  const board = getBoard(branch.boardId);
+  const t = branch.team;
+  const pr = branch.pr;
+  if (!board?.team || board.autoFix === false || !t?.brief || !pr || pr.error || pr.state !== 'OPEN') return;
+  if (t.stage !== 'done' || t.partOf) return;
+  const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !t.prHandled?.includes(prKey(i)));
+  if (!fresh.length) return;
+  if ((t.prFixes ?? 0) >= MAX_PR_FIXES) {
+    const note = `The pull request has ${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'}, and the team already fixed it ${MAX_PR_FIXES} times on its own. Over to you: Fix these on the pull request sends them.`;
+    if (t.note !== note) {
+      set(branch, { note });
+      const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+      if (head) notifyNode(head, 'waiting');
+    }
+    return;
+  }
+  void fixPr(branch.id, true).catch(() => {});
 }

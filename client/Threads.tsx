@@ -183,8 +183,10 @@ export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) 
     setBusy(true);
     try {
       await request(msg as any);
+      return true;
     } catch (e: any) {
       toast(e.message, 'error');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -275,6 +277,16 @@ export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) 
         </ul>
       )}
       <div className="pr-actions">
+        {items.some((i) => i.kind !== 'changes') && pr.state === 'OPEN' && (
+          <button
+            className="btn sm"
+            disabled={busy}
+            title="Send everything open here to the agent: failing checks with their logs, bug reports and comments"
+            onClick={() => call({ type: 'prFix', branchId: branch.id }).then((ok) => ok && toast('Sent to the agent.'))}
+          >
+            Fix these
+          </button>
+        )}
         <button className="btn ghost sm" disabled={busy} onClick={() => call({ type: 'refreshPr', branchId: branch.id })}>
           {busy ? <span className="spinner" /> : <Icon name="refresh" size={12} />} Check now
         </button>

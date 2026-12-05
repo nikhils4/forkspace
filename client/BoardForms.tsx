@@ -3,6 +3,7 @@ import { EFFORT_LEVELS, type Board, type EffortLevel, type Isolation, type Learn
 import { Icon } from './icons.tsx';
 import { request, send, useStore } from './store.ts';
 import { Segmented, Sheet, Switch } from './ui.tsx';
+import { TeamMemory } from './Team.tsx';
 
 export const MODES: { value: PermissionMode; label: string; hint: string }[] = [
   { value: 'default', label: 'Ask me', hint: 'You approve each risky step' },
@@ -308,6 +309,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             <span className="field-hint">Leave empty and Forkspace finds them: typecheck, lint and test in package.json, cargo check, go vet.</span>
           </label>
         )}
+        {board.team && <TeamMemory board={board} />}
         <label className="field">
           <span className="field-label">Your app's address</span>
           <input

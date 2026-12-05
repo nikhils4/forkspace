@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import type { Branch, TeamCheck, TeamFinding, TeamRound, TeamRun, TeamStage } from '../shared/types.ts';
+import type { Board, Branch, TeamCheck, TeamFinding, TeamRound, TeamRule, TeamRun, TeamStage } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { send } from './store.ts';
+import { openStep } from './saved.ts';
+import { send, useSelect } from './store.ts';
+import { Switch, timeAgo } from './ui.tsx';
 import './team.css';
 
 // The team card at the bottom of a Team mode thread: where the task stands, the brief you
@@ -41,7 +43,9 @@ function reached(t: TeamRun) {
 export function TeamCard({ branch }: { branch: Branch }) {
   const t = branch.team!;
   const at = reached(t);
-  const act = (action: 'approve' | 'stop' | 'resume') => send({ type: 'team', branchId: branch.id, action });
+  const act = (action: 'approve' | 'stop' | 'resume', parallel = false) => send({ type: 'team', branchId: branch.id, action, parallel });
+  const branches = useSelect((s) => s.branches);
+  const parent = t.partOf ? branches[t.partOf.branchId] : undefined;
   const last = t.rounds.at(-1);
   const done = t.stage === 'done';
   const [briefOpen, setBriefOpen] = useState<boolean | null>(null);
@@ -63,6 +67,11 @@ export function TeamCard({ branch }: { branch: Branch }) {
         <b>{NOW[t.stage]}</b>
         {t.stage === 'challenging' && last?.summary && <span className="tm-doing">{last.summary}</span>}
         <span className="spacer" />
+        {t.stage === 'brief' && t.brief?.parts && branch.worktree && (
+          <button className="tm-ghost" title="Each part is built in its own copy at the same time, checked on its own, then joined and checked together" onClick={() => act('approve', true)}>
+            Build {t.brief.parts.length} parts at once
+          </button>
+        )}
         {t.stage === 'brief' && (
           <button className="tm-go" onClick={() => act('approve')}>
             Approve and build
@@ -80,6 +89,36 @@ export function TeamCard({ branch }: { branch: Branch }) {
         )}
       </div>
       {t.note && <p className="tm-note">{t.note}</p>}
+      {t.partOf && (
+        <p className="tm-dim">
+          Part {t.partOf.partId} of a bigger task.{' '}
+          {parent?.headNodeId && (
+            <button className="linkish" onClick={() => openStep(parent.headNodeId!)}>
+              Open the whole task
+            </button>
+          )}
+        </p>
+      )}
+      {t.brief?.parts?.some((p) => p.branchId) && (
+        <ul className="tm-parts">
+          {t.brief.parts.map((p) => {
+            const b = p.branchId ? branches[p.branchId] : undefined;
+            const st = b?.team?.stage;
+            return (
+              <li key={p.id}>
+                <span className="tm-id">{p.id}</span>
+                <span className="tm-part-title">{p.title}</span>
+                {st && <span className={`tm-chip st-${st}`}>{NOW[st].split('.')[0]}</span>}
+                {b?.headNodeId && (
+                  <button className="linkish" onClick={() => openStep(b.headNodeId!)}>
+                    Open
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {done && <p className="tm-note ok">{doneLine(t)}</p>}
 
       {t.brief && (
@@ -98,6 +137,18 @@ export function TeamCard({ branch }: { branch: Branch }) {
                     <li key={i}>{a}</li>
                   ))}
                 </ul>
+              )}
+              {t.brief.parts && !t.brief.parts.some((p) => p.branchId) && (
+                <>
+                  <h4>Separate parts</h4>
+                  <ul className="tm-plain">
+                    {t.brief.parts.map((p) => (
+                      <li key={p.id}>
+                        {p.id}. {p.title} <span className="tm-dim">({p.files.join(', ')}; checks {p.checks.join(', ')})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
               <h4>Done when</h4>
               <ul className="tm-checks">
@@ -230,6 +281,7 @@ function Findings({ list }: { list: TeamFinding[] }) {
             <span>{f.what}</span>
             {f.where && <code>{f.where}</code>}
             {f.trigger && <small>{f.trigger}</small>}
+            {f.rule && <small className="tm-rule">Breaks project rule {f.rule}</small>}
           </div>
         </li>
       ))}
@@ -247,6 +299,137 @@ function SetAside({ list }: { list: TeamFinding[] }) {
         <span className="tm-dim">outside the brief, minor, or only a guess</span>
       </button>
       {open && <Findings list={list} />}
+    </div>
+  );
+}
+
+// ---------- project settings: what the team remembers ----------
+
+const DAY = 86_400_000;
+const left = (at: number) => {
+  const d = Math.max(0, Math.round((at - Date.now()) / DAY));
+  return d <= 1 ? 'lapses tomorrow' : `lapses in ${d} days`;
+};
+const FROM: Record<TeamRule['source'], string> = { finding: 'From a fix the adversary asked for', review: 'From a pull request review', sweep: 'From the sweep', you: 'Yours' };
+
+/** Rules, the weekly sweep and pull request fixes, under Team mode in project settings. */
+export function TeamMemory({ board }: { board: Board }) {
+  const [text, setText] = useState('');
+  const rule = (action: 'keep' | 'drop' | 'renew' | 'add', id?: string, t?: string) => send({ type: 'teamRule', boardId: board.id, action, id, text: t });
+  const rules = board.rules ?? [];
+  const proposed = rules.filter((r) => r.status === 'proposed');
+  const active = rules.filter((r) => r.status === 'active');
+  const sw = board.sweep;
+  const staleRules = new Set(sw?.staleRules ?? []);
+
+  return (
+    <div className="tm-mem">
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Fix pull requests on their own</b>
+          <span>When a finished task's pull request gets a failing check or a new review comment, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you.</span>
+        </div>
+        <Switch on={board.autoFix !== false} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { autoFix: on } })} />
+      </div>
+
+      <div className="tm-mem-head">
+        <b>Rules the team learned</b>
+        <span className="tm-dim">Every brief, build and adversary reads these. They lapse after 90 days unless they catch something.</span>
+      </div>
+      {proposed.map((r) => (
+        <div key={r.id} className="tm-rule-row proposed">
+          <div>
+            <span>{r.text}</span>
+            <small>
+              {FROM[r.source]}: {r.why}
+              {r.link?.startsWith('http') && (
+                <>
+                  {' '}
+                  <a href={r.link} target="_blank" rel="noreferrer">
+                    See it
+                  </a>
+                </>
+              )}
+            </small>
+          </div>
+          <button className="tm-go" onClick={() => rule('keep', r.id)}>
+            Keep
+          </button>
+          <button className="tm-ghost" onClick={() => rule('drop', r.id)}>
+            Drop
+          </button>
+        </div>
+      ))}
+      {active.map((r) => (
+        <div key={r.id} className={`tm-rule-row ${staleRules.has(r.id) ? 'stale' : ''}`}>
+          <span className="tm-id">{r.id}</span>
+          <div>
+            <span>{r.text}</span>
+            <small>
+              {staleRules.has(r.id) ? 'The sweep says the code no longer matches this. ' : ''}
+              {r.hits ? `Caught ${r.hits} ${r.hits === 1 ? 'change' : 'changes'}. ` : ''}
+              {r.source === 'you' ? 'Yours' : r.why}. {left(r.expiresAt)}.
+            </small>
+          </div>
+          <button className="tm-ghost" title="Keep it another 90 days" onClick={() => rule('renew', r.id)}>
+            Renew
+          </button>
+          <button className="tm-ghost" aria-label="Drop rule" onClick={() => rule('drop', r.id)}>
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+      ))}
+      {!rules.length && <p className="tm-dim">None yet. They come from review comments and the adversary's fixes, or add your own.</p>}
+      <form
+        className="tm-rule-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) rule('add', undefined, text.trim());
+          setText('');
+        }}
+      >
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a rule, like: money is always whole cents" />
+        <button className="tm-ghost" disabled={!text.trim()}>
+          Add
+        </button>
+      </form>
+
+      <div className="tm-mem-head">
+        <b>Weekly notes sweep</b>
+        <span className="tm-dim">
+          {sw?.running
+            ? 'Reading your notes against the code…'
+            : sw?.at
+              ? `Last read ${timeAgo(sw.at)}.${sw.costUsd ? ` Cost $${sw.costUsd.toFixed(2)}.` : ''}`
+              : 'Checks CLAUDE.md, the README, docs and plans against the code once a week, so agents never follow a stale note.'}
+        </span>
+      </div>
+      {sw?.error && <p className="tm-note">It couldn't finish: {sw.error}</p>}
+      {sw && sw.items.length > 0 && (
+        <ul className="tm-plain tm-sweep">
+          {sw.items.map((i, k) => (
+            <li key={k}>
+              <code>{i.file}</code> says {stop(i.says)}. The code: {stop(i.actual)}.
+            </li>
+          ))}
+        </ul>
+      )}
+      {sw?.at && !sw.running && !sw.error && !sw.items.length && !staleRules.size && <p className="tm-dim">Nothing stale.</p>}
+      <div className="tm-mem-actions">
+        <button className="tm-ghost" disabled={sw?.running} onClick={() => send({ type: 'sweep', boardId: board.id, action: 'run' })}>
+          {sw?.running ? <span className="tx-spin" /> : null} Sweep now
+        </button>
+        {sw && sw.items.length > 0 && !sw.running && (
+          <>
+            <button className="tm-go" onClick={() => send({ type: 'sweep', boardId: board.id, action: 'fix' })}>
+              {sw.fixBranchId ? 'Fix them again' : 'Fix these notes'}
+            </button>
+            <button className="tm-ghost" onClick={() => send({ type: 'sweep', boardId: board.id, action: 'dismiss' })}>
+              Clear
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

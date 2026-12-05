@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.80.0
+
+- **Team mode learns rules.** When a pull request reviewer or the adversary catches something the builder had to fix, Forkspace asks whether it teaches anything beyond that one change. If it does, it proposes a rule with what taught it, and you keep it or drop it in project settings. Kept rules go to every brief, build and adversary, and an adversary that catches a change breaking one says which. Rules lapse after 90 days unless they catch something or you renew them, so the list stays short. Add your own too
+- **Weekly notes sweep.** Once a week, Team mode projects get a read-only check of CLAUDE.md, the README, docs and plans against the code, rules included. What's gone stale shows in project settings, with Fix these notes to start a task for it. Sweep now runs it any time
+- **Pull requests fix themselves.** When a finished Team mode task's pull request gets a failing check or a new review comment, the team sends it back to the builder with the failing job's log, checks the fix again and tells you to push. Up to 3 times, then it asks you. Turn it off in project settings. Any thread's pull request panel also has Fix these
+- **Separate parts build at once.** When a brief splits into 2 or 3 parts that change different files, the card offers Build parts at once. Each part is built in its own copy and checked on its own, then Forkspace joins them and checks the whole brief together
+
 ## 0.79.0
 
 - **Team mode.** Turn it on in a project's settings or a pane's ⋯ menu. Each new task then starts with a brief: the goal, the approach, numbered checks that prove it's done, what it leaves alone, and any plans or notes that disagree with the code. You approve it once, or reply with changes. Then it builds, Forkspace runs your project's checks itself, and a fresh adversary that never saw the build tries every check in the brief and reviews the diff. Real problems go back as the next step, up to 3 rounds; anything outside the brief, minor or only a guess is set aside. The team card shows every round, each check with its proof, and stops to ask you when it can't settle. Set which checks run in project settings, or leave it empty and Forkspace finds them

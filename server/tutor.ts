@@ -46,7 +46,7 @@ export function describe(events: TurnEvent[], branch?: Branch): string {
   return out.join('\n\n');
 }
 
-async function ask<T>(prompt: string, system: string, schema: object, cwd: string): Promise<T | null> {
+export async function ask<T>(prompt: string, system: string, schema: object, cwd: string): Promise<T | null> {
   const q = query({
     prompt,
     options: {

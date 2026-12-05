@@ -22,7 +22,8 @@ import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, open
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint } from './runner.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
-import { recoverTeams, teamAction } from './team.ts';
+import { fixPr, onPrRead, recoverTeams, teamAction } from './team.ts';
+import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, isRunning, pruneBranches, queueMessage, runQueued, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
@@ -31,7 +32,7 @@ import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnote
 import { connections } from './connections.ts';
 import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
 import { allWalks, buildWalk, deleteWalk, setWalkEmit } from './walkthrough.ts';
-import { linkPr, prAfterStep, refreshPr, setPrEmit, startPrWatch } from './github.ts';
+import { linkPr, prAfterStep, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
 
@@ -360,8 +361,11 @@ setNotesEmit(broadcast);
 setTeacherEmit(broadcast);
 setWalkEmit(broadcast);
 setPrEmit(broadcast);
+setPrHook(onPrRead);
 startPrWatch();
 recoverTeams();
+recoverSweeps();
+startSweeps();
 setActivityHook((node, final) => {
   if (!final) return;
   lessonAfterStep(node);
@@ -459,6 +463,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
       if ('challenge' in p) board.challenge = p.challenge === true || undefined;
       if ('team' in p) board.team = p.team === true || undefined;
+      if ('autoFix' in p) board.autoFix = p.autoFix === false ? false : undefined;
       if ('checks' in p)
         board.checks = Array.isArray(p.checks)
           ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)
@@ -540,7 +545,16 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       stop(msg.nodeId);
       return;
     case 'team':
-      await teamAction(msg.branchId, msg.action);
+      await teamAction(msg.branchId, msg.action, msg.parallel === true);
+      return;
+    case 'teamRule':
+      ruleAction(msg.boardId, msg.action, msg.id, msg.text);
+      return;
+    case 'sweep':
+      await sweepAction(msg.boardId, msg.action);
+      return;
+    case 'prFix':
+      await fixPr(msg.branchId);
       return;
     case 'unqueue': {
       const n = getTurn(msg.nodeId);
