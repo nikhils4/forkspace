@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.86.0
+
+- **Always know if you're on a branch.** A thread with branches shows them as sub-tabs under its title: Main first, then each branch in its colour, with a spinner or a dot when one is working or needs you. Click one to switch. On a branch, a line says where it split off, with Back to main, and the conversation marks where the branch starts
+
 ## 0.85.1
 
 - **To-do groups by priority first.** Urgent, High, Medium, Low, then No priority. Switch to Status any time
