@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.86.1
+
+- **Main and branch tabs switch properly.** Clicking Main could land you back on the branch when the branch split off main's latest step. Now each tab opens its own line
+- **Each tab shows only its own steps.** A branch starts where it split off, with a small line saying where it came from; Main shows only main's steps. What you send goes to the tab you're on, so main and the branch go their own ways
+- **No banner.** The tabs are the switch; Back to main is gone
+
 ## 0.86.0
 
 - **Always know if you're on a branch.** A thread with branches shows them as sub-tabs under its title: Main first, then each branch in its colour, with a spinner or a dot when one is working or needs you. Click one to switch. On a branch, a line says where it split off, with Back to main, and the conversation marks where the branch starts
