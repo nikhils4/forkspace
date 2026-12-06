@@ -478,7 +478,7 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .tk-strip .tk::after { display: none; }
 :root[data-theme='terminal'] .tk.on { background: var(--accent) !important; }
 :root[data-theme='terminal'] .tk.on * { color: #000 !important; text-shadow: none; }
-:root[data-theme='terminal'] .tk.on .tk-x::before { content: '*'; margin-right: 4px; }
+:root[data-theme='terminal'] .tk.on .tk-title::after { content: '*'; margin-left: 2px; }
 :root[data-theme='terminal'] .tk.on .claude-mark { filter: brightness(0); }
 :root[data-theme='terminal'] :is(.tk-act, .tk-view) { border-radius: 0 !important; }
 :root[data-theme='terminal'] :is(.tk-act.on, .tk-view.on) { background: var(--surface-3) !important; color: var(--accent) !important; }
@@ -491,8 +491,7 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .px.focused { border-color: var(--border-2) !important; }
 :root[data-theme='terminal'] .px-head { background: var(--surface-2); border-bottom: 1px solid var(--border); }
 :root[data-theme='terminal'] .px.focused .px-head { background: var(--surface-3); }
-:root[data-theme='terminal'] .px-title::before { content: '"'; color: var(--text-3); }
-:root[data-theme='terminal'] .px-title::after { content: '"'; color: var(--text-3); }
+
 :root[data-theme='terminal'] :is(.px-challenge, .px-btn, .hk > button, .hk-more) {
   border-radius: 0 !important;
   border: 0 !important;
@@ -501,6 +500,8 @@ html.theme-fade *::after {
   box-shadow: none !important;
 }
 :root[data-theme='terminal'] :is(.px-challenge, .px-btn) svg { display: none; }
+/* Icon-only buttons in side panel headers have no label to fall back on: keep the icon. */
+:root[data-theme='terminal'] .lp-head .px-btn svg { display: block; }
 :root[data-theme='terminal'] :is(.px-challenge .px-lbl, .hk > button:first-child)::before { content: '[ '; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.px-challenge .px-lbl, .hk > button:first-child)::after { content: ' ]'; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.px-challenge, .px-btn, .hk > button):hover { background: var(--accent) !important; color: #000 !important; text-shadow: none; }
@@ -518,7 +519,7 @@ html.theme-fade *::after {
   border-radius: 0 !important;
 }
 :root[data-theme='terminal'] .tx-tool-line svg { display: none; }
-:root[data-theme='terminal'] .tx-tool-line::before { content: '>'; color: var(--accent); margin-right: 6px; }
+:root[data-theme='terminal'] .tx-tool-line .tx-ico:not(:has(.tx-spin))::before { content: '>'; color: var(--accent); }
 :root[data-theme='terminal'] .tx-bullet { color: var(--accent); }
 :root[data-theme='terminal'] .md :not(pre) > code {
   background: none !important;
@@ -552,7 +553,8 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .composer-row::before {
   content: '❯';
   color: var(--accent);
-  align-self: center;
+  align-self: flex-start;
+  line-height: 36px;
   margin: 0 2px 0 4px;
   font-weight: 700;
 }
@@ -589,3 +591,8 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .td input[type='checkbox']::before { content: '[ ]'; color: var(--text-2); }
 :root[data-theme='terminal'] .td input[type='checkbox']:checked::before { content: '[x]'; color: var(--accent); }
 :root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) .sb-pill { color: #000 !important; }
+/* Terminal diff: green text everywhere, so added lines need a stronger band and context steps back. */
+:root[data-theme='terminal'] .dr-line.add { background: color-mix(in srgb, var(--add) 22%, transparent); }
+:root[data-theme='terminal'] .dr-line.same { color: var(--text-2); }
+:root[data-theme='terminal'] .ctx { max-width: 340px; }
+:root[data-theme='terminal'] .px-input .composer-row::before { line-height: 22px; padding-top: 6px; }

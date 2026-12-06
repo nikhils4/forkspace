@@ -207,13 +207,13 @@ export function TaskTabs({
   const alerts = new Map(open.map((t) => [t.root.id, alertOf(t, ready, nodes)]));
   const strip = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<{ left: string[]; right: string[] }>({ left: [], right: [] });
-  const [histAt, setHistAt] = useState<{ x: number; y: number } | null>(null);
+  const [histAt, setHistAt] = useState<{ x: number; bottom: number } | null>(null);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [tagging, setTagging] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   // The sidebar's History link opens the same list.
   useEffect(() => {
-    const on = (e: Event) => setHistAt((cur) => (cur ? null : (e as CustomEvent<{ x: number; y: number }>).detail));
+    const on = (e: Event) => setHistAt((cur) => (cur ? null : (e as CustomEvent<{ x: number; bottom: number }>).detail));
     addEventListener('forkspace:history', on);
     return () => removeEventListener('forkspace:history', on);
   }, []);
@@ -494,7 +494,7 @@ export function TaskTabs({
 /**
  * Every finished task: kept, done or discarded. Click one to look at it; the list stays put. Reopen puts one back to work; Delete for good is the only real delete.
  */
-function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number; y: number }; rows: ThreadRow[]; openIds: Set<string>; onOpen: (t: ThreadRow) => void; onClose: () => void }) {
+function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number; bottom: number }; rows: ThreadRow[]; openIds: Set<string>; onOpen: (t: ThreadRow) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -511,7 +511,7 @@ function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number;
     send({ type: 'deleteNodes', ids: [t.root.id] });
   };
   return (
-    <div className="hp" ref={box} style={{ left: at.x, top: at.y }} role="dialog" aria-label="History">
+    <div className="hp" ref={box} style={{ left: at.x, bottom: at.bottom }} role="dialog" aria-label="History">
       <div className="hp-head">
         <b>History</b>
         <span>{rows.length} finished</span>

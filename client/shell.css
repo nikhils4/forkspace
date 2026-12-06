@@ -30,7 +30,7 @@
   --border-2: #2a2d32;
   --text: #f3f3f4;
   --text-2: #8a8e96;
-  --text-3: #5d6168;
+  --text-3: #73777f;
   --accent: #6e9bff;
   --accent-2: #5a87f0;
   --accent-soft: rgba(110, 155, 255, 0.12);
@@ -52,7 +52,7 @@
     --border-2: #d8d8d4;
     --text: #17181b;
     --text-2: #62656c;
-    --text-3: #9b9ea4;
+    --text-3: #6e7279;
     --accent: #3d6fe0;
     --accent-2: #2f5fcf;
     --accent-soft: rgba(61, 111, 224, 0.09);
@@ -74,7 +74,7 @@
   --border-2: #d8d8d4;
   --text: #17181b;
   --text-2: #62656c;
-  --text-3: #9b9ea4;
+  --text-3: #6e7279;
   --accent: #3d6fe0;
   --accent-2: #2f5fcf;
   --accent-soft: rgba(61, 111, 224, 0.09);
@@ -1031,7 +1031,8 @@ code {
 }
 .px-line {
   position: relative;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 56px;
   display: flex;
   align-items: center;
   max-width: 240px;
@@ -1039,6 +1040,8 @@ code {
 }
 .px-line-go {
   display: flex;
+  min-width: 0;
+  overflow: hidden;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1277,8 +1280,18 @@ code {
 }
 /* What it said. */
 .tx-say {
+  position: relative;
   display: flex;
   gap: 8px;
+}
+/* Save floats on the reply's top right corner: hidden, it takes no width from the text. */
+.tx-say > .tx-save {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  margin: 0;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
 }
 .tx-md {
   flex: 1;
@@ -1309,6 +1322,20 @@ code {
   background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 /* What it did: one line each, the result under it. */
+.tx-tool-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.tx-tool-head > .tx-tool-line {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.tx-tool-line .tx-ico {
+  align-self: center;
+}
 .tx-tool-line {
   width: 100%;
   display: flex;
@@ -1464,6 +1491,8 @@ code {
   gap: 8px;
   color: var(--err);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .tx-star {
   color: #d97757;
@@ -1653,7 +1682,7 @@ code {
   opacity: 0.7;
 }
 .tk-act {
-  height: 26px;
+  height: 28px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1911,7 +1940,7 @@ code {
   border-bottom: 1px solid var(--border);
   font-size: 12.5px;
 }
-.lp-head svg {
+.lp-head > svg:first-child {
   color: #d97757;
 }
 .lp-sub {
@@ -1957,7 +1986,11 @@ code {
   margin: 10px;
 }
 .lp-ask textarea {
+  display: block;
   width: 100%;
+  field-sizing: content;
+  min-height: 56px;
+  max-height: 140px;
   resize: none;
   padding: 8px 40px 8px 10px;
   border: 1px solid var(--border-2);
@@ -2172,6 +2205,27 @@ code {
     display: none;
   }
 }
+/* Very narrow panes: the title and the message box come first. */
+@container (max-width: 320px) {
+  .px-head > svg:first-child,
+  .px-team,
+  .px-input .mic-btn {
+    display: none !important;
+  }
+}
+.px-title {
+  min-width: 40px;
+}
+.px-input textarea {
+  min-width: 60px;
+}
+.tx-md .md > :first-child {
+  margin-top: 0;
+}
+.hk button:focus-visible,
+.px-line-go:focus-visible {
+  outline-offset: -2px;
+}
 /* GitHub checks running on a finished agent's PR: quiet, not a spinner. */
 .sb-pill.checks {
   background: color-mix(in srgb, var(--text) 7%, transparent);
@@ -2240,13 +2294,38 @@ code {
   border-radius: 4px;
   color: var(--text-3);
 }
-.sb-agent:hover .sb-x {
+/* A row's end: its state, and the hover buttons laid over the same slot. The slot keeps
+   its width either way, so the title never rewraps when you hover. */
+.sb-tail {
+  flex: none;
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+.sb-tail > * {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sb-tail-acts {
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+.sb-tail .sb-more,
+.sb-tail .sb-x {
   display: grid;
 }
-/* Hovering shows the buttons in place of the time; a working spinner always stays. */
-.sb-agent:hover .sb-age,
-.sb-agent:hover .sb-st.ring {
-  display: none;
+:is(.sb-agent, .sb-board):hover .sb-tail-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+:is(.sb-agent, .sb-board):hover .sb-tail-st {
+  visibility: hidden;
+}
+:is(.sb-board, .sb-agent, .sb-link):focus-visible {
+  outline-offset: -2px;
 }
 .sb-x:hover {
   background: var(--surface-3);
@@ -2456,26 +2535,14 @@ code {
   background: var(--surface-3);
   color: var(--text);
 }
-.sb-agent:hover .sb-more,
-.sb-board:hover .sb-more {
-  display: grid;
-}
-.sb-board .sb-more {
-  order: 99;
-}
-.sb-board:hover .sb-live,
-.sb-board:hover .sb-idle {
-  display: none;
-}
+
 .sb-pin {
   flex: none;
   display: grid;
   place-items: center;
   color: var(--text-3);
 }
-.sb-agent:hover .sb-pin {
-  display: none;
-}
+
 /* Keys on permission buttons (desktop). */
 .perm-key {
   margin-left: 6px;
@@ -2906,9 +2973,15 @@ code {
   color: var(--text-3);
 }
 
-/* The message box: the text, the prompt mark and the buttons share one centre line. */
+/* The message box: buttons sit on the last line, the prompt mark on the first, like a shell.
+   One line of text: everything shares one centre line. */
 .px-input .composer-row {
-  align-items: center !important;
+  align-items: flex-end !important;
+}
+.px-input .composer-row > :is(.attach-btn, .mic-btn, .send-btn) {
+  width: 28px !important;
+  height: 28px !important;
+  margin: 0 0 3px !important;
 }
 .px-input textarea {
   line-height: 22px !important;
@@ -2919,7 +2992,8 @@ code {
 }
 .px-input .composer-row::before {
   line-height: 22px;
-  align-self: center;
+  align-self: flex-start;
+  padding-top: 6px;
 }
 /* Parallel work: the held pane, the PR fix, the branching note. */
 .px-held,
@@ -3027,8 +3101,8 @@ code {
 .cn-cmd code {
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  word-break: break-all;
   padding: 6px 8px;
   border-radius: 6px;
   background: var(--bg);
@@ -3279,7 +3353,7 @@ code {
 }
 .td-grip {
   width: 10px;
-  margin-top: 3px;
+  margin-top: 4.5px;
   flex: none;
   display: grid;
   place-items: center;
@@ -3357,6 +3431,10 @@ code {
   color: var(--text-3);
   text-decoration: line-through;
 }
+.td-pop.up {
+  top: auto !important;
+  bottom: 24px;
+}
 .td-pop {
   position: absolute;
   top: 24px;
@@ -3409,7 +3487,7 @@ code {
   border: 0;
   border-radius: 5px;
   background: none;
-  color: var(--text-3);
+  color: var(--text-2);
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
@@ -3549,6 +3627,9 @@ code {
   font-weight: 500;
   letter-spacing: 0;
 }
+.td-gh > .td-gline:last-child {
+  margin-right: 26px;
+}
 .td-gline {
   flex: 1;
   height: 1px;
@@ -3564,6 +3645,7 @@ code {
 .td.v-priority .td-pbtn.set {
   opacity: 0;
 }
+.td.v-priority .td-pbtn:focus-visible,
 .td.v-priority .td-row:hover .td-pbtn,
 .td.v-priority .td-row.menu-open .td-pbtn {
   opacity: 1;

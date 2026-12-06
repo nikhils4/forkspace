@@ -242,12 +242,14 @@ function ToolRow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean;
   const res = outcome(e);
   return (
     <div className={`tx-tool s-${state}`}>
-      <button className="tx-tool-line" onClick={() => setOpen(!open)} title={open ? 'Hide the output' : 'Show the output'}>
-        <span className="tx-ico">{state === 'run' ? <span className="tx-spin" /> : <ToolMark e={e} size={13} />}</span>
-        <b>{e.name.startsWith('mcp__') ? e.name.split('__').slice(1).join(' ') : e.name}</b>
-        {shortArg && <span className="tx-arg">({shortArg})</span>}
+      <div className="tx-tool-head">
+        <button className="tx-tool-line" onClick={() => setOpen(!open)} title={open ? 'Hide the output' : 'Show the output'}>
+          <span className="tx-ico">{state === 'run' ? <span className="tx-spin" /> : <ToolMark e={e} size={13} />}</span>
+          <b>{e.name.startsWith('mcp__') ? e.name.split('__').slice(1).join(' ') : e.name}</b>
+          {shortArg && <span className="tx-arg">({shortArg})</span>}
+        </button>
         {cmd.trim() && <RunButton cmd={cmd} className="tx-run" />}
-      </button>
+      </div>
       {res && (
         <div className="tx-res">
           <span className="tx-elbow">⎿</span>
@@ -754,7 +756,7 @@ export function AgentPane({
           </b>
           {board && (
             <span className="px-where" title={`${folder}${cwd && cwd !== board.cwd ? `\nThis branch works in ${cwd}` : ''}`}>
-              {folder.split('/').filter(Boolean).pop()}
+              <span className="ellipsis">{folder.split('/').filter(Boolean).pop()}</span>
             </span>
           )}
           {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
@@ -788,7 +790,7 @@ export function AgentPane({
             className="px-btn"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
-              setMenu({ x: r.right - 240, y: r.bottom + 4 });
+              setMenu({ x: r.right, y: r.bottom + 4 });
             }}
             title="More"
             aria-label="More"
@@ -878,7 +880,7 @@ export function AgentPane({
           )}
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>
-        {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+        {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} right />}
         {tabMenu &&
           (() => {
             const l = lines.find((x) => x.id === tabMenu.id);

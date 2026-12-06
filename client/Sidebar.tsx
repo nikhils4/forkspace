@@ -209,12 +209,17 @@ export function Sidebar({
               title={b.cwd}
             >
               <ProjectMark board={b} size={18} />
-              <span className="sb-more board" role="button" tabIndex={-1} title="More: settings, copy path" aria-label={`More for ${b.name}`} onClick={(e) => more(e, boardMenu(b))}>
-                <Icon name="more" size={12} />
-              </span>
               <span className="sb-name ellipsis">{b.name}</span>
               <span className="sb-meta ellipsis">{folder(b).toLowerCase() === b.name.toLowerCase() ? '' : folder(b)}</span>
-              {n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}
+              {/* State and the hover button share one slot, so nothing moves on hover. */}
+              <span className="sb-tail">
+                <span className="sb-tail-st">{n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}</span>
+                <span className="sb-tail-acts">
+                  <span className="sb-more board" role="button" tabIndex={-1} title="More: settings, copy path" aria-label={`More for ${b.name}`} onClick={(e) => more(e, boardMenu(b))}>
+                    <Icon name="more" size={12} />
+                  </span>
+                </span>
+              </span>
             </button>
           );
         })}
@@ -252,6 +257,8 @@ export function Sidebar({
                 >
                   <ClaudeMark size={13} />
                   <span className="sb-agent-t ellipsis">{t.title}</span>
+                  <span className="sb-tail">
+                  <span className="sb-tail-st">
                   {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
                     <span className={`sb-pill ${t.state}`} title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}>
                       {STATE_LABEL[t.state]}
@@ -267,6 +274,8 @@ export function Sidebar({
                       <Icon name="pin" size={11} />
                     </span>
                   )}
+                  </span>
+                  <span className="sb-tail-acts">
                   <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
                     <Icon name="more" size={12} />
                   </span>
@@ -282,6 +291,8 @@ export function Sidebar({
                     }}
                   >
                     <Icon name="x" size={11} />
+                  </span>
+                  </span>
                   </span>
                 </button>
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
@@ -333,7 +344,7 @@ export function Sidebar({
               // The list opens beside the rail, its bottom near the link.
               const r = e.currentTarget.getBoundingClientRect();
               const aside = e.currentTarget.closest('.sb')!.getBoundingClientRect();
-              dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, y: Math.max(56, r.bottom - 440) } }));
+              dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, bottom: Math.max(8, innerHeight - r.bottom) } }));
               onHistory();
             }}>
             <Icon name={icon} size={13} /> {label}

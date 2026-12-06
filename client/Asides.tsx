@@ -8,7 +8,6 @@ import { request, send, toast } from './store.ts';
 // Select any part of a card's details, ask "what is this?", read the answer right there, move on.
 // Side questions never join the thread; one click turns one into a real branch.
 
-const SUGGEST = ['What is this?', 'Explain simply', 'Why this way?', 'What does it mean for users?', 'How does it work?'];
 const quoteOf = (q: string) =>
   q
     .trim()
@@ -151,13 +150,6 @@ export function SelectionAsk({ scroller, node, onBranch }: { scroller: RefObject
             <button type="submit" className="icon-btn sm" disabled={!q.trim()} aria-label="Ask">
               <Icon name="send" size={14} />
             </button>
-          </div>
-          <div className="aside-chips">
-            {SUGGEST.map((s) => (
-              <button key={s} type="button" className="chip" onClick={() => void ask(s)}>
-                {s}
-              </button>
-            ))}
           </div>
         </form>
       ) : (

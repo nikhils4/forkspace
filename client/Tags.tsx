@@ -150,7 +150,7 @@ export function TagPicker({ board: given, root: givenRoot, x, y, onClose }: { bo
         ))}
         {canMake && (
           <button className={`tg-row tg-make ${hi === shown.length ? 'hi' : ''}`} onMouseEnter={() => setHi(shown.length)} onClick={make}>
-            <Icon name="plus" size={12} /> Make “{q.trim()}”
+            <Icon name="plus" size={12} /> <span className="ellipsis">Make “{q.trim()}”</span>
           </button>
         )}
         {!rows && <div className="tg-empty">Type a name and press Enter.</div>}

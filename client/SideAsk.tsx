@@ -18,8 +18,6 @@ import { timeAgo } from './ui.tsx';
 
 type OnBranch = (nodeId: string, prompt: string, attachments?: Attachment[]) => void;
 
-const SUGGEST = ['What is this?', 'Explain simply', 'Why this way?', 'Show me in the code', 'What if it fails?'];
-const FOLLOW = ['Explain simply', 'Go deeper', 'Give an example', 'Show me in the code', 'Why not another way?', 'What if it fails?'];
 
 /** A step's side conversations: each first question with its follow-ups, oldest first. */
 function conversation(node: TurnNode | undefined, rootId: string): Aside[] {
@@ -314,11 +312,6 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
     void ask(nodeId, first.quote, t, rootId, files);
     return true;
   };
-  // A suggestion chip takes the files waiting in the box along with it.
-  const chip = (text: string) => {
-    if (attach.uploading || !follow(text, attach.ready)) return;
-    attach.clear();
-  };
   const branch = (text: string, files: Attachment[]) => {
     const t = text.trim() || last?.question || first.question;
     onBranch(nodeId, asidePrompt({ quote: first.quote, question: t }), files);
@@ -380,15 +373,6 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
         </div>
       </div>
       <div className="sa-foot">
-        {!busy && (
-          <div className="aside-chips">
-            {FOLLOW.map((x) => (
-              <button key={x} type="button" className="chip" onClick={() => chip(x)}>
-                {x}
-              </button>
-            ))}
-          </div>
-        )}
         <AskBox
           attach={attach}
           value={q}
@@ -580,21 +564,6 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
                 onSend={(t, files) => submit(t, mode, files)}
                 onAlt={(t, files) => void submit(t, mode === 'ask' ? 'branch' : 'ask', files)}
               />
-              {mode === 'ask' && (
-                <div className="aside-chips">
-                  {SUGGEST.map((x) => (
-                    <button
-                      key={x}
-                      type="button"
-                      className="chip"
-                      disabled={attach.uploading}
-                      onClick={() => void submit(x, 'ask', attach.ready)}
-                    >
-                      {x}
-                    </button>
-                  ))}
-                </div>
-              )}
               <div className="sa-hint faint">{mode === 'branch' ? 'Starts a new branch from this step. The thread itself stays as it is.' : 'Answered here. Never added to the thread. ⌘↵ sends it as a branch instead.'}</div>
             </div>
           ) : (

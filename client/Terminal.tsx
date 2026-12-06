@@ -290,6 +290,8 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
   };
 
   const drag = (e: React.PointerEvent) => {
+    // Don't select text across the app while dragging.
+    e.preventDefault();
     const startY = e.clientY;
     const startH = height;
     const move = (ev: PointerEvent) => setHeight(Math.max(140, Math.min(innerHeight - 160, startH + (startY - ev.clientY))));
@@ -372,7 +374,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
         )}
         {docked && (
           <button className={`icon-btn sm ${max ? 'on' : ''}`} onClick={() => setMax(!max)} title={max ? 'Restore' : 'Fill the window'} aria-label="Maximize" aria-pressed={max}>
-            <Icon name={max ? 'chevronDown' : 'chevronUp'} size={15} />
+            <Icon name={max ? 'minus' : 'chevronUp'} size={15} />
           </button>
         )}
         <button className="icon-btn sm" onClick={onClose} title="Hide (Ctrl+`). Terminals keep running" aria-label="Hide terminal">

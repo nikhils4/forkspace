@@ -5659,6 +5659,7 @@ input.thread-title.editing {
   gap: 14px;
 }
 .notes-head .lib-search {
+  height: 28px;
   flex: 1;
   max-width: 420px;
   margin-left: auto;
@@ -5815,7 +5816,6 @@ input.thread-title.editing {
   transition:
     background 0.2s,
     color 0.2s;
-  align-self: flex-end;
 }
 .mic-btn:hover {
   background: var(--surface-2);
@@ -6046,7 +6046,6 @@ input.thread-title.editing {
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
-  align-self: flex-end;
   margin-left: -6px;
   transition:
     background 0.2s,
@@ -9356,7 +9355,7 @@ code.code-ref:hover {
   gap: 6px;
   min-width: 0;
 }
-.td-head {
+.tool-diff .td-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -9365,7 +9364,7 @@ code.code-ref:hover {
   color: var(--text-2);
   min-width: 0;
 }
-.td-head .ellipsis {
+.tool-diff .td-head .ellipsis {
   flex: 1;
   min-width: 0;
 }
@@ -10254,4 +10253,53 @@ code.code-ref:hover {
   from {
     opacity: 0;
   }
+}
+
+/* Audit fixes, Dec 2026 */
+.palette-input,
+.palette-foot {
+  flex-shrink: 0;
+}
+.tk-strip :is(.tk-main, .tk-x, .tk-new):focus-visible {
+  outline-offset: -2px;
+}
+.composer textarea::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+  resize: vertical;
+}
+.field textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.term-grip {
+  touch-action: none;
+}
+.term-panel.max .term-grip {
+  display: none;
+}
+.tg-make svg {
+  flex: none;
+}
+.tg-make {
+  min-width: 0;
+}
+.term-new:focus-visible,
+.code-list button:focus-visible {
+  outline-offset: -2px;
+}
+:root[data-resolved='light'] .react-flow__edge.off-path .react-flow__edge-path {
+  stroke-opacity: 0.75 !important;
 }

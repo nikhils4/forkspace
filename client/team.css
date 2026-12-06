@@ -280,3 +280,4 @@
 .tm-new:hover { color: var(--text); }
 .tm-new.on { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
 :root[data-theme='terminal'] .tm-new { border-radius: 0; }
+.px-head .px-team { height: 22px; }

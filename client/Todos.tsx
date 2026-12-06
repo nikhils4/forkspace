@@ -96,6 +96,12 @@ function Grow({ value, onChange, onKeyDown, onBlur, placeholder, autoFocus, clas
 /** A small menu under a button; closes on a click outside or Esc. */
 function Pop({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // No room under the row (the list's bottom edge cuts it off)? Open upward.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const box = el?.closest('.td-body')?.getBoundingClientRect();
+    if (el && box && el.getBoundingClientRect().bottom > box.bottom) el.classList.add('up');
+  }, []);
   useEffect(() => {
     const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());

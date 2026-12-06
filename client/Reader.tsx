@@ -515,8 +515,9 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
   const failed = tip.status === 'error' || failing.length > 0;
   const checkLine = !checks.size ? 'No checks ran' : failing.length ? `${failing.length} of ${checks.size} check${checks.size === 1 ? '' : 's'} failing: ${failing.join(', ')}` : `${checks.size === 1 ? 'Check' : `All ${checks.size} checks`} passed: ${[...checks.keys()].join(', ')}`;
   const open = (e: React.MouseEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ x: r.right - 240, y: r.bottom + 6 });
+    // Line the menu's right edge up with the Keep group's.
+    const r = (e.currentTarget.closest('.hk') ?? e.currentTarget).getBoundingClientRect();
+    setMenu({ x: r.right, y: r.bottom + 6 });
   };
   const items: MenuItem[] = [
     ...(root.baseCommit
@@ -545,7 +546,7 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
           <Icon name="chevronDown" size={12} />
         </button>
       </span>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} right />}
     </>
   );
 }

@@ -2728,7 +2728,6 @@
   padding-right: 8px;
   text-align: right;
   color: var(--text-3);
-  opacity: 0.7;
   user-select: none;
 }
 .dr-code {
@@ -2739,7 +2738,7 @@
 }
 .dr-plus {
   position: absolute;
-  left: 22px;
+  left: 14px;
   top: 1px;
   display: grid;
   place-items: center;
