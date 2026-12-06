@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.86.3
+
+- **Close branch tabs.** The × on a branch tab hides it. Its steps are kept, and Reopen in the ⋯ menu brings it back. New work on it brings it back too
+- **One way to branch.** The separate parallel button and its beside mode are gone. To watch two branches at once, ⌘ click a tab or right click it and pick Open beside
+
 ## 0.86.2
 
 - **Hovering what you asked no longer moves it.** The branch, parallel, run again and copy buttons took space when they appeared, so the text rewrapped and jumped. They now sit in a small toolbar on the block's top edge, covering nothing
