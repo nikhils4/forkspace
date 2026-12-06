@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.86.2
+
+- **Hovering what you asked no longer moves it.** The branch, parallel, run again and copy buttons took space when they appeared, so the text rewrapped and jumped. They now sit in a small toolbar on the block's top edge, covering nothing
+
 ## 0.86.1
 
 - **Main and branch tabs switch properly.** Clicking Main could land you back on the branch when the branch split off main's latest step. Now each tab opens its own line
