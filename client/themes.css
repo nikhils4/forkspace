@@ -510,6 +510,7 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .tx-caret { color: var(--accent); font-size: 0; }
 :root[data-theme='terminal'] .tx-caret::before { content: '$'; font-size: 13px; }
 :root[data-theme='terminal'] .tx-you { background: none !important; border: 0 !important; border-radius: 0 !important; color: #d8ffdc; }
+:root[data-theme='terminal'] .tx-you-acts { background: var(--bg); border-radius: 0; box-shadow: none; }
 :root[data-theme='terminal'] .tx-tools {
   background: none !important;
   border: 0 !important;

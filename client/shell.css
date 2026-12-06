@@ -1087,7 +1087,7 @@ code {
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  margin: 2px 0 12px;
+  margin: 2px 0 18px;
   padding: 3px 8px 3px 6px;
   border: 0;
   border-radius: 6px;
@@ -1185,18 +1185,31 @@ code {
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* A small toolbar sitting on the block's top edge: showing it never moves, rewraps or covers what you asked. */
 .tx-you-acts {
-  display: none;
-  flex: none;
-  gap: 2px;
-  align-self: flex-start;
-}
-.tx-you:hover .tx-you-acts {
+  position: absolute;
+  top: -14px;
+  right: 10px;
+  z-index: 2;
   display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s;
+}
+.tx-you:hover .tx-you-acts,
+.tx-you-acts:focus-within {
+  opacity: 1;
+  pointer-events: auto;
 }
 .tx-you-acts button {
   width: 22px;
-  height: 22px;
+  height: 20px;
   display: grid;
   place-items: center;
   border: 0;
