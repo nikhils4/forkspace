@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TeamCard, TeamTabChip } from './Team.tsx';
-import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Attachment, Branch, CanvasNode as AnyNode, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
@@ -667,7 +667,9 @@ export function AgentPane({
   const kind = row ? statusKind(row) : 'ready';
   const target = (branchFrom && (nodes[branchFrom] as TurnNode | undefined)) || tip;
   const savedHere = savedFrom(nodes, rootId);
-  const branchCount = new Set(Object.values(nodes).filter((n) => n.kind === 'turn' && pathTo(nodes, n.id)[0]?.id === rootId).map((n) => (n as TurnNode).branchId)).size;
+  const lines = branchLines(nodes, branches, root);
+  const branchCount = lines.length;
+  const line = lines.find((l) => l.id === tip.branchId);
 
   const startParallel = (from: TurnNode) => {
     setBranchFrom(from.id);
@@ -711,15 +713,12 @@ export function AgentPane({
     ...(branchCount > 1
       ? [
           'sep' as const,
-          ...[...new Set(Object.values(nodes).filter((n) => n.kind === 'turn' && pathTo(nodes, n.id)[0]?.id === rootId).map((n) => (n as TurnNode).branchId))].map((b) => {
-            const head = branches[b]?.headNodeId;
-            return {
-              label: branches[b]?.purpose || `Branch ${b.slice(0, 4)}`,
-              icon: (b === tip.branchId ? 'check' : 'branch') as 'check' | 'branch',
-              hint: b === tip.branchId ? 'showing' : undefined,
-              onClick: () => head && setTipId(head),
-            };
-          }),
+          ...lines.map((l) => ({
+            label: l.name,
+            icon: (l.id === tip.branchId ? 'check' : l.main ? 'chat' : 'branch') as 'check' | 'branch' | 'chat',
+            hint: l.id === tip.branchId ? 'showing' : undefined,
+            onClick: () => l.head && setTipId(tipFrom(nodes, l.head).id),
+          })),
         ]
       : []),
     ...(canClose ? ['sep' as const, { label: 'Close this pane', icon: 'x' as const, onClick: onClose }] : []),
@@ -736,12 +735,6 @@ export function AgentPane({
           {board && (
             <span className="px-where" title={`${folder}${cwd && cwd !== board.cwd ? `\nThis branch works in ${cwd}` : ''}`}>
               {folder.split('/').filter(Boolean).pop()}
-            </span>
-          )}
-          {branchCount > 1 && (
-            <span className="px-branch" style={{ ['--branch' as any]: branchColor(tip.branchId) }} title="Which branch this pane shows (⋯ to switch)">
-              <Icon name="branch" size={11} />
-              {branches[tip.branchId]?.purpose || 'branch'}
             </span>
           )}
           {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
@@ -788,6 +781,34 @@ export function AgentPane({
             </button>
           )}
         </header>
+        {branchCount > 1 && (
+          <nav className="px-lines" aria-label="Main thread and branches">
+            {lines.map((l) => (
+              <button
+                key={l.id}
+                className={`px-line ${l.id === tip.branchId ? 'on' : ''} ${l.main ? 'is-main' : ''}`}
+                style={{ ['--branch' as any]: branchColor(l.id) }}
+                onClick={() => l.head && setTipId(tipFrom(nodes, l.head).id)}
+                title={l.main ? 'The main thread' : `Branch: ${l.name}\nSplit off ${l.fromName === 'Main' ? 'the main thread' : `“${l.fromName}”`} after step ${l.atStep}`}
+                aria-current={l.id === tip.branchId ? 'page' : undefined}
+              >
+                <Icon name={l.main ? 'chat' : 'branch'} size={11} />
+                <span className="ellipsis">{l.name}</span>
+                {l.state === 'working' ? <span className="tx-spin" /> : l.state === 'waiting' ? <span className="px-line-dot" title="Needs you" /> : null}
+              </button>
+            ))}
+          </nav>
+        )}
+        {line && !line.main && (
+          <div className="px-online" style={{ ['--branch' as any]: branchColor(line.id) }}>
+            <Icon name="branch" size={12} />
+            <span>
+              On a branch of {line.fromName === 'Main' ? 'the main thread' : <b>{line.fromName}</b>}, from step {line.atStep}. Steps above that are shared.
+            </span>
+            <span className="spacer" />
+            <button onClick={() => lines[0].head && setTipId(tipFrom(nodes, lines[0].head).id)}>Back to main</button>
+          </div>
+        )}
         {(root.memo || memoOpen) && (
           <div className="px-memo">
             <TaskMemo key={root.id} root={root} />
@@ -795,7 +816,13 @@ export function AgentPane({
         )}
         <div className="px-scroll" ref={scroller} onScroll={onScroll}>
           <div className="px-doc">
-            {path.map((t) => (
+            {path.map((t, i) => (
+              <Fragment key={t.id}>
+              {line && !line.main && t.branchId === tip.branchId && path[i - 1] && path[i - 1].branchId !== tip.branchId && (
+                <div className="px-split" style={{ ['--branch' as any]: branchColor(tip.branchId) }}>
+                  <Icon name="branch" size={11} /> Branch “{line.name}” starts here
+                </div>
+              )}
               <StepBlock
                 key={t.id}
                 node={t}
@@ -810,6 +837,7 @@ export function AgentPane({
                 onRedo={() => onRedo(t)}
                 onGo={(id) => setTipId(tipFrom(nodes, id).id)}
               />
+              </Fragment>
             ))}
             {branches[tip.branchId]?.team && <TeamCard branch={branches[tip.branchId]!} />}
           </div>
@@ -849,4 +877,35 @@ export function AgentPane({
       </section>
     </TaskShell>
   );
+}
+
+/** A thread's main line and its branches, in the order they were made: name, where each split off, and how it's doing. */
+type Line = { id: string; main: boolean; name: string; head?: string; fromName?: string; atStep?: number; state?: 'working' | 'waiting' };
+function branchLines(nodes: Record<string, AnyNode>, branches: Record<string, Branch | undefined>, root: TurnNode | undefined): Line[] {
+  if (!root) return [];
+  const first = new Map<string, TurnNode>();
+  const all: TurnNode[] = [];
+  for (const n of Object.values(nodes)) {
+    if (n.kind !== 'turn' || pathTo(nodes, n.id)[0]?.id !== root.id) continue;
+    all.push(n);
+    const f = first.get(n.branchId);
+    if (!f || n.createdAt < f.createdAt) first.set(n.branchId, n);
+  }
+  const ids = [...first.keys()].sort((a, b) => (a === root.branchId ? -1 : b === root.branchId ? 1 : first.get(a)!.createdAt - first.get(b)!.createdAt));
+  const name = (id: string) => (id === root.branchId ? 'Main' : branches[id]?.purpose || stepLabel(first.get(id)!));
+  return ids.map((id) => {
+    const f = first.get(id)!;
+    const parent = f.parentId ? (nodes[f.parentId] as TurnNode | undefined) : undefined;
+    const mine = all.filter((t) => t.branchId === id);
+    const live = mine.find(isLive);
+    return {
+      id,
+      main: id === root.branchId,
+      name: name(id),
+      head: branches[id]?.headNodeId ?? mine.sort((a, b) => b.createdAt - a.createdAt)[0]?.id,
+      fromName: parent ? name(parent.branchId) : undefined,
+      atStep: parent ? pathTo(nodes, parent.id).length : undefined,
+      state: live ? (live.status === 'waiting' ? 'waiting' : 'working') : undefined,
+    };
+  });
 }
