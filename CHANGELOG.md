@@ -3,7 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
-## 0.86.3
+## 0.87.0
+
+- **No more suggestion chips in the ask popup.** Just the box
+- **Message box buttons line up.** Attach, mic and send sit together on the last line as you type more lines, in every theme
+- **Nothing shifts on hover.** Sidebar rows keep their titles in place when their buttons show
+- **Narrow split panes work.** The title, the message box and replies keep room; branch tabs shrink instead of cutting off
+- **Fainter text is easier to read** in light and dark
+- **Many smaller fixes.** To-do menus open upward near the bottom, the History list opens beside its link, the ⌘K search row keeps its height, menus line up with their buttons, focus rings aren't clipped, long errors wrap, terminal theme tab and tool rows fixed, and dragging the terminal no longer selects text
+
 
 - **Close branch tabs.** The × on a branch tab hides it. Its steps are kept, and Reopen in the ⋯ menu brings it back. New work on it brings it back too
 - **One way to branch.** The separate parallel button and its beside mode are gone. To watch two branches at once, ⌘ click a tab or right click it and pick Open beside
