@@ -769,6 +769,7 @@ function Shell() {
                     holdAt={id.includes('!') ? id.split('!')[1] : undefined}
                     onUnhold={() => unpinPane(i)}
                     onSendBeside={(parentId, prompt, holdAt) => void sendBeside(i, parentId, prompt, holdAt)}
+                    onOpenBeside={(stepId) => addBeside(stepId, i)}
                     focused={i === focusIdx}
                     canClose={panes.length > 1}
                     solo={panes.length === 1}

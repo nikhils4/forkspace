@@ -560,6 +560,15 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'teamTab':
       await teamTab(msg.branchId, msg.on, msg.reviewer);
       return;
+    case 'closeBranch': {
+      const br = getBranch(msg.branchId);
+      if (!br) return;
+      if (msg.closed) br.closed = true;
+      else delete br.closed;
+      broadcast({ type: 'branch', branch: br });
+      save();
+      return;
+    }
     case 'prFix':
       await fixPr(msg.branchId);
       return;

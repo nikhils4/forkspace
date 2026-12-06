@@ -166,6 +166,8 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   };
   state.nodes.push(node);
   branch.headNodeId = node.id;
+  // New work on a closed branch brings its tab back.
+  delete branch.closed;
   emit({ type: 'branch', branch });
   touch(node);
 

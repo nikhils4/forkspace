@@ -365,7 +365,6 @@ function StepBlock({
   cwd,
   others,
   onBranchHere,
-  onParallel,
   onRedo,
   onGo,
 }: {
@@ -373,7 +372,6 @@ function StepBlock({
   cwd?: string;
   others: TurnNode[];
   onBranchHere: () => void;
-  onParallel?: () => void;
   onRedo: () => void;
   onGo: (id: string) => void;
 }) {
@@ -394,11 +392,6 @@ function StepBlock({
             {node.sessionId && (
               <button onClick={onBranchHere} title="Branch from here: try something else from this point">
                 <Icon name="branch" size={12} />
-              </button>
-            )}
-            {node.sessionId && onParallel && (
-              <button onClick={onParallel} title="Work on this in parallel: a new branch from here opens beside, this stays as it is">
-                <Icon name="split" size={12} />
               </button>
             )}
             {node.parentId && (
@@ -489,6 +482,7 @@ export function AgentPane({
   holdAt,
   onUnhold,
   onSendBeside,
+  onOpenBeside,
   focused,
   canClose,
   solo = false,
@@ -506,6 +500,8 @@ export function AgentPane({
   onUnhold: () => void;
   /** Send a message to a step and watch it in a pane beside this one; this pane holds where it is. */
   onSendBeside: (parentId: string, prompt: string, holdAt: string) => void;
+  /** Show this step's branch in a pane beside this one. */
+  onOpenBeside: (stepId: string) => void;
   focused: boolean;
   canClose: boolean;
   /** The only pane: it fills the page instead of sitting in a card. */
@@ -528,8 +524,7 @@ export function AgentPane({
   // Something you picked (a tab, a step) follows its own line only, never into a branch off it.
   const tip = root ? (held && !tipId ? held : pinnedTip && !tipId ? pinnedTip : picked ? alongLine(nodes, picked) : tipFrom(nodes, rootId)) : null;
   const [branchFrom, setBranchFrom] = useState<string | null>(null);
-  // Branching to work in parallel: the new branch opens in a pane beside, this one stays put.
-  const [beside, setBeside] = useState(false);
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
@@ -673,20 +668,34 @@ export function AgentPane({
   const kind = row ? statusKind(row) : 'ready';
   const target = (branchFrom && (nodes[branchFrom] as TurnNode | undefined)) || tip;
   const savedHere = savedFrom(nodes, rootId);
-  const lines = branchLines(nodes, branches, root);
+  const allLines = branchLines(nodes, branches, root);
+  // A closed tab stays away unless you're on it or it's working.
+  const lines = allLines.filter((l) => l.main || !branches[l.id]?.closed || l.id === tip.branchId || l.state);
+  const closedLines = allLines.filter((l) => !lines.includes(l));
   const branchCount = lines.length;
-
-  const startParallel = (from: TurnNode) => {
-    setBranchFrom(from.id);
-    setBeside(true);
-    wantFork(from.id);
-    setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
+  const openLine = (l: Line) => {
+    if (branches[l.id]?.closed) send({ type: 'closeBranch', branchId: l.id, closed: false });
+    if (l.head) setTipId(l.head);
+  };
+  // Close a tab: its steps stay. If you were on it, go back to where it split off.
+  const closeLine = (l: Line) => {
+    send({ type: 'closeBranch', branchId: l.id, closed: true });
+    if (l.id !== tip.branchId) return;
+    const first = whole.find((t) => t.branchId === l.id);
+    const back = first?.parentId ?? lines.find((x) => x.main)?.head;
+    if (back) setTipId(back);
+  };
+  const lineBeside = (l: Line) => {
+    if (!l.head) return;
+    if (branches[l.id]?.closed) send({ type: 'closeBranch', branchId: l.id, closed: false });
+    // This pane keeps the line it's on; the other opens next to it.
+    setTipId(tip.id);
+    onOpenBeside(l.head);
   };
   const items: MenuItem[] = [
     ...(!live && tip.sessionId ? [{ label: 'Challenge this work', icon: 'swords' as const, hint: 'adversary', onClick: () => (onFocus(tip.id), composerInsert(CHALLENGE, box.current)) }] : []),
     { label: 'Learn this thread', icon: 'cap', hint: 'walkthrough', onClick: () => openWalk(tip.branchId) },
     'sep',
-    { label: 'Work in parallel', icon: 'split', hint: 'beside', onClick: () => startParallel(tip) },
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
     ...(board
       ? [
@@ -722,8 +731,14 @@ export function AgentPane({
             label: l.name,
             icon: (l.id === tip.branchId ? 'check' : l.main ? 'chat' : 'branch') as 'check' | 'branch' | 'chat',
             hint: l.id === tip.branchId ? 'showing' : undefined,
-            onClick: () => l.head && setTipId(l.head),
+            onClick: () => openLine(l),
           })),
+        ]
+      : []),
+    ...(closedLines.length
+      ? [
+          'sep' as const,
+          ...closedLines.map((l) => ({ label: `Reopen ${l.name}`, icon: 'branch' as const, hint: 'closed', onClick: () => openLine(l) })),
         ]
       : []),
     ...(canClose ? ['sep' as const, { label: 'Close this pane', icon: 'x' as const, onClick: onClose }] : []),
@@ -789,18 +804,29 @@ export function AgentPane({
         {branchCount > 1 && (
           <nav className="px-lines" aria-label="Main thread and branches">
             {lines.map((l) => (
-              <button
+              <div
                 key={l.id}
                 className={`px-line ${l.id === tip.branchId ? 'on' : ''} ${l.main ? 'is-main' : ''}`}
                 style={{ ['--branch' as any]: branchColor(l.id) }}
-                onClick={() => l.head && setTipId(l.head)}
-                title={l.main ? 'The main thread' : `Branch: ${l.name}\nSplit off ${l.fromName === 'Main' ? 'the main thread' : `“${l.fromName}”`} after step ${l.atStep}`}
-                aria-current={l.id === tip.branchId ? 'page' : undefined}
+                onContextMenu={(e) => (e.preventDefault(), setTabMenu({ x: e.clientX, y: e.clientY, id: l.id }))}
+                onAuxClick={(e) => e.button === 1 && !l.main && closeLine(l)}
               >
-                <Icon name={l.main ? 'chat' : 'branch'} size={11} />
-                <span className="ellipsis">{l.name}</span>
-                {l.state === 'working' ? <span className="tx-spin" /> : l.state === 'waiting' ? <span className="px-line-dot" title="Needs you" /> : null}
-              </button>
+                <button
+                  className="px-line-go"
+                  onClick={(e) => ((e.metaKey || e.ctrlKey) && !l.main ? lineBeside(l) : openLine(l))}
+                  title={l.main ? 'The main thread' : `Branch: ${l.name}\nSplit off ${l.fromName === 'Main' ? 'the main thread' : `“${l.fromName}”`} after step ${l.atStep}\n⌘-click to open beside`}
+                  aria-current={l.id === tip.branchId ? 'page' : undefined}
+                >
+                  <Icon name={l.main ? 'chat' : 'branch'} size={11} />
+                  <span className="ellipsis">{l.name}</span>
+                  {l.state === 'working' ? <span className="tx-spin" /> : l.state === 'waiting' ? <span className="px-line-dot" title="Needs you" /> : null}
+                </button>
+                {!l.main && (
+                  <button className="px-line-x" onClick={() => closeLine(l)} title="Close this tab. Its steps are kept" aria-label={`Close ${l.name}`}>
+                    <Icon name="x" size={10} />
+                  </button>
+                )}
+              </div>
             ))}
           </nav>
         )}
@@ -828,7 +854,6 @@ export function AgentPane({
                   wantFork(t.id);
                   setTimeout(() => (document.querySelector('.px.focused .px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
                 }}
-                onParallel={() => startParallel(t)}
                 onRedo={() => onRedo(t)}
                 onGo={(id) => setTipId(tipFrom(nodes, id).id)}
               />
@@ -838,22 +863,33 @@ export function AgentPane({
           </div>
           <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p, atts) => onAsk(nodeId, p, true, atts)} />
         </div>
-        <div className="px-input" onKeyDownCapture={(e) => !beside && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
+        <div className="px-input" onKeyDownCapture={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
           {away && (
             <button className="px-latest" onClick={() => ((follow.current = true), scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight), setAway(false))}>
               <Icon name="chevronDown" size={12} /> Latest
             </button>
           )}
           {branchFrom && (
-            <div className={`px-branching ${beside ? 'beside' : ''}`} style={{ ['--branch' as any]: branchColor(target.branchId) }}>
-              <Icon name={beside ? 'split' : 'branch'} size={11} />
-              {beside ? <>Work in parallel from “{stepLabel(target)}”: it opens beside, and this stays as it is.</> : <>New branch from “{stepLabel(target)}”. Your other work stays.</>}
-              <button onClick={() => (setBranchFrom(null), setBeside(false), wantFork(null))}>Cancel</button>
+            <div className="px-branching" style={{ ['--branch' as any]: branchColor(target.branchId) }}>
+              <Icon name="branch" size={11} />
+              New branch from “{stepLabel(target)}”. It opens as a new tab.
+              <button onClick={() => (setBranchFrom(null), wantFork(null))}>Cancel</button>
             </div>
           )}
-          {composer(target, () => (setBranchFrom(null), setBeside(false), wantFork(null)), !!branchFrom, beside ? { holdAt: tip.id } : undefined)}
+          {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+        {tabMenu &&
+          (() => {
+            const l = lines.find((x) => x.id === tabMenu.id);
+            if (!l) return null;
+            const its: MenuItem[] = [
+              { label: 'Open', icon: l.main ? 'chat' : 'branch', onClick: () => openLine(l) },
+              { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => lineBeside(l) },
+              ...(!l.main ? ['sep' as const, { label: 'Close tab', icon: 'x' as const, hint: 'steps kept', onClick: () => closeLine(l) }] : []),
+            ];
+            return <ContextMenu x={tabMenu.x} y={tabMenu.y} items={its} onClose={() => setTabMenu(null)} />;
+          })()}
         {savedMenu && (
           <ContextMenu
             x={savedMenu.x}

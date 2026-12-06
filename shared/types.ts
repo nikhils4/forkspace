@@ -122,6 +122,8 @@ export interface Branch {
   teamNext?: boolean;
   /** Who reviews this tab's Team work: Sonnet (cheaper, the default) or the builder's own model (most thorough). */
   reviewer?: 'sonnet' | 'builder';
+  /** You closed this branch's tab. Its steps are kept; it comes back from the ⋯ menu. */
+  closed?: boolean;
 }
 
 export type TeamStage = 'understanding' | 'brief' | 'building' | 'proving' | 'challenging' | 'fixing' | 'done' | 'stuck' | 'paused' | 'stopped';
@@ -694,6 +696,7 @@ export type ClientMsg =
   | { type: 'clearBoard'; id: string }
   | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean }
   | { type: 'teamTab'; branchId: string; on?: boolean; reviewer?: 'sonnet' | 'builder' }
+  | { type: 'closeBranch'; branchId: string; closed: boolean }
   | { type: 'stop'; nodeId: string }
   /** Drop one message waiting on a working step. */
   | { type: 'unqueue'; reqId: string; nodeId: string; id: string }
