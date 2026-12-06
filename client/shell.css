@@ -1082,53 +1082,29 @@ code {
   border-radius: 50%;
   background: var(--warn);
 }
-.px-online {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--branch) 8%, transparent);
-  color: var(--text-2);
-  font-size: 12px;
-}
-.px-online > svg {
-  flex: none;
-  color: var(--branch);
-}
-.px-online b {
-  font-weight: 600;
-  color: var(--text);
-}
-.px-online button {
-  flex: none;
-  padding: 2px 8px;
-  border: 1px solid var(--border-2);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.px-online button:hover {
-  border-color: var(--text-3);
-}
-.px-split {
+.px-from {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 18px 0 6px;
-  color: var(--branch);
+  max-width: 100%;
+  margin: 2px 0 12px;
+  padding: 3px 8px 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--branch) 10%, transparent);
+  color: var(--text-3);
+  font: inherit;
+  font-family: var(--font);
   font-size: 11.5px;
-  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
-.px-split::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--branch) 60%, transparent), transparent);
+.px-from svg {
+  flex: none;
+  color: var(--branch);
+}
+.px-from:hover {
+  color: var(--text);
 }
 .px-state {
   flex: none;

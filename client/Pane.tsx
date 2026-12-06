@@ -524,7 +524,9 @@ export function AgentPane({
   const [tipId, setTipId] = useState<string | null>(null);
   const pinnedTip = pinBranch ? turnsOfBranch(nodes, pinBranch).filter((t) => pathTo(nodes, t.id)[0]?.id === rootId).slice(-1)[0] : undefined;
   const held = holdAt && nodes[holdAt] && pathTo(nodes, holdAt)[0]?.id === rootId ? (nodes[holdAt] as TurnNode) : undefined;
-  const tip = root ? (held && !tipId ? held : pinnedTip && !tipId ? pinnedTip : tipFrom(nodes, tipId && nodes[tipId] && pathTo(nodes, tipId)[0]?.id === rootId ? tipId : rootId)) : null;
+  const picked = tipId && nodes[tipId] && pathTo(nodes, tipId)[0]?.id === rootId ? tipId : null;
+  // Something you picked (a tab, a step) follows its own line only, never into a branch off it.
+  const tip = root ? (held && !tipId ? held : pinnedTip && !tipId ? pinnedTip : picked ? alongLine(nodes, picked) : tipFrom(nodes, rootId)) : null;
   const [branchFrom, setBranchFrom] = useState<string | null>(null);
   // Branching to work in parallel: the new branch opens in a pane beside, this one stays put.
   const [beside, setBeside] = useState(false);
@@ -658,7 +660,11 @@ export function AgentPane({
   const board = boards.find((b) => b.id === root.boardId);
   const full = pathTo(nodes, tip.id);
   const from = root.startAt ? full.findIndex((t) => t.id === root.startAt) : -1;
-  const path = from > 0 ? full.slice(from) : full;
+  const whole = from > 0 ? full.slice(from) : full;
+  // Each line shows its own steps: a branch starts where it split off, main ends where it does.
+  const mainId = root.branchId;
+  const path = tip.branchId === mainId ? whole : whole.filter((t) => t.branchId === tip.branchId);
+  const splitFrom = path[0]?.parentId && path[0].branchId !== mainId ? (nodes[path[0].parentId] as TurnNode | undefined) : undefined;
   const pathIds = new Set(full.map((t) => t.id));
   const cwd = branches[tip.branchId]?.cwd;
   const folder = board ? (home ? board.cwd.replace(home, '~') : board.cwd) : '';
@@ -669,7 +675,6 @@ export function AgentPane({
   const savedHere = savedFrom(nodes, rootId);
   const lines = branchLines(nodes, branches, root);
   const branchCount = lines.length;
-  const line = lines.find((l) => l.id === tip.branchId);
 
   const startParallel = (from: TurnNode) => {
     setBranchFrom(from.id);
@@ -717,7 +722,7 @@ export function AgentPane({
             label: l.name,
             icon: (l.id === tip.branchId ? 'check' : l.main ? 'chat' : 'branch') as 'check' | 'branch' | 'chat',
             hint: l.id === tip.branchId ? 'showing' : undefined,
-            onClick: () => l.head && setTipId(tipFrom(nodes, l.head).id),
+            onClick: () => l.head && setTipId(l.head),
           })),
         ]
       : []),
@@ -788,7 +793,7 @@ export function AgentPane({
                 key={l.id}
                 className={`px-line ${l.id === tip.branchId ? 'on' : ''} ${l.main ? 'is-main' : ''}`}
                 style={{ ['--branch' as any]: branchColor(l.id) }}
-                onClick={() => l.head && setTipId(tipFrom(nodes, l.head).id)}
+                onClick={() => l.head && setTipId(l.head)}
                 title={l.main ? 'The main thread' : `Branch: ${l.name}\nSplit off ${l.fromName === 'Main' ? 'the main thread' : `“${l.fromName}”`} after step ${l.atStep}`}
                 aria-current={l.id === tip.branchId ? 'page' : undefined}
               >
@@ -799,16 +804,6 @@ export function AgentPane({
             ))}
           </nav>
         )}
-        {line && !line.main && (
-          <div className="px-online" style={{ ['--branch' as any]: branchColor(line.id) }}>
-            <Icon name="branch" size={12} />
-            <span>
-              On a branch of {line.fromName === 'Main' ? 'the main thread' : <b>{line.fromName}</b>}, from step {line.atStep}. Steps above that are shared.
-            </span>
-            <span className="spacer" />
-            <button onClick={() => lines[0].head && setTipId(tipFrom(nodes, lines[0].head).id)}>Back to main</button>
-          </div>
-        )}
         {(root.memo || memoOpen) && (
           <div className="px-memo">
             <TaskMemo key={root.id} root={root} />
@@ -818,10 +813,10 @@ export function AgentPane({
           <div className="px-doc">
             {path.map((t, i) => (
               <Fragment key={t.id}>
-              {line && !line.main && t.branchId === tip.branchId && path[i - 1] && path[i - 1].branchId !== tip.branchId && (
-                <div className="px-split" style={{ ['--branch' as any]: branchColor(tip.branchId) }}>
-                  <Icon name="branch" size={11} /> Branch “{line.name}” starts here
-                </div>
+              {i === 0 && splitFrom && (
+                <button className="px-from" style={{ ['--branch' as any]: branchColor(tip.branchId) }} onClick={() => setTipId(splitFrom.id)} title="Open the line this branch came from">
+                  <Icon name="branch" size={11} /> Branched from {lines.find((l) => l.id === splitFrom.branchId)?.name ?? 'Main'} after “{stepLabel(splitFrom)}”
+                </button>
               )}
               <StepBlock
                 key={t.id}
@@ -908,4 +903,14 @@ function branchLines(nodes: Record<string, AnyNode>, branches: Record<string, Br
       state: live ? (live.status === 'waiting' ? 'waiting' : 'working') : undefined,
     };
   });
+}
+
+/** The latest step on this step's own line: follows replies on the same branch, never into a branch off it. */
+function alongLine(nodes: Record<string, AnyNode>, id: string): TurnNode {
+  let cur = nodes[id] as TurnNode;
+  for (;;) {
+    const next = childrenOf(nodes, cur.id).find((k) => k.branchId === cur.branchId);
+    if (!next) return cur;
+    cur = next;
+  }
 }

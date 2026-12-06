@@ -63,7 +63,7 @@ For git repos, each branch works in its own git worktree under `~/.forkspace/wor
 
 **Changes** (or `]`) opens every file the task changed in a window. Select any code to ask about it, branch from it or quote it in your reply. Comment on lines and send your comments to the agent as one review.
 
-**Branches** show as sub-tabs under the thread's title once a thread has more than one: Main first, then each branch in its colour, with a dot when one is working or needs you. On a branch, a line says where it split off with Back to main, and the conversation marks where the branch starts.
+**Branches** show as sub-tabs under the thread's title once a thread has more than one: Main first, then each branch in its colour, with a dot when one is working or needs you. Click a tab to switch. Each tab shows only its own steps, and what you send goes to the tab you're on.
 
 **To-do** is your own list for the project, beside the threads; agents never see it. Each item has a status (In progress, To do, Backlog, Done) and a priority (Urgent, High, Medium, Low). The list groups by priority, or by status if you switch, drag items to reorder them or to move them between groups, and click the icons to change them. With a row focused: 0 to 4 sets the priority, x marks it done, Alt+↑/↓ moves it, Enter edits it.
 
