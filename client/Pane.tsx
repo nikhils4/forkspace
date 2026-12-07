@@ -568,7 +568,7 @@ export function AgentPane({
   }, [rootId, tip?.branchId]);
   useEffect(() => {
     const el = scroller.current;
-    const doc = el?.firstElementChild;
+    const doc = el?.querySelector(':scope > .px-doc');
     if (!el || !doc) return;
     const ro = new ResizeObserver(() => follow.current && (el.scrollTop = el.scrollHeight));
     ro.observe(doc);
@@ -584,6 +584,28 @@ export function AgentPane({
     const el = hit?.closest('li, p, tr, pre, h1, h2, h3, .tx-tool, .tx-you, .tx-say, .sa-head, .tx-worked, .tx-step');
     if (el && sc.contains(el)) anchor.current = { el, off: el.getBoundingClientRect().top - r.top };
   };
+  // The ask you're reading the answer to, pinned at the top once its own line has scrolled past.
+  // The next ask pushes it up as it arrives, then takes its place.
+  const [pin, setPin] = useState<{ id: string; push: number } | null>(null);
+  const pinBox = useRef<HTMLDivElement>(null);
+  const measurePin = () => {
+    const sc = scroller.current;
+    if (!sc) return;
+    const top = sc.getBoundingClientRect().top;
+    const steps = [...sc.querySelectorAll<HTMLElement>(':scope > .px-doc > .tx-step')];
+    const i = steps.findIndex((s) => {
+      const r = s.getBoundingClientRect();
+      return r.top < top && r.bottom > top;
+    });
+    const you = i >= 0 ? steps[i].querySelector('.tx-you') : null;
+    if (!you || you.getBoundingClientRect().bottom > top + 4) return setPin((p) => (p ? null : p));
+    const h = pinBox.current?.offsetHeight ?? 40;
+    const next = steps[i + 1]?.getBoundingClientRect().top;
+    const push = next === undefined ? 0 : Math.min(0, Math.round(next - top - h - 6));
+    const id = steps[i].dataset.step!;
+    setPin((p) => (p?.id === id && p.push === push ? p : { id, push }));
+  };
+  useEffect(() => setPin(null), [rootId, tip?.branchId]);
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
@@ -591,6 +613,7 @@ export function AgentPane({
     follow.current = atEnd;
     setAway(!atEnd);
     markAnchor();
+    measurePin();
   };
   // The pane got narrower or wider (a split, the sidebar): keep that same block where it was.
   useEffect(() => {
@@ -861,6 +884,25 @@ export function AgentPane({
           </div>
         )}
         <div className="px-scroll" ref={scroller} onScroll={onScroll}>
+          {(() => {
+            const t = pin && path.find((x) => x.id === pin.id);
+            if (!t) return null;
+            const goTo = () => {
+              const sc = scroller.current;
+              const el = sc?.querySelector(`.tx-step[data-step="${t.id}"]`);
+              if (!sc || !el) return;
+              follow.current = false;
+              sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8;
+            };
+            return (
+              <div className="px-pin-at">
+                <div ref={pinBox} className="px-pin" style={{ transform: `translateY(${pin.push}px)` }} onClick={goTo} title="Go to this ask">
+                  <span className="tx-caret">›</span>
+                  <span className="px-pin-text">{t.prompt.replace(/<([A-Za-z_][\w.-]*)(\s[^>]*)?>[\s\S]*?<\/\1>/g, ' [pasted] ').replace(/\s+/g, ' ').trim()}</span>
+                </div>
+              </div>
+            );
+          })()}
           <div className="px-doc">
             {path.map((t, i) => (
               <Fragment key={t.id}>

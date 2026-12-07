@@ -95,7 +95,8 @@ function Marks({ scroller, steps, paneKey, onOpen }: { scroller: RefObject<HTMLD
     if (!el) return;
     const ro = new ResizeObserver(() => setTick((t) => t + 1));
     ro.observe(el);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    const doc = el.querySelector(':scope > .px-doc');
+    if (doc) ro.observe(doc);
     return () => ro.disconnect();
   }, [scroller]);
   useEffect(
