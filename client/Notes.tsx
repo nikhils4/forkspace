@@ -8,6 +8,7 @@ import { send, toast, useStore } from './store.ts';
 import { openStep, preview, takeWantedNote } from './saved.ts';
 import { Md } from './nodes.tsx';
 import { timeAgo, useTick } from './ui.tsx';
+import { caretFor, placeCaret } from './noteCaret.ts';
 
 // Notes: the ones you keep for later (on-call duties, setup steps, links), off the canvas but
 // a click away. Notes you want in front of you stay on the canvas.
@@ -182,8 +183,28 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
   useEffect(() => {
     if (!editing) setText(note.text);
   }, [note.text]);
+  // Where the cursor goes when editing starts: the spot you double-clicked, or the line at the top of the view.
+  const view = useRef<HTMLDivElement>(null);
+  const caret = useRef<{ at: number; y: number } | null>(null);
+  const startEdit = (target?: Node | null, clientY?: number) => {
+    const v = view.current;
+    if (v) {
+      const r = v.getBoundingClientRect();
+      const t = target ?? document.elementFromPoint(r.left + 60, r.top + 30);
+      const top = target ? clientY ?? r.top : (t instanceof Element ? t.getBoundingClientRect().top : r.top);
+      caret.current = { at: caretFor(text, t, v), y: top - r.top };
+    }
+    setEditing(true);
+  };
   useEffect(() => {
-    if (editing) setTimeout(() => area.current?.focus(), 0);
+    if (!editing) return;
+    setTimeout(() => {
+      const a = area.current;
+      if (!a) return;
+      if (caret.current) placeCaret(a, caret.current.at, caret.current.y);
+      else a.focus();
+      caret.current = null;
+    }, 0);
   }, [editing]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -191,14 +212,21 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
         e.stopImmediatePropagation();
         onClose();
       }
+      // E edits, when you're not typing somewhere.
+      const inField = (e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]');
+      if (!editing && !inField && e.key.toLowerCase() === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        startEdit();
+      }
     };
     addEventListener('keydown', k, true);
     return () => removeEventListener('keydown', k, true);
-  }, [editing, onClose]);
+  }, [editing, onClose, text]);
 
   // The Edit button keeps the focus in the text (no blur), so it saves here when you finish.
   const toggleEdit = () => {
-    if (!editing) return setEditing(true);
+    if (!editing) return startEdit();
     clearTimeout(timer.current);
     if (text !== note.text) save({ text });
     setEditing(false);
@@ -239,7 +267,7 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
               <Icon name={note.review === 'todo' ? 'check' : 'bookmark'} size={12} /> {note.review === 'todo' ? 'Mark reviewed' : 'Review again'}
             </button>
           )}
-          <button className="note-review" onMouseDown={(e) => e.preventDefault()} onClick={toggleEdit} title={editing ? 'Show it formatted' : 'Edit the text'}>
+          <button className="note-review" onMouseDown={(e) => e.preventDefault()} onClick={toggleEdit} title={editing ? 'Show it formatted (⌘↵ or Esc)' : 'Edit the text (E, or double-click it)'}>
             <Icon name={editing ? 'check' : 'pencil'} size={12} /> {editing ? 'Done editing' : 'Edit'}
           </button>
           <span className="spacer" />
@@ -284,7 +312,8 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
               if (text !== note.text) save({ text });
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+                e.preventDefault();
                 e.stopPropagation();
                 (e.target as HTMLTextAreaElement).blur();
                 return;
@@ -311,7 +340,13 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
             }}
           />
         ) : (
-          <div className="note-editor-view" onClick={() => setEditing(true)} title="Click to edit">
+          <div
+            ref={view}
+            className="note-editor-view"
+            onDoubleClick={(e) => startEdit(e.target as Node, e.clientY)}
+            onClick={() => !text.trim() && startEdit()}
+            title="Double-click to edit (or press E)"
+          >
             {!text.trim() ? (
               <span className="note-placeholder">Write anything…</span>
             ) : rich(note, text) ? (

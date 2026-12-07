@@ -5,6 +5,7 @@ import { editCounts } from './ToolDiff.tsx';
 import { CardComments, openCount, setCommentsPanel, startComment } from './Comments.tsx';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { caretFor, placeCaret } from './noteCaret.ts';
 import { Markdown } from './Markdown.tsx';
 import { Attachments, ShotThumb, openShots, readImageText, stepShots, uploadNoteImage } from './Shots.tsx';
 import type { NoteNode, PendingPermission, TurnEvent, TurnNode } from '../shared/types.ts';
@@ -710,11 +711,36 @@ export const NoteCard = memo(function NoteCard({ data, selected }: NodeProps & {
   useEffect(() => {
     if (!editing) setText(node.text);
   }, [node.text]);
-  useEffect(() => {
-    if (editing) setTimeout(() => area.current?.focus(), 0);
-  }, [editing]);
   // Notes grow to fit what's in them, so nothing hides inside and the wheel always moves the canvas.
   const view = useRef<HTMLDivElement>(null);
+  // One click selects the note (to move, colour or tick it); a double-click or Enter edits it,
+  // with the cursor where you double-clicked.
+  const caret = useRef<number | null>(null);
+  const startEdit = (target?: Node | null) => {
+    if (view.current && target) caret.current = caretFor(text, target, view.current);
+    setEditing(true);
+  };
+  useEffect(() => {
+    if (!editing) return;
+    setTimeout(() => {
+      const a = area.current;
+      if (!a) return;
+      if (caret.current != null) placeCaret(a, caret.current, a.clientHeight / 2);
+      else a.focus();
+      caret.current = null;
+    }, 0);
+  }, [editing]);
+  useEffect(() => {
+    if (!selected || editing) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable], .cm-editor, .xterm')) return;
+      e.preventDefault();
+      startEdit();
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [selected, editing, text]);
   const grownFor = useRef('');
   useEffect(() => {
     const el = editing ? area.current : view.current;
@@ -923,7 +949,13 @@ export const NoteCard = memo(function NoteCard({ data, selected }: NodeProps & {
           }}
         />
       ) : (
-        <div ref={view} className="note-view" onClick={() => setEditing(true)} title="Click to edit">
+        <div
+          ref={view}
+          className={`note-view ${text.trim() ? '' : 'nodrag'}`}
+          onClick={() => !text.trim() && startEdit()}
+          onDoubleClick={(e) => (e.stopPropagation(), startEdit(e.target as Node))}
+          title={text.trim() ? 'Double-click to edit' : 'Click to write'}
+        >
           {text.trim() ? <NoteText text={text} onToggle={toggle} /> : <span className="note-placeholder">Write anything…</span>}
         </div>
       )}

@@ -10428,3 +10428,17 @@ code.code-ref:hover {
 :root[data-theme='terminal'] .note-editor {
   color-scheme: dark;
 }
+/* Editing a note looks like reading it: same type and spacing, a light wash to say you're typing. */
+.note-editor textarea {
+  font-size: 14.5px;
+  line-height: 1.65;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(35, 32, 26, 0.06);
+}
+:root[data-theme='terminal'] .note-editor textarea {
+  background: var(--surface);
+}
+.note-editor-view {
+  cursor: auto;
+  user-select: text;
+}

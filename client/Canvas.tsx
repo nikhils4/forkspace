@@ -595,6 +595,8 @@ export function Canvas({
         setTimeout(() => centerOn(next!.id), 30);
         return;
       }
+      // Enter on a selected note edits the note (the note handles it).
+      if (e.key === 'Enter' && rfNodes.some((n) => n.selected && store.nodes[n.id]?.kind === 'note')) return;
       if (e.key === 'Enter' && targetId && isTurn(store.nodes[targetId])) {
         e.preventDefault();
         openDetails(targetId);
