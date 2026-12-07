@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Attachment } from '../shared/types.ts';
-import { fileSize, uploadAttachment } from './Shots.tsx';
+import { fileSize, uploadAttachment, useShot } from './Shots.tsx';
 import { Icon } from './icons.tsx';
 import { toast } from './store.ts';
 
@@ -10,8 +10,47 @@ import { toast } from './store.ts';
 
 type Pending = { key: string; name: string; size: number; preview?: string; att?: Attachment };
 
-export function useAttach() {
-  const [atts, setAtts] = useState<Pending[]>([]);
+// A box with a draft key keeps its files when it closes (another tab, another page): in memory
+// while the app is open, and the uploaded ones on disk for a reload. Uploads still running when
+// the box closes finish into the kept list.
+const kept = new Map<string, Pending[]>();
+const diskKey = (key: string) => `forkspace:atts:${key}`;
+function keptList(key: string): Pending[] {
+  if (!kept.has(key)) {
+    let list: Pending[] = [];
+    try {
+      list = (JSON.parse(localStorage.getItem(diskKey(key)) ?? '[]') as Attachment[]).map((att) => ({ key: att.id, name: att.name, size: att.size, att }));
+    } catch {}
+    kept.set(key, list);
+  }
+  return kept.get(key)!;
+}
+const watchers = new Map<string, Set<(l: Pending[]) => void>>();
+function keep(key: string, list: Pending[]) {
+  kept.set(key, list);
+  watchers.get(key)?.forEach((fn) => fn(list));
+  const up = list.flatMap((a) => (a.att ? [a.att] : []));
+  try {
+    up.length ? localStorage.setItem(diskKey(key), JSON.stringify(up)) : localStorage.removeItem(diskKey(key));
+  } catch {}
+}
+
+/** `key`: the box's draft key, so its files stay put while it's closed. Without one they go with the box. */
+export function useAttach(key?: string) {
+  const [own, setOwn] = useState<Pending[]>(() => (key ? keptList(key) : []));
+  const atts = own;
+  // The box reopened while an upload ran: show it finishing here too.
+  useEffect(() => {
+    if (!key) return;
+    setOwn(keptList(key));
+    const set = watchers.get(key) ?? new Set();
+    watchers.set(key, set.add(setOwn));
+    return () => void set.delete(setOwn);
+  }, [key]);
+  const setAtts = (fn: (l: Pending[]) => Pending[]) => {
+    if (!key) return setOwn(fn);
+    keep(key, fn(keptList(key)));
+  };
   const [dragOver, setDragOver] = useState(false);
   const uploading = atts.some((a) => !a.att);
   const ready = atts.flatMap((a) => (a.att ? [a.att] : []));
@@ -39,7 +78,7 @@ export function useAttach() {
     });
   const clear = () => {
     atts.forEach((a) => a.preview && URL.revokeObjectURL(a.preview));
-    setAtts([]);
+    setAtts(() => []);
   };
   const pick = () => {
     const input = document.createElement('input');
@@ -82,9 +121,9 @@ export function AttachChips({ attach }: { attach: Attach }) {
   return (
     <div className="composer-atts">
       {attach.atts.map((a) => (
-        <span key={a.key} className={`catt ${a.preview ? 'img' : ''} ${a.att ? '' : 'up'}`} title={`${a.name} · ${fileSize(a.size)}`}>
-          {a.preview ? <img src={a.preview} alt="" /> : <Icon name="file" size={14} />}
-          {!a.preview && (
+        <span key={a.key} className={`catt ${a.preview || a.att?.kind === 'image' ? 'img' : ''} ${a.att ? '' : 'up'}`} title={`${a.name} · ${fileSize(a.size)}`}>
+          {a.preview ? <img src={a.preview} alt="" /> : a.att?.kind === 'image' ? <KeptImage id={a.att.id} /> : <Icon name="file" size={14} />}
+          {!a.preview && a.att?.kind !== 'image' && (
             <span className="catt-text">
               <span className="ellipsis">{a.name}</span>
               <em>{fileSize(a.size)}</em>
@@ -107,4 +146,10 @@ export function AttachButton({ attach, size = 17 }: { attach: Attach; size?: num
       <Icon name="clip" size={size} />
     </button>
   );
+}
+
+/** An image kept from before a reload: the upload is there, the local preview isn't. */
+function KeptImage({ id }: { id: string }) {
+  const url = useShot(id);
+  return url ? <img src={url} alt="" /> : null;
 }

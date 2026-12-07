@@ -118,7 +118,7 @@ export function Composer({
   }, [text]);
 
   // Attachments: picked, pasted or dropped. Each uploads straight away; Send waits for them.
-  const attach = useAttach();
+  const attach = useAttach(key);
   const { ready, uploading } = attach;
   const canSend = (!!text.trim() || ready.length > 0) && !uploading && !busy;
   const queued = target?.queued ?? [];
