@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.90.1
+
+- **The agent keeps the tab's card itself.** When you ask for work with several parts or a plan with steps, it posts the tasks and their sub-steps as it starts, and ticks each one off the moment it's done. Claude reading the chat is now only the fallback, and questions ("explain…", "help me understand…") no longer turn into tasks
+- **Sub-steps show under each task**, with a count, and you can tick them yourself
+- **Click a task to tick or untick it.** The whole task is crossed out when done, reason included. Ticks show at once
+- **⋯ on a task:** open the step that did it, mark done or not, add it to My list, or remove it. It sits in its own space, so it never covers the words
+- Finished suggestions go straight on the list: approving is only for work still to do
+
 ## 0.90.0
 
 - **A live task card for every tab.** To-do → Tabs. After each step Claude reads the tab's chat and suggests the tasks you asked for. Approve them one by one or all at once. As the chat finishes each one, it ticks itself off and says what was done. Click a task to open the step that did it. Add, tick or untick tasks yourself; Claude leaves those alone

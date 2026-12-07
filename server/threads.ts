@@ -111,7 +111,8 @@ function readText(rootId: string, me: TurnNode, which: string, last: number, upT
 }
 
 /** The tools for an agent working on step `me`. */
-export function threadTools(me: TurnNode) {
+/** extra: more tools on the same server (the tab's task card). */
+export function threadTools(me: TurnNode, extra: any[] = []) {
   const rootId = () => pathTo(me.id)[0]?.id ?? me.id;
   const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
   return createSdkMcpServer({
@@ -134,6 +135,7 @@ export function threadTools(me: TurnNode) {
         },
         async (a) => text(readText(rootId(), me, a.line, a.last ?? 8, a.up_to_step)),
       ),
+      ...extra,
     ],
   });
 }

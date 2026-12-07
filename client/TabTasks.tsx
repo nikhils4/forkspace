@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, TrackTask, TurnNode } from '../shared/types.ts';
+import { ContextMenu } from './ContextMenu.tsx';
+import { addPlan } from './Todos.tsx';
 import { Icon } from './icons.tsx';
 import { useReady } from './review.ts';
 import { threadsOf, type ThreadRow } from './status.ts';
@@ -7,8 +9,9 @@ import { send, useStore } from './store.ts';
 import { arrange, useTabLayout } from './tabOrder.ts';
 import { isFinished, StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 
-// A card per open tab: the tasks asked for in that tab's chat, ticked off as the chat finishes
-// them. Claude reads the chat after every step and suggests tasks; they wait for your yes.
+// A card per open tab: the tasks asked for in that tab's chat, with their sub-steps, ticked off as
+// the work gets done. The agent posts them as it works; otherwise Claude reads the chat after the
+// step. Open suggestions wait for your yes.
 
 const ls = {
   get: (k: string) => {
@@ -25,11 +28,12 @@ const ls = {
   },
 };
 
-const act = (rootId: string, op: 'approve' | 'dismiss' | 'toggle' | 'remove' | 'add' | 'approveAll' | 'read' | 'clearDone', taskId?: string, text?: string) =>
-  send({ type: 'track', rootId, op, ...(taskId ? { taskId } : {}), ...(text ? { text } : {}) });
+type Op = 'approve' | 'dismiss' | 'toggle' | 'toggleStep' | 'remove' | 'add' | 'approveAll' | 'read' | 'clearDone';
+const act = (rootId: string, op: Op, taskId?: string, text?: string, step?: number) =>
+  send({ type: 'track', rootId, op, ...(taskId ? { taskId } : {}), ...(text ? { text } : {}), ...(step != null ? { step } : {}) });
 
 const shown = (t: TrackTask) => !t.dismissed;
-export const suggestionsOf = (root: TurnNode) => (root.track?.tasks ?? []).filter((t) => shown(t) && !t.approved);
+export const suggestionsOf = (root: TurnNode) => (root.track?.tasks ?? []).filter((t) => shown(t) && !t.approved && !t.done);
 
 /** The open tabs, as the tab bar shows them. */
 export function useOpenTabs(board: Board, currentRootId: string | null): ThreadRow[] {
@@ -72,10 +76,10 @@ export function TabTasks({ board, currentRootId, onOpen }: { board: Board; curre
   return (
     <div className="tt">
       {ordered.map((t) => (
-        <Card key={t.root.id} row={t} on={t.root.id === currentRootId} onOpen={(stepId) => onOpen(stepId && nodes[stepId] ? (nodes[stepId] as TurnNode) : tipFrom(nodes, t.root.id))} />
+        <Card key={t.root.id} boardId={board.id} row={t} on={t.root.id === currentRootId} onOpen={(stepId) => onOpen(stepId && nodes[stepId] ? (nodes[stepId] as TurnNode) : tipFrom(nodes, t.root.id))} />
       ))}
       <p className="tt-foot">
-        Claude reads each tab after every step. Suggestions wait for your yes.{' '}
+        Tasks come from each tab's chat as the agent works. Open suggestions wait for your yes.{' '}
         <button className="tt-link" onClick={() => send({ type: 'updateBoard', id: board.id, patch: { track: false } })}>
           Turn off
         </button>
@@ -84,12 +88,33 @@ export function TabTasks({ board, currentRootId, onOpen }: { board: Board; curre
   );
 }
 
-function Card({ row, on, onOpen }: { row: ThreadRow; on: boolean; onOpen: (stepId?: string) => void }) {
+/** Your change, shown at once; the server's copy replaces it when it comes back. */
+function optimistic(list: TrackTask[], ops: { op: Op; id?: string; step?: number }[]): TrackTask[] {
+  let out = list.map((t) => ({ ...t, steps: t.steps?.map((s) => ({ ...s })) }));
+  for (const { op, id, step } of ops) {
+    const t = out.find((x) => x.id === id);
+    if (op === 'toggle' && t) Object.assign(t, { done: !t.done, approved: true });
+    if (op === 'toggleStep' && t?.steps?.[step!]) t.steps[step!].done = !t.steps[step!].done;
+    if (op === 'approve' && t) t.approved = true;
+    if (op === 'approveAll') out = out.map((x) => (x.dismissed ? x : { ...x, approved: true }));
+    if ((op === 'dismiss' || op === 'remove') && t) t.dismissed = true;
+    if (op === 'clearDone') out = out.map((x) => (x.done ? { ...x, dismissed: true } : x));
+  }
+  return out;
+}
+
+function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpen: (stepId?: string) => void; boardId: string }) {
   const root = row.root;
   const tr = root.track;
-  const tasks = (tr?.tasks ?? []).filter(shown);
-  const mine = tasks.filter((t) => t.approved);
-  const offered = tasks.filter((t) => !t.approved);
+  // Your clicks show at once. Each holds only until the server sends the card again, which then
+  // already has it (so it's never applied twice).
+  const [pending, setPending] = useState<{ base: unknown; op: Op; id?: string; step?: number }[]>([]);
+  const doIt = (op: Op, id?: string, step?: number) => (setPending((p) => [...p.filter((x) => x.base === tr), { base: tr, op, id, step }]), act(root.id, op, id, undefined, step));
+  const tasks = optimistic(tr?.tasks ?? [], pending.filter((x) => x.base === tr)).filter(shown);
+  const [menu, setMenu] = useState<{ x: number; y: number; t: TrackTask } | null>(null);
+  // Finished suggestions have nothing to approve: they sit on the list.
+  const mine = tasks.filter((t) => t.approved || t.done);
+  const offered = tasks.filter((t) => !t.approved && !t.done);
   const done = mine.filter((t) => t.done).length;
   const key = `forkspace:tt-shut:${root.id}`;
   const [shut, setShutRaw] = useState(() => ls.get(key) === '1');
@@ -140,20 +165,64 @@ function Card({ row, on, onOpen }: { row: ThreadRow; on: boolean; onOpen: (stepI
           {mine.length > 0 && (
             <ul className="tt-list">
               {mine.map((t) => (
-                <li key={t.id} className={`tt-task ${t.done ? 'done' : ''} ${fresh.has(t.id) ? 'fresh' : ''}`}>
-                  <button className="tt-tick" onClick={() => act(root.id, 'toggle', t.id)} aria-label={t.done ? 'Mark not done' : 'Mark done'} aria-pressed={!!t.done} title={t.done ? 'Mark not done' : 'Mark done'}>
-                    <Tick done={!!t.done} />
-                  </button>
-                  <button className="tt-text" onClick={() => onOpen(t.stepId)} title={t.done && t.why ? `Done: ${t.why}` : t.text}>
-                    <span className="tt-label">{t.text}</span>
-                    {t.done && t.why && <small>{t.why}</small>}
-                  </button>
-                  <button className="tt-x" onClick={() => act(root.id, 'remove', t.id)} aria-label="Remove" title="Remove">
-                    <Icon name="x" size={10} />
-                  </button>
+                <li key={t.id} className={`tt-task ${t.done ? 'done' : ''} ${fresh.has(t.id) ? 'fresh' : ''} ${menu?.t.id === t.id ? 'menu-open' : ''}`}>
+                  <div className="tt-line">
+                    <button className="tt-main" onClick={() => doIt('toggle', t.id)} aria-pressed={!!t.done} title={t.done ? 'Click to mark not done' : 'Click to mark done'}>
+                      <span className="tt-tick">
+                        <Tick done={!!t.done} />
+                      </span>
+                      <span className="tt-text">
+                        <span className="tt-label">{t.text}</span>
+                        {t.done && t.why && <small>{t.why}</small>}
+                        {!t.done && !!t.steps?.length && (
+                          <small>
+                            {t.steps.filter((x) => x.done).length} of {t.steps.length} steps
+                          </small>
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      className="tt-more"
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setMenu({ x: r.right, y: r.bottom + 4, t });
+                      }}
+                      aria-label="More"
+                      title="More"
+                    >
+                      <Icon name="more" size={12} />
+                    </button>
+                  </div>
+                  {!t.done && !!t.steps?.length && (
+                    <ul className="tt-steps">
+                      {t.steps.map((st, i) => (
+                        <li key={i}>
+                          <button className={`tt-step ${st.done ? 'done' : ''}`} onClick={() => doIt('toggleStep', t.id, i)} aria-pressed={!!st.done}>
+                            <Tick done={!!st.done} small />
+                            <span>{st.text}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+          {menu && (
+            <ContextMenu
+              x={menu.x}
+              y={menu.y}
+              right
+              onClose={() => setMenu(null)}
+              items={[
+                { label: menu.t.stepId ? 'Open the step that did it' : 'Open the tab', icon: 'external', onClick: () => onOpen(menu.t.stepId) },
+                { label: menu.t.done ? 'Mark not done' : 'Mark done', icon: 'check', onClick: () => doIt('toggle', menu.t.id) },
+                { label: 'Add to My list', icon: 'listAdd', onClick: () => addPlan(boardId, [{ text: menu.t.text, done: false }]) },
+                'sep',
+                { label: 'Remove', icon: 'x', danger: true, onClick: () => doIt('remove', menu.t.id) },
+              ]}
+            />
           )}
           {offered.length > 0 && (
             <div className="tt-offer">
@@ -161,7 +230,7 @@ function Card({ row, on, onOpen }: { row: ThreadRow; on: boolean; onOpen: (stepI
                 <span>Suggested from the chat</span>
                 <span className="spacer" />
                 {offered.length > 1 && (
-                  <button className="tt-link" onClick={() => act(root.id, 'approveAll')}>
+                  <button className="tt-link" onClick={() => doIt('approveAll')}>
                     Approve all
                   </button>
                 )}
@@ -172,15 +241,23 @@ function Card({ row, on, onOpen }: { row: ThreadRow; on: boolean; onOpen: (stepI
                     <span className="tt-tick" aria-hidden>
                       <Tick done={!!t.done} dashed />
                     </span>
-                    <span className="tt-text plain" title={t.done && t.why ? `Already done: ${t.why}` : t.text}>
-                      {t.text}
-                      {t.done && <small>Already done{t.why ? `: ${t.why}` : ''}</small>}
+                    <span className="tt-text plain" title={t.text}>
+                      <span className="tt-label">{t.text}</span>
+                      {!!t.steps?.length && (
+                        <span className="tt-psteps">
+                          {t.steps.map((st, i) => (
+                            <span key={i} className={st.done ? 'done' : ''}>
+                              {st.text}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                     <span className="tt-yesno">
-                      <button className="yes" onClick={() => act(root.id, 'approve', t.id)} aria-label={`Approve: ${t.text}`} title="Approve">
+                      <button className="yes" onClick={() => doIt('approve', t.id)} aria-label={`Approve: ${t.text}`} title="Approve">
                         <Icon name="check" size={12} />
                       </button>
-                      <button className="no" onClick={() => act(root.id, 'dismiss', t.id)} aria-label={`Dismiss: ${t.text}`} title="Dismiss">
+                      <button className="no" onClick={() => doIt('dismiss', t.id)} aria-label={`Dismiss: ${t.text}`} title="Dismiss">
                         <Icon name="x" size={11} />
                       </button>
                     </span>
@@ -206,7 +283,7 @@ function Card({ row, on, onOpen }: { row: ThreadRow; on: boolean; onOpen: (stepI
                 <Icon name="plus" size={11} /> Add a task
               </button>
               {done > 0 && (
-                <button className="tt-link" onClick={() => act(root.id, 'clearDone')}>
+                <button className="tt-link" onClick={() => doIt('clearDone')}>
                   Clear done
                 </button>
               )}
@@ -218,9 +295,9 @@ function Card({ row, on, onOpen }: { row: ThreadRow; on: boolean; onOpen: (stepI
   );
 }
 
-function Tick({ done, dashed }: { done: boolean; dashed?: boolean }) {
+function Tick({ done, dashed, small }: { done: boolean; dashed?: boolean; small?: boolean }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="tt-tickmark">
+    <svg width={small ? 12 : 14} height={small ? 12 : 14} viewBox="0 0 14 14" aria-hidden className="tt-tickmark">
       {done ? (
         <>
           <circle cx="7" cy="7" r="6.25" fill="currentColor" />

@@ -8,7 +8,7 @@ import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
 import { archiveNote } from './threadnotes.ts';
-import { trackSoon } from './tracker.ts';
+import { TRACK_TOOL, tasksNote, trackSoon, trackTool } from './tracker.ts';
 import { capture } from './shots.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
@@ -172,8 +172,6 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   delete branch.closed;
   emit({ type: 'branch', branch });
   touch(node);
-  // Its tab's task card: the new ask shows up as a suggestion.
-  trackSoon(node);
 
   run(board, branch, node, parent ?? null).catch((err) => {
     node.status = 'error';
@@ -304,10 +302,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) + linesNote(node) + tasksNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
-      mcpServers: { forkspace: threadTools(node) },
-      allowedTools: THREAD_TOOLS,
+      mcpServers: { forkspace: threadTools(node, tasksNote(node) ? [trackTool(node)] : []) },
+      allowedTools: [...THREAD_TOOLS, TRACK_TOOL],
       hooks: readOnlyStep(node) ? briefHooks : safetyHooks,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -375,7 +373,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     // Every finished step counts for the thread's notes, stopped or failed ones too.
     activityFn(node, true);
     // And for its tab's task card: tick off what it finished.
-    trackSoon(node, 600);
+    trackSoon(node);
     if (goesOn) runQueued(node).catch(() => {});
     else if (node.teamRole) afterTurn(node);
   }

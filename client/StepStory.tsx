@@ -30,6 +30,8 @@ export function beatsOf(node: TurnNode) {
       if (e.text.trim()) out.push({ k: 'think', text: e.text });
     } else if (e.name === 'TodoWrite') {
       if (i === lastPlan) out.push({ k: 'plan' });
+    } else if (e.name === 'mcp__forkspace__track_tasks') {
+      // Shown on the tab's task card, not in the chat.
     } else {
       const prev = out.at(-1);
       if (prev?.k === 'tools') prev.list.push(e);

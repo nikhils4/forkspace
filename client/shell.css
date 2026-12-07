@@ -4746,19 +4746,41 @@ code {
 }
 .tt-task {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 6px;
   border-radius: 6px;
   font-size: 12.5px;
   line-height: 1.45;
 }
-.tt-task:hover {
-  background: var(--surface-2, var(--surface-3));
-}
 .tt-task.fresh {
   animation: td-flash 1.6s ease-out;
+}
+.tt-line {
+  display: flex;
+  align-items: flex-start;
+}
+/* The whole row ticks it: circle and words. */
+.tt-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 2px 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-line:hover,
+.tt-task.menu-open .tt-line {
+  background: var(--surface-2, var(--surface-3));
+  border-radius: 6px;
+}
+.tt-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .tt-tick {
   flex: none;
@@ -4766,14 +4788,12 @@ code {
   height: 18px;
   display: grid;
   place-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--text-2);
-  cursor: pointer;
 }
-span.tt-tick {
-  cursor: default;
+.tt-main:hover .tt-tick {
+  color: var(--ok);
+}
+.tt-task.offer .tt-tick {
   color: var(--text-3);
 }
 .tt-task.done .tt-tick {
@@ -4798,57 +4818,103 @@ span.tt-tick {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
   overflow-wrap: anywhere;
-  cursor: pointer;
+}
+.tt-task.offer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
 }
 .tt-text.plain {
-  cursor: default;
   color: var(--text-2);
 }
 .tt-text small {
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.35;
-  text-decoration: none;
 }
-.tt-task.done > .tt-text {
+/* Done: the whole thing is crossed out, the task and what was done. */
+.tt-task.done .tt-text {
   color: var(--text-3);
-}
-.tt-task.done > button.tt-text .tt-label {
   text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--text-3) 60%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent);
 }
-/* Floats on the row's edge: showing it moves nothing. */
-.tt-x {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 18px;
-  height: 18px;
+.tt-task.done .tt-text small {
+  opacity: 0.85;
+}
+/* Space kept for it always, so showing it moves and covers nothing. */
+.tt-more {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 2px 0 0;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 4px;
-  background: var(--surface-3);
+  border-radius: 5px;
+  background: none;
   color: var(--text-3);
   cursor: pointer;
   opacity: 0;
-  pointer-events: none;
 }
-.tt-task:hover .tt-x,
-.tt-x:focus-visible {
+.tt-line:hover .tt-more,
+.tt-task.menu-open .tt-more,
+.tt-more:focus-visible {
   opacity: 1;
-  pointer-events: auto;
 }
-.tt-x:hover {
-  color: var(--err);
+.tt-more:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.tt-steps {
+  list-style: none;
+  margin: 0 0 2px;
+  padding: 0 0 0 28px;
+}
+.tt-step {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 2px 6px 2px 2px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-step:hover {
+  background: var(--surface-2, var(--surface-3));
+}
+.tt-step svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+.tt-step.done {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.tt-step.done svg {
+  color: var(--ok);
+}
+.tt-psteps {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.tt-psteps .done {
+  text-decoration: line-through;
 }
 .tt-offer {
   margin: 6px 2px 2px;

@@ -773,7 +773,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       }
     }
     case 'track': {
-      trackEdit(String(msg.rootId), String(msg.op), typeof msg.taskId === 'string' ? msg.taskId : undefined, typeof msg.text === 'string' ? msg.text : undefined);
+      trackEdit(String(msg.rootId), String(msg.op), typeof msg.taskId === 'string' ? msg.taskId : undefined, typeof msg.text === 'string' ? msg.text : undefined, typeof msg.step === 'number' ? msg.step : undefined);
       return;
     }
     case 'refreshNote': {

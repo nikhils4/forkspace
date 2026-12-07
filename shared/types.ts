@@ -60,11 +60,20 @@ export interface Board {
   track?: boolean;
 }
 
-/** One task on a tab's card: read from the chat by Claude, or added by you. */
+/** A sub-step of a task on a tab's card. */
+export interface TrackStep {
+  text: string;
+  done?: boolean;
+  /** You ticked or unticked it: left as you set it. */
+  held?: boolean;
+}
+
+/** One task on a tab's card: posted by the agent as it works, read from the chat by Claude, or added by you. */
 export interface TrackTask {
   id: string;
   text: string;
-  by: 'claude' | 'you';
+  by: 'agent' | 'claude' | 'you';
+  steps?: TrackStep[];
   /** You said yes (yours are yes from the start). Until then it's a suggestion. */
   approved?: boolean;
   /** You said no. Kept, hidden, so it isn't suggested again. */
@@ -726,7 +735,7 @@ export type ClientMsg =
   | { type: 'macAppInstall'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }
   | { type: 'serviceDisable'; reqId: string }
-  | { type: 'track'; rootId: string; op: 'approve' | 'dismiss' | 'toggle' | 'remove' | 'add' | 'approveAll' | 'read' | 'clearDone'; taskId?: string; text?: string }
+  | { type: 'track'; rootId: string; op: 'approve' | 'dismiss' | 'toggle' | 'toggleStep' | 'remove' | 'add' | 'approveAll' | 'read' | 'clearDone'; taskId?: string; text?: string; step?: number }
   | { type: 'deleteBoard'; id: string }
   /** Start fresh: remove every step, note and worktree but keep the board and its settings. */
   | { type: 'clearBoard'; id: string }
