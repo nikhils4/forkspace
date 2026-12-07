@@ -13,7 +13,15 @@ import { timeAgo, useTick } from './ui.tsx';
 // a click away. Notes you want in front of you stay on the canvas.
 
 const uid = () => Math.random().toString(36).slice(2, 12);
-const titleOf = (n: NoteNode) => n.text.split('\n').find((l) => l.trim())?.replace(/^#+\s*|^[-*] (\[[ xX]\] )?/g, '') || 'Untitled note';
+// The first line, as plain words: no heading marks, list numbers, bold or code ticks.
+const titleOf = (n: NoteNode) =>
+  n.text
+    .split('\n')
+    .find((l) => l.trim())
+    ?.replace(/^\s*(#+\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`]/g, '')
+    .trim() || 'Untitled note';
 
 export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => void }) {
   useTick();
@@ -93,7 +101,7 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
               <div className="rv-foot">
                 {n.from && (
                   <button className="rv-from" onClick={() => openStep(n.from!.nodeId)} title="Open the agent this came from, at that step">
-                    <Icon name="chevronRight" size={11} /> From {n.from.title.slice(0, 60)}
+                    <Icon name="chevronRight" size={11} /> <span className="ellipsis">From {n.from.title}</span>
                   </button>
                 )}
                 <span className="faint">
@@ -135,7 +143,7 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
                 </div>
               )}
               <button key={n.id} className={`note-tile ${open === n.id ? 'on' : ''} ${n.from ? 'saved' : ''}`} style={{ ['--paper' as any]: n.color }} onClick={() => setOpen(n.id)}>
-                {n.from && <span className="note-tile-from">Saved from {n.from.title.slice(0, 40)}</span>}
+                {n.from && <span className="note-tile-from ellipsis">Saved from {n.from.title}</span>}
                 <span className="note-tile-title">{titleOf(n)}</span>
                 <span className="note-tile-body">{preview(n.text.split('\n').slice(1).join('\n').replace(/[-*] \[[ xX]\] /g, ' ')) || ' '}</span>
                 <span className="note-tile-foot">
@@ -188,6 +196,13 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
     return () => removeEventListener('keydown', k, true);
   }, [editing, onClose]);
 
+  // The Edit button keeps the focus in the text (no blur), so it saves here when you finish.
+  const toggleEdit = () => {
+    if (!editing) return setEditing(true);
+    clearTimeout(timer.current);
+    if (text !== note.text) save({ text });
+    setEditing(false);
+  };
   const toggle = (line: number) => {
     const lines = text.split('\n');
     lines[line] = lines[line].replace(/\[( |x|X)\]/, (_, c) => (c === ' ' ? '[x]' : '[ ]'));
@@ -199,25 +214,40 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
   return (
     <div className="note-editor-bg" onClick={onClose}>
       <div className="note-editor" style={{ ['--paper' as any]: note.color }} onClick={(e) => e.stopPropagation()}>
+        <header className="note-editor-head">
+          <div className="note-editor-src">
+            {note.from ? (
+              <>
+                <span className="note-editor-kicker">Saved from an agent · {boardName}</span>
+                <button className="note-editor-from" onClick={() => (onClose(), openStep(note.from!.nodeId))} title="Open the agent this came from, at that step">
+                  <span>{note.from.title}</span>
+                </button>
+              </>
+            ) : (
+              <span className="note-editor-kicker">
+                {boardName} · edited {timeAgo(note.updatedAt ?? note.createdAt)}
+              </span>
+            )}
+          </div>
+          <button className="note-tool" onClick={onClose} aria-label="Close" title="Close (Esc)">
+            <Icon name="x" size={14} />
+          </button>
+        </header>
         <div className="note-editor-bar">
-          {note.from ? (
-            <button className="note-from" onClick={() => (onClose(), openStep(note.from!.nodeId))} title="Open the agent this came from, at that step">
-              <Icon name="chevronRight" size={11} /> From {note.from.title.slice(0, 50)}
-            </button>
-          ) : (
-            <span className="faint small">
-              {boardName} · edited {timeAgo(note.updatedAt ?? note.createdAt)}
-            </span>
-          )}
-          <span className="spacer" />
           {note.from && (
             <button className={`note-review ${note.review === 'todo' ? 'todo' : ''}`} onClick={() => save({ review: note.review === 'todo' ? 'done' : 'todo' })} title={note.review === 'todo' ? 'Mark it reviewed' : 'Put it back on To review'}>
               <Icon name={note.review === 'todo' ? 'check' : 'bookmark'} size={12} /> {note.review === 'todo' ? 'Mark reviewed' : 'Review again'}
             </button>
           )}
-          {NOTE_COLORS.map((c) => (
-            <button key={c} className={`swatch ${c === note.color ? 'on' : ''}`} style={{ background: c }} onClick={() => save({ color: c })} aria-label="Note colour" />
-          ))}
+          <button className="note-review" onMouseDown={(e) => e.preventDefault()} onClick={toggleEdit} title={editing ? 'Show it formatted' : 'Edit the text'}>
+            <Icon name={editing ? 'check' : 'pencil'} size={12} /> {editing ? 'Done editing' : 'Edit'}
+          </button>
+          <span className="spacer" />
+          <span className="note-swatches" role="group" aria-label="Note colour">
+            {NOTE_COLORS.map((c) => (
+              <button key={c} className={`swatch ${c === note.color ? 'on' : ''}`} style={{ background: c }} onClick={() => save({ color: c })} aria-label="Note colour" />
+            ))}
+          </span>
           <button
             className="note-tool"
             title="Put back on the canvas"
@@ -241,9 +271,6 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
             }}
           >
             <Icon name="trash" size={13} />
-          </button>
-          <button className="note-tool" onClick={onClose} aria-label="Close" title="Close (Esc)">
-            <Icon name="x" size={13} />
           </button>
         </div>
         {editing ? (

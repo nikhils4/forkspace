@@ -2777,6 +2777,8 @@ code {
   display: flex;
   align-items: center;
   gap: 3px;
+  min-width: 0;
+  max-width: 60%;
   padding: 0;
   border: 0;
   background: none;
