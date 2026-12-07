@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { addPlan, planItems } from './Todos.tsx';
 import { TeamCard, TeamTabChip } from './Team.tsx';
 import type { Attachment, Branch, CanvasNode as AnyNode, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
@@ -356,6 +357,23 @@ function SaveButton({ step, text }: { step: TurnNode; text: string }) {
   );
 }
 
+/** A reply with a list in it (a plan for the day, steps): add its items to the to-do list. */
+function PlanButton({ step, text }: { step: TurnNode; text: string }) {
+  const items = useMemo(() => planItems(text), [text]);
+  if (items.length < 2) return null;
+  return (
+    <button
+      className="tx-save"
+      onClick={(e) => (e.stopPropagation(), addPlan(step.boardId, items))}
+      title={`Add these ${items.length} items to your to-do list`}
+      aria-label="Add to to-do"
+    >
+      <Icon name="listAdd" size={12} />
+      To-do
+    </button>
+  );
+}
+
 /** A live clock for the working line. */
 function Since({ at }: { at: number }) {
   useTick();
@@ -418,7 +436,12 @@ function StepBlock({
               <div className="tx-md">
                 <Md text={b.text} partial={b.partial} />
               </div>
-              {!b.partial && <SaveButton step={node} text={b.text} />}
+              {!b.partial && (
+                <span className="tx-say-acts">
+                  <PlanButton step={node} text={b.text} />
+                  <SaveButton step={node} text={b.text} />
+                </span>
+              )}
             </div>
           ) : b.k === 'think' ? (
             <Thinking key={i} text={b.text} />

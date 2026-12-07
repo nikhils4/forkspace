@@ -164,6 +164,12 @@ function Shell() {
   // Your to-do list, at the bottom of the right column. Open unless you hid it.
   const [todoOpen, setTodoOpen] = useState(() => ls.get('forkspace:todo-panel') !== 'closed');
   useEffect(() => ls.set('forkspace:todo-panel', todoOpen ? 'open' : 'closed'), [todoOpen]);
+  // Something was added to the list (a plan from a reply): show it.
+  useEffect(() => {
+    const on = () => setTodoOpen(true);
+    addEventListener('forkspace:todo-open', on);
+    return () => removeEventListener('forkspace:todo-open', on);
+  }, []);
   // Agents side by side: which ones each project shows, and which pane has focus.
   const [panesBy, setPanesBy] = useState<Record<string, string[]>>(() => {
     try {

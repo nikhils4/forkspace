@@ -65,7 +65,7 @@ For git repos, each branch works in its own git worktree under `~/.forkspace/wor
 
 **Branches** show as sub-tabs under the thread's title once a thread has more than one: Main first, then each branch in its colour, with a dot when one is working or needs you. Click a tab to switch. Each tab shows only its own steps, and what you send goes to the tab you're on. The × on a branch tab closes it; its steps are kept, and **Reopen** in the ⋯ menu brings it back.
 
-**To-do** is your own list for the project, beside the threads; agents never see it. Each item has a status (In progress, To do, Backlog, Done) and a priority (Urgent, High, Medium, Low). The list groups by priority, or by status if you switch, drag items to reorder them or to move them between groups, and click the icons to change them. With a row focused: 0 to 4 sets the priority, x marks it done, Alt+↑/↓ moves it, Enter edits it.
+**To-do** is your own list for the project, beside the threads; agents never see it. Each item has a status (In progress, To do, Backlog, Done) and a priority (Urgent, High, Medium, Low). The list groups by priority, or by status if you switch, drag items to reorder them or to move them between groups, and click the icons to change them. With a row focused: 0 to 4 sets the priority, x marks it done, Alt+↑/↓ moves it, Enter edits it. When a reply has a list in it, like a plan for the day, **To-do** on the reply adds each item. The printer button prints the open items with a box to tick beside each, or saves them as a PDF.
 
 ## Watch two branches side by side
 

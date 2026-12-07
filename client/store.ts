@@ -90,6 +90,8 @@ export function loadWalks() {
 }
 /** The nodes right now (for code that runs after a render, like a delayed check). */
 export const snapshotNodes = () => snap.nodes;
+/** The projects right now. */
+export const snapshotBoards = () => snap.boards;
 export const dismissToast = (id: number) => set({ toasts: snap.toasts.filter((t) => t.id !== id) });
 
 // ---- socket ----

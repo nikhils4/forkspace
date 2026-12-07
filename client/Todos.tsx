@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { TODO_STATUSES, type Board, type Todo, type TodoPriority, type TodoStatus } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { send } from './store.ts';
+import { printPage } from './native.ts';
+import { send, snapshotBoards, toast } from './store.ts';
 
 // Your own to-do list and notes for a project, beside the threads. Each item has a status
 // (backlog, to do, in progress, done) and a priority. Group by either, drag to reorder or to move
@@ -33,6 +35,64 @@ const PRIORITIES: (TodoPriority | 0)[] = [1, 2, 3, 4, 0];
 const PRIORITY_LABEL = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
 type View = 'status' | 'priority';
+
+/** Plain text from one markdown line: no emphasis, code ticks or link targets. */
+const plain = (s: string) =>
+  s
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|\*|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[:\s]+$/, '')
+    .trim();
+
+/** The items of a plan in a reply: its top-level list items, or the rows of its table. Ticked boxes come back done. */
+export function planItems(md: string): { text: string; done: boolean }[] {
+  const out: { text: string; done: boolean }[] = [];
+  let fence = false;
+  let base: number | null = null;
+  const lines = md.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence) continue;
+    const li = line.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.+)$/);
+    if (li) {
+      const indent = li[1].replace(/\t/g, '  ').length;
+      base ??= indent;
+      if (indent > base) continue;
+      const text = plain(li[3]);
+      if (text) out.push({ text, done: !!li[2] && li[2] !== ' ' });
+      continue;
+    }
+    // A table: every row under the header line, its cells joined.
+    if (/^\s*\|?\s*:?-{3,}/.test(line) && i > 0 && lines[i - 1].includes('|')) {
+      for (let j = i + 1; j < lines.length && lines[j].includes('|'); j++) {
+        const cells = lines[j].split('|').map(plain).filter(Boolean);
+        if (cells.length) out.push({ text: cells.join(' · '), done: false });
+        i = j;
+      }
+    }
+  }
+  return out;
+}
+
+/** Add a reply's plan to a project's to-do list, at the top, in order. Offers Undo. */
+export function addPlan(boardId: string, items: { text: string; done: boolean }[]) {
+  const board = snapshotBoards().find((b) => b.id === boardId);
+  if (!board || !items.length) return;
+  const now = Date.now();
+  const made: Todo[] = items.map((x, i) => ({ id: uid(), text: x.text.slice(0, 500), at: now + i, status: x.done ? 'done' : 'todo', done: x.done || undefined }));
+  send({ type: 'updateBoard', id: boardId, patch: { todos: [...made, ...(board.todos ?? [])] } });
+  dispatchEvent(new CustomEvent('forkspace:todo-open'));
+  const ids = new Set(made.map((t) => t.id));
+  toast(`Added ${made.length} to-do${made.length === 1 ? '' : 's'}`, 'info', {
+    label: 'Undo',
+    run: () => {
+      const b = snapshotBoards().find((x) => x.id === boardId);
+      if (b) send({ type: 'updateBoard', id: boardId, patch: { todos: (b.todos ?? []).filter((t) => !ids.has(t.id)) } });
+    },
+  });
+}
 type GroupKey = string; // 's:todo' or 'p:2'
 type Group = { key: GroupKey; label: string; icon: React.ReactNode; items: Todo[]; set: Partial<Todo> };
 
@@ -242,6 +302,20 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   const [text, setText] = useState('');
   const [addTo, setAddTo] = useState<GroupKey | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
+  // Printing: the sheet is drawn only for the print, then taken away.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    const done = () => setPrinting(false);
+    addEventListener('afterprint', done);
+    const t = setTimeout(() => {
+      if (!printPage()) {
+        toast('Update the Mac app to print: Settings → General → Mac app.', 'error');
+        done();
+      }
+    }, 60);
+    return () => (clearTimeout(t), removeEventListener('afterprint', done));
+  }, [printing]);
   const [over, setOver] = useState<Drop>(null);
 
   const save = (next: Todo[]) => {
@@ -361,12 +435,16 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
             </button>
           ))}
         </div>
+        <button className="px-btn" onClick={() => setPrinting(true)} title="Print the list, or save it as a PDF" aria-label="Print the to-do list">
+          <Icon name="printer" size={13} />
+        </button>
         {onClose && (
           <button className="px-btn" onClick={onClose} title="Hide the to-do list" aria-label="Hide the to-do list">
             <Icon name="x" size={12} />
           </button>
         )}
       </header>
+      {printing && createPortal(<TodoSheet name={board.name} view={view} groups={groups.filter((g) => !g.key.endsWith('done') && g.items.length)} />, document.body)}
       <div className="td-body">
         <div className="td-add">
           <Icon name="plus" size={12} />
@@ -461,5 +539,55 @@ function GroupAdd({ onAdd, onDone }: { onAdd: (v: string) => boolean; onDone: ()
         if (e.key === 'Escape') ((cancelled.current = true), onDone());
       }}
     />
+  );
+}
+
+/** The list on paper: a box to tick on every open item, grouped as on screen, and room for notes. */
+function TodoSheet({ name, view, groups }: { name: string; view: View; groups: Group[] }) {
+  const day = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  const tag = (t: Todo) => {
+    if (view === 'status') return t.priority ? PRIORITY_LABEL[t.priority] : '';
+    const s = statusOf(t);
+    return s === 'doing' || s === 'backlog' ? STATUS_LABEL[s] : '';
+  };
+  return (
+    <div className="tdp">
+      <header className="tdp-head">
+        <div>
+          <h1>To-do</h1>
+          <p>{name}</p>
+        </div>
+        <div className="tdp-date">
+          <b>{day}</b>
+          <span>
+            {total} open
+          </span>
+        </div>
+      </header>
+      {groups.map((g) => (
+        <section key={g.key} className="tdp-group">
+          <h2>
+            {g.label} <span>{g.items.length}</span>
+          </h2>
+          <ul>
+            {g.items.map((t) => (
+              <li key={t.id}>
+                <span className="tdp-box" />
+                <span className="tdp-text">{t.text}</span>
+                {tag(t) && <span className="tdp-tag">{tag(t)}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {!total && <p className="tdp-none">Nothing open.</p>}
+      <section className="tdp-notes">
+        <h2>Notes</h2>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <i key={i} />
+        ))}
+      </section>
+    </div>
   );
 }

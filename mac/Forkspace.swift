@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let config = WKWebViewConfiguration()
     config.mediaTypesRequiringUserActionForPlayback = []
     config.preferences.isElementFullscreenEnabled = true
-    config.applicationNameForUserAgent = "ForkspaceMac/1"
+    // 2: understands "print".
+    config.applicationNameForUserAgent = "ForkspaceMac/2"
     config.userContentController.add(self, name: "forkspace")
     web = WKWebView(frame: .zero, configuration: config)
     web.navigationDelegate = self
@@ -163,8 +164,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil
     case "preview":
       if let k = m["kind"] as? String { chime(k, force: true) }
+    case "print":
+      printPage()
     default: break
     }
+  }
+
+  // ---- print (the web view ignores window.print): the page's print styles, the system sheet, Save as PDF ----
+  func printPage() {
+    let pi = NSPrintInfo.shared.copy() as! NSPrintInfo
+    pi.horizontalPagination = .fit
+    pi.verticalPagination = .automatic
+    pi.isHorizontallyCentered = false
+    pi.isVerticallyCentered = false
+    for side in [\NSPrintInfo.topMargin, \NSPrintInfo.bottomMargin, \NSPrintInfo.leftMargin, \NSPrintInfo.rightMargin] { pi[keyPath: side] = 36 }
+    let op = web.printOperation(with: pi)
+    op.view?.frame = web.bounds
+    op.showsPrintPanel = true
+    op.showsProgressPanel = true
+    op.runModal(for: window, delegate: self, didRun: #selector(printed(_:success:contextInfo:)), contextInfo: nil)
+  }
+  @objc func printed(_ op: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
+    web.evaluateJavaScript("dispatchEvent(new Event('afterprint'))")
   }
 
   // ---- chime + notifications, straight from the server ----
