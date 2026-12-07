@@ -46,11 +46,11 @@ export function describe(events: TurnEvent[], branch?: Branch): string {
   return out.join('\n\n');
 }
 
-export async function ask<T>(prompt: string, system: string, schema: object, cwd: string): Promise<T | null> {
+export async function ask<T>(prompt: string, system: string, schema: object, cwd: string, model = MODEL): Promise<T | null> {
   const q = query({
     prompt,
     options: {
-      model: MODEL,
+      model,
       cwd,
       tools: [],
       settingSources: [],

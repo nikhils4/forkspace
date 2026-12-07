@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { TODO_STATUSES, type Board, type Todo, type TodoPriority, type TodoStatus } from '../shared/types.ts';
+import type { Board, Todo, TodoPriority, TodoStatus, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { printPage } from './native.ts';
 import { send, snapshotBoards, toast } from './store.ts';
+import { suggestionsOf, TabTasks, useOpenTabs } from './TabTasks.tsx';
 
-// Your own to-do list and notes for a project, beside the threads. Each item has a status
-// (backlog, to do, in progress, done) and a priority. Group by either, drag to reorder or to move
-// between groups. Kept on the server, so every window sees the same list. Agents never see it.
+// The to-do panel, beside the threads. Two views: your own list, grouped by priority (new items
+// land at the top, to sort), and Tabs: a card per open tab with the tasks Claude read from its
+// chat. Kept on the server, so every window sees the same thing.
 
 const ls = {
   get: (k: string) => {
@@ -30,11 +31,11 @@ export const statusOf = (t: Todo): TodoStatus => t.status ?? (t.done ? 'done' : 
 /** Items still to do: everything but done. */
 export const openTodos = (list: Todo[] = []) => list.filter((t) => statusOf(t) !== 'done');
 
-const STATUS_LABEL: Record<TodoStatus, string> = { doing: 'In progress', todo: 'To do', backlog: 'Backlog', done: 'Done' };
-const PRIORITIES: (TodoPriority | 0)[] = [1, 2, 3, 4, 0];
+// Unsorted first: that's where new items land, so you can give them a priority.
+const PRIORITIES: (TodoPriority | 0)[] = [0, 1, 2, 3, 4];
 const PRIORITY_LABEL = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
-type View = 'status' | 'priority';
+type View = 'list' | 'tabs';
 
 /** Plain text from one markdown line: no emphasis, code ticks or link targets. */
 const plain = (s: string) =>
@@ -93,20 +94,14 @@ export function addPlan(boardId: string, items: { text: string; done: boolean }[
     },
   });
 }
-type GroupKey = string; // 's:todo' or 'p:2'
+type GroupKey = string; // 'p:2' or 'p:done'
 type Group = { key: GroupKey; label: string; icon: React.ReactNode; items: Todo[]; set: Partial<Todo> };
 
+/** Open (a ring) or done (a filled check). Older items marked in progress or backlog count as open. */
 function StatusIcon({ s }: { s: TodoStatus }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" className={`td-st st-${s}`} aria-hidden>
-      {s === 'backlog' && <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2" />}
-      {s === 'todo' && <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />}
-      {s === 'doing' && (
-        <>
-          <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" />
-        </>
-      )}
+    <svg width="14" height="14" viewBox="0 0 14 14" className={`td-st st-${s === 'done' ? 'done' : 'todo'}`} aria-hidden>
+      {s !== 'done' && <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />}
       {s === 'done' && (
         <>
           <circle cx="7" cy="7" r="6.25" fill="currentColor" />
@@ -195,7 +190,7 @@ function Row({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(t.text);
-  const [menu, setMenu] = useState<null | 'status' | 'priority'>(null);
+  const [menu, setMenu] = useState<null | 'priority'>(null);
   const s = statusOf(t);
   const p = t.priority ?? 0;
   const finish = () => {
@@ -234,18 +229,9 @@ function Row({
         <Icon name="more" size={11} />
       </span>
       <span className="td-anchor left">
-        <button className="td-sbtn" onClick={() => setMenu(menu === 'status' ? null : 'status')} aria-label={`Status: ${STATUS_LABEL[s]}`} title={`${STATUS_LABEL[s]} · click to change`}>
+        <button className="td-sbtn" onClick={() => change({ status: s === 'done' ? 'todo' : 'done' })} aria-pressed={s === 'done'} aria-label={s === 'done' ? 'Mark not done' : 'Mark done'} title={s === 'done' ? 'Mark not done' : 'Mark done'}>
           <StatusIcon s={s} />
         </button>
-        {menu === 'status' && (
-          <Pop onClose={() => setMenu(null)}>
-            {TODO_STATUSES.map((x) => (
-              <button key={x} role="menuitem" className={x === s ? 'on' : ''} onClick={() => (change({ status: x }), setMenu(null))}>
-                <StatusIcon s={x} /> {STATUS_LABEL[x]}
-              </button>
-            ))}
-          </Pop>
-        )}
       </span>
       {editing ? (
         <Grow
@@ -286,13 +272,15 @@ function Row({
   );
 }
 
-export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => void }) {
+export function TodoPanel({ board, currentRootId = null, onOpen, onClose }: { board: Board; currentRootId?: string | null; onOpen?: (t: TurnNode) => void; onClose?: () => void }) {
   // Changes show at once here; the server's copy wins when it comes back.
   const [list, setList] = useState<Todo[]>(board.todos ?? []);
   useEffect(() => setList(board.todos ?? []), [board.id, board.todos]);
-  const [view, setViewRaw] = useState<View>(() => (ls.get('forkspace:todo-group') === 'status' ? 'status' : 'priority'));
-  const setView = (v: View) => (setViewRaw(v), ls.set('forkspace:todo-group', v));
-  const [shut, setShutRaw] = useState<Set<GroupKey>>(() => new Set(JSON.parse(ls.get('forkspace:todo-shut') ?? '["s:done","p:done"]')));
+  const [view, setViewRaw] = useState<View>(() => (ls.get('forkspace:todo-view') === 'list' ? 'list' : 'tabs'));
+  const setView = (v: View) => (setViewRaw(v), ls.set('forkspace:todo-view', v));
+  const tabs = useOpenTabs(board, currentRootId);
+  const waiting = board.track === false ? 0 : tabs.reduce((n, t) => n + suggestionsOf(t.root).length, 0);
+  const [shut, setShutRaw] = useState<Set<GroupKey>>(() => new Set(JSON.parse(ls.get('forkspace:todo-shut') ?? '["p:done"]')));
   const toggle = (k: GroupKey) => {
     const n = new Set(shut);
     n.has(k) ? n.delete(k) : n.add(k);
@@ -326,11 +314,10 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   const add = (value: string, set: Partial<Todo> = {}) => {
     const t = value.trim();
     if (!t) return false;
-    // New items go to the top of their group.
+    // New items go to the very top (the unsorted group comes first), or the top of the group you added to.
     const item: Todo = { id: uid(), text: t, at: Date.now(), status: 'todo', ...set };
-    const g = groupOf(item);
-    const first = list.findIndex((x) => groupOf(x) === g);
-    save(first < 0 ? [...list, item] : [...list.slice(0, first), item, ...list.slice(first)]);
+    save([item, ...list]);
+    if (shut.has(groupOf(item))) toggle(groupOf(item));
     return true;
   };
   const [flash, setFlash] = useState<string | null>(null);
@@ -353,18 +340,12 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   };
   const remove = (id: string) => save(list.filter((x) => x.id !== id));
 
-  const groupOf = (t: Todo): GroupKey => (view === 'status' ? `s:${statusOf(t)}` : statusOf(t) === 'done' ? 'p:done' : `p:${t.priority ?? 0}`);
-  const groups: Group[] =
-    view === 'status'
-      ? TODO_STATUSES.map((s) => ({ key: `s:${s}`, label: STATUS_LABEL[s], icon: <StatusIcon s={s} />, items: [], set: { status: s } }))
-      : [
-          ...PRIORITIES.map((p) => ({ key: `p:${p}`, label: PRIORITY_LABEL[p], icon: <PriorityIcon p={p} />, items: [] as Todo[], set: { priority: p || undefined } as Partial<Todo> })),
-          { key: 'p:done', label: 'Done', icon: <StatusIcon s="done" />, items: [], set: { status: 'done' } },
-        ];
+  const groupOf = (t: Todo): GroupKey => (statusOf(t) === 'done' ? 'p:done' : `p:${t.priority ?? 0}`);
+  const groups: Group[] = [
+    ...PRIORITIES.map((p) => ({ key: `p:${p}`, label: PRIORITY_LABEL[p], icon: <PriorityIcon p={p} />, items: [] as Todo[], set: { priority: p || undefined } as Partial<Todo> })),
+    { key: 'p:done', label: 'Done', icon: <StatusIcon s="done" />, items: [], set: { status: 'done' } },
+  ];
   for (const t of list) groups.find((g) => g.key === groupOf(t))?.items.push(t);
-  // In the status view, the most urgent come first in each group (your order breaks ties).
-  const rank = (t: Todo) => t.priority ?? 5;
-  if (view === 'status') for (const g of groups) g.items.sort((a, b) => rank(a) - rank(b));
 
   /** Move one item to sit before or after another (or at the end of a group), taking that group's status or priority. */
   const place = (id: string, target: Drop) => {
@@ -374,13 +355,11 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     let into: Group | undefined;
     let rest = list.filter((x) => x.id !== id);
     let at: number;
-    let takes: Partial<Todo> = {};
+    const takes: Partial<Todo> = {};
     if ('id' in target) {
       if (target.id === id) return;
       const other = list.find((x) => x.id === target.id);
       into = groups.find((g) => g.key === (other && groupOf(other)));
-      // Dropped beside an item in the status view: take its priority, so the sort keeps it there.
-      if (view === 'status' && other) takes = { priority: other.priority };
       at = rest.findIndex((x) => x.id === target.id) + (target.before ? 0 : 1);
     } else {
       into = groups.find((g) => g.key === target.group);
@@ -390,8 +369,8 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     let moved = { ...item, ...takes };
     if (into && groupOf(item) !== into.key) {
       moved = { ...moved, ...into.set };
-      // Pulled out of Done in the priority view: it's open again.
-      if (view === 'priority' && into.key !== 'p:done' && statusOf(item) === 'done') moved.status = 'todo';
+      // Pulled out of Done: it's open again.
+      if (into.key !== 'p:done' && statusOf(item) === 'done') moved.status = 'todo';
     }
     rest = [...rest.slice(0, at), moved, ...rest.slice(at)];
     save(rest);
@@ -428,10 +407,11 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
         <Icon name="list" size={14} />
         <b className="td-title">To-do</b>
         <span className="spacer" />
-        <div className="td-view" role="tablist" aria-label="Group by">
-          {(['priority', 'status'] as View[]).map((v) => (
-            <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} title={`Group by ${v}`}>
-              {v === 'status' ? 'Status' : 'Priority'}
+        <div className="td-view" role="tablist" aria-label="Show">
+          {(['tabs', 'list'] as View[]).map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} title={v === 'tabs' ? 'A card per open tab, with the tasks from its chat' : 'Your own list, by priority'}>
+              {v === 'tabs' ? 'Tabs' : 'My list'}
+              {v === 'tabs' && waiting > 0 && <span className="td-badge" aria-label={`${waiting} suggested`}>{waiting}</span>}
             </button>
           ))}
         </div>
@@ -444,7 +424,26 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
           </button>
         )}
       </header>
-      {printing && createPortal(<TodoSheet name={board.name} view={view} groups={groups.filter((g) => !g.key.endsWith('done') && g.items.length)} />, document.body)}
+      {printing &&
+        createPortal(
+          <TodoSheet
+            name={board.name}
+            groups={groups.filter((g) => !g.key.endsWith('done') && g.items.length)}
+            tabs={
+              board.track === false
+                ? []
+                : tabs
+                    .map((t) => ({ title: t.title.length > 70 ? `${t.title.slice(0, 70).trim()}…` : t.title, items: (t.root.track?.tasks ?? []).filter((x) => x.approved && !x.dismissed && !x.done).map((x) => x.text) }))
+                    .filter((t) => t.items.length)
+            }
+          />,
+          document.body,
+        )}
+      {view === 'tabs' ? (
+        <div className="td-body">
+          <TabTasks board={board} currentRootId={currentRootId} onOpen={(t) => onOpen?.(t)} />
+        </div>
+      ) : (
       <div className="td-body">
         <div className="td-add">
           <Icon name="plus" size={12} />
@@ -460,7 +459,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
           />
         </div>
         {!list.length ? (
-          <p className="td-empty">What do you want to do next? Notes go here too. Only you see this list. Drag items to reorder them, and set a status or priority from the icons.</p>
+          <p className="td-empty">What do you want to do next? Notes go here too. Only you see this list. New items land at the top; give them a priority from the bars on the right, or drag them.</p>
         ) : (
           groups.map((g) => {
             // Empty groups stay out of the way unless you're dragging something into one.
@@ -519,6 +518,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
           })
         )}
       </div>
+      )}
     </aside>
   );
 }
@@ -543,14 +543,9 @@ function GroupAdd({ onAdd, onDone }: { onAdd: (v: string) => boolean; onDone: ()
 }
 
 /** The list on paper: a box to tick on every open item, grouped as on screen, and room for notes. */
-function TodoSheet({ name, view, groups }: { name: string; view: View; groups: Group[] }) {
+function TodoSheet({ name, groups, tabs }: { name: string; groups: Group[]; tabs: { title: string; items: string[] }[] }) {
   const day = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const total = groups.reduce((n, g) => n + g.items.length, 0);
-  const tag = (t: Todo) => {
-    if (view === 'status') return t.priority ? PRIORITY_LABEL[t.priority] : '';
-    const s = statusOf(t);
-    return s === 'doing' || s === 'backlog' ? STATUS_LABEL[s] : '';
-  };
+  const total = groups.reduce((n, g) => n + g.items.length, 0) + tabs.reduce((n, t) => n + t.items.length, 0);
   return (
     <div className="tdp">
       <header className="tdp-head">
@@ -575,7 +570,21 @@ function TodoSheet({ name, view, groups }: { name: string; view: View; groups: G
               <li key={t.id}>
                 <span className="tdp-box" />
                 <span className="tdp-text">{t.text}</span>
-                {tag(t) && <span className="tdp-tag">{tag(t)}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {tabs.map((t, i) => (
+        <section key={i} className="tdp-group">
+          <h2>
+            {t.title} <span>{t.items.length}</span>
+          </h2>
+          <ul>
+            {t.items.map((x, j) => (
+              <li key={j}>
+                <span className="tdp-box" />
+                <span className="tdp-text">{x}</span>
               </li>
             ))}
           </ul>

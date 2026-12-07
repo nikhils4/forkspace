@@ -29,6 +29,7 @@ import { askAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
+import { setTrackTouch, trackEdit } from './tracker.ts';
 import { connections } from './connections.ts';
 import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
 import { allWalks, buildWalk, deleteWalk, setWalkEmit } from './walkthrough.ts';
@@ -358,6 +359,7 @@ setEmitter(broadcast);
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
+setTrackTouch(touch);
 setTeacherEmit(broadcast);
 setWalkEmit(broadcast);
 setPrEmit(broadcast);
@@ -464,6 +466,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('challenge' in p) board.challenge = p.challenge === true || undefined;
       if ('team' in p) board.team = p.team === true || undefined;
       if ('autoFix' in p) board.autoFix = p.autoFix === false ? false : undefined;
+      if ('track' in p) board.track = p.track === false ? false : undefined;
       if ('checks' in p)
         board.checks = Array.isArray(p.checks)
           ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)
@@ -768,6 +771,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       } catch {
         return { text };
       }
+    }
+    case 'track': {
+      trackEdit(String(msg.rootId), String(msg.op), typeof msg.taskId === 'string' ? msg.taskId : undefined, typeof msg.text === 'string' ? msg.text : undefined);
+      return;
     }
     case 'refreshNote': {
       if (!getBranch(msg.branchId)) throw new Error('Thread not found');

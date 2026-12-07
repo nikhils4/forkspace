@@ -3647,13 +3647,13 @@ code {
 .td-group.g-s-backlog .td-gline {
   background: linear-gradient(90deg, var(--border-2), transparent);
 }
-/* In the priority view the section says it: the row icon only shows on hover. */
-.td.v-priority .td-pbtn.set {
+/* In your list the section says it: the row icon only shows on hover. */
+.td.v-list .td-pbtn.set {
   opacity: 0;
 }
-.td.v-priority .td-pbtn:focus-visible,
-.td.v-priority .td-row:hover .td-pbtn,
-.td.v-priority .td-row.menu-open .td-pbtn {
+.td.v-list .td-pbtn:focus-visible,
+.td.v-list .td-row:hover .td-pbtn,
+.td.v-list .td-row.menu-open .td-pbtn {
   opacity: 1;
 }
 .td-row.flash {
@@ -4614,4 +4614,344 @@ code {
     height: 22pt;
     border-bottom: 0.5pt solid #ccc;
   }
+}
+
+/* ---- To-do → Tabs: a card per open tab, its tasks read from the chat ---- */
+.td-view button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.td-badge {
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+.tt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tt-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.tt-card.on {
+  border-color: var(--border-2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.tt-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 4px;
+  min-width: 0;
+}
+.tt-fold,
+.tt-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.tt-fold:hover,
+.tt-icon:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.tt-icon:disabled {
+  cursor: default;
+}
+.tt-icon.spin svg {
+  animation: tt-spin 0.9s linear infinite;
+}
+@keyframes tt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tt-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-name:hover {
+  background: var(--surface-3);
+}
+.tt-name svg {
+  flex: none;
+}
+.tt-count,
+.tt-new {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.tt-new {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  line-height: 17px;
+  font-weight: 600;
+}
+.tt-bar {
+  height: 2px;
+  margin: 0 10px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.tt-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.4s ease;
+}
+.tt-body {
+  padding: 4px 4px 6px;
+}
+.tt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tt-task {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.tt-task:hover {
+  background: var(--surface-2, var(--surface-3));
+}
+.tt-task.fresh {
+  animation: td-flash 1.6s ease-out;
+}
+.tt-tick {
+  flex: none;
+  width: 16px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+span.tt-tick {
+  cursor: default;
+  color: var(--text-3);
+}
+.tt-task.done .tt-tick {
+  color: var(--ok);
+}
+.tt-task.fresh .tt-tickmark {
+  animation: tt-pop 0.5s ease-out;
+}
+@keyframes tt-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.tt-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.tt-text.plain {
+  cursor: default;
+  color: var(--text-2);
+}
+.tt-text small {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.tt-task.done > .tt-text {
+  color: var(--text-3);
+}
+.tt-task.done > button.tt-text .tt-label {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-3) 60%, transparent);
+}
+/* Floats on the row's edge: showing it moves nothing. */
+.tt-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-3);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.tt-task:hover .tt-x,
+.tt-x:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tt-x:hover {
+  color: var(--err);
+}
+.tt-offer {
+  margin: 6px 2px 2px;
+  padding: 4px 0 2px;
+  border-top: 1px dashed var(--border);
+}
+.tt-offer-head {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px 3px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.tt-yesno {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+.tt-yesno button {
+  width: 22px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tt-yesno .yes:hover {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.tt-yesno .no:hover {
+  border-color: var(--err);
+  color: var(--err);
+}
+.tt-none,
+.tt-err {
+  margin: 4px 8px 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.tt-err {
+  color: var(--err);
+}
+.tt-tools {
+  display: flex;
+  gap: 12px;
+  padding: 4px 6px 0;
+}
+.tt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tt-link:hover {
+  color: var(--text);
+}
+.tt-offer-head .tt-link {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tt-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 2px 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  color: var(--text-3);
+}
+.tt-add input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.tt-foot {
+  margin: 2px 6px 0;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.tt-off {
+  margin: 10px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.tt-off p {
+  margin: 0 0 10px;
 }

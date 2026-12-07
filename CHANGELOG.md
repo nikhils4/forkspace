@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.90.0
+
+- **A live task card for every tab.** To-do → Tabs. After each step Claude reads the tab's chat and suggests the tasks you asked for. Approve them one by one or all at once. As the chat finishes each one, it ticks itself off and says what was done. Click a task to open the step that did it. Add, tick or untick tasks yourself; Claude leaves those alone
+- **My list sorts by priority only.** The Status view is gone. New items go straight to the top so you can give them a priority. The circle on each row just ticks it done
+- **Printing includes each tab's open tasks** under your own list
+
 ## 0.89.3
 
 - **Clicking a note no longer throws you into editing.** One click lets you read, select text, open links and tick boxes; on the canvas it selects the note so you can move it. Double-click to edit, with the cursor where you clicked. Enter (canvas) or E (Notes) edits too; Esc or ⌘↵ goes back. An empty note still opens ready to type

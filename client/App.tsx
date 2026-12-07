@@ -793,7 +793,7 @@ function Shell() {
             {((reading && sideOpen) || learnOpen || todoOpen) && (
               <div className={`tp-side ${(reading && sideOpen) || learnOpen ? '' : 'only-todo'}`}>
                 {learnOpen ? <LearnPanel board={board} onClose={() => setLearnOpenRaw(false)} /> : reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
-                {todoOpen && <TodoPanel board={board} onClose={() => setTodoOpen(false)} />}
+                {todoOpen && <TodoPanel board={board} currentRootId={readingRoot} onOpen={goExact} onClose={() => setTodoOpen(false)} />}
               </div>
             )}
           </div>
