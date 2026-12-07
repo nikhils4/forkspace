@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.89.1
+
+- **Attached images stay in the message box.** Switching tabs, opening another page or reloading used to drop them. They now stay with the box, like the text you typed
+
 ## 0.89.0
 
 - **Main and its branches can read each other.** Each line is its own session, so before this a branch couldn't see what Main did, and Main couldn't see its branches. Now an agent can list the thread's lines and read any of them: what was asked, the tools used, what it answered. Ask things like "use what the other branch found". Read only, within the same thread, and it never asks for permission
