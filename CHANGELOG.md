@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.90.3
+
+- **Tab cards fold small and follow your tabs.** Every active tab gets a compact card, in the same order as the tab bar, with its count, progress and next task. The tab you're on opens its card and lights it up; switch tabs and that card opens while the others fold. Click any card to open it without leaving your tab, or the arrow to go to that tab
+
 ## 0.90.2
 
 - **Done tasks and steps are hidden on tab cards.** What's left to do is all you see. "Show N done" at the bottom of a card brings them back, and "Hide done" puts them away; each card remembers. Something ticked stays in view for a moment so you see it go

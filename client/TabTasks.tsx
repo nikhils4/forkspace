@@ -55,6 +55,14 @@ export function TabTasks({ board, currentRootId, onOpen }: { board: Board; curre
   const { nodes } = useStore();
   const tabs = useOpenTabs(board, currentRootId);
   const off = board.track === false;
+  // Cards stay small, in the same order as the tabs. The tab you're on opens its card; switching
+  // tabs folds the others away. Any card opens with a click.
+  const [open, setOpen] = useState<Set<string>>(() => new Set(currentRootId ? [currentRootId] : []));
+  useEffect(() => {
+    setOpen(new Set(currentRootId ? [currentRootId] : []));
+    if (!currentRootId) return;
+    requestAnimationFrame(() => document.querySelector(`.tt-card[data-root="${currentRootId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }, [currentRootId]);
   // Tabs never read before (made before this, or while it was off): read them now.
   useEffect(() => {
     if (off) return;
@@ -71,12 +79,21 @@ export function TabTasks({ board, currentRootId, onOpen }: { board: Board; curre
       </div>
     );
   if (!tabs.length) return <p className="td-empty">No open tabs. Start one, and its tasks show up here as you ask for them.</p>;
-  // The tab you're on first, then the rest in tab order.
-  const ordered = [...tabs.filter((t) => t.root.id === currentRootId), ...tabs.filter((t) => t.root.id !== currentRootId)];
   return (
     <div className="tt">
-      {ordered.map((t) => (
-        <Card key={t.root.id} boardId={board.id} row={t} on={t.root.id === currentRootId} onOpen={(stepId) => onOpen(stepId && nodes[stepId] ? (nodes[stepId] as TurnNode) : tipFrom(nodes, t.root.id))} />
+      {tabs.map((t) => (
+        <Card
+          key={t.root.id}
+          boardId={board.id}
+          row={t}
+          on={t.root.id === currentRootId}
+          open={open.has(t.root.id)}
+          onToggle={() => setOpen((o) => {
+            const n = new Set(o);
+            n.has(t.root.id) ? n.delete(t.root.id) : n.add(t.root.id);
+            return n;
+          })}
+          onOpen={(stepId) => onOpen(stepId && nodes[stepId] ? (nodes[stepId] as TurnNode) : tipFrom(nodes, t.root.id))} />
       ))}
       <p className="tt-foot">
         Tasks come from each tab's chat as the agent works. Open suggestions wait for your yes.{' '}
@@ -103,7 +120,7 @@ function optimistic(list: TrackTask[], ops: { op: Op; id?: string; step?: number
   return out;
 }
 
-function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpen: (stepId?: string) => void; boardId: string }) {
+function Card({ row, on, open, onToggle, onOpen, boardId }: { row: ThreadRow; on: boolean; open: boolean; onToggle: () => void; onOpen: (stepId?: string) => void; boardId: string }) {
   const root = row.root;
   const tr = root.track;
   // Your clicks show at once. Each holds only until the server sends the card again, which then
@@ -116,9 +133,7 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
   const mine = tasks.filter((t) => t.approved || t.done);
   const offered = tasks.filter((t) => !t.approved && !t.done);
   const done = mine.filter((t) => t.done).length;
-  const key = `forkspace:tt-shut:${root.id}`;
-  const [shut, setShutRaw] = useState(() => ls.get(key) === '1');
-  const setShut = (v: boolean) => (setShutRaw(v), ls.set(key, v ? '1' : ''));
+  const shut = !open;
   const [adding, setAdding] = useState(false);
   const busy = !!tr?.busy;
   // Done tasks and steps are hidden unless you ask to see them.
@@ -144,15 +159,19 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
   const doneSteps = mine.filter((t) => !t.done).reduce((n, t) => n + (t.steps ?? []).filter((x) => x.done).length, 0);
 
   const pct = mine.length ? Math.round((done / mine.length) * 100) : 0;
+  const next = mine.find((t) => !t.done);
   return (
     <section className={`tt-card ${on ? 'on' : ''} ${shut ? 'shut' : ''}`} data-root={root.id}>
       <header className="tt-head">
-        <button className="tt-fold" onClick={() => setShut(!shut)} aria-expanded={!shut} aria-label={shut ? 'Show tasks' : 'Hide tasks'}>
-          <Icon name={shut ? 'chevronRight' : 'chevronDown'} size={11} />
-        </button>
-        <button className="tt-name" onClick={() => onOpen()} title={`Open ${row.title}`}>
+        <button className="tt-name" onClick={onToggle} aria-expanded={open} title={open ? 'Fold this card' : 'Show its tasks'}>
+          <span className="tt-chev">
+            <Icon name={shut ? 'chevronRight' : 'chevronDown'} size={11} />
+          </span>
           <StatusIcon kind={statusKind(row)} size={13} />
-          <span className="ellipsis">{row.title}</span>
+          <span className="tt-titles">
+            <span className="ellipsis">{row.title}</span>
+            {shut && next && <small className="ellipsis">Next: {next.text}</small>}
+          </span>
         </button>
         {offered.length > 0 && <span className="tt-new" title={`${offered.length} suggested`}>{offered.length} new</span>}
         {mine.length > 0 && (
@@ -160,9 +179,14 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
             {done}/{mine.length}
           </span>
         )}
-        <button className={`tt-icon ${busy ? 'spin' : ''}`} onClick={() => act(root.id, 'read')} disabled={busy} title={busy ? 'Reading the chat…' : 'Read the chat again'} aria-label="Read the chat again">
+        {!on && (
+          <button className="tt-icon" onClick={() => onOpen()} title="Go to this tab" aria-label={`Go to ${row.title}`}>
+            <Icon name="external" size={12} />
+          </button>
+        )}
+        {open && <button className={`tt-icon ${busy ? 'spin' : ''}`} onClick={() => act(root.id, 'read')} disabled={busy} title={busy ? 'Reading the chat…' : 'Read the chat again'} aria-label="Read the chat again">
           <Icon name="refresh" size={12} />
-        </button>
+        </button>}
       </header>
       {mine.length > 0 && (
         <div className="tt-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Done">

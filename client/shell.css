@@ -5021,3 +5021,53 @@ code {
 .tt-off p {
   margin: 0 0 10px;
 }
+
+/* Folded cards: one compact line each, so every active tab fits in view. */
+.tt {
+  gap: 6px;
+}
+.tt-name {
+  gap: 6px;
+  padding: 3px 4px;
+}
+.tt-chev {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  color: var(--text-3);
+}
+.tt-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tt-titles small {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.tt-card.shut .tt-head {
+  padding: 4px 6px 4px 4px;
+}
+.tt-card.shut .tt-name {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.tt-card.shut .tt-bar {
+  margin-bottom: 6px;
+}
+.tt-card.shut:hover {
+  border-color: var(--border-2);
+}
+/* The tab you're on: its card stands out, matching the tab bar. */
+.tt-card.on {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.tt-card.on .tt-name {
+  color: var(--text);
+  font-weight: 600;
+}
