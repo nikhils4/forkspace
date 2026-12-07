@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.89.3
+
+- **Clicking a note no longer throws you into editing.** One click lets you read, select text, open links and tick boxes; on the canvas it selects the note so you can move it. Double-click to edit, with the cursor where you clicked. Enter (canvas) or E (Notes) edits too; Esc or ⌘↵ goes back. An empty note still opens ready to type
+- **Editing looks like reading.** Same type and spacing, a light wash while you type, and it opens scrolled to where you were
+
 ## 0.89.2
 
 - **Saved notes open in a wide reading view.** Twice as much room for tables and code, and the header no longer cuts off: where it came from sits on its own line with the full agent name, and the actions sit below it. New Edit button
