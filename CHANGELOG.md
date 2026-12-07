@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.88.0
+
+- **Turn a plan into to-dos.** A reply with a list in it (a plan for the day, steps to take) has a To-do button beside Save. It adds each item to your list, with Undo
+- **Print your to-do list.** The printer button in the To-do header prints the open items, grouped as on screen, with a box to tick beside each and room for notes. Save as PDF is in the print dialog. Update the Mac app to print from it
+
 ## 0.87.0
 
 - **No more suggestion chips in the ask popup.** Just the box
