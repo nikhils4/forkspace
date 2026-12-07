@@ -121,18 +121,27 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
   const setShut = (v: boolean) => (setShutRaw(v), ls.set(key, v ? '1' : ''));
   const [adding, setAdding] = useState(false);
   const busy = !!tr?.busy;
-  // Light up a task the moment Claude ticks it.
+  // Done tasks and steps are hidden unless you ask to see them.
+  const doneKey = `forkspace:tt-done:${root.id}`;
+  const [showDone, setShowDoneRaw] = useState(() => ls.get(doneKey) === '1');
+  const setShowDone = (v: boolean) => (setShowDoneRaw(v), ls.set(doneKey, v ? '1' : ''));
+  // Light up a task or step the moment it's ticked, and keep it in view for that moment before it hides.
+  const marks = () => new Map(tasks.flatMap((t) => [[t.id, !!t.done] as const, ...(t.steps ?? []).map((st, i) => [`${t.id}:${i}`, !!st.done] as const)]));
   const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const was = useRef<Map<string, boolean>>(new Map(tasks.map((t) => [t.id, !!t.done])));
+  const was = useRef<Map<string, boolean>>(marks());
   useEffect(() => {
+    const cur = marks();
     const now = new Set<string>();
-    for (const t of tasks) if (t.done && was.current.get(t.id) === false) now.add(t.id);
-    was.current = new Map(tasks.map((t) => [t.id, !!t.done]));
+    for (const [k, d] of cur) if (d && was.current.get(k) === false) now.add(k);
+    was.current = cur;
     if (!now.size) return;
-    setFresh(now);
-    const id = setTimeout(() => setFresh(new Set()), 1600);
-    return () => clearTimeout(id);
-  }, [tasks.map((t) => `${t.id}${t.done ? 1 : 0}`).join()]);
+    setFresh((f) => new Set([...f, ...now]));
+    // Each has its own timer: a second tick soon after must not keep the first in view.
+    setTimeout(() => setFresh((f) => new Set([...f].filter((k) => !now.has(k)))), 1800);
+  }, [[...marks()].map(([k, d]) => `${k}${d ? 1 : 0}`).join()]);
+  const seen = (t: TrackTask) => showDone || !t.done || fresh.has(t.id);
+  const visible = mine.filter(seen);
+  const doneSteps = mine.filter((t) => !t.done).reduce((n, t) => n + (t.steps ?? []).filter((x) => x.done).length, 0);
 
   const pct = mine.length ? Math.round((done / mine.length) * 100) : 0;
   return (
@@ -162,9 +171,9 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
       )}
       {!shut && (
         <div className="tt-body">
-          {mine.length > 0 && (
+          {visible.length > 0 && (
             <ul className="tt-list">
-              {mine.map((t) => (
+              {visible.map((t) => (
                 <li key={t.id} className={`tt-task ${t.done ? 'done' : ''} ${fresh.has(t.id) ? 'fresh' : ''} ${menu?.t.id === t.id ? 'menu-open' : ''}`}>
                   <div className="tt-line">
                     <button className="tt-main" onClick={() => doIt('toggle', t.id)} aria-pressed={!!t.done} title={t.done ? 'Click to mark not done' : 'Click to mark done'}>
@@ -195,14 +204,16 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
                   </div>
                   {!t.done && !!t.steps?.length && (
                     <ul className="tt-steps">
-                      {t.steps.map((st, i) => (
+                      {t.steps.map((st, i) =>
+                        st.done && !showDone && !fresh.has(`${t.id}:${i}`) ? null : (
                         <li key={i}>
                           <button className={`tt-step ${st.done ? 'done' : ''}`} onClick={() => doIt('toggleStep', t.id, i)} aria-pressed={!!st.done}>
                             <Tick done={!!st.done} small />
                             <span>{st.text}</span>
                           </button>
                         </li>
-                      ))}
+                        ),
+                      )}
                     </ul>
                   )}
                 </li>
@@ -266,6 +277,7 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
               </ul>
             </div>
           )}
+          {mine.length > 0 && !visible.length && !offered.length && <p className="tt-none">All {mine.length} done.</p>}
           {!tasks.length && <p className="tt-none">{busy ? 'Reading the chat…' : tr?.error ? '' : 'No tasks asked for yet.'}</p>}
           {tr?.error && !busy && (
             <p className="tt-err">
@@ -282,7 +294,13 @@ function Card({ row, on, onOpen, boardId }: { row: ThreadRow; on: boolean; onOpe
               <button className="tt-link" onClick={() => setAdding(true)}>
                 <Icon name="plus" size={11} /> Add a task
               </button>
-              {done > 0 && (
+              {(done > 0 || doneSteps > 0) && (
+                <button className="tt-link" onClick={() => setShowDone(!showDone)} aria-pressed={showDone}>
+                  <Icon name={showDone ? 'chevronUp' : 'chevronDown'} size={11} />
+                  {showDone ? 'Hide done' : `Show ${done || doneSteps} done${done ? '' : ` step${doneSteps === 1 ? '' : 's'}`}`}
+                </button>
+              )}
+              {done > 0 && showDone && (
                 <button className="tt-link" onClick={() => doIt('clearDone')}>
                   Clear done
                 </button>

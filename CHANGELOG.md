@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.90.2
+
+- **Done tasks and steps are hidden on tab cards.** What's left to do is all you see. "Show N done" at the bottom of a card brings them back, and "Hide done" puts them away; each card remembers. Something ticked stays in view for a moment so you see it go
+- When everything on a card is done, it says so
+
 ## 0.90.1
 
 - **The agent keeps the tab's card itself.** When you ask for work with several parts or a plan with steps, it posts the tasks and their sub-steps as it starts, and ticks each one off the moment it's done. Claude reading the chat is now only the fallback, and questions ("explain…", "help me understand…") no longer turn into tasks
