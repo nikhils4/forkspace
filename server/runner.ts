@@ -1,3 +1,4 @@
+import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
 import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
@@ -300,7 +301,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) + linesNote(node) },
+      // The thread's lines can read each other (read only, this thread only). Never asks.
+      mcpServers: { forkspace: threadTools(node) },
+      allowedTools: THREAD_TOOLS,
       hooks: readOnlyStep(node) ? briefHooks : safetyHooks,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
