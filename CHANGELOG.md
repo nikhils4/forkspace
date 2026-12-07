@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.89.2
+
+- **Saved notes open in a wide reading view.** Twice as much room for tables and code, and the header no longer cuts off: where it came from sits on its own line with the full agent name, and the actions sit below it. New Edit button
+- **Saved notes read well in every theme.** In terminal they use the theme's colours with a strip of the note's colour, instead of green text on yellow paper. Checkboxes draw light on the paper, and code wraps between words
+- **Notes page:** card titles show plain words instead of markdown marks, and long "From" names end with "…"
+
 ## 0.89.1
 
 - **Attached images stay in the message box.** Switching tabs, opening another page or reloading used to drop them. They now stay with the box, like the text you typed
