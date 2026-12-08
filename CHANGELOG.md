@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.91.0
+
+- **More depth in dark mode.** The page is the darkest layer, panels sit clearly above it, and cards sit above the panels. Each tab is its own box, so you see where one ends and the next starts
+- **Popups float.** The ask box, menus and the side question window are lighter than what's under them, with a real shadow. While you ask about a passage, the chat behind it dims
+- **Canvas view removed.** Agents, Code and Map are keys `1` `2` `3`
+- **Thread walkthroughs removed.** "Learn this thread" and its saved walkthroughs are gone. Learn and the Map stay
+
 ## 0.90.4
 
 - **The ask stays pinned while you scroll.** Scroll through an answer and what you asked stays at the top of the pane, so you know what you're reading. The next ask pushes it out and takes its place. Click it to jump back to it

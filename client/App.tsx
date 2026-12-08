@@ -2,11 +2,9 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
-import { WalkSheet } from './Walkthrough.tsx';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
-import { Canvas } from './Canvas.tsx';
 import { ShotViewer } from './Shots.tsx';
 // The terminal (xterm) loads only when you open it.
 const MapView = lazy(() => import('./MapView.tsx').then((m) => ({ default: m.MapView })));
@@ -40,7 +38,7 @@ import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
 import { AskHost, Sheet } from './ui.tsx';
 
-type View = 'canvas' | 'code' | 'map';
+type View = 'code' | 'map';
 
 const ls = {
   get: (k: string) => {
@@ -73,7 +71,6 @@ function Shell() {
   const [boardId, setBoardId] = useState<string | null>(ls.get('forkspace:board'));
   const [targets, setTargets] = useState<Record<string, string | null>>({});
   const [openId, setOpenIdRaw] = useState<string | null>(null);
-  const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'import'>(null);
   // A saved response: open Notes, or go back to the step it came from.
   const goToRef = useRef<(t: TurnNode) => void>(() => {});
@@ -138,7 +135,7 @@ function Shell() {
   useWatchFinishes(store.nodes, store.loaded);
 
   const board = store.boards.find((b) => b.id === boardId) ?? store.boards[0] ?? null;
-  // Desktop: which view each board shows (Threads, Canvas, Code, Map) and the step last open there.
+  // Desktop: which view each board shows (Threads, Code, Map) and the step last open there.
   const [activeBy, setActiveBy] = useState<Record<string, ActiveTab>>(() => {
     try {
       return JSON.parse(ls.get('forkspace:active') || '{}');
@@ -156,7 +153,7 @@ function Shell() {
   useEffect(() => ls.set('forkspace:active', JSON.stringify(activeBy)), [activeBy]);
   useEffect(() => ls.set('forkspace:last-open', JSON.stringify(lastOpen)), [lastOpen]);
   const rawDesk = (board && activeBy[board.id]) || 'stacks';
-  const desk: ActiveTab = (['stacks', 'canvas', 'code', 'map'] as string[]).includes(rawDesk) ? rawDesk : 'stacks';
+  const desk: ActiveTab = (['stacks', 'code', 'map'] as string[]).includes(rawDesk) ? rawDesk : 'stacks';
   // What the focused agent changed, on the right. Closed until you ask for it.
   // Changes open in a window now; the old side panel stays shut.
   const [sideOpen] = useState(false);
@@ -183,7 +180,7 @@ function Shell() {
   // The left rail with projects and agents.
   const [railOpen, setRailOpen] = useState(() => ls.get('forkspace:rail') !== 'closed');
   useEffect(() => ls.set('forkspace:rail', railOpen ? 'open' : 'closed'), [railOpen]);
-  const view: View = desk === 'code' || desk === 'map' ? desk : 'canvas';
+  const view: View = desk === 'map' ? 'map' : 'code';
   const targetId = board ? (targets[board.id] ?? null) : null;
   const target = targetId && isTurn(store.nodes[targetId]) ? (store.nodes[targetId] as TurnNode) : undefined;
 
@@ -263,7 +260,6 @@ function Shell() {
       setBoardId(t.boardId);
       const dest = isLive(t) ? t.id : latestLeaf(store.nodes, t.id).id;
       setTargets((x) => ({ ...x, [t.boardId]: dest }));
-      setFocus({ id: dest, n: Date.now() });
       setPage('board');
       setOpenIdRaw(dest);
       clearReady(dest);
@@ -292,7 +288,6 @@ function Shell() {
     setBoardId(t.boardId);
     setPage('board');
     setTargets((x) => ({ ...x, [t.boardId]: isLive(t) || t.sessionId ? t.id : x[t.boardId] ?? null }));
-    setFocus({ id: t.id, n: Date.now() });
     setOpenIdRaw(t.id);
     clearReady(t.id);
   }, []);
@@ -369,9 +364,9 @@ function Shell() {
       }
       if (e.key === 'Escape' && !openId && !sheet && page !== 'board') return setPage('board');
       if (board && desk === 'stacks' && (e.key === ']' || e.key === '[')) return setChanges((v) => (v ? null : {}));
-      if (board && ['1', '2', '3', '4'].includes(e.key)) {
+      if (board && ['1', '2', '3'].includes(e.key)) {
         setPage('board');
-        return pickTab((['stacks', 'canvas', 'code', 'map'] as const)[Number(e.key) - 1]);
+        return pickTab((['stacks', 'code', 'map'] as const)[Number(e.key) - 1]);
       }
       if (e.key === 'Escape' && !openId && !sheet) setTargetId(null);
     };
@@ -390,7 +385,6 @@ function Shell() {
       // Sent to a step that's still working: it waits on that card and runs next.
       if (queued) return toast('Queued. It runs as the next step when this one finishes.'), true;
       setTargetId(id);
-      setFocus({ id, n: Date.now() });
       if (!parentId) setOpenIdRaw(id);
       return id as string | true;
     } catch (err: any) {
@@ -439,9 +433,6 @@ function Shell() {
   const boardView = board ? (
     <div className="stage" key={board.id}>
       <div className="view">
-        <div className={`pane ${view === 'canvas' ? 'on' : ''}`} aria-hidden={view !== 'canvas'} inert={view !== 'canvas'}>
-          {wasOpened('canvas') && <Canvas board={board} targetId={targetId} setTargetId={setTargetId} openDetails={setOpenId} focus={focus} active={view === 'canvas' && page === 'board' && desk === 'canvas'} />}
-        </div>
         <div className={`pane ${view === 'code' ? 'on' : ''}`} aria-hidden={view !== 'code'} inert={view !== 'code'}>
           {wasOpened('code') && <CodeView board={board} target={target} setTargetId={setTargetId} openRequest={codeOpen} />}
         </div>
@@ -466,7 +457,6 @@ function Shell() {
                 }}
                 onOpenThread={(id) => {
                   setTargetId(id);
-                  setFocus({ id, n: Date.now() });
                   setOpenIdRaw(id);
                 }}
               />
@@ -475,7 +465,7 @@ function Shell() {
         </div>
       </div>
       {/* The map has its own box, for questions about the code. */}
-      {(desk === 'canvas' || desk === 'code') && (
+      {desk === 'code' && (
         <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f).then(Boolean)} onClear={() => setTargetId(null)} />
       )}
     </div>
@@ -485,8 +475,7 @@ function Shell() {
 
   const paletteItems: PaletteItem[] = [];
   if (palette) {
-    const views: [View, string, 'canvas' | 'code' | 'grid'][] = [
-      ['canvas', 'Canvas view', 'canvas'],
+    const views: [View, string, 'code' | 'grid'][] = [
       ['code', 'Code view', 'code'],
       ['map', 'Map of the codebase', 'grid'],
     ];
@@ -555,7 +544,6 @@ function Shell() {
             setSheet(null);
             if (head) {
               setTargetId(head);
-              setFocus({ id: head, n: Date.now() });
             }
           }}
         />
@@ -839,7 +827,6 @@ function Shell() {
       {sheets}
       <ShotViewer />
       <NoteSheet />
-      <WalkSheet />
     </div>
   );
 }

@@ -20,7 +20,6 @@ import { TagPicker } from './Tags.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
-import { openWalk } from './Walkthrough.tsx';
 import { PaneAsk } from './SideAsk.tsx';
 import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 
@@ -742,7 +741,6 @@ export function AgentPane({
   };
   const items: MenuItem[] = [
     ...(!live && tip.sessionId ? [{ label: 'Challenge this work', icon: 'swords' as const, hint: 'adversary', onClick: () => (onFocus(tip.id), composerInsert(CHALLENGE, box.current)) }] : []),
-    { label: 'Learn this thread', icon: 'cap', hint: 'walkthrough', onClick: () => openWalk(tip.branchId) },
     'sep',
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
     ...(board

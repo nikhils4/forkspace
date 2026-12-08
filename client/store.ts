@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, Lesson, ServerMsg, UpdateInfo, Walkthrough } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, Lesson, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -21,15 +21,11 @@ export interface Snapshot {
   lessons: Record<string, Lesson[]>;
   /** What the teacher is doing on each project right now. */
   teacher: Record<string, string | null>;
-  /** Saved deep walkthroughs of threads (null until loaded). */
-  walks: Walkthrough[] | null;
-  /** What each thread's walkthrough writer is doing now, or why it failed. */
-  walkStatus: Record<string, { text: string | null; error?: string }>;
   /** Live progress of an update started from this or another window. */
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], lessons: {}, teacher: {}, walks: null, walkStatus: {} };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], lessons: {}, teacher: {} };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Snapshot>) => {
   snap = { ...snap, ...patch };
@@ -83,11 +79,6 @@ export function toast(text: string, level: 'info' | 'error' | 'ready' | 'needs' 
 }
 /** Lessons fetched for a project (the ones pushed later arrive by themselves). */
 export const putLessons = (boardId: string, list: Lesson[]) => set({ lessons: { ...snap.lessons, [boardId]: list } });
-/** Load the saved walkthroughs once (later changes arrive by themselves). */
-export function loadWalks() {
-  if (snap.walks) return;
-  request<Walkthrough[]>({ type: 'walks' }).then((w) => set({ walks: w ?? [] }), () => {});
-}
 /** The nodes right now (for code that runs after a render, like a delayed check). */
 export const snapshotNodes = () => snap.nodes;
 /** The projects right now. */
@@ -157,16 +148,6 @@ function onMessage(msg: ServerMsg) {
       if (fresh) toast(`New lesson: ${fresh.title}`, 'info', { label: 'Read', run: () => dispatchEvent(new CustomEvent('forkspace:lesson', { detail: fresh.id })) });
       break;
     }
-    case 'walks': {
-      const before = snap.walks;
-      set({ walks: msg.walks });
-      const fresh = before && msg.walks.find((w) => !before.some((b) => b.id === w.id && b.at === w.at));
-      if (fresh) toast(`Walkthrough ready: ${fresh.title}`, 'ready', { label: 'Open', run: () => dispatchEvent(new CustomEvent('forkspace:walk', { detail: fresh.branchId })) });
-      break;
-    }
-    case 'walkStatus':
-      set({ walkStatus: { ...snap.walkStatus, [msg.branchId]: { text: msg.text, error: msg.error } } });
-      if (msg.error) toast(`Walkthrough failed: ${msg.error}`, 'error');
       break;
     case 'teacher':
       set({ teacher: { ...snap.teacher, [msg.boardId]: msg.text } });

@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Board, Lesson } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Md } from './nodes.tsx';
-import { loadWalks, putLessons, request, send, toast, useStore } from './store.ts';
-import { openWalk } from './Walkthrough.tsx';
+import { putLessons, request, send, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 
 // The teacher for a project: ask how anything works, and read what it taught after each step.
@@ -67,9 +66,7 @@ function LessonCard({ l, open, onToggle, onAsk }: { l: Lesson; open: boolean; on
 
 export function LearnPanel({ board, onClose }: { board: Board; onClose?: () => void }) {
   useTick();
-  const { lessons, teacher, walks } = useStore();
-  useEffect(loadWalks, []);
-  const walksHere = (walks ?? []).filter((w) => w.boardId === board.id);
+  const { lessons, teacher } = useStore();
   const list = lessons[board.id];
   const doing = teacher[board.id];
   const [q, setQ] = useState('');
@@ -129,18 +126,6 @@ export function LearnPanel({ board, onClose }: { board: Board; onClose?: () => v
       {doing && (
         <div className="lp-doing">
           <span className="tx-spin" /> {doing}
-        </div>
-      )}
-      {walksHere.length > 0 && (
-        <div className="lp-walks">
-          <span className="lp-walks-head">Walkthroughs</span>
-          {walksHere.map((w) => (
-            <button key={w.id} onClick={() => openWalk(w.branchId)} title="Open: code on the left, steps on the right">
-              <Icon name="cap" size={12} />
-              <span className="ellipsis">{w.title}</span>
-              <span className="faint">{w.steps.length} steps · {timeAgo(w.at)}</span>
-            </button>
-          ))}
         </div>
       )}
       <div className="lp-list">

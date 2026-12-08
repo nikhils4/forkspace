@@ -14,12 +14,11 @@ import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
 
-export type Pinned = 'stacks' | 'canvas' | 'code' | 'map';
+export type Pinned = 'stacks' | 'code' | 'map';
 export type ActiveTab = Pinned;
 
 const PINNED: { id: Pinned; label: string; icon: IconName }[] = [
   { id: 'stacks', label: 'Agent', icon: 'overview' },
-  { id: 'canvas', label: 'Canvas', icon: 'canvas' },
   { id: 'code', label: 'Code', icon: 'code' },
   { id: 'map', label: 'Map', icon: 'grid' },
 ];

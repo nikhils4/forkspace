@@ -41,7 +41,7 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 | **Panes** | Each agent reads like a terminal: what you asked on a shaded line, then what it said and did, with each result under it and edits as red and green lines. **Split** puts another agent beside it, up to three. ⌘ click an agent in the sidebar to open it beside the one you're on. |
 | **Status line** | Where you are, how many agents are idle or working, theme, **Terminal** and `⌘K`. |
 
-**Canvas**, **Code** and **Map** views are one key away (`2` `3` `4`; `1` is back to agents).
+**Code** and **Map** views are one key away (`2` `3`; `1` is back to agents).
 
 ## Know what needs you
 
@@ -164,7 +164,7 @@ Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (
 | `Enter` | Send (`Shift+Enter` for a new line) |
 | `/` | Focus the message box |
 | `⌘K` or `⌘P` | Search projects, agents, files and actions |
-| `1` `2` `3` `4` | Agents, Canvas, Code, Map |
+| `1` `2` `3` | Agents, Code, Map |
 | `←` `→` | Previous or next tab |
 | `Y` `N` `A` | Allow, skip, always (on a question) |
 | `Esc` | Stop the agent |
