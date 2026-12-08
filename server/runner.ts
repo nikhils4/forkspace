@@ -74,7 +74,29 @@ interface Running {
   abort: AbortController;
   queue: Pending[];
   showNext: () => void;
+  /** Hand it a message while it works. False once it has finished taking messages. */
+  say?: (text: string, attachments: Attachment[]) => boolean;
 }
+
+/** A message, with its files: small images inline, the rest as paths to read. */
+function userContent(text: string, attachments: Attachment[]) {
+  const content: any[] = [];
+  const onDisk: string[] = [];
+  for (const a of attachments) {
+    const img = a.kind === 'image' ? imageBytes(a) : null;
+    if (img && img.bytes.length <= INLINE_IMAGE_MAX) content.push({ type: 'image', source: { type: 'base64', media_type: img.type, data: img.bytes.toString('base64') } });
+    else {
+      const f = attachmentPath(a);
+      if (f) onDisk.push(f);
+    }
+  }
+  const extra = onDisk.length ? `\n\n[Attached ${onDisk.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${onDisk.map((f) => `- ${f}`).join('\n')}]` : '';
+  content.push({ type: 'text', text: text + extra });
+  return { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content } };
+}
+
+/** Send a message into a step that's still working (it reads it straight away). False if it can't take one now. */
+export const sayTo = (node: TurnNode, text: string, attachments: Attachment[] = []) => running.get(node.id)?.say?.(text, attachments) ?? false;
 
 const running = new Map<string, Running>();
 
@@ -238,8 +260,28 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   }
   if (onDisk.length) promptText += `\n\n[Attached ${onDisk.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${onDisk.map((f) => `- ${f}`).join('\n')}]`;
   // Streamed input stays open until the answer arrives, so permission prompts keep working.
-  let release = () => {};
-  const finished = new Promise<void>((res) => (release = res));
+  let ended = false;
+  let done = () => {};
+  const finished = new Promise<void>((res) => (done = res));
+  const release = () => {
+    ended = true;
+    done();
+  };
+  // Messages you send while it works: they go into the open input, in order.
+  const inbox: ReturnType<typeof userContent>[] = [];
+  let wake = () => {};
+  // Results seen, and how many it needs before it may finish (one more after each message you send).
+  let results = 0;
+  let need = 1;
+  r.say = (text, attachments) => {
+    if (ended) return false;
+    inbox.push(userContent(text, attachments));
+    node.events.push({ t: 'you', text, at: Date.now(), ...(attachments.length ? { attachments } : {}) });
+    need = results + 1;
+    touch(node);
+    wake();
+    return true;
+  };
   // The first message waits (a few seconds at most) for the agent's connections (claude.ai
   // connectors like Linear or Gmail, MCP servers) to finish connecting, so its tools are there
   // from the start instead of the agent deciding they're broken.
@@ -258,7 +300,11 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   async function* withImages() {
     await connectionsReady();
     yield { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content: [...inline, { type: 'text' as const, text: promptText }] } };
-    await finished;
+    for (;;) {
+      while (inbox.length) yield inbox.shift()!;
+      await Promise.race([finished, new Promise<void>((res) => (wake = res))]);
+      if (!inbox.length && ended) return;
+    }
   }
 
   r.showNext = () => {
@@ -332,7 +378,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
         if (m.subtype === 'task_updated' && m.patch?.is_backgrounded === true) background.add(m.task_id);
         if (m.subtype === 'task_notification' || (m.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(m.patch?.status))) background.delete(m.task_id);
       }
-      if (m.type === 'result' && background.size === 0) release();
+      if (m.type === 'result') results++;
+      if (m.type === 'result' && background.size === 0 && results >= need) release();
     }
     if (node.status !== 'error') node.status = r.abort.signal.aborted ? 'stopped' : 'done';
   } catch (err: any) {

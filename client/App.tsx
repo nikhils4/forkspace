@@ -380,9 +380,11 @@ function Shell() {
     try {
       if (moves.length) send({ type: 'move', moves });
       const team = parentId ? undefined : teamForNew(board);
-      const { id, queued } = await request<{ id: string; queued?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team });
+      const { id, queued, sent } = await request<{ id: string; queued?: boolean; sent?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team });
       if (!parentId) resetTeamForNew(board.id);
-      // Sent to a step that's still working: it waits on that card and runs next.
+      // Sent to a step that's still working: it reads it straight away (it shows in the step).
+      if (sent) return true;
+      // It couldn't take it right then: it waits on that card and runs next.
       if (queued) return toast('Queued. It runs as the next step when this one finishes.'), true;
       setTargetId(id);
       if (!parentId) setOpenIdRaw(id);

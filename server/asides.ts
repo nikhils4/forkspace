@@ -31,6 +31,8 @@ interface Waiting extends PendingPermission {
   resolve: (r: PermissionResult) => void;
 }
 const waiting = new Map<string, { node: TurnNode; aside: Aside; queue: Waiting[] }>();
+// Side conversations still answering, by their first question's id: send one a message and it reads it now.
+const live = new Map<string, (next: Aside, attachments: Attachment[]) => boolean>();
 const showNext = (w: { node: TurnNode; aside: Aside; queue: Waiting[] }) => {
   const p = w.queue[0];
   w.aside.pending = p ? { requestId: p.requestId, toolName: p.toolName, input: p.input, canAlways: p.canAlways, safety: p.safety, explain: p.explain } : undefined;
@@ -145,6 +147,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   };
   node.asides = [...(node.asides ?? []), aside].slice(-80);
   touch(node);
+  // Still answering the last one (say it's waiting for you to log in): this message goes straight in.
+  if (first && live.get(first.id)?.(aside, attachments)) return aside;
 
   const abort = new AbortController();
   running.set(aside.id, abort);
@@ -190,13 +194,48 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   const text = `${context}About this part of your answer${from}:\n"""\n${aside.quote}\n"""${before}\n\n${ask}${disk}`;
   // With images the question goes in as one message holding them; without, as plain text. The
   // message stream stays open until the answer is done, as it does for a normal step.
-  let release = () => {};
-  const finished = new Promise<void>((res) => (release = res));
-  async function* withImages() {
+  let ended = false;
+  let done = () => {};
+  const finished = new Promise<void>((res) => (done = res));
+  const release = () => {
+    ended = true;
+    done();
+  };
+  const inbox: any[] = [];
+  let wake = () => {};
+  async function* stream() {
     yield { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content: [...shown, { type: 'text' as const, text }] } };
-    await finished;
+    for (;;) {
+      while (inbox.length) yield inbox.shift();
+      await Promise.race([finished, new Promise<void>((res) => (wake = res))]);
+      if (!inbox.length && ended) return;
+    }
   }
-  const prompt = shown.length ? withImages() : text;
+  const prompt = stream();
+  // The question being answered now: a message sent mid-answer becomes the new one.
+  let cur = aside;
+  let current = '';
+  let results = 0;
+  let need = 1;
+  const background = new Set<string>();
+  const conv = first?.id ?? aside.id;
+  live.set(conv, (next, files_) => {
+    if (ended) return false;
+    const { images: imgs, paths: ps } = files(files_);
+    const more = ps.length ? `\n\n[Attached ${ps.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${ps.map((f) => `- ${f}`).join('\n')}]` : '';
+    inbox.push({ type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content: [...imgs, { type: 'text' as const, text: (next.question || 'Look at what I attached.') + more }] } });
+    // The earlier question keeps what it said so far; the new one takes over, prompts included.
+    Object.assign(cur, { busy: undefined, doing: undefined, pending: undefined });
+    cur = next;
+    current = '';
+    w.aside = next;
+    waiting.set(next.id, w);
+    running.set(next.id, abort);
+    showNext(w);
+    need = results + 1;
+    wake();
+    return true;
+  });
 
   void (async () => {
     try {
@@ -222,8 +261,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           canUseTool,
         },
       });
-      let current = '';
       for await (const msg of q as AsyncIterable<any>) {
+        const aside = cur;
         if (msg.type === 'stream_event' && msg.event?.type === 'content_block_delta' && msg.event.delta?.type === 'text_delta') {
           current += msg.event.delta.text;
           aside.answer = current;
@@ -249,22 +288,26 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
               touch(node);
             }
           }
+        } else if (msg.type === 'system') {
+          if (msg.subtype === 'task_started' && msg.is_backgrounded === true) background.add(msg.task_id);
+          if (msg.subtype === 'task_updated' && msg.patch?.is_backgrounded === true) background.add(msg.task_id);
+          if (msg.subtype === 'task_notification' || (msg.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(msg.patch?.status))) background.delete(msg.task_id);
         } else if (msg.type === 'result') {
-          release();
+          // Done once it has answered everything you sent and nothing it started is still running.
+          if (++results >= need && background.size === 0) release();
           if (msg.subtype === 'success' && typeof msg.result === 'string' && msg.result.trim()) aside.answer = msg.result.trim();
           else if (msg.subtype !== 'success') aside.error = 'Could not answer that.';
         }
       }
     } catch (e: any) {
-      if (!abort.signal.aborted) aside.error = String(e?.message ?? e).slice(0, 300);
+      if (!abort.signal.aborted) cur.error = String(e?.message ?? e).slice(0, 300);
     } finally {
       release();
-      running.delete(aside.id);
+      live.delete(conv);
+      for (const [id, a] of running) if (a === abort) running.delete(id);
       for (const p of w.queue.splice(0)) p.resolve({ behavior: 'deny', message: 'Stopped.' });
-      waiting.delete(aside.id);
-      aside.pending = undefined;
-      aside.busy = undefined;
-      aside.doing = undefined;
+      for (const [id, x] of waiting) if (x === w) waiting.delete(id);
+      for (const a of node.asides ?? []) if (a.id === conv || a.root === conv) Object.assign(a, { pending: undefined, busy: undefined, doing: undefined });
       touch(node);
     }
   })();

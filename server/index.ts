@@ -24,7 +24,7 @@ import { saveCheckpoint } from './runner.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
-import { answer, isRunning, pruneBranches, queueMessage, runQueued, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
+import { answer, isRunning, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
@@ -540,6 +540,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const parent = msg.parentId ? getTurn(msg.parentId) : undefined;
       if (parent && (parent.status === 'running' || parent.status === 'waiting')) {
         if (msg.fork) throw new Error('Wait for that step to finish before branching from it.');
+        // It reads it straight away, so a step waiting on you ("tell me when you've logged in") can go on.
+        if (sayTo(parent, prompt, attachments)) return { id: parent.id, sent: true };
         queueMessage(parent, prompt, goodPos(msg.position) ? msg.position : { x: parent.position.x, y: parent.position.y + 300 }, attachments);
         return { id: parent.id, queued: true };
       }

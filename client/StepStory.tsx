@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Md, ToolLine } from './nodes.tsx';
 import { RunButton, RunSince } from './RunBox.tsx';
@@ -10,7 +10,7 @@ import { isLive } from './tree.ts';
 // way there. The tools it used shrink to one quiet line between thoughts; open it for the detail.
 
 export type Tool = Extract<TurnEvent, { t: 'tool' }>;
-export type Beat = { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' };
+export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' };
 
 /** The latest plan it wrote (TodoWrite), if any. */
 export function planOf(node: TurnNode) {
@@ -28,6 +28,8 @@ export function beatsOf(node: TurnNode) {
       if (e.text.trim()) out.push({ k: 'say', text: e.text, partial: e.partial });
     } else if (e.t === 'thinking') {
       if (e.text.trim()) out.push({ k: 'think', text: e.text });
+    } else if (e.t === 'you') {
+      out.push({ k: 'you', text: e.text, attachments: e.attachments });
     } else if (e.name === 'TodoWrite') {
       if (i === lastPlan) out.push({ k: 'plan' });
     } else if (e.name === 'mcp__forkspace__track_tasks') {
@@ -141,7 +143,12 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
     <RunSince.Provider value={node.createdAt}>
       <div className="sy-flow">
       {beats.map((b, i) =>
-        b.k === 'say' ? (
+        b.k === 'you' ? (
+          <div key={i} className="tx-you tx-you-mid">
+            <span className="tx-caret">›</span>
+            <div className="tx-you-text">{b.text}</div>
+          </div>
+        ) : b.k === 'say' ? (
           <div key={i} className="sy-say">
             <Md text={b.text} partial={b.partial} />
           </div>

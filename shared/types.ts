@@ -379,6 +379,8 @@ export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 
 export type TurnEvent =
   | { t: 'text'; text: string; partial?: boolean }
+  /** A message you sent while it was working. */
+  | { t: 'you'; text: string; at: number; attachments?: Attachment[] }
   | { t: 'thinking'; text: string }
   | {
       t: 'tool';

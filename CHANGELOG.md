@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.95.0
+
+- **Send a message while it works.** A message you send to a step that's still working now goes straight in, and the agent reads it right away. Before, it waited for the step to finish, so a step waiting on you ("log in, then reply done") could never get your reply. Your message shows in the step where you sent it. The same works in Ask: Send stays on while it answers
+
 ## 0.94.0
 
 - **Ask works like the main chat.** A side question now has the same tools and permissions as the thread: it can edit files, run commands, save to your Claude memory, use Forkspace's skills and sub-agents, and save notes. Anything your permission mode would ask about asks in the side window, with the same Allow, Always and Skip buttons. Forkspace's safety rules still apply. The conversation itself still stays out of the thread, so it says plainly what it changed

@@ -429,7 +429,17 @@ function StepBlock({
       <Attachments list={node.attachments} label={node.prompt} />
       <div className="tx-body">
         {beats.map((b, i) =>
-          b.k === 'say' ? (
+          b.k === 'you' ? (
+            <div key={i} className="tx-you-mid-wrap">
+              <div className="tx-you tx-you-mid" title="You sent this while it was working">
+                <span className="tx-caret">›</span>
+                <div className="tx-you-text">
+                  <PromptText text={b.text} />
+                </div>
+              </div>
+              <Attachments list={b.attachments} label={b.text} />
+            </div>
+          ) : b.k === 'say' ? (
             <div key={i} className="tx-say">
               <span className="tx-ico tx-bullet">●</span>
               <div className="tx-md">

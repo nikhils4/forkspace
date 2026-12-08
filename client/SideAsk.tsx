@@ -263,7 +263,8 @@ function ChatBox({ boardId, busy, last, inputRef, onSend, onBranch }: { boardId:
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [text]);
   const has = !!text.trim() || attach.ready.length > 0;
-  const can = has && !busy && !sending && !attach.uploading;
+  // Sending while it works is fine: it reads the message straight away.
+  const can = has && !sending && !attach.uploading;
   const go = async (branch = false) => {
     if (!can) return;
     setSending(true);
@@ -288,7 +289,7 @@ function ChatBox({ boardId, busy, last, inputRef, onSend, onBranch }: { boardId:
               ref={inputRef}
               value={text}
               rows={1}
-              placeholder={busy ? 'Answering… type your next question' : last ? 'Ask a follow-up…' : 'Ask about this…'}
+              placeholder={busy ? 'Working… send a message, it reads it now' : last ? 'Ask a follow-up…' : 'Ask about this…'}
               onChange={(e) => setText(e.target.value)}
               onPaste={attach.onPaste}
               onKeyDown={(e) => {
