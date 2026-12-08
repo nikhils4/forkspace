@@ -453,8 +453,10 @@ export interface Aside {
   at: number;
   /** Still being answered. */
   busy?: boolean;
-  /** What it's doing right now while it reads. */
+  /** What it's doing right now. */
   doing?: string;
+  /** Waiting for you to allow a tool, or to answer its question. */
+  pending?: PendingPermission;
   error?: string;
 }
 
@@ -716,6 +718,7 @@ export type ClientMsg =
   | { type: 'askAside'; reqId: string; nodeId: string; quote: string; question: string; root?: string; attachments?: Attachment[] }
   /** `all`: also remove every follow-up in its conversation. */
   | { type: 'dropAside'; nodeId: string; id: string; all?: boolean }
+  | { type: 'asideAnswer'; nodeId: string; id: string; requestId: string; decision: 'allow' | 'always' | 'deny' | 'skip' | 'self'; answers?: Record<string, string>; message?: string }
   | { type: 'termOpen'; reqId: string; boardId: string; branchId?: string; cols: number; rows: number; tag?: string }
   | { type: 'termList'; reqId: string; boardId: string }
   | { type: 'scripts'; reqId: string; boardId: string; branchId?: string }

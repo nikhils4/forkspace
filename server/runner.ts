@@ -20,9 +20,9 @@ import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } fr
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
 const PLUGIN_DIR = path.join(ROOT, 'agent-plugin');
-const plugins = fs.existsSync(path.join(PLUGIN_DIR, '.claude-plugin', 'plugin.json')) ? [{ type: 'local' as const, path: PLUGIN_DIR, skipMcpDiscovery: true }] : [];
+export const plugins = fs.existsSync(path.join(PLUGIN_DIR, '.claude-plugin', 'plugin.json')) ? [{ type: 'local' as const, path: PLUGIN_DIR, skipMcpDiscovery: true }] : [];
 /** Sub-agents every agent can call on. The adversary's only job is to find what's wrong. */
-const AGENTS = {
+export const AGENTS = {
   adversary: {
     description:
       'Adversarial reviewer. Use it to attack work before you report it as done: it hunts for bugs, broken edge cases, wrong assumptions, security holes and claims that are not true. Give it what changed and what you claim works. It never edits files.',
@@ -39,7 +39,7 @@ Report, most serious first, at most 7 findings. For each: what breaks, how to tr
   },
 };
 /** The sub-agents you made for this project, in the shape Claude Code takes. */
-function customAgents(board: Board) {
+export function customAgents(board: Board) {
   const out: Record<string, { description: string; prompt: string; tools?: string[]; disallowedTools?: string[] }> = {};
   for (const a of board.subagents ?? [])
     out[a.name] = {
@@ -53,7 +53,7 @@ function customAgents(board: Board) {
 const CHALLENGE_NOTE = `
 This project asks for every change to be challenged: before you report a change as done, give the adversary sub-agent what you changed and what you claim works, then fix what it proves and say what it found.`;
 
-const FORKSPACE_NOTES = `
+export const FORKSPACE_NOTES = `
 
 # Working in Forkspace
 The person reads your messages in Forkspace, often while other agents run. Before you write to them, follow the forkspace:plain-language skill. Before you say a task is done or fixed, follow the forkspace:check-your-work skill.

@@ -140,7 +140,8 @@ const picksChanged = () => {
   pickListeners.forEach((l) => l());
 };
 
-export function Permission({ node, p }: { node: TurnNode; p: PendingPermission }) {
+/** onReply: answer somewhere else (a side question's prompt) instead of the step's. */
+export function Permission({ node, p, onReply }: { node: TurnNode; p: PendingPermission; onReply?: (decision: 'allow' | 'always' | 'deny' | 'skip' | 'self', extra?: object) => void }) {
   useSyncExternalStore(
     (l) => (pickListeners.add(l), () => pickListeners.delete(l)),
     () => pickVersion,
@@ -148,7 +149,7 @@ export function Permission({ node, p }: { node: TurnNode; p: PendingPermission }
   const cwd = useSelect((s) => s.branches[node.branchId]?.cwd);
   const short = (s: string) => (cwd ? s.split(cwd + '/').join('').split(cwd).join('.') : s);
   const reply = (decision: 'allow' | 'always' | 'deny' | 'skip' | 'self', extra?: object) =>
-    send({ type: 'permission', nodeId: node.id, requestId: p.requestId, decision, ...extra });
+    onReply ? onReply(decision, extra) : send({ type: 'permission', nodeId: node.id, requestId: p.requestId, decision, ...extra });
   const command = p.toolName === 'Bash' ? String((p.input as any).command ?? '') : '';
   // You run it: the command waits typed in a terminal in this card's folder (not run), and the agent carries on.
   const runMyself = () => {

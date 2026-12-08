@@ -7,7 +7,7 @@ import { composerFocus, composerInsert } from './Composer.tsx';
 import { Icon } from './icons.tsx';
 import { MicButton, stopDictation } from './Mic.tsx';
 import { Attachments } from './Shots.tsx';
-import { Md } from './nodes.tsx';
+import { Md, Permission } from './nodes.tsx';
 import { request, send, toast, useSelect } from './store.ts';
 import { timeAgo } from './ui.tsx';
 
@@ -423,7 +423,7 @@ function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose 
       >
         <div ref={inner} className="px-doc">
           <blockquote className="sa-quote">{about}</blockquote>
-          {!conv.length && <div className="sa-side-hint faint">Ask anything about this. The answer stays here and is never added to the thread. ⌘↵ sends it as a new branch instead.</div>}
+          {!conv.length && <div className="sa-side-hint faint">Ask anything about this, or ask it to change something. The conversation stays here and is never added to the thread. ⌘↵ sends it as a new branch instead.</div>}
           {conv.map((a) => (
             <section key={a.id} className={`tx-step ${a.busy ? 'st-running' : ''}`}>
               <div className="tx-you">
@@ -440,7 +440,14 @@ function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose 
                     </div>
                   </div>
                 )}
-                {a.busy && (
+                {a.pending && node && (
+                  <Permission
+                    node={node}
+                    p={a.pending}
+                    onReply={(decision, extra) => send({ type: 'asideAnswer', nodeId: node.id, id: a.id, requestId: a.pending!.requestId, decision, ...extra })}
+                  />
+                )}
+                {a.busy && !a.pending && (
                   <div className="aside-doing">
                     <span className="aside-spin" />
                     {a.doing || (a.answer ? 'Writing' : 'Thinking')}…

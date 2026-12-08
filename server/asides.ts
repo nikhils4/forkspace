@@ -1,41 +1,53 @@
-import { query, tool, type HookCallbackMatcher, type HookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
+import { query, tool, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import type { Aside, Attachment, NoteNode, TurnNode } from '../shared/types.ts';
+import type { Aside, Attachment, NoteNode, PendingPermission, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
-import { check, safetyHooks } from './guard.ts';
-import { looksOnly } from './lookonly.ts';
-import { emitNode, touch } from './runner.ts';
+import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
+import { AGENTS, FORKSPACE_NOTES, customAgents, emitNode, plugins, touch } from './runner.ts';
+import { explainCommand } from './tutor.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
-import { THREAD_TOOLS, threadTools } from './threads.ts';
+import { THREAD_TOOLS, linesNote, threadTools } from './threads.ts';
 import { ROOT } from './updater.ts';
 
 // Quick side questions: select part of a card's answer, ask "what is this?", read the answer
 // beside it, move on. The question runs on a throwaway copy of the card's conversation (so it
-// knows everything the agent knew), may read the code, run commands that only look and save a
-// note, never changes the code, and is never added to the thread.
+// knows everything the agent knew), has the same tools and permissions as the thread, and is
+// never added to the thread. Tools that need your OK ask in the side window.
 
 // Ask answers the way the chat does: the project's model and effort, your settings and
 // CLAUDE.md, and the same writing guide the chat's agents follow. Set FORKSPACE_ASK_MODEL to
 // pin a model for side questions only.
 const MODEL = process.env.FORKSPACE_ASK_MODEL || '';
-// Looking things up only: the code, the web, and commands that only look (checked by looksOnly).
-const READ_ONLY = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];
 const SAVE_NOTE = 'mcp__forkspace__save_note';
-const ALLOWED = [...READ_ONLY, ...THREAD_TOOLS, SAVE_NOTE];
-const REFUSED = 'Side questions can only run commands that look, like git status, ls or npm ls. Ask in the thread for anything that changes things.';
+const running = new Map<string, AbortController>();
 
-/** Turns away any command that could change something, even ones your settings allow. */
-const lookOnlyHook: HookCallbackMatcher = {
-  matcher: 'Bash',
-  hooks: [
-    async (input: any): Promise<HookJSONOutput> =>
-      looksOnly(String(input?.tool_input?.command ?? '')) ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REFUSED } },
-  ],
+// Tools waiting for your OK, by side question. Each answer resolves its promise.
+interface Waiting extends PendingPermission {
+  suggestions?: PermissionUpdate[];
+  resolve: (r: PermissionResult) => void;
+}
+const waiting = new Map<string, { node: TurnNode; aside: Aside; queue: Waiting[] }>();
+const showNext = (w: { node: TurnNode; aside: Aside; queue: Waiting[] }) => {
+  const p = w.queue[0];
+  w.aside.pending = p ? { requestId: p.requestId, toolName: p.toolName, input: p.input, canAlways: p.canAlways, safety: p.safety, explain: p.explain } : undefined;
+  touch(w.node);
 };
+
+export function answerAside(asideId: string, requestId: string, decision: 'allow' | 'always' | 'deny' | 'skip' | 'self', answers?: Record<string, string>, message?: string) {
+  const w = waiting.get(asideId);
+  const i = w ? w.queue.findIndex((p) => p.requestId === requestId) : -1;
+  if (!w || i < 0) return;
+  const [p] = w.queue.splice(i, 1);
+  if (decision === 'allow' || decision === 'always')
+    p.resolve({ behavior: 'allow', updatedInput: answers ? { ...p.input, answers } : p.input, ...(decision === 'always' && p.suggestions ? { updatedPermissions: p.suggestions } : {}) });
+  else if (decision === 'self') p.resolve({ behavior: 'deny', message: `The user will run this themselves: ${String(p.input.command ?? '')}. Don't run it or retry it.` });
+  else p.resolve({ behavior: 'deny', message: message || 'The user said no to this. Carry on without it and say what was skipped.' });
+  showNext(w);
+}
 
 /** The side question's own tools: the thread's lines, and saving a note to Notes. */
 function sideTools(node: TurnNode) {
@@ -70,7 +82,6 @@ function sideTools(node: TurnNode) {
   );
   return threadTools(node, [save_note]);
 }
-const running = new Map<string, AbortController>();
 
 // The chat's writing guide (agent-plugin/skills/plain-language), without its header.
 const guide = (() => {
@@ -86,14 +97,14 @@ const SYSTEM = `
 # Side question
 The person selected part of an earlier answer in this conversation and asked about it in a side window. Your reply shows there, not in the thread, and the thread carries on as if this never happened.
 Answer their question about the selected passage the way you would if they had asked it in the chat. The conversation before it is your context: use it, but don't recap it or answer things asked earlier. A short question like "why?" or "explain" is about the selected passage.
-You can read the code, search the web and run commands that only look (git status, git log, ls, npm ls, gh pr view). When they ask you to save or note something, save it with mcp__forkspace__save_note. You can't edit files or run commands that change anything. If that would answer it, say what you'd do, and that they can ask for it in the thread.
+You have the same tools as in the thread: you can read and edit files, run commands and save to memory, and the same permission rules apply. What you change is real, but this side conversation is not part of the thread, so say plainly what you changed. When they ask to save a note in Forkspace, use mcp__forkspace__save_note.
 ${guide ? `\n${guide}` : ''}`;
 
 // Answers cut off by a restart can't continue.
 for (const n of state.nodes)
   if (n.kind === 'turn')
     for (const a of n.asides ?? [])
-      if (a.busy) Object.assign(a, { busy: undefined, doing: undefined, error: a.answer ? undefined : 'Stopped when Forkspace restarted.' });
+      if (a.busy) Object.assign(a, { busy: undefined, doing: undefined, pending: undefined, error: a.answer ? undefined : 'Stopped when Forkspace restarted.' });
 
 const lastText = (node: TurnNode) => {
   for (const e of [...node.events].reverse()) if (e.t === 'text' && !e.partial && e.text.trim()) return e.text;
@@ -137,6 +148,23 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
 
   const abort = new AbortController();
   running.set(aside.id, abort);
+  const w = { node, aside, queue: [] as Waiting[] };
+  waiting.set(aside.id, w);
+  // Same as the thread: anything your permission mode doesn't allow asks you, here in the side window.
+  const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
+    new Promise<PermissionResult>((resolve) => {
+      const safety = check(toolName, input)?.reason;
+      const p: Waiting = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
+      w.queue.push(p);
+      if (safety)
+        void explainCommand(toolName, input, safety, branch.cwd).then((x) => {
+          if (!x || !w.queue.includes(p)) return;
+          p.explain = x;
+          if (w.queue[0] === p) showNext(w);
+        });
+      signal.addEventListener('abort', () => answerAside(aside.id, p.requestId, 'deny'));
+      showNext(w);
+    });
   // Resuming the card's own conversation gives the full context. Without one (still on its first
   // step, or made elsewhere), the question carries the card's prompt and answer itself.
   let resume: string | undefined;
@@ -180,20 +208,18 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(board.effort && !MODEL ? { effort: board.effort } : {}),
           ...(resume ? { resume, forkSession: true } : {}),
           persistSession: false,
-          tools: [...READ_ONLY, 'Bash'],
-          allowedTools: ALLOWED,
+          permissionMode: board.permissionMode,
+          allowDangerouslySkipPermissions: board.permissionMode === 'bypassPermissions',
+          allowedTools: [...THREAD_TOOLS, SAVE_NOTE],
           mcpServers: { forkspace: sideTools(node) },
-          maxTurns: 20,
+          plugins,
+          agents: { ...AGENTS, ...customAgents(board) },
+          ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
           abortController: abort,
           includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: SYSTEM },
-          hooks: { PreToolUse: [lookOnlyHook, ...(safetyHooks.PreToolUse ?? [])] },
-          canUseTool: async (name, input) =>
-            name === 'Bash' && !looksOnly(String(input?.command ?? ''))
-              ? { behavior: 'deny', message: REFUSED }
-              : (ALLOWED.includes(name) || name === 'Bash') && !check(name, input)
-                ? { behavior: 'allow', updatedInput: input }
-                : { behavior: 'deny', message: REFUSED },
+          systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
+          hooks: safetyHooks,
+          canUseTool,
         },
       });
       let current = '';
@@ -211,6 +237,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
               aside.doing =
                 b.name === 'Bash'
                   ? `Running ${String(i.command ?? '').slice(0, 60)}`
+                  : ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(b.name)
+                    ? `Editing ${what}`
                   : b.name === SAVE_NOTE
                     ? 'Saving a note'
                     : b.name.startsWith('mcp__forkspace__')
@@ -224,7 +252,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
         } else if (msg.type === 'result') {
           release();
           if (msg.subtype === 'success' && typeof msg.result === 'string' && msg.result.trim()) aside.answer = msg.result.trim();
-          else if (msg.subtype !== 'success') aside.error = msg.subtype === 'error_max_turns' ? 'It took too long. Try a narrower question.' : 'Could not answer that.';
+          else if (msg.subtype !== 'success') aside.error = 'Could not answer that.';
         }
       }
     } catch (e: any) {
@@ -232,6 +260,9 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
     } finally {
       release();
       running.delete(aside.id);
+      for (const p of w.queue.splice(0)) p.resolve({ behavior: 'deny', message: 'Stopped.' });
+      waiting.delete(aside.id);
+      aside.pending = undefined;
       aside.busy = undefined;
       aside.doing = undefined;
       touch(node);

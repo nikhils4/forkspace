@@ -25,7 +25,7 @@ import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsS
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, isRunning, pruneBranches, queueMessage, runQueued, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
-import { askAside, dropAside } from './asides.ts';
+import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
@@ -934,6 +934,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (t) dropAside(t, String(msg.id), !!msg.all);
       return;
     }
+    case 'asideAnswer':
+      answerAside(String(msg.id), String(msg.requestId), msg.decision, msg.answers, msg.message);
+      return;
     case 'mapGet': {
       const board = getBoard(msg.boardId);
       if (!board) throw new Error('Board not found');
