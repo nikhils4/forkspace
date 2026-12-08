@@ -1,26 +1,75 @@
-import { query } from '@anthropic-ai/claude-agent-sdk';
+import { query, tool, type HookCallbackMatcher, type HookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Aside, Attachment, TurnNode } from '../shared/types.ts';
+import { z } from 'zod';
+import type { Aside, Attachment, NoteNode, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import { check, safetyHooks } from './guard.ts';
-import { touch } from './runner.ts';
+import { looksOnly } from './lookonly.ts';
+import { emitNode, touch } from './runner.ts';
 import { ensureSessionAt } from './sessions.ts';
-import { getBoard, getBranch, state } from './store.ts';
+import { getBoard, getBranch, getTurn, save, state } from './store.ts';
+import { THREAD_TOOLS, threadTools } from './threads.ts';
 import { ROOT } from './updater.ts';
 
 // Quick side questions: select part of a card's answer, ask "what is this?", read the answer
 // beside it, move on. The question runs on a throwaway copy of the card's conversation (so it
-// knows everything the agent knew), may read the code, never changes anything, and is never
-// added to the thread.
+// knows everything the agent knew), may read the code, run commands that only look and save a
+// note, never changes the code, and is never added to the thread.
 
 // Ask answers the way the chat does: the project's model and effort, your settings and
 // CLAUDE.md, and the same writing guide the chat's agents follow. Set FORKSPACE_ASK_MODEL to
 // pin a model for side questions only.
 const MODEL = process.env.FORKSPACE_ASK_MODEL || '';
-// Looking things up only: the code, and the web. Nothing that changes anything.
+// Looking things up only: the code, the web, and commands that only look (checked by looksOnly).
 const READ_ONLY = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];
+const SAVE_NOTE = 'mcp__forkspace__save_note';
+const ALLOWED = [...READ_ONLY, ...THREAD_TOOLS, SAVE_NOTE];
+const REFUSED = 'Side questions can only run commands that look, like git status, ls or npm ls. Ask in the thread for anything that changes things.';
+
+/** Turns away any command that could change something, even ones your settings allow. */
+const lookOnlyHook: HookCallbackMatcher = {
+  matcher: 'Bash',
+  hooks: [
+    async (input: any): Promise<HookJSONOutput> =>
+      looksOnly(String(input?.tool_input?.command ?? '')) ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REFUSED } },
+  ],
+};
+
+/** The side question's own tools: the thread's lines, and saving a note to Notes. */
+function sideTools(node: TurnNode) {
+  let root = node;
+  for (let up = root.parentId ? getTurn(root.parentId) : undefined; up; up = up.parentId ? getTurn(up.parentId) : undefined) root = up;
+  const title = root.title || root.prompt.replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ');
+  const save_note = tool(
+    'save_note',
+    'Save a note to Notes in Forkspace, marked to review, linked to this step. Use it when the person asks you to save, note or keep something. Write the whole note in markdown.',
+    { text: z.string().min(1).describe('The note, in markdown') },
+    async (a) => {
+      const note: NoteNode = {
+        kind: 'note',
+        id: nanoid(10),
+        boardId: node.boardId,
+        text: a.text.slice(0, 100_000),
+        color: '#fde68a',
+        position: { x: 0, y: 0 },
+        width: 220,
+        height: 160,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        filed: true,
+        from: { nodeId: node.id, rootId: root.id, title },
+        review: 'todo',
+      };
+      state.nodes.push(note);
+      save();
+      emitNode(note);
+      return { content: [{ type: 'text' as const, text: 'Saved to Notes, marked to review.' }] };
+    },
+  );
+  return threadTools(node, [save_note]);
+}
 const running = new Map<string, AbortController>();
 
 // The chat's writing guide (agent-plugin/skills/plain-language), without its header.
@@ -37,7 +86,7 @@ const SYSTEM = `
 # Side question
 The person selected part of an earlier answer in this conversation and asked about it in a side window. Your reply shows there, not in the thread, and the thread carries on as if this never happened.
 Answer their question about the selected passage the way you would if they had asked it in the chat. The conversation before it is your context: use it, but don't recap it or answer things asked earlier. A short question like "why?" or "explain" is about the selected passage.
-You can read the code and search the web to get it right. You can't change anything here: no edits, no commands. If doing something would answer it, say what you'd do, and that they can ask for it in the thread.
+You can read the code, search the web and run commands that only look (git status, git log, ls, npm ls, gh pr view). When they ask you to save or note something, save it with mcp__forkspace__save_note. You can't edit files or run commands that change anything. If that would answer it, say what you'd do, and that they can ask for it in the thread.
 ${guide ? `\n${guide}` : ''}`;
 
 // Answers cut off by a restart can't continue.
@@ -131,15 +180,20 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(board.effort && !MODEL ? { effort: board.effort } : {}),
           ...(resume ? { resume, forkSession: true } : {}),
           persistSession: false,
-          tools: READ_ONLY,
-          allowedTools: READ_ONLY,
+          tools: [...READ_ONLY, 'Bash'],
+          allowedTools: ALLOWED,
+          mcpServers: { forkspace: sideTools(node) },
           maxTurns: 20,
           abortController: abort,
           includePartialMessages: true,
           systemPrompt: { type: 'preset', preset: 'claude_code', append: SYSTEM },
-          hooks: safetyHooks,
+          hooks: { PreToolUse: [lookOnlyHook, ...(safetyHooks.PreToolUse ?? [])] },
           canUseTool: async (name, input) =>
-            READ_ONLY.includes(name) && !check(name, input) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Side questions only read the code.' },
+            name === 'Bash' && !looksOnly(String(input?.command ?? ''))
+              ? { behavior: 'deny', message: REFUSED }
+              : (ALLOWED.includes(name) || name === 'Bash') && !check(name, input)
+                ? { behavior: 'allow', updatedInput: input }
+                : { behavior: 'deny', message: REFUSED },
         },
       });
       let current = '';
@@ -154,7 +208,14 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
             if (b.type === 'tool_use') {
               const i = b.input ?? {};
               const what = i.file_path ? path.relative(branch.cwd, String(i.file_path)) : i.pattern ? `“${String(i.pattern).slice(0, 40)}”` : '';
-              aside.doing = `${b.name === 'Read' ? 'Reading' : b.name === 'Grep' ? 'Searching for' : 'Looking for'} ${what}`;
+              aside.doing =
+                b.name === 'Bash'
+                  ? `Running ${String(i.command ?? '').slice(0, 60)}`
+                  : b.name === SAVE_NOTE
+                    ? 'Saving a note'
+                    : b.name.startsWith('mcp__forkspace__')
+                      ? 'Reading the thread'
+                      : `${b.name === 'Read' ? 'Reading' : b.name === 'Grep' ? 'Searching for' : 'Looking for'} ${what}`;
               // Text before a tool call was thinking aloud; the answer is what comes after.
               current = '';
               touch(node);

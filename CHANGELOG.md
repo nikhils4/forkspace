@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.93.0
+
+- **Ask can save notes and run commands that only look.** Ask it to save something and it goes to Notes, marked to review, linked to the step. It can run commands like `git status`, `git log`, `ls`, `npm ls` and `gh pr view` to answer. Anything that changes files, the repo or a service is still refused, even if your own settings allow it. Ask for those in the thread. It can also read the thread's other branches
+
 ## 0.92.1
 
 - **Ask answers like the chat does.** Side questions now use your project's model and effort, your settings and CLAUDE.md, and the same writing guide as the chat's agents, instead of a fixed model with its own rules. They can also search the web to get an answer right. They still only read: nothing is changed, and nothing joins the thread
