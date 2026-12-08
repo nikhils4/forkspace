@@ -17,10 +17,10 @@ const MODEL = process.env.FORKSPACE_ASK_MODEL || 'sonnet';
 const READ_ONLY = ['Read', 'Grep', 'Glob'];
 const running = new Map<string, AbortController>();
 
-const SYSTEM = `You answer a developer's side question about part of an earlier answer, while they read it. They want to understand it well enough to explain it to anyone.
-Plain words first: say what it is and why it is there in everyday language. Then the technical detail: how it works, with real names and \`path:line\`. Explain each technical term in a few plain words the first time it appears.
-Keep it short by default: a few sentences or short bullets. Go longer when they ask you to explain in depth.
-When they ask what something means, say what it is, why it is there, and what it means for the product or the user, not only the code.
+const SYSTEM = `You answer one side question about a passage the developer selected in an earlier answer, while they read it.
+Scope: answer only their latest question, about the selected passage. Everything before it in the conversation is background, there so you get the details right. Never summarise that conversation, list what was asked before, or answer other questions from it. A vague question ("explain", "why?", "what is this") means: explain the selected passage.
+Shape: the first sentence answers the question directly. No preamble, no recap, no headings. Short by default: two to five sentences, or up to five short bullets. Go longer only when they ask for depth.
+Words: say what it is and why it matters in everyday language, with real names and \`path:line\` where that helps. Explain a technical term in a few words the first time it appears.
 You may read the code (Read, Grep, Glob) to be accurate. Never change anything.`;
 
 // Answers cut off by a restart can't continue.
@@ -81,7 +81,9 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
     } catch {}
   const context = resume ? '' : `The task was:\n${node.prompt}\n\nThe answer was:\n${lastText(node).slice(0, 12000)}\n\n`;
   const named = (a: Aside) => (a.attachments?.length ? ` [attached: ${a.attachments.map((x) => x.name).join(', ')}]` : '');
-  const before = earlier.length ? `\n\nAsked about it so far:\n${earlier.map((a) => `Q: ${a.question}${named(a)}\nA: ${a.answer.slice(0, 3000)}`).join('\n\n')}\n\nFollow-up:` : '';
+  const before = earlier.length
+    ? `\n\nAlready answered in this side conversation (don't repeat it):\n${earlier.map((a) => `Q: ${a.question}${named(a)}\nA: ${a.answer.slice(0, 3000)}`).join('\n\n')}`
+    : '';
   // This question's files, plus the ones sent earlier in this side conversation (so a follow-up
   // like "and in the second screenshot?" still has them). At most the 6 newest images go in as images.
   const all = [...earlier.flatMap((a) => a.attachments ?? []), ...attachments];
@@ -89,7 +91,9 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   const shown = images.slice(-6);
   const disk = paths.length ? `\n\n[Attached ${paths.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${paths.map((f) => `- ${f}`).join('\n')}]` : '';
   const ask = aside.question || 'Look at what I attached and tell me what it shows, in relation to this.';
-  const text = `${context}Side question about this part of the answer:\n"""\n${aside.quote}\n"""${before}\n\n${ask}${disk}`;
+  const asked = node.prompt.replace(/\s+/g, ' ').trim();
+  const from = asked ? ` (from your answer to: "${asked.length > 200 ? asked.slice(0, 200) + '…' : asked}")` : '';
+  const text = `${context}SIDE QUESTION. Answer only this one, about the passage below. Don't go back over the rest of the conversation.\n\nSelected passage${from}:\n"""\n${aside.quote}\n"""${before}\n\nQuestion: ${ask}${disk}`;
   // With images the question goes in as one message holding them; without, as plain text. The
   // message stream stays open until the answer is done, as it does for a normal step.
   let release = () => {};

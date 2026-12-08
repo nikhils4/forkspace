@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.91.1
+
+- **Ask answers only what you asked.** A side question answers that one question about the passage you selected. The main chat is still read for context, but it no longer recaps earlier questions. Answers lead with the direct answer and stay short unless you ask for depth. Follow ups don't repeat what was already said
+
 ## 0.91.0
 
 - **More depth in dark mode.** The page is the darkest layer, panels sit clearly above it, and cards sit above the panels. Each tab is its own box, so you see where one ends and the next starts
