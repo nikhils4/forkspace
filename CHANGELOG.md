@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.96.1
+
+- **Know a pinned tab before you click it.** Hover a pinned tab and its name and state show under it straight away. Hover any tab and its agent lights up in the left bar (or its group, if folded shut)
+
 ## 0.96.0
 
 - **Group agents in the left bar.** Each project's agents can go into groups. Hover the project's name and press `+`, or pick New group from a project's menu. Give it a name and, if you like, a symbol (pick one, or type an emoji before the name). Drag an agent onto a group to move it in, or use Move to in its menu. Drop it on the project's name to take it out. Click a group to fold it shut: it still shows when something inside needs you. Rename, reorder or delete a group from its menu; deleting keeps its agents

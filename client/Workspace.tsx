@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Board, CanvasNode, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { TagBand, TagPicker, tagsOf } from './Tags.tsx';
@@ -210,6 +211,15 @@ export function TaskTabs({
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [tagging, setTagging] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Hovering a tab: its agent lights up in the left bar, and a pinned tab says its name straight away.
+  const [peek, setPeek] = useState<{ t: ThreadRow; x: number; y: number } | null>(null);
+  const peekAt = (t: ThreadRow | null, el?: HTMLElement) => {
+    dispatchEvent(new CustomEvent('forkspace:peek', { detail: t?.root.id ?? null }));
+    if (!t || !el || !pinned(t)) return setPeek(null);
+    const r = el.getBoundingClientRect();
+    setPeek({ t, x: r.left, y: r.bottom + 6 });
+  };
+  useEffect(() => () => void dispatchEvent(new CustomEvent('forkspace:peek', { detail: null })), []);
   // The sidebar's History link opens the same list.
   useEffect(() => {
     const on = (e: Event) => setHistAt((cur) => (cur ? null : (e as CustomEvent<{ x: number; bottom: number }>).detail));
@@ -407,6 +417,9 @@ export function TaskTabs({
                   setDropAt(null);
                 }}
                 onDragEnd={() => (setDrag(null), setDropAt(null))}
+                onMouseEnter={(e) => !drag && peekAt(t, e.currentTarget)}
+                onMouseLeave={() => peekAt(null)}
+                onMouseDown={() => setPeek(null)}
               >
                 <TagBand tags={tags} />
                 <button
@@ -416,7 +429,7 @@ export function TaskTabs({
                   onClick={() => renaming !== t.root.id && onPick(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => (e.preventDefault(), setTabMenu({ x: e.clientX, y: e.clientY, t }))}
                   onAuxClick={(e) => e.button === 1 && isFinished(t) && close(t)}
-                  title={`${t.title}\n${taskWord(t)}${tags.length ? `\nTags: ${tags.map((x) => x.name).join(', ')}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
+                  title={pinned(t) ? undefined : `${t.title}\n${taskWord(t)}${tags.length ? `\nTags: ${tags.map((x) => x.name).join(', ')}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
                 >
                   <span className="tk-title">
                     <ClaudeMark size={13} />
@@ -449,6 +462,16 @@ export function TaskTabs({
               </div>
             );
           })}
+          {peek &&
+            createPortal(
+              <div className="tk-peek" style={{ left: peek.x, top: peek.y }} role="tooltip">
+                <div className="tk-peek-t">{peek.t.title}</div>
+                <div className="tk-peek-s">
+                  <Icon name="pin" size={10} /> {taskWord(peek.t)}
+                </div>
+              </div>,
+              document.body,
+            )}
           <button className="tk-new" onClick={onNew} title="New task" aria-label="New task">
             <Icon name="plus" size={15} />
           </button>

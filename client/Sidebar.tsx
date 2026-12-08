@@ -155,6 +155,16 @@ export function Sidebar({
   // Groups: which one you're naming (a new one when id is null; agent: move it in once made), and where a drag is over.
   const [editing, setEditing] = useState<{ boardId: string; id: string | null; agent?: string } | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  // The agent whose tab you're hovering at the top: lit up here, so you know which one it is.
+  const [peek, setPeek] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setPeek((e as CustomEvent<string | null>).detail);
+    addEventListener('forkspace:peek', on);
+    return () => removeEventListener('forkspace:peek', on);
+  }, []);
+  useEffect(() => {
+    if (peek) document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(peek)}"], .sb .sb-fold.peek`)?.scrollIntoView({ block: 'nearest' });
+  }, [peek]);
   const setGroups = (b: Board, groups: AgentGroup[]) => send({ type: 'updateBoard', id: b.id, patch: { groups } });
   const moveTo = (rootId: string, group: string | null) => send({ type: 'setTaskGroup', nodeId: rootId, group });
   const saveGroup = (b: Board, id: string | null, agent: string | undefined, v: { name: string; symbol?: string } | null) => {
@@ -284,7 +294,8 @@ export function Sidebar({
               return (
                 <div key={t.root.id} className="sb-agent-wrap">
                 <button
-                  className={`sb-agent ${on ? 'on' : ''} st-${t.state}`}
+                  className={`sb-agent ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
+                  data-root={t.root.id}
                   draggable
                   onDragStart={(e) => {
                     e.dataTransfer.setData(AGENT_DRAG, `${t.root.boardId} ${t.root.id}`);
@@ -451,7 +462,7 @@ export function Sidebar({
                 return (
                   <div key={g.id} className={`sb-fold-wrap ${over === `${b.id}:${g.id}` ? 'drop' : ''}`} {...dropOn(b, g.id)}>
                     <button
-                      className="sb-fold"
+                      className={`sb-fold ${!open && list.some((t) => t.root.id === peek) ? 'peek' : ''}`}
                       onClick={() => setGroups(b, groups.map((x) => (x.id === g.id ? { ...x, closed: open || undefined } : x)))}
                       onContextMenu={(e) => at(e, foldMenu(b, g))}
                       aria-expanded={open}

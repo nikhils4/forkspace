@@ -426,6 +426,53 @@ body {
   outline-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
+/* The agent whose tab you're hovering at the top (or its folded group). */
+.sb-agent.peek,
+.sb-fold.peek {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--text);
+}
+/* A pinned tab's name, shown as soon as you hover it. */
+.tk-peek {
+  position: fixed;
+  z-index: 60;
+  max-width: 300px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  animation: tk-peek-in 0.08s ease-out;
+}
+:root[data-resolved='dark'] .tk-peek {
+  background: color-mix(in srgb, var(--surface) 92%, #fff);
+}
+.tk-peek-t {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tk-peek-s {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+@keyframes tk-peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
 /* Naming a group. */
 .sb-gedit {
   margin: 2px 0 4px;
