@@ -286,10 +286,10 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
     if (!sc || conv.length === seen.current) return;
     const opening = seen.current === 0;
     seen.current = conv.length;
-    // Opening a finished conversation: show its latest question from the start.
-    if (opening && conv.length > 1 && !conv.some((a) => a.busy)) {
+    // Opening a finished conversation: show its latest question and the start of its answer.
+    if (opening && !conv.some((a) => a.busy)) {
       const qa = sc.querySelectorAll<HTMLElement>('.sa-qa');
-      sc.scrollTop = qa[qa.length - 1].offsetTop - 8;
+      sc.scrollTop = conv.length > 1 ? qa[qa.length - 1].offsetTop - 8 : 0;
       stick.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
       return;
     }
@@ -357,7 +357,7 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
         <blockquote className="sa-quote">{first.quote}</blockquote>
         {conv.map((a) => (
           <div key={a.id} className="sa-qa">
-            <div className="sa-q">{a.question || <span className="faint">Sent {a.attachments?.length === 1 ? 'a file' : 'files'}</span>}</div>
+            <Question text={a.question} files={a.attachments?.length ?? 0} />
             <Attachments list={a.attachments} label={a.question || 'Side question'} />
             <div className="sa-a">
               {a.answer ? <Md text={a.answer} partial={a.busy} /> : null}
@@ -387,6 +387,28 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
           onAlt={branch}
         />
       </div>
+    </div>
+  );
+}
+
+/** What you asked: pinned above its answer, so a long one is cut to three lines (open it to read it all). */
+function Question({ text, files }: { text: string; files: number }) {
+  const [all, setAll] = useState(false);
+  const [long, setLong] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && !all) setLong(el.scrollHeight > el.clientHeight + 2);
+  }, [text, all]);
+  if (!text) return <div className="sa-q"><span className="faint">Sent {files === 1 ? 'a file' : 'files'}</span></div>;
+  return (
+    <div className={`sa-q ${all ? 'all' : ''}`}>
+      <div ref={box} className="sa-q-text">{text}</div>
+      {(long || all) && (
+        <button className="sa-q-more" onClick={() => setAll(!all)}>
+          {all ? 'Show less' : 'Show all'}
+        </button>
+      )}
     </div>
   );
 }

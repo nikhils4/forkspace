@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.91.2
+
+- **A long side question no longer hides its answer.** What you asked stays pinned above the answer at three lines at most; "Show all" opens the rest. Opening a finished side question starts at the top of its answer, not the end
+
 ## 0.91.1
 
 - **Ask answers only what you asked.** A side question answers that one question about the passage you selected. The main chat is still read for context, but it no longer recaps earlier questions. Answers lead with the direct answer and stay short unless you ask for depth. Follow ups don't repeat what was already said

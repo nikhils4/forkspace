@@ -4704,3 +4704,30 @@ code {
   background: color-mix(in srgb, var(--surface) 88%, #fff) !important;
   box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 0 100vmax rgba(0, 0, 0, 0.5) !important;
 }
+/* A long side question stays three lines, so the answer under it is never hidden. */
+.sa-q-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sa-q.all {
+  position: static;
+}
+.sa-q.all .sa-q-text {
+  display: block;
+}
+.sa-q-more {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent);
+  cursor: pointer;
+}
+.sa-q-more:hover {
+  text-decoration: underline;
+}
