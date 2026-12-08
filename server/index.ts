@@ -488,6 +488,26 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
           .slice(0, 40)
           .map((t: any) => ({ id: t.id.slice(0, 24), name: t.name.trim().slice(0, 32), color: TAG_COLORS.includes(t.color) ? t.color : 'grey' }));
       }
+      if (Array.isArray(p.groups)) {
+        const seen = new Set<string>();
+        board.groups = p.groups
+          .filter((g: any) => g && typeof g.id === 'string' && typeof g.name === 'string' && g.name.trim() && !seen.has(g.id) && seen.add(g.id))
+          .slice(0, 40)
+          .map((g: any) => ({
+            id: g.id.slice(0, 24),
+            name: g.name.trim().slice(0, 40),
+            ...(typeof g.symbol === 'string' && g.symbol.trim() ? { symbol: [...g.symbol.trim()].slice(0, 2).join('') } : {}),
+            ...(g.closed === true ? { closed: true } : {}),
+          }));
+        if (!board.groups.length) board.groups = undefined;
+        // Agents in a group that's gone go back to the project's list.
+        const ids = new Set((board.groups ?? []).map((g) => g.id));
+        for (const n of state.nodes)
+          if (n.kind === 'turn' && n.boardId === board.id && n.group && !ids.has(n.group)) {
+            n.group = undefined;
+            broadcast({ type: 'node', node: n });
+          }
+      }
       if (Array.isArray(p.todos)) {
         const seen = new Set<string>();
         board.todos = p.todos
@@ -1034,6 +1054,16 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!t) throw new Error('Task not found');
       const ids = Array.isArray(msg.tags) ? [...new Set(msg.tags.filter((x) => typeof x === 'string'))].slice(0, 12) : [];
       t.tags = ids.length ? ids : undefined;
+      save();
+      broadcast({ type: 'node', node: t });
+      return;
+    }
+    case 'setTaskGroup': {
+      const t = getTurn(msg.nodeId);
+      if (!t) throw new Error('Task not found');
+      const g = typeof msg.group === 'string' ? msg.group : '';
+      if (g && !getBoard(t.boardId)?.groups?.some((x) => x.id === g)) throw new Error('That group is gone.');
+      t.group = g || undefined;
       save();
       broadcast({ type: 'node', node: t });
       return;

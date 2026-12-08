@@ -316,9 +316,169 @@ body {
   margin-top: 4px;
 }
 .sb-group-h {
-  padding: 6px 8px 2px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  margin-top: 4px;
+  border-radius: 6px;
   font-size: 11px;
   color: var(--text-3);
+}
+/* New group: floats on the heading's right edge, shown on hover. */
+.sb-group-add {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  opacity: 0;
+}
+.sb-group-h:hover .sb-group-add,
+.sb-group-add:focus-visible {
+  opacity: 1;
+}
+.sb-group-add:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+/* A group of agents: folds open and shut, and takes agents dropped on it. */
+.sb-fold {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.sb-fold:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.sb-fold:focus-visible {
+  outline-offset: -2px;
+}
+.sb-fold-caret {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.12s;
+}
+.sb-fold-caret.open {
+  transform: rotate(90deg);
+}
+.sb-fold-sym {
+  flex: none;
+  width: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-3);
+}
+.sb-fold-n {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.sb-fold-count {
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.sb-fold-body {
+  margin-left: 13px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}
+.sb-fold-empty {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.sb-fold-wrap,
+.sb-group-h {
+  outline: 1px dashed transparent;
+  outline-offset: -1px;
+}
+.sb-fold-wrap {
+  border-radius: 7px;
+}
+.sb-fold-wrap.drop,
+.sb-group-h.drop {
+  outline-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+/* Naming a group. */
+.sb-gedit {
+  margin: 2px 0 4px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+}
+.sb-gedit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sb-gedit input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-2);
+  border-radius: 5px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+}
+.sb-gedit input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.sb-gedit-syms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 6px;
+}
+.sb-gedit-syms button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sb-gedit-syms button:hover {
+  background: var(--surface-3);
+}
+.sb-gedit-syms button.on {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .sb-agent {
   height: 28px;
@@ -2321,11 +2481,11 @@ code {
 .sb-tail .sb-x {
   display: grid;
 }
-:is(.sb-agent, .sb-board):hover .sb-tail-acts {
+:is(.sb-agent, .sb-board, .sb-fold):hover .sb-tail-acts {
   opacity: 1;
   pointer-events: auto;
 }
-:is(.sb-agent, .sb-board):hover .sb-tail-st {
+:is(.sb-agent, .sb-board, .sb-fold):hover .sb-tail-st {
   visibility: hidden;
 }
 :is(.sb-board, .sb-agent, .sb-link):focus-visible {

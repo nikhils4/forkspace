@@ -54,6 +54,8 @@ export interface Board {
   imported?: string[];
   /** Quick tags you made for this project's tasks (security, infra…). */
   tags?: TaskTag[];
+  /** Groups in the left bar for this project's agents, in order. */
+  groups?: AgentGroup[];
   /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
   todos?: Todo[];
   /** Claude reads each tab's chat and keeps its task card in the to-do panel (unset: on). */
@@ -116,6 +118,15 @@ export const TODO_STATUSES = ['doing', 'todo', 'backlog', 'done'] as const;
 export type TodoStatus = (typeof TODO_STATUSES)[number];
 /** 1 urgent, 2 high, 3 medium, 4 low; none when missing. */
 export type TodoPriority = 1 | 2 | 3 | 4;
+
+export interface AgentGroup {
+  id: string;
+  name: string;
+  /** An optional symbol shown before the name (an emoji or one character). */
+  symbol?: string;
+  /** Folded shut in the left bar. */
+  closed?: boolean;
+}
 
 export interface TaskTag {
   id: string;
@@ -569,6 +580,8 @@ export interface TurnNode {
   startAt?: string;
   /** Tags on a task (on its first step): ids from its board's tags. */
   tags?: string[];
+  /** The left-bar group it's in (on its first step): an id from its board's groups. */
+  group?: string;
   /** You named it yourself (Rename). Otherwise a task is called by the start of what you asked. */
   named?: boolean;
   /** Your own sticky note on the task. Only you write it; the agent never sees it. */
@@ -657,7 +670,7 @@ export type ClientMsg =
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'challenge' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos' | 'track'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'groups' | 'challenge' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos' | 'track'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -734,6 +747,7 @@ export type ClientMsg =
   | { type: 'setDiscarded'; nodeId: string; discarded: boolean }
   | { type: 'setTaskTags'; nodeId: string; tags: string[] }
   | { type: 'setTaskMemo'; nodeId: string; memo: string }
+  | { type: 'setTaskGroup'; nodeId: string; group: string | null }
   | { type: 'setStart'; rootId: string; stepId: string | null }
   | { type: 'keep'; reqId: string; nodeId: string; mode: 'commit' | 'folder'; message?: string }
   | { type: 'files'; reqId: string; branchId: string }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Board, TurnNode } from '../shared/types.ts';
+import type { AgentGroup, Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
@@ -34,6 +34,53 @@ const folder = (b: Board) => {
 };
 
 type Page = 'board' | 'concepts' | 'notes' | 'work';
+
+/** Symbols a group can wear. You can also type your own (an emoji) at the start of its name. */
+const SYMBOLS = ['★', '●', '◆', '▲', '⚑', '🐛', '🚀', '🔒', '⚙️', '💡', '🎨', '📦', '🧪', '📝'];
+const gid = () => Math.random().toString(36).slice(2, 10);
+const AGENT_DRAG = 'application/x-forkspace-agent';
+/** "🚀 Launch" → symbol 🚀, name Launch. A plain name keeps the symbol it had. */
+function splitSymbol(text: string, symbol?: string): { name: string; symbol?: string } {
+  const m = text.trim().match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
+  return m && m[2].trim() ? { symbol: m[1], name: m[2].trim() } : { name: text.trim(), symbol };
+}
+
+/** Name a group: a symbol to pick (or none) and its name. Enter keeps it, Esc lets it go. */
+function GroupEditor({ start, onDone }: { start?: AgentGroup; onDone: (g: { name: string; symbol?: string } | null) => void }) {
+  const [name, setName] = useState(start?.name ?? '');
+  const [symbol, setSymbol] = useState(start?.symbol);
+  const finish = (keep: boolean) => onDone(keep && name.trim() ? splitSymbol(name, symbol) : null);
+  return (
+    <div className="sb-gedit">
+      <div className="sb-gedit-row">
+        <span className="sb-fold-sym">{symbol ?? <Icon name="folder" size={12} />}</span>
+        <input
+          autoFocus
+          value={name}
+          placeholder="Group name"
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => finish(true)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') finish(true);
+            if (e.key === 'Escape') finish(false);
+          }}
+        />
+      </div>
+      <div className="sb-gedit-syms" onMouseDown={(e) => e.preventDefault()}>
+        <button className={!symbol ? 'on' : ''} onClick={() => setSymbol(undefined)} title="No symbol">
+          <Icon name="folder" size={11} />
+        </button>
+        {SYMBOLS.map((x) => (
+          <button key={x} className={symbol === x ? 'on' : ''} onClick={() => setSymbol(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
 export const closeTask = (rootId: string, discard = false) => dispatchEvent(new CustomEvent('forkspace:close-task', { detail: { rootId, discard } }));
@@ -105,6 +152,39 @@ export function Sidebar({
   const rows = useAgentRows();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const layout = useTabLayout();
+  // Groups: which one you're naming (a new one when id is null; agent: move it in once made), and where a drag is over.
+  const [editing, setEditing] = useState<{ boardId: string; id: string | null; agent?: string } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const setGroups = (b: Board, groups: AgentGroup[]) => send({ type: 'updateBoard', id: b.id, patch: { groups } });
+  const moveTo = (rootId: string, group: string | null) => send({ type: 'setTaskGroup', nodeId: rootId, group });
+  const saveGroup = (b: Board, id: string | null, agent: string | undefined, v: { name: string; symbol?: string } | null) => {
+    setEditing(null);
+    if (!v) return;
+    const groups = b.groups ?? [];
+    if (id) return setGroups(b, groups.map((g) => (g.id === id ? { ...g, name: v.name, symbol: v.symbol } : g)));
+    const g: AgentGroup = { id: gid(), name: v.name, ...(v.symbol ? { symbol: v.symbol } : {}) };
+    setGroups(b, [...groups, g]);
+    if (agent) moveTo(agent, g.id);
+  };
+  // Drop an agent on a group (or on the project's name, to take it out of its group).
+  const dropOn = (b: Board, group: string | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(AGENT_DRAG)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setOver(`${b.id}:${group ?? ''}`);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setOver(null);
+      const [boardId, rootId] = e.dataTransfer.getData(AGENT_DRAG).split(' ');
+      if (boardId !== b.id) return toast('Groups hold agents of their own project.', 'error');
+      if (rootId) moveTo(rootId, group);
+    },
+  });
   // The agent on screen is always in view on the left, highlighted, whichever tab you came from.
   useEffect(() => {
     const t = setTimeout(() => document.querySelector('.sb .sb-agent.on')?.scrollIntoView({ block: 'nearest' }), 50);
@@ -136,6 +216,7 @@ export function Sidebar({
 
   const boardMenu = (b: Board): MenuItem[] => [
     { label: 'Open', icon: 'folder', onClick: () => onBoard(b.id) },
+    { label: 'New group', icon: 'plus', hint: 'for its agents', onClick: () => setEditing({ boardId: b.id, id: null }) },
     { label: 'Sub-agents…', icon: 'agents', hint: `${(b.subagents?.length ?? 0) + 1}`, onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: b.id })) },
     { label: 'Project settings', icon: 'settings', onClick: () => onBoardSettings(b.id) },
     { label: 'Copy folder path', icon: 'copy', onClick: () => navigator.clipboard?.writeText(b.cwd).then(() => toast('Path copied'), () => toast('Could not copy', 'error')) },
@@ -150,6 +231,33 @@ export function Sidebar({
     };
     setTimeout(go, 80);
   };
+  const groupItems = (t: AgentRow): MenuItem[] => {
+    const b = boards.find((x) => x.id === t.root.boardId);
+    if (!b) return [];
+    const others = (b.groups ?? []).filter((g) => g.id !== t.root.group);
+    return [
+      'sep',
+      ...others.map((g): MenuItem => ({ label: `Move to ${g.symbol ? g.symbol + ' ' : ''}${g.name}`, icon: 'folder', onClick: () => moveTo(t.root.id, g.id) })),
+      ...(t.root.group ? [{ label: 'Take out of group', icon: 'minus', onClick: () => moveTo(t.root.id, null) } as MenuItem] : []),
+      { label: 'New group with this…', icon: 'plus', onClick: () => setEditing({ boardId: b.id, id: null, agent: t.root.id }) },
+    ];
+  };
+  const foldMenu = (b: Board, g: AgentGroup): MenuItem[] => {
+    const list = b.groups ?? [];
+    const i = list.findIndex((x) => x.id === g.id);
+    const swap = (j: number) => {
+      const next = [...list];
+      [next[i], next[j]] = [next[j], next[i]];
+      setGroups(b, next);
+    };
+    return [
+      { label: 'Rename or change symbol', icon: 'pencil', onClick: () => setEditing({ boardId: b.id, id: g.id }) },
+      { label: 'Move up', icon: 'chevronUp', disabled: i <= 0, onClick: () => swap(i - 1) },
+      { label: 'Move down', icon: 'chevronDown', disabled: i >= list.length - 1, onClick: () => swap(i + 1) },
+      'sep',
+      { label: 'Delete group', icon: 'trash', danger: true, confirm: 'Delete it? Its agents stay', onClick: () => setGroups(b, list.filter((x) => x.id !== g.id)) },
+    ];
+  };
   const agentMenu = (t: AgentRow): MenuItem[] => [
     { label: 'Open', icon: 'chevronRight', onClick: () => onPick(tipFrom(nodes, t.root.id)) },
     {
@@ -158,6 +266,8 @@ export function Sidebar({
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
+    ...groupItems(t),
+    'sep',
     { label: 'Mark done', icon: 'check', hint: 'closes it', onClick: () => closeTask(t.root.id) },
     { label: 'Discard', icon: 'trash', danger: true, onClick: () => closeTask(t.root.id, true) },
   ];
@@ -167,7 +277,84 @@ export function Sidebar({
   };
 
   // Projects with agents first, the current one at the top of those.
-  const agentBoards = boards.filter((b) => byBoard.has(b.id)).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
+  const agentBoards = boards.filter((b) => byBoard.has(b.id) || b.groups?.length || editing?.boardId === b.id).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
+
+  const agentRow = (t: AgentRow) => {
+              const on = page === 'board' && t.root.id === currentRootId;
+              return (
+                <div key={t.root.id} className="sb-agent-wrap">
+                <button
+                  className={`sb-agent ${on ? 'on' : ''} st-${t.state}`}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(AGENT_DRAG, `${t.root.boardId} ${t.root.id}`);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragEnd={() => setOver(null)}
+                  onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
+                  onContextMenu={(e) => at(e, agentMenu(t))}
+                  title={`${t.title}\n${STATE_LABEL[t.state]}${t.now ? ` · ${t.now}` : ''}`}
+                >
+                  <ClaudeMark size={13} />
+                  <span className="sb-agent-t ellipsis">{t.title}</span>
+                  <span className="sb-tail">
+                  <span className="sb-tail-st">
+                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
+                    <span className={`sb-pill ${t.state}`} title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}>
+                      {STATE_LABEL[t.state]}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="sb-age">{age(t.at)}</span>
+                      {t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : <span className="sb-st ring" title="Idle" />}
+                    </>
+                  )}
+                  {(layout.pins[t.root.boardId] ?? []).includes(t.root.id) && (
+                    <span className="sb-pin" title="Pinned tab">
+                      <Icon name="pin" size={11} />
+                    </span>
+                  )}
+                  </span>
+                  <span className="sb-tail-acts">
+                  <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
+                    <Icon name="more" size={12} />
+                  </span>
+                  <span
+                    className="sb-x"
+                    role="button"
+                    tabIndex={-1}
+                    title={t.state === 'working' || t.state === 'needs' ? 'Close: marks it done (it stops showing here; find it in History)' : 'Close: marks it done. Find it in History.'}
+                    aria-label={`Close ${t.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTask(t.root.id);
+                    }}
+                  >
+                    <Icon name="x" size={11} />
+                  </span>
+                  </span>
+                  </span>
+                </button>
+                {(subsOf.get(t.root.id) ?? []).map((e) => {
+                  const k = String((e.input as any)?.subagent_type ?? '');
+                  return (
+                    <button
+                      key={e.id}
+                      className={`sb-sub ${k === 'adversary' ? 'adv' : ''} ${subRunning(e) ? 'run' : 'ended'}`}
+                      onClick={() => showSub(t.root.id, e.id)}
+                      title={`${String((e.input as any)?.description ?? '')}${e.subNow ? `\n${e.subNow}` : ''}\nClick to see it work`}
+                    >
+                      <span className="sb-elbow" />
+                      <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
+                      <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
+                      {subRunning(e) && <SubClock e={e} />}
+                      {subRunning(e) ? <span className="tx-spin sb-st" /> : e.subState === 'failed' ? <Icon name="x" size={11} className="sb-sub-end err" /> : <Icon name="check" size={11} className="sb-sub-end" />}
+                    </button>
+                  );
+                })}
+                </div>
+              );
+  };
 
   return (
     <aside className="sb" aria-label="Projects and agents">
@@ -241,82 +428,65 @@ export function Sidebar({
         </button>
       </div>
       <div className="sb-agents">
-        {agentBoards.map((b) => (
-          <div key={b.id} className="sb-group">
-            <div className="sb-group-h">{b.name}</div>
-            {byBoard.get(b.id)!.map((t) => {
-              const kind = statusKind(t);
-              const on = page === 'board' && t.root.id === currentRootId;
-              return (
-                <div key={t.root.id} className="sb-agent-wrap">
-                <button
-                  className={`sb-agent ${on ? 'on' : ''} st-${t.state}`}
-                  onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
-                  onContextMenu={(e) => at(e, agentMenu(t))}
-                  title={`${t.title}\n${STATE_LABEL[t.state]}${t.now ? ` · ${t.now}` : ''}`}
-                >
-                  <ClaudeMark size={13} />
-                  <span className="sb-agent-t ellipsis">{t.title}</span>
-                  <span className="sb-tail">
-                  <span className="sb-tail-st">
-                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
-                    <span className={`sb-pill ${t.state}`} title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}>
-                      {STATE_LABEL[t.state]}
-                    </span>
-                  ) : (
-                    <>
-                      <span className="sb-age">{age(t.at)}</span>
-                      {t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : <span className="sb-st ring" title="Idle" />}
-                    </>
-                  )}
-                  {(layout.pins[t.root.boardId] ?? []).includes(t.root.id) && (
-                    <span className="sb-pin" title="Pinned tab">
-                      <Icon name="pin" size={11} />
-                    </span>
-                  )}
-                  </span>
-                  <span className="sb-tail-acts">
-                  <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
-                    <Icon name="more" size={12} />
-                  </span>
-                  <span
-                    className="sb-x"
-                    role="button"
-                    tabIndex={-1}
-                    title={t.state === 'working' || t.state === 'needs' ? 'Close: marks it done (it stops showing here; find it in History)' : 'Close: marks it done. Find it in History.'}
-                    aria-label={`Close ${t.title}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeTask(t.root.id);
-                    }}
-                  >
-                    <Icon name="x" size={11} />
-                  </span>
-                  </span>
-                  </span>
+        {agentBoards.map((b) => {
+          const mine = byBoard.get(b.id) ?? [];
+          const groups = b.groups ?? [];
+          const known = new Set(groups.map((g) => g.id));
+          const loose = mine.filter((t) => !t.root.group || !known.has(t.root.group));
+          return (
+            <div key={b.id} className="sb-group">
+              <div className={`sb-group-h ${over === `${b.id}:` ? 'drop' : ''}`} {...dropOn(b, null)} title={groups.length ? 'Drop an agent here to take it out of its group' : undefined}>
+                <span className="ellipsis">{b.name}</span>
+                <button className="sb-group-add" onClick={() => setEditing({ boardId: b.id, id: null })} title="New group" aria-label={`New group in ${b.name}`}>
+                  <Icon name="plus" size={11} />
                 </button>
-                {(subsOf.get(t.root.id) ?? []).map((e) => {
-                  const k = String((e.input as any)?.subagent_type ?? '');
-                  return (
+              </div>
+              {groups.map((g) => {
+                const list = mine.filter((t) => t.root.group === g.id);
+                if (editing?.boardId === b.id && editing.id === g.id) return <GroupEditor key={g.id} start={g} onDone={(v) => saveGroup(b, g.id, undefined, v)} />;
+                const n = list.filter((t) => t.state === 'needs').length;
+                const rd = list.filter((t) => t.state === 'ready').length;
+                const w = list.filter((t) => t.state === 'working').length;
+                const open = !g.closed;
+                return (
+                  <div key={g.id} className={`sb-fold-wrap ${over === `${b.id}:${g.id}` ? 'drop' : ''}`} {...dropOn(b, g.id)}>
                     <button
-                      key={e.id}
-                      className={`sb-sub ${k === 'adversary' ? 'adv' : ''} ${subRunning(e) ? 'run' : 'ended'}`}
-                      onClick={() => showSub(t.root.id, e.id)}
-                      title={`${String((e.input as any)?.description ?? '')}${e.subNow ? `\n${e.subNow}` : ''}\nClick to see it work`}
+                      className="sb-fold"
+                      onClick={() => setGroups(b, groups.map((x) => (x.id === g.id ? { ...x, closed: open || undefined } : x)))}
+                      onContextMenu={(e) => at(e, foldMenu(b, g))}
+                      aria-expanded={open}
+                      title={`${g.name}: ${list.length} agent${list.length === 1 ? '' : 's'}`}
                     >
-                      <span className="sb-elbow" />
-                      <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
-                      <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
-                      {subRunning(e) && <SubClock e={e} />}
-                      {subRunning(e) ? <span className="tx-spin sb-st" /> : e.subState === 'failed' ? <Icon name="x" size={11} className="sb-sub-end err" /> : <Icon name="check" size={11} className="sb-sub-end" />}
+                      <Icon name="chevronRight" size={11} className={`sb-fold-caret ${open ? 'open' : ''}`} />
+                      <span className="sb-fold-sym">{g.symbol ?? <Icon name="folder" size={12} />}</span>
+                      <span className="sb-fold-n ellipsis">{g.name}</span>
+                      <span className="sb-tail">
+                        <span className="sb-tail-st">
+                          {/* Folded shut, it still says when something inside needs you. */}
+                          {!open && n > 0 ? <span className="sb-pill needs">Needs you</span> : !open && rd > 0 ? <span className="sb-pill ready">{rd} ready</span> : !open && w > 0 ? <span className="sb-live" title={`${w} working`} /> : null}
+                          <span className="sb-fold-count">{list.length}</span>
+                        </span>
+                        <span className="sb-tail-acts">
+                          <span className="sb-more" role="button" tabIndex={-1} title="Rename, symbol, order, delete" aria-label={`More for ${g.name}`} onClick={(e) => more(e, foldMenu(b, g))}>
+                            <Icon name="more" size={12} />
+                          </span>
+                        </span>
+                      </span>
                     </button>
-                  );
-                })}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                    {open && (
+                      <div className="sb-fold-body">
+                        {list.map(agentRow)}
+                        {!list.length && <div className="sb-fold-empty">Drag agents here</div>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {editing?.boardId === b.id && editing.id === null && <GroupEditor onDone={(v) => saveGroup(b, null, editing.agent, v)} />}
+              {loose.map(agentRow)}
+            </div>
+          );
+        })}
         {!agentBoards.length && (
           <div className="sb-quiet">
             No agents running.
