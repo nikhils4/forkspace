@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.92.0
+
+- **Ask opens its own chat window.** Select text and press Ask (or `A`): a side window opens where the To-do panel sits, with what you selected at the top. It reads and types like the main chat: your question on the shaded line, the answer under it, Enter to send, Shift+Enter for a new line, `↑` for your last question, ⌘↵ to send it as a new branch. The thread stays as it was: nothing dims, clicking the thread doesn't close it, and with no side panel the thread moves over to make room. Esc closes it; the mark on the text opens it again
+
 ## 0.91.2
 
 - **A long side question no longer hides its answer.** What you asked stays pinned above the answer at three lines at most; "Show all" opens the rest. Opening a finished side question starts at the top of its answer, not the end

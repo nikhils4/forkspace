@@ -4693,41 +4693,61 @@ code {
 :root[data-resolved='light'] :is(.aside-pop, .sa-window, .ctx) {
   box-shadow: var(--shadow-lg), 0 0 0 1px rgba(20, 20, 25, 0.04) !important;
 }
-/* Asking about a passage: the chat behind dims so the question box clearly sits on top. */
-.aside-pop:has(.aside-ask) {
-  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 0 100vmax rgba(0, 0, 0, 0.38) !important;
-}
-:root[data-resolved='light'] .aside-pop:has(.aside-ask) {
-  box-shadow: var(--shadow-lg), 0 0 0 100vmax rgba(20, 20, 25, 0.14) !important;
-}
-:root[data-resolved='dark'] .aside-pop:has(.aside-ask) {
-  background: color-mix(in srgb, var(--surface) 88%, #fff) !important;
-  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 0 100vmax rgba(0, 0, 0, 0.5) !important;
-}
-/* A long side question stays three lines, so the answer under it is never hidden. */
-.sa-q-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+/* The side question window: its own small chat at the side. The thread behind stays as it was:
+   nothing dims, and clicking the thread doesn't close it. */
+.sa-side {
+  position: fixed;
+  top: 50px;
+  right: 8px;
+  bottom: 34px;
+  z-index: 60;
+  /* The right column's width: it sits where the To-do panel is, never over the thread. */
+  width: min(380px, 40vw);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.35);
   overflow: hidden;
+  animation: aside-in 0.16s var(--ease);
 }
-.sa-q.all {
-  position: static;
+:root[data-resolved='dark'] .sa-side {
+  background: color-mix(in srgb, var(--surface) 94%, #fff);
 }
-.sa-q.all .sa-q-text {
-  display: block;
+.sa-side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.sa-q-more {
-  margin-top: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--accent);
-  cursor: pointer;
+.sa-side .px-doc {
+  padding: 12px 16px 16px;
 }
-.sa-q-more:hover {
-  text-decoration: underline;
+.sa-side .sa-quote {
+  margin-bottom: 14px;
+  max-height: 96px;
+  font-family: var(--font);
+}
+.sa-side-hint {
+  font-family: var(--font);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sa-side .aside-doing {
+  font-family: var(--font);
+}
+/* No side panel to sit on: the thread moves over to make room. */
+body:has(> .sa-side) .tp-panes:not(.with-side) {
+  padding-right: calc(min(380px, 40vw) + 16px);
+}
+@media (max-width: 760px) {
+  body:has(> .sa-side) .tp-panes:not(.with-side) {
+    padding-right: 8px;
+  }
+  .sa-side {
+    inset: 0;
+    width: auto;
+    border-radius: 0;
+  }
 }

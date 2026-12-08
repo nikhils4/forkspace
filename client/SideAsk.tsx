@@ -167,11 +167,11 @@ function Marks({ scroller, steps, paneKey, onOpen }: { scroller: RefObject<HTMLD
   );
 }
 
-// ---- the message box: like the main one, with files and the microphone ----
+// ---- the message boxes ----
 
 /**
- * Type, paste or drop files, or dictate. Enter sends (Shift+Enter for a new line), ⌘↵ does the
- * other action (send as a branch). `onSend` returns true when the text should be cleared.
+ * The small box for a new branch, over the selection. Enter sends (Shift+Enter for a new line).
+ * `onSend` returns true when the text should be cleared.
  */
 function AskBox({
   attach,
@@ -182,9 +182,7 @@ function AskBox({
   disabled,
   inputRef,
   send,
-  alt,
   onSend,
-  onAlt,
 }: {
   attach: Attach;
   value: string;
@@ -194,9 +192,7 @@ function AskBox({
   disabled?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   send: { label: ReactNode; title: string };
-  alt?: { label: ReactNode; title: string; needsText?: boolean };
   onSend: (text: string, files: Attachment[]) => Promise<boolean> | boolean;
-  onAlt?: (text: string, files: Attachment[]) => void;
 }) {
   const own = useRef<HTMLTextAreaElement>(null);
   const ref = inputRef ?? own;
@@ -210,15 +206,13 @@ function AskBox({
   }, [value]);
   const blocked = !!disabled || attach.uploading || sending;
   const hasSomething = !!value.trim() || attach.ready.length > 0;
-  const go = async (other = false) => {
-    if (blocked || (other ? !onAlt || (alt?.needsText && !hasSomething) : !hasSomething)) return;
+  const go = async () => {
+    if (blocked || !hasSomething) return;
     setSending(true);
-    // Still dictating? Stop and use what it heard, tidied.
     const dictated = await stopDictation();
     const text = (dictated ?? value).trim();
     const files = attach.ready;
-    const ok = other ? (onAlt!(text, files), true) : await onSend(text, files);
-    if (ok) {
+    if (await onSend(text, files)) {
       setValue('');
       attach.clear();
     }
@@ -238,13 +232,8 @@ function AskBox({
           onChange={(e) => setValue(e.target.value)}
           onPaste={attach.onPaste}
           onKeyDown={(e) => {
-            // Keys typed here are for this box, not the pane's shortcuts.
             e.stopPropagation();
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-            if (e.metaKey || e.ctrlKey) {
-              e.preventDefault();
-              void go(true);
-            } else if (!e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void go();
             }
@@ -254,29 +243,100 @@ function AskBox({
         <button type="button" className="btn sm primary" disabled={blocked || !hasSomething} onClick={() => void go()} title={attach.uploading ? 'Attaching…' : send.title}>
           {sending ? <span className="spinner light" /> : send.label}
         </button>
-        {alt && (
-          <button type="button" className="btn sm" disabled={blocked || (alt.needsText && !hasSomething)} onClick={() => void go(true)} title={alt.title}>
-            {alt.label}
-          </button>
-        )}
       </div>
     </div>
   );
 }
 
-// ---- one side conversation: used in the popup and in the window ----
-
-function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: { nodeId: string; rootId: string; compact?: boolean; onBranch: OnBranch; onClose: () => void; onExpand?: () => void }) {
-  const node = useSelect((s) => s.nodes[nodeId]) as TurnNode | undefined;
-  const conv = conversation(node, rootId);
-  const [q, setQ] = useState('');
+/**
+ * The side window's box: the main chat's box, same look and keys. Enter sends, Shift+Enter is a
+ * new line, ⌘↵ sends it as a new branch instead, ↑ in an empty box brings back your last question.
+ */
+function ChatBox({ boardId, busy, last, inputRef, onSend, onBranch }: { boardId: string; busy: boolean; last?: string; inputRef: RefObject<HTMLTextAreaElement | null>; onSend: (text: string, files: Attachment[]) => Promise<boolean>; onBranch: (text: string, files: Attachment[]) => void }) {
   const attach = useAttach();
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, [text]);
+  const has = !!text.trim() || attach.ready.length > 0;
+  const can = has && !busy && !sending && !attach.uploading;
+  const go = async (branch = false) => {
+    if (!can) return;
+    setSending(true);
+    const dictated = await stopDictation();
+    const t = (dictated ?? text).trim();
+    const files = attach.ready;
+    const ok = branch ? (onBranch(t, files), true) : await onSend(t, files);
+    if (ok) {
+      setText('');
+      attach.clear();
+    }
+    setSending(false);
+  };
+  return (
+    <div className="px-input sa-input">
+      <div className="composer docked">
+        <div className={`composer-box ${attach.dragOver ? 'drag-over' : ''}`} {...attach.dropProps(() => inputRef.current?.focus())}>
+          <AttachChips attach={attach} />
+          <div className="composer-row">
+            <AttachButton attach={attach} />
+            <textarea
+              ref={inputRef}
+              value={text}
+              rows={1}
+              placeholder={busy ? 'Answering… type your next question' : last ? 'Ask a follow-up…' : 'Ask about this…'}
+              onChange={(e) => setText(e.target.value)}
+              onPaste={attach.onPaste}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void go(e.metaKey || e.ctrlKey);
+                }
+                if (e.key === 'ArrowUp' && !text && last && !e.shiftKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault();
+                  setText(last);
+                }
+                if (e.key === 'Escape' && text) {
+                  e.preventDefault();
+                  setText('');
+                }
+              }}
+            />
+            <MicButton text={text} setText={setText} onStop={() => inputRef.current?.focus()} boardId={boardId} />
+            <button className="send-btn" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} disabled={!can} onClick={() => void go()} aria-label="Ask" title="Ask (Enter). ⌘↵ sends it as a new branch">
+              {sending ? <span className="spinner light" /> : <Icon name="send" size={18} strokeWidth={2.25} />}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- the side window: a small chat of its own, beside the thread ----
+
+/**
+ * One side conversation, read like the chat: what you asked on a shaded line, the answer under
+ * it. It sits in its own window at the side, so the thread stays as it was. `rootId` is null
+ * until the first question is sent.
+ */
+function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose }: { nodeId: string; rootId: string | null; quote: string; file?: string; onStarted: (rootId: string) => void; onBranch: OnBranch; onClose: () => void }) {
+  const node = useSelect((s) => s.nodes[nodeId]) as TurnNode | undefined;
+  const conv = rootId ? conversation(node, rootId) : [];
+  const first = conv[0];
+  const about = first?.quote ?? quote;
+  const busy = conv.some((a) => a.busy);
   const list = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  const last = conv.at(-1);
-  // Follow the answer to the end as it's written, like the chat does, until you scroll up.
+  const input = useRef<HTMLTextAreaElement>(null);
+  // Follow the answer as it's written, like the chat, until you scroll up.
   const stick = useRef(true);
-  const seen = useRef(0);
+  const seen = useRef(-1);
   const toEnd = () => {
     const sc = list.current;
     if (sc && stick.current) sc.scrollTop = sc.scrollHeight;
@@ -284,16 +344,15 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
   useLayoutEffect(() => {
     const sc = list.current;
     if (!sc || conv.length === seen.current) return;
-    const opening = seen.current === 0;
+    const opening = seen.current === -1;
     seen.current = conv.length;
-    // Opening a finished conversation: show its latest question and the start of its answer.
-    if (opening && !conv.some((a) => a.busy)) {
-      const qa = sc.querySelectorAll<HTMLElement>('.sa-qa');
-      sc.scrollTop = conv.length > 1 ? qa[qa.length - 1].offsetTop - 8 : 0;
+    // Opening a finished one: start at your latest question.
+    if (opening && conv.length && !busy) {
+      const steps = sc.querySelectorAll<HTMLElement>('.tx-step');
+      sc.scrollTop = conv.length > 1 ? steps[steps.length - 1].offsetTop - 8 : 0;
       stick.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
       return;
     }
-    // You asked something: go to the end and keep following.
     stick.current = true;
     toEnd();
   }, [conv.length]);
@@ -304,132 +363,97 @@ function Conversation({ nodeId, rootId, compact, onBranch, onClose, onExpand }: 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  if (!node || !conv.length) return <div className="sa-empty faint">This side question was removed.</div>;
-  const first = conv[0];
-  const busy = conv.some((a) => a.busy);
-  const follow = (text: string, files: Attachment[] = []) => {
-    const t = text.trim();
-    if ((!t && !files.length) || busy) return false;
-    void ask(nodeId, first.quote, t, rootId, files);
+  useEffect(() => void setTimeout(() => input.current?.focus(), 0), [nodeId, rootId === null]);
+  // Esc closes it (when the box is empty).
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement)?.closest?.('.sa-side textarea')) return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    addEventListener('keydown', k, true);
+    return () => removeEventListener('keydown', k, true);
+  }, [onClose]);
+
+  const withFile = (t: string) => (file && t ? `About this code in ${file} (from the changes): ${t}` : t);
+  const ask1 = async (t: string, files: Attachment[]) => {
+    if (!t && !files.length) return false;
+    const a = await ask(nodeId, about, withFile(t), rootId ?? undefined, files);
+    if (!a) return false;
+    if (!rootId) onStarted(a.id);
+    stick.current = true;
     return true;
   };
-  const branch = (text: string, files: Attachment[]) => {
-    const t = text.trim() || last?.question || first.question;
-    onBranch(nodeId, asidePrompt({ quote: first.quote, question: t }), files);
+  const branch = (t: string, files: Attachment[]) => {
+    onBranch(nodeId, asidePrompt({ quote: about, question: withFile(t) || conv.at(-1)?.question || 'Look at what I attached.' }), files);
     onClose();
   };
-  return (
-    <div className={`sa-conv ${compact ? 'compact' : ''}`}>
+
+  return createPortal(
+    <section className="sa-side" role="dialog" aria-label="Side question">
       <header className="sa-head">
         <Icon name="spark" size={13} />
         <b>Side question</b>
-        <span className="faint">not part of the thread · {timeAgo(first.at)}</span>
+        <span className="faint">not part of the thread{first ? ` · ${timeAgo(first.at)}` : ''}</span>
         <span className="spacer" />
-        {onExpand && (
-          <button className="icon-btn sm" onClick={onExpand} title="Open in a window" aria-label="Open in a window">
-            <Icon name="external" size={13} />
+        {rootId && (
+          <button
+            className="icon-btn sm"
+            title="Delete this side conversation"
+            aria-label="Delete"
+            onClick={() => {
+              send({ type: 'dropAside', nodeId, id: rootId, all: true });
+              onClose();
+            }}
+          >
+            <Icon name="trash" size={13} />
           </button>
         )}
-        <button
-          className="icon-btn sm"
-          title="Delete this side conversation"
-          aria-label="Delete"
-          onClick={() => {
-            send({ type: 'dropAside', nodeId, id: rootId, all: true });
-            onClose();
-          }}
-        >
-          <Icon name="trash" size={13} />
-        </button>
         <button className="icon-btn sm" onClick={onClose} title="Close (Esc)" aria-label="Close">
           <Icon name="x" size={14} />
         </button>
       </header>
       <div
-        className="sa-scroll"
+        className="sa-side-scroll"
         ref={list}
         onScroll={(e) => {
           const sc = e.currentTarget;
           stick.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
         }}
       >
-        <div ref={inner}>
-        <blockquote className="sa-quote">{first.quote}</blockquote>
-        {conv.map((a) => (
-          <div key={a.id} className="sa-qa">
-            <Question text={a.question} files={a.attachments?.length ?? 0} />
-            <Attachments list={a.attachments} label={a.question || 'Side question'} />
-            <div className="sa-a">
-              {a.answer ? <Md text={a.answer} partial={a.busy} /> : null}
-              {a.busy && (
-                <div className="aside-doing">
-                  <span className="aside-spin" />
-                  {a.doing || (a.answer ? 'Writing' : 'Thinking')}…
-                </div>
-              )}
-              {a.error && <div className="error-box">{a.error}</div>}
-            </div>
-          </div>
-        ))}
+        <div ref={inner} className="px-doc">
+          <blockquote className="sa-quote">{about}</blockquote>
+          {!conv.length && <div className="sa-side-hint faint">Ask anything about this. The answer stays here and is never added to the thread. ⌘↵ sends it as a new branch instead.</div>}
+          {conv.map((a) => (
+            <section key={a.id} className={`tx-step ${a.busy ? 'st-running' : ''}`}>
+              <div className="tx-you">
+                <span className="tx-caret">›</span>
+                <div className="tx-you-text">{a.question || <span className="faint">Sent {a.attachments?.length === 1 ? 'a file' : 'files'}</span>}</div>
+              </div>
+              <Attachments list={a.attachments} label={a.question || 'Side question'} />
+              <div className="tx-body">
+                {a.answer && (
+                  <div className="tx-say">
+                    <span className="tx-ico tx-bullet">●</span>
+                    <div className="tx-md">
+                      <Md text={a.answer} partial={a.busy} />
+                    </div>
+                  </div>
+                )}
+                {a.busy && (
+                  <div className="aside-doing">
+                    <span className="aside-spin" />
+                    {a.doing || (a.answer ? 'Writing' : 'Thinking')}…
+                  </div>
+                )}
+                {a.error && <div className="error-box">{a.error}</div>}
+              </div>
+            </section>
+          ))}
         </div>
       </div>
-      <div className="sa-foot">
-        <AskBox
-          attach={attach}
-          value={q}
-          setValue={setQ}
-          boardId={node.boardId}
-          placeholder={busy ? 'Answering…' : 'Ask a follow-up… (paste or drop files, or use the mic)'}
-          disabled={busy}
-          send={{ label: 'Ask', title: 'Ask (Enter)' }}
-          alt={{ label: <><Icon name="branch" size={12} /> Branch</>, title: 'Send this as a real step on a new branch from here (⌘↵)' }}
-          onSend={follow}
-          onAlt={branch}
-        />
-      </div>
-    </div>
-  );
-}
-
-/** What you asked: pinned above its answer, so a long one is cut to three lines (open it to read it all). */
-function Question({ text, files }: { text: string; files: number }) {
-  const [all, setAll] = useState(false);
-  const [long, setLong] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el && !all) setLong(el.scrollHeight > el.clientHeight + 2);
-  }, [text, all]);
-  if (!text) return <div className="sa-q"><span className="faint">Sent {files === 1 ? 'a file' : 'files'}</span></div>;
-  return (
-    <div className={`sa-q ${all ? 'all' : ''}`}>
-      <div ref={box} className="sa-q-text">{text}</div>
-      {(long || all) && (
-        <button className="sa-q-more" onClick={() => setAll(!all)}>
-          {all ? 'Show less' : 'Show all'}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** The side conversation in a window, opened from its mark. */
-function Window({ nodeId, rootId, onBranch, onClose }: { nodeId: string; rootId: string; onBranch: OnBranch; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    addEventListener('keydown', k, true);
-    return () => removeEventListener('keydown', k, true);
-  }, []);
-  return createPortal(
-    <div className="sa-bg" onMouseDown={onClose}>
-      <div className="sa-window" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Side question">
-        <Conversation nodeId={nodeId} rootId={rootId} onBranch={onBranch} onClose={onClose} />
-      </div>
-    </div>,
+      <ChatBox boardId={node?.boardId ?? ''} busy={busy} last={conv.at(-1)?.question} inputRef={input} onSend={ask1} onBranch={branch} />
+    </section>,
     document.body,
   );
 }
@@ -452,8 +476,9 @@ interface Spot {
 export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTMLDivElement | null>; steps: TurnNode[]; onBranch: OnBranch }) {
   const paneKey = useId();
   const [spot, setSpot] = useState<Spot | null>(null);
-  const [mode, setMode] = useState<'bar' | 'ask' | 'branch' | { rootId: string }>('bar');
-  const [open, setOpen] = useState<{ nodeId: string; rootId: string } | null>(null);
+  const [mode, setMode] = useState<'bar' | 'branch'>('bar');
+  // The side window: a new question about a selection (no rootId yet), or one you asked before.
+  const [side, setSide] = useState<{ k: number; nodeId: string; rootId: string | null; quote: string; file?: string } | null>(null);
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -485,7 +510,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
     // A click elsewhere lets the toolbar go (but not a half-typed question).
     const down = (e: MouseEvent) => {
       if ((e.target as HTMLElement).closest('.aside-pop, .sa-layer')) return;
-      setSpot((s) => (s && (mode === 'bar' || (mode !== 'ask' && mode !== 'branch') || (!q.trim() && !attach.atts.length)) ? null : s));
+      setSpot((s) => (s && (mode === 'bar' || (!q.trim() && !attach.atts.length)) ? null : s));
     };
     el.addEventListener('mouseup', up);
     el.addEventListener('keyup', up);
@@ -507,7 +532,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
         done();
       } else if (mode === 'bar' && (e.key === '?' || e.key === 'a') && !(e.target as HTMLElement)?.closest?.('input, textarea')) {
         e.preventDefault();
-        setMode('ask');
+        openAsk();
       }
     };
     window.addEventListener('keydown', k, true);
@@ -515,7 +540,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
   }, [spot, mode]);
 
   useEffect(() => {
-    if (mode === 'ask' || mode === 'branch') setTimeout(() => input.current?.focus(), 0);
+    if (mode === 'branch') setTimeout(() => input.current?.focus(), 0);
     if (mode !== 'bar') setTimeout(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
   }, [mode]);
 
@@ -528,53 +553,31 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
   });
 
   const boardId = steps.find((x) => x.id === spot?.nodeId)?.boardId ?? steps[0]?.boardId ?? '';
-  const submit = async (text: string, as: 'ask' | 'branch', files: Attachment[] = []) => {
+  const submit = async (text: string, files: Attachment[] = []) => {
     const said = text.trim();
     if ((!said && !files.length) || !spot) return false;
-    // Code picked from a diff: say which file, so the answer can open it.
+    // Code picked from a diff: say which file.
     const t = spot.file && said ? `About this code in ${spot.file} (from the changes): ${said}` : said;
-    if (as === 'branch') {
-      onBranch(spot.nodeId, asidePrompt({ quote: spot.quote, question: t || 'Look at what I attached.' }), files);
-      window.getSelection()?.removeAllRanges();
-      done();
-      return true;
-    }
-    const a = await ask(spot.nodeId, spot.quote, t, undefined, files);
-    if (!a) return false;
-    setQ('');
-    attach.clear();
-    setMode({ rootId: a.id });
+    onBranch(spot.nodeId, asidePrompt({ quote: spot.quote, question: t || 'Look at what I attached.' }), files);
     window.getSelection()?.removeAllRanges();
+    done();
     return true;
   };
+  // Ask: the selection goes to the side window, and the thread stays as it is.
+  function openAsk() {
+    if (!spot) return;
+    setSide({ k: Date.now(), nodeId: spot.nodeId, rootId: null, quote: spot.quote, file: spot.file });
+    window.getSelection()?.removeAllRanges();
+    done();
+  }
 
   return (
     <>
-      <Marks scroller={scroller} steps={steps} paneKey={paneKey} onOpen={(nodeId, rootId) => (done(), setOpen({ nodeId, rootId }))} />
+      <Marks scroller={scroller} steps={steps} paneKey={paneKey} onOpen={(nodeId, rootId) => (done(), setSide({ k: Date.now(), nodeId, rootId, quote: '' }))} />
       {spot && (
         <div ref={box} className={`aside-pop ${mode === 'bar' ? '' : 'wide'} sa-pop`} style={{ top: spot.top }} onMouseDown={(e) => e.stopPropagation()}>
-          {typeof mode === 'object' ? (
-            <Conversation
-              nodeId={spot.nodeId}
-              rootId={mode.rootId}
-              compact
-              onBranch={onBranch}
-              onClose={done}
-              onExpand={() => {
-                setOpen({ nodeId: spot.nodeId, rootId: mode.rootId });
-                done();
-              }}
-            />
-          ) : mode === 'ask' || mode === 'branch' ? (
+          {mode === 'branch' ? (
             <div className="aside-ask">
-              <div className="sa-modes" role="tablist">
-                <button type="button" className={mode === 'ask' ? 'on' : ''} onClick={() => setMode('ask')} title="Answered in a popup. Never added to the thread">
-                  <Icon name="spark" size={12} /> Side question
-                </button>
-                <button type="button" className={mode === 'branch' ? 'on' : ''} onClick={() => setMode('branch')} title="Sent as a real step on a new branch from this step">
-                  <Icon name="branch" size={12} /> New branch
-                </button>
-              </div>
               <div className="aside-quote">{spot.quote}</div>
               <AskBox
                 attach={attach}
@@ -582,16 +585,15 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
                 setValue={setQ}
                 boardId={boardId}
                 inputRef={input}
-                placeholder={mode === 'branch' ? 'What should the agent do with this?' : 'Ask about this… (paste or drop files, or use the mic)'}
-                send={mode === 'branch' ? { label: <><Icon name="branch" size={12} /> Branch</>, title: 'Send as a new branch (Enter)' } : { label: 'Ask', title: 'Ask (Enter)' }}
-                onSend={(t, files) => submit(t, mode, files)}
-                onAlt={(t, files) => void submit(t, mode === 'ask' ? 'branch' : 'ask', files)}
+                placeholder="What should the agent do with this?"
+                send={{ label: <><Icon name="branch" size={12} /> Branch</>, title: 'Send as a new branch (Enter)' }}
+                onSend={(t, files) => submit(t, files)}
               />
-              <div className="sa-hint faint">{mode === 'branch' ? 'Starts a new branch from this step. The thread itself stays as it is.' : 'Answered here. Never added to the thread. ⌘↵ sends it as a branch instead.'}</div>
+              <div className="sa-hint faint">Starts a new branch from this step. The thread itself stays as it is.</div>
             </div>
           ) : (
             <div className="aside-bar" role="toolbar">
-              <button onClick={() => setMode('ask')} title="Ask a side question about this (A)">
+              <button onClick={openAsk} title="Ask a side question about this, in a window beside the thread (A)">
                 <Icon name="spark" size={14} /> Ask
               </button>
               <button onClick={() => setMode('branch')} title="Ask on a new branch from this step">
@@ -614,7 +616,18 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
           )}
         </div>
       )}
-      {open && <Window nodeId={open.nodeId} rootId={open.rootId} onBranch={onBranch} onClose={() => setOpen(null)} />}
+      {side && (
+        <SideWindow
+          key={side.k}
+          nodeId={side.nodeId}
+          rootId={side.rootId}
+          quote={side.quote}
+          file={side.file}
+          onStarted={(rootId) => setSide((x) => (x ? { ...x, rootId } : x))}
+          onBranch={onBranch}
+          onClose={() => setSide(null)}
+        />
+      )}
     </>
   );
 }
