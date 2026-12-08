@@ -1,5 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { Aside, Attachment, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
@@ -7,21 +8,37 @@ import { check, safetyHooks } from './guard.ts';
 import { touch } from './runner.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { getBoard, getBranch, state } from './store.ts';
+import { ROOT } from './updater.ts';
 
 // Quick side questions: select part of a card's answer, ask "what is this?", read the answer
 // beside it, move on. The question runs on a throwaway copy of the card's conversation (so it
 // knows everything the agent knew), may read the code, never changes anything, and is never
 // added to the thread.
 
-const MODEL = process.env.FORKSPACE_ASK_MODEL || 'sonnet';
-const READ_ONLY = ['Read', 'Grep', 'Glob'];
+// Ask answers the way the chat does: the project's model and effort, your settings and
+// CLAUDE.md, and the same writing guide the chat's agents follow. Set FORKSPACE_ASK_MODEL to
+// pin a model for side questions only.
+const MODEL = process.env.FORKSPACE_ASK_MODEL || '';
+// Looking things up only: the code, and the web. Nothing that changes anything.
+const READ_ONLY = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];
 const running = new Map<string, AbortController>();
 
-const SYSTEM = `You answer one side question about a passage the developer selected in an earlier answer, while they read it.
-Scope: answer only their latest question, about the selected passage. Everything before it in the conversation is background, there so you get the details right. Never summarise that conversation, list what was asked before, or answer other questions from it. A vague question ("explain", "why?", "what is this") means: explain the selected passage.
-Shape: the first sentence answers the question directly. No preamble, no recap, no headings. Short by default: two to five sentences, or up to five short bullets. Go longer only when they ask for depth.
-Words: say what it is and why it matters in everyday language, with real names and \`path:line\` where that helps. Explain a technical term in a few words the first time it appears.
-You may read the code (Read, Grep, Glob) to be accurate. Never change anything.`;
+// The chat's writing guide (agent-plugin/skills/plain-language), without its header.
+const guide = (() => {
+  try {
+    const text = fs.readFileSync(path.join(ROOT, 'agent-plugin', 'skills', 'plain-language', 'SKILL.md'), 'utf8');
+    return text.replace(/^---[\s\S]*?---\s*/, '').trim();
+  } catch {
+    return '';
+  }
+})();
+
+const SYSTEM = `
+# Side question
+The person selected part of an earlier answer in this conversation and asked about it in a side window. Your reply shows there, not in the thread, and the thread carries on as if this never happened.
+Answer their question about the selected passage the way you would if they had asked it in the chat. The conversation before it is your context: use it, but don't recap it or answer things asked earlier. A short question like "why?" or "explain" is about the selected passage.
+You can read the code and search the web to get it right. You can't change anything here: no edits, no commands. If doing something would answer it, say what you'd do, and that they can ask for it in the thread.
+${guide ? `\n${guide}` : ''}`;
 
 // Answers cut off by a restart can't continue.
 for (const n of state.nodes)
@@ -92,8 +109,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   const disk = paths.length ? `\n\n[Attached ${paths.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${paths.map((f) => `- ${f}`).join('\n')}]` : '';
   const ask = aside.question || 'Look at what I attached and tell me what it shows, in relation to this.';
   const asked = node.prompt.replace(/\s+/g, ' ').trim();
-  const from = asked ? ` (from your answer to: "${asked.length > 200 ? asked.slice(0, 200) + '…' : asked}")` : '';
-  const text = `${context}SIDE QUESTION. Answer only this one, about the passage below. Don't go back over the rest of the conversation.\n\nSelected passage${from}:\n"""\n${aside.quote}\n"""${before}\n\nQuestion: ${ask}${disk}`;
+  const from = asked ? ` to "${asked.length > 200 ? asked.slice(0, 200) + '…' : asked}"` : '';
+  const text = `${context}About this part of your answer${from}:\n"""\n${aside.quote}\n"""${before}\n\n${ask}${disk}`;
   // With images the question goes in as one message holding them; without, as plain text. The
   // message stream stays open until the answer is done, as it does for a normal step.
   let release = () => {};
@@ -109,17 +126,17 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
       const q = query({
         prompt,
         options: {
-          model: MODEL,
           cwd: branch.cwd,
+          ...(MODEL || board.model ? { model: MODEL || board.model } : {}),
+          ...(board.effort && !MODEL ? { effort: board.effort } : {}),
           ...(resume ? { resume, forkSession: true } : {}),
           persistSession: false,
           tools: READ_ONLY,
           allowedTools: READ_ONLY,
-          maxTurns: 12,
+          maxTurns: 20,
           abortController: abort,
           includePartialMessages: true,
           systemPrompt: { type: 'preset', preset: 'claude_code', append: SYSTEM },
-          settingSources: [],
           hooks: safetyHooks,
           canUseTool: async (name, input) =>
             READ_ONLY.includes(name) && !check(name, input) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Side questions only read the code.' },
