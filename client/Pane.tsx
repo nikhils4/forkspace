@@ -875,7 +875,7 @@ export function AgentPane({
           )}
           {!live && tip.sessionId && (
             <button className="px-review" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Have a second agent try to break this work and report what it finds. Fills in the message; you send it.">
-              <Icon name="swords" size={12} /> Review
+              <Icon name="swords" size={12} /> Adversarial review
             </button>
           )}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}

@@ -4492,9 +4492,13 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-size: 12px;
   cursor: pointer;
 }
+.px-review svg {
+  color: var(--err);
+}
 .px-review:hover {
   color: var(--text);
-  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--err) 45%, var(--border-2));
+  background: color-mix(in srgb, var(--err) 10%, transparent);
 }
 .sa-explain {
   display: grid;

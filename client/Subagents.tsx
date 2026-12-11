@@ -88,7 +88,7 @@ export function SubagentsSheet({ board, onClose }: { board: Board; onClose: () =
           </span>
           <span className="sa-row-text">
             <b>adversary</b>
-            <span>Built in. Tries to break the work and reports what it finds. The Review button uses it. Read only.</span>
+            <span>Built in. Tries to break the work and reports what it finds. The Adversarial review button uses it. Read only.</span>
           </span>
         </div>
         {list.map((a, i) => (

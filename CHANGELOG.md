@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.115.0
+
+- **Review is now Adversarial review.** The button wears a red sign, so it's clear a second agent is out to break the work
+
 ## 0.114.0
 
 - **Tab titles fade only when they don't fit.** A title that fits shows in full, however short. A long one fades at the tab's end, the same place on every tab
