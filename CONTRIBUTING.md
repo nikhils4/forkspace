@@ -27,6 +27,18 @@ Run Forkspace against a throwaway folder while you work. Agents can edit files a
 - `shared/`: types shared by both.
 - `site/`: the website.
 
+## Motion
+
+Movement uses [Motion](https://motion.dev), through `client/motion.tsx`. Use its pieces so everything moves the same way:
+
+- `<Collapse open>` for anything that opens and shuts (folds, sections).
+- `<Pop show>` for small floating things (pop-ups, menus).
+- `useFlip(ref, key)` for lists. Give each item `data-flip="<id>"` and it slides to its new place when `key` changes. It works on plain elements, so native drag and drop keeps working.
+- `SPRING`, `SOFT` and `QUICK` for your own `motion.*` elements.
+- For something that can leave the page, wrap it in `<AnimatePresence>` and give it an `exit`.
+
+The system's "Reduce motion" setting is followed everywhere: things fade instead of moving.
+
 ## Releases
 
 Maintainers add a section to `CHANGELOG.md`, then run `npm run release -- <version>`.

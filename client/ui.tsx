@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './icons.tsx';
+import { QUICK, motion } from './motion.tsx';
 
 export function timeAgo(t?: number) {
   if (!t) return '';
@@ -27,8 +28,8 @@ export function Sheet({ title, onClose, children, wide }: { title?: ReactNode; o
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   return (
-    <div className="sheet-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
+    <motion.div className="sheet-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()} initial={false} exit={{ opacity: 0, transition: { duration: 0.16 } }}>
+      <motion.div className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" initial={false} exit={{ opacity: 0, scale: 0.97, y: 8, transition: QUICK }}>
         <div className="sheet-grip" />
         {title != null && (
           <div className="sheet-head">
@@ -39,8 +40,8 @@ export function Sheet({ title, onClose, children, wide }: { title?: ReactNode; o
           </div>
         )}
         <div className="sheet-body">{children}</div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 

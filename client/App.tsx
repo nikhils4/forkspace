@@ -20,6 +20,7 @@ import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
+import { AnimatePresence, QUICK, motion } from './motion.tsx';
 import { AgentPane } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
@@ -523,8 +524,10 @@ function Shell() {
   const sheets = (
     <>
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
+      <AnimatePresence>
       {sheet === 'new' && (
         <NewBoard
+          key="new"
           onClose={() => setSheet(null)}
           onCreated={(b) => {
             setBoardId(b.id);
@@ -536,10 +539,11 @@ function Shell() {
           }}
         />
       )}
-      {sheet === 'board' && board && <BoardSettings board={board} onClose={() => setSheet(null)} />}
-      {subFor && store.boards.find((b) => b.id === subFor) && <SubagentsSheet board={store.boards.find((b) => b.id === subFor)!} onClose={() => setSubFor(null)} />}
+      {sheet === 'board' && board && <BoardSettings key="board" board={board} onClose={() => setSheet(null)} />}
+      {subFor && store.boards.find((b) => b.id === subFor) && <SubagentsSheet key="subs" board={store.boards.find((b) => b.id === subFor)!} onClose={() => setSubFor(null)} />}
       {sheet === 'import' && board && (
         <ImportSessions
+          key="import"
           board={board}
           onClose={() => setSheet(null)}
           onDone={(head) => {
@@ -551,10 +555,11 @@ function Shell() {
         />
       )}
       {sheet === 'devices' && (
-        <Sheet title="Settings" onClose={() => setSheet(null)} wide>
+        <Sheet key="settings" title="Settings" onClose={() => setSheet(null)} wide>
           <Settings />
         </Sheet>
       )}
+      </AnimatePresence>
       <Toasts />
       <AskHost />
     </>
@@ -916,8 +921,16 @@ function Toasts() {
   const { toasts } = useStore();
   return (
     <div className="toasts" aria-live="polite">
+      <AnimatePresence initial={false}>
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.level} ${t.action ? 'has-action' : ''}`}>
+        <motion.div
+          key={t.id}
+          layout
+          className={`toast ${t.level} ${t.action ? 'has-action' : ''}`}
+          initial={{ opacity: 0, y: 14, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, x: 28, scale: 0.98, transition: QUICK }}
+        >
           {(t.level === 'ready' || t.level === 'needs') && <span className={`toast-dot ${t.level}`} />}
           <span className="toast-text">{t.text}</span>
           {t.action && (
@@ -931,8 +944,9 @@ function Toasts() {
               {t.action.label}
             </button>
           )}
-        </div>
+        </motion.div>
       ))}
+      </AnimatePresence>
     </div>
   );
 }

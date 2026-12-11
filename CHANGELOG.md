@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.102.0
+
+- **Smoother everywhere.** Forkspace now moves with [Motion](https://motion.dev). Tabs slide over when one opens, closes or is pinned. Agents slide into place in the left bar, and groups fold open and shut smoothly. To-do items slide when you add, tick or move them. Pop-ups, settings and notes in the corner ease out instead of vanishing. If your Mac is set to reduce motion, things fade instead of moving
+
 ## 0.101.0
 
 - **Switch approval mode from the bottom bar.** The bar always shows the project's mode (Ask me, Go mode and so on). Click it to switch, Go mode included. Full access asks you to confirm

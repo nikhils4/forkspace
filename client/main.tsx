@@ -2,6 +2,7 @@ import '@xyflow/react/dist/style.css';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { Boundary } from './Boundary.tsx';
+import { MotionRoot } from './motion.tsx';
 import { removeOldServiceWorker } from './pwa.ts';
 import { applyTheme } from './theme.ts';
 import { applyLook, loadCustomCss } from './look.ts';
@@ -19,6 +20,8 @@ removeOldServiceWorker();
 connect();
 createRoot(document.getElementById('root')!).render(
   <Boundary>
-    <App />
+    <MotionRoot>
+      <App />
+    </MotionRoot>
   </Boundary>,
 );

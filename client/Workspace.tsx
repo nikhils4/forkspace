@@ -13,6 +13,7 @@ import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
 import { MODES, ModePicker } from './BoardForms.tsx';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
+import { Pop, useFlip } from './motion.tsx';
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
 
@@ -207,6 +208,8 @@ export function TaskTabs({
   const history = threads.filter(isFinished).sort((a, b) => (b.root.discarded ?? b.root.kept?.at ?? b.at) - (a.root.discarded ?? a.root.kept?.at ?? a.at));
   const alerts = new Map(open.map((t) => [t.root.id, alertOf(t, ready, nodes)]));
   const strip = useRef<HTMLDivElement>(null);
+  // Tabs slide over when one opens, closes, moves or is pinned.
+  useFlip(strip, open.map((t) => t.root.id + (pinned(t) ? '*' : '')).join());
   const [edges, setEdges] = useState<{ left: string[]; right: string[] }>({ left: [], right: [] });
   const [histAt, setHistAt] = useState<{ x: number; bottom: number } | null>(null);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
@@ -393,6 +396,7 @@ export function TaskTabs({
             return (
               <div
                 key={t.root.id}
+                data-flip={t.root.id}
                 className={`tk ${on ? 'on' : ''} stage-${t.stage} ${isFinished(t) ? 'done' : ''} ${t.root.discarded ? 'discarded' : ''} ${tags.length ? 'tagged' : ''} ${pinned(t) ? 'pinned' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-r' : 'drop-l') : ''}`}
                 data-id={t.root.id}
                 data-alert={alert ?? undefined}
@@ -621,15 +625,14 @@ export function Dock({
   return (
     <footer className="dock">
       {menu && <ContextMenu x={menu.x} y={menu.y} above items={menu.items} onClose={() => setMenu(null)} />}
-      {modeAt &&
-        board &&
+      {board &&
         createPortal(
           <>
-            <div className="mode-pop-veil" onMouseDown={() => setModeAt(null)} />
-            <div className="mode-pop" style={{ left: modeAt.left, bottom: modeAt.bottom }} onKeyDown={(e) => e.key === 'Escape' && setModeAt(null)}>
+            {modeAt && <div className="mode-pop-veil" onMouseDown={() => setModeAt(null)} />}
+            <Pop show={!!modeAt} className="mode-pop" style={modeAt ? { left: modeAt.left, bottom: modeAt.bottom } : undefined} onKeyDown={(e) => e.key === 'Escape' && setModeAt(null)}>
               <div className="mode-pop-h">How much agents in {board.name} do without asking</div>
               <ModePicker value={board.permissionMode} onChange={(m) => pickMode(board, m)} />
-            </div>
+            </Pop>
           </>,
           document.body,
         )}

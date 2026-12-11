@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, Todo, TodoPriority, TodoStatus, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
+import { Collapse, useFlip } from './motion.tsx';
 import { printPage } from './native.ts';
 import { send, snapshotBoards, toast } from './store.ts';
 
@@ -199,6 +200,7 @@ function Row({
   return (
     <li
       data-id={t.id}
+      data-flip={t.id}
       className={`td-row s-${s} ${flash ? 'flash' : ''} ${drag.on ? 'dragging' : ''} ${over} ${menu ? 'menu-open' : ''}`}
       draggable={!editing}
       tabIndex={0}
@@ -335,11 +337,14 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   const remove = (id: string) => save(list.filter((x) => x.id !== id));
 
   const groupOf = (t: Todo): GroupKey => (statusOf(t) === 'done' ? 'p:done' : `p:${t.priority ?? 0}`);
+  const listBox = useRef<HTMLDivElement>(null);
   const groups: Group[] = [
     ...PRIORITIES.map((p) => ({ key: `p:${p}`, label: PRIORITY_LABEL[p], icon: <PriorityIcon p={p} />, items: [] as Todo[], set: { priority: p || undefined } as Partial<Todo> })),
     { key: 'p:done', label: 'Done', icon: <StatusIcon s="done" />, items: [], set: { status: 'done' } },
   ];
   for (const t of list) groups.find((g) => g.key === groupOf(t))?.items.push(t);
+  // Items slide to their new place when added, ticked off, re-prioritised or dragged.
+  useFlip(listBox, groups.map((g) => `${g.key}${shut.has(g.key) ? '-' : '+'}:${g.items.map((t) => t.id).join(',')}`).join('|'));
 
   /** Move one item to sit before or after another (or at the end of a group), taking that group's status or priority. */
   const place = (id: string, target: Drop) => {
@@ -418,7 +423,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
           />,
           document.body,
         )}
-      <div className="td-body">
+      <div className="td-body" ref={listBox}>
         <div className="td-add">
           <Icon name="plus" size={12} />
           <Grow
@@ -475,7 +480,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                     </button>
                   )}
                 </div>
-                {!isShut && (
+                <Collapse open={!isShut}>
                   <ul className="td-list">
                     {addTo === g.key && (
                       <li className="td-row td-adding">
@@ -486,7 +491,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                     {g.items.map(rowFor)}
                     {dragId && !g.items.length && <li className="td-dropzone">Drop here</li>}
                   </ul>
-                )}
+                </Collapse>
               </section>
             );
           })

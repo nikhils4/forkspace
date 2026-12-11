@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentGroup, Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -12,6 +12,7 @@ import { setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
+import { Collapse, useFlip } from './motion.tsx';
 
 // The left rail: your projects, then every agent across them, grouped by project. Click an agent
 // to read it, wherever it lives. Pages and settings sit at the bottom.
@@ -287,12 +288,16 @@ export function Sidebar({
   };
 
   // Projects with agents first, the current one at the top of those.
+  // Agents slide to their new place when they move group, start, finish or reorder.
+  const agentsBox = useRef<HTMLDivElement>(null);
+  const flipKey = [...byBoard.values()].flat().map((t) => `${t.root.id}:${t.root.group ?? ''}`).join() + '|' + boards.map((b) => (b.groups ?? []).map((g) => `${g.id}${g.closed ? '-' : '+'}`).join()).join();
+  useFlip(agentsBox, flipKey);
   const agentBoards = boards.filter((b) => byBoard.has(b.id) || b.groups?.length || editing?.boardId === b.id).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
 
   const agentRow = (t: AgentRow) => {
               const on = page === 'board' && t.root.id === currentRootId;
               return (
-                <div key={t.root.id} className="sb-agent-wrap">
+                <div key={t.root.id} className="sb-agent-wrap" data-flip={t.root.id}>
                 <button
                   className={`sb-agent ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
                   data-root={t.root.id}
@@ -438,7 +443,7 @@ export function Sidebar({
           <Icon name="plus" size={13} />
         </button>
       </div>
-      <div className="sb-agents">
+      <div className="sb-agents" ref={agentsBox}>
         {agentBoards.map((b) => {
           const mine = byBoard.get(b.id) ?? [];
           const groups = b.groups ?? [];
@@ -484,12 +489,12 @@ export function Sidebar({
                         </span>
                       </span>
                     </button>
-                    {open && (
+                    <Collapse open={open}>
                       <div className="sb-fold-body">
                         {list.map(agentRow)}
                         {!list.length && <div className="sb-fold-empty">Drag agents here</div>}
                       </div>
-                    )}
+                    </Collapse>
                   </div>
                 );
               })}
