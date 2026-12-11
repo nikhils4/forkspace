@@ -364,16 +364,27 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
 
   qRef = q as any;
   // Background sub-agents keep a run going after its first answer: the input stays open until
-  // every one of them has reported back and the agent has answered again.
+  // every one of them has reported back and the agent has answered again. Only sub-agents: a
+  // background shell (a dev server, a watcher) may never end, and must not keep the run, and its
+  // spinner, going forever.
   const background = new Set<string>();
+  const kinds = new Map<string, string>();
+  const isAgent = (id: string, type?: string) => (type ?? kinds.get(id)) === 'local_agent';
   try {
     for await (const msg of q) {
       handle(node, msg as any);
       const m = msg as any;
       if (m.type === 'system') {
-        if (m.subtype === 'task_started' && m.is_backgrounded === true) background.add(m.task_id);
-        if (m.subtype === 'task_updated' && m.patch?.is_backgrounded === true) background.add(m.task_id);
+        if (m.subtype === 'task_started' && m.task_type) kinds.set(m.task_id, m.task_type);
+        if (m.subtype === 'task_started' && m.is_backgrounded === true && isAgent(m.task_id, m.task_type)) background.add(m.task_id);
+        if (m.subtype === 'task_updated' && m.patch?.is_backgrounded === true && isAgent(m.task_id)) background.add(m.task_id);
         if (m.subtype === 'task_notification' || (m.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(m.patch?.status))) background.delete(m.task_id);
+        // The full list of live background work, when the CLI sends it: trust it over the
+        // start/end pairs, so one missed "finished" can't leave the run open.
+        if (m.subtype === 'background_tasks_changed' && Array.isArray(m.tasks)) {
+          background.clear();
+          for (const t of m.tasks) if (t.task_type === 'local_agent' && !t.ambient) background.add(t.task_id);
+        }
       }
       if (m.type === 'result') results++;
       if (m.type === 'result' && background.size === 0 && results >= need) release();

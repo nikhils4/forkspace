@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.119.0
+
+- **The spinner stops when the agent does.** An agent that started something in the background that never ends, like a dev server or a watcher, kept its run open, so the sidebar spun forever. Now only background sub-agents keep a run going, and Forkspace follows the live list of background work, so one missed "finished" can't leave it spinning
+
 ## 0.118.0
 
 - **The priority menu is never covered.** It used to open under the next section, so most choices were hidden. It now floats over everything, opening upward when there's no room below
