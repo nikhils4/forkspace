@@ -2879,3 +2879,25 @@
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
   cursor: pointer;
 }
+
+/* Approval mode, picked from the bottom bar. */
+.mode-pop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+.mode-pop {
+  position: fixed;
+  z-index: 81;
+  width: 330px;
+  padding: 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+}
+.mode-pop-h {
+  padding: 2px 4px 8px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}

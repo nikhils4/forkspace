@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { Board, CanvasNode, TurnNode } from '../shared/types.ts';
+import type { Board, CanvasNode, PermissionMode, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { TagBand, TagPicker, tagsOf } from './Tags.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -11,6 +11,7 @@ import { ask, timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
+import { MODES, ModePicker } from './BoardForms.tsx';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
@@ -606,10 +607,32 @@ export function Dock({
     const r = e.currentTarget.getBoundingClientRect();
     setMenu({ x: r.left, y: r.top - 6, items });
   };
+  // Switch the approval mode right from the bar.
+  const [modeAt, setModeAt] = useState<{ left: number; bottom: number } | null>(null);
+  const pickMode = (b: Board, m: PermissionMode) => {
+    setModeAt(null);
+    if (m === b.permissionMode) return;
+    if (m === 'bypassPermissions' && !confirm('Full access: agents never ask, even before risky steps. Use it only in throwaway folders. Turn it on?')) return;
+    send({ type: 'updateBoard', id: b.id, patch: { permissionMode: m } });
+    const x = MODES.find((y) => y.value === m)!;
+    toast(`${b.name}: ${x.label}. ${x.hint}.`);
+  };
   const agentItems = (): MenuItem[] => agents.map((t) => ({ label: rootOf(nodes, t.id)?.title || t.prompt, icon: (t.status === 'waiting' ? 'bell' : 'spark') as IconName, hint: t.status === 'waiting' ? 'Needs you' : 'Working', onClick: () => onAgent(t) }));
   return (
     <footer className="dock">
       {menu && <ContextMenu x={menu.x} y={menu.y} above items={menu.items} onClose={() => setMenu(null)} />}
+      {modeAt &&
+        board &&
+        createPortal(
+          <>
+            <div className="mode-pop-veil" onMouseDown={() => setModeAt(null)} />
+            <div className="mode-pop" style={{ left: modeAt.left, bottom: modeAt.bottom }} onKeyDown={(e) => e.key === 'Escape' && setModeAt(null)}>
+              <div className="mode-pop-h">How much agents in {board.name} do without asking</div>
+              <ModePicker value={board.permissionMode} onChange={(m) => pickMode(board, m)} />
+            </div>
+          </>,
+          document.body,
+        )}
       {sidebarHidden && (
         <button className="dock-btn" onClick={onShowSidebar} title="Show sidebar (⌘\)" aria-label="Show sidebar">
           <Icon name="sidebar" size={13} />
@@ -626,14 +649,16 @@ export function Dock({
           </span>
         </>
       )}
-      {board?.permissionMode === 'bypassPermissions' && (
-        <button className="dock-btn danger" onClick={onBoardSettings} title="Agents never ask before acting. Click to change">
-          <Icon name="shield" size={12} /> Full access
-        </button>
-      )}
-      {board?.permissionMode === 'go' && (
-        <button className="dock-btn go" onClick={onBoardSettings} title="Agents run everything themselves and stop only for production. Click to change">
-          <Icon name="spark" size={12} /> Go mode
+      {board && (
+        <button
+          className={`dock-btn mode ${board.permissionMode === 'go' ? 'go' : board.permissionMode === 'bypassPermissions' ? 'danger' : ''}`}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setModeAt(modeAt ? null : { left: r.left, bottom: innerHeight - r.top + 6 });
+          }}
+          title="How much agents in this project do without asking. Click to change"
+        >
+          <Icon name={board.permissionMode === 'go' ? 'spark' : 'shield'} size={12} /> {board.permissionMode === 'go' ? 'Go mode' : MODES.find((m) => m.value === board.permissionMode)?.label}
         </button>
       )}
       <span className="dock-dot">·</span>

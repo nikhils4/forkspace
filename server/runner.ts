@@ -8,7 +8,6 @@ import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
 import { archiveNote } from './threadnotes.ts';
-import { TRACK_TOOL, tasksNote, trackSoon, trackTool } from './tracker.ts';
 import { capture } from './shots.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
@@ -350,10 +349,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) + linesNote(node) + tasksNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
-      mcpServers: { forkspace: threadTools(node, tasksNote(node) ? [trackTool(node)] : []) },
-      allowedTools: [...THREAD_TOOLS, TRACK_TOOL],
+      mcpServers: { forkspace: threadTools(node) },
+      allowedTools: THREAD_TOOLS,
       hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode),
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -421,8 +420,6 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (!node.teamRole && ((node.status === 'done' && !goesOn) || node.status === 'error')) notifyFn(node, 'finished');
     // Every finished step counts for the thread's notes, stopped or failed ones too.
     activityFn(node, true);
-    // And for its tab's task card: tick off what it finished.
-    trackSoon(node);
     if (goesOn) runQueued(node).catch(() => {});
     else if (node.teamRole) afterTurn(node);
   }

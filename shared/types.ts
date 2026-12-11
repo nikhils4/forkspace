@@ -58,48 +58,6 @@ export interface Board {
   groups?: AgentGroup[];
   /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
   todos?: Todo[];
-  /** Claude reads each tab's chat and keeps its task card in the to-do panel (unset: on). */
-  track?: boolean;
-}
-
-/** A sub-step of a task on a tab's card. */
-export interface TrackStep {
-  text: string;
-  done?: boolean;
-  /** You ticked or unticked it: left as you set it. */
-  held?: boolean;
-}
-
-/** One task on a tab's card: posted by the agent as it works, read from the chat by Claude, or added by you. */
-export interface TrackTask {
-  id: string;
-  text: string;
-  by: 'agent' | 'claude' | 'you';
-  steps?: TrackStep[];
-  /** You said yes (yours are yes from the start). Until then it's a suggestion. */
-  approved?: boolean;
-  /** You said no. Kept, hidden, so it isn't suggested again. */
-  dismissed?: boolean;
-  done?: boolean;
-  /** Why it counts as done, in a few words. */
-  why?: string;
-  /** The step that finished it. */
-  stepId?: string;
-  /** You ticked or unticked it yourself: Claude leaves it alone after that. */
-  held?: boolean;
-  at: number;
-  doneAt?: number;
-}
-
-/** A tab's task card. Lives on the thread's first step. */
-export interface Tracker {
-  tasks: TrackTask[];
-  /** Claude is reading the chat now. */
-  busy?: boolean;
-  /** Last read, and the steps it had seen (finished ones). */
-  at?: number;
-  seen?: string[];
-  error?: string;
 }
 
 export interface Todo {
@@ -586,8 +544,6 @@ export interface TurnNode {
   named?: boolean;
   /** Your own sticky note on the task. Only you write it; the agent never sees it. */
   memo?: string;
-  /** On a thread's first step: its task card in the to-do panel. */
-  track?: Tracker;
   id: string;
   boardId: string;
   parentId: string | null;
@@ -670,7 +626,7 @@ export type ClientMsg =
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'groups' | 'challenge' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos' | 'track'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'groups' | 'challenge' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -693,7 +649,6 @@ export type ClientMsg =
   | { type: 'macAppInstall'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }
   | { type: 'serviceDisable'; reqId: string }
-  | { type: 'track'; rootId: string; op: 'approve' | 'dismiss' | 'toggle' | 'toggleStep' | 'remove' | 'add' | 'approveAll' | 'read' | 'clearDone'; taskId?: string; text?: string; step?: number }
   | { type: 'deleteBoard'; id: string }
   /** Start fresh: remove every step, note and worktree but keep the board and its settings. */
   | { type: 'clearBoard'; id: string }

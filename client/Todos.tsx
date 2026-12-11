@@ -4,7 +4,6 @@ import type { Board, Todo, TodoPriority, TodoStatus, TurnNode } from '../shared/
 import { Icon } from './icons.tsx';
 import { printPage } from './native.ts';
 import { send, snapshotBoards, toast } from './store.ts';
-import { suggestionsOf, TabTasks, useOpenTabs } from './TabTasks.tsx';
 
 // The to-do panel, beside the threads. Two views: your own list, grouped by priority (new items
 // land at the top, to sort), and Tabs: a card per open tab with the tasks Claude read from its
@@ -35,7 +34,6 @@ export const openTodos = (list: Todo[] = []) => list.filter((t) => statusOf(t) !
 const PRIORITIES: (TodoPriority | 0)[] = [0, 1, 2, 3, 4];
 const PRIORITY_LABEL = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
-type View = 'list' | 'tabs';
 
 /** Plain text from one markdown line: no emphasis, code ticks or link targets. */
 const plain = (s: string) =>
@@ -272,14 +270,10 @@ function Row({
   );
 }
 
-export function TodoPanel({ board, currentRootId = null, onOpen, onClose }: { board: Board; currentRootId?: string | null; onOpen?: (t: TurnNode) => void; onClose?: () => void }) {
+export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => void }) {
   // Changes show at once here; the server's copy wins when it comes back.
   const [list, setList] = useState<Todo[]>(board.todos ?? []);
   useEffect(() => setList(board.todos ?? []), [board.id, board.todos]);
-  const [view, setViewRaw] = useState<View>(() => (ls.get('forkspace:todo-view') === 'list' ? 'list' : 'tabs'));
-  const setView = (v: View) => (setViewRaw(v), ls.set('forkspace:todo-view', v));
-  const tabs = useOpenTabs(board, currentRootId);
-  const waiting = board.track === false ? 0 : tabs.reduce((n, t) => n + suggestionsOf(t.root).length, 0);
   const [shut, setShutRaw] = useState<Set<GroupKey>>(() => new Set(JSON.parse(ls.get('forkspace:todo-shut') ?? '["p:done"]')));
   const toggle = (k: GroupKey) => {
     const n = new Set(shut);
@@ -402,19 +396,11 @@ export function TodoPanel({ board, currentRootId = null, onOpen, onClose }: { bo
   );
 
   return (
-    <aside className={`td v-${view}`} aria-label="To-do">
+    <aside className="td v-list" aria-label="To-do">
       <header className="lp-head td-head">
         <Icon name="list" size={14} />
         <b className="td-title">To-do</b>
         <span className="spacer" />
-        <div className="td-view" role="tablist" aria-label="Show">
-          {(['tabs', 'list'] as View[]).map((v) => (
-            <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} title={v === 'tabs' ? 'A card per open tab, with the tasks from its chat' : 'Your own list, by priority'}>
-              {v === 'tabs' ? 'Tabs' : 'My list'}
-              {v === 'tabs' && waiting > 0 && <span className="td-badge" aria-label={`${waiting} suggested`}>{waiting}</span>}
-            </button>
-          ))}
-        </div>
         <button className="px-btn" onClick={() => setPrinting(true)} title="Print the list, or save it as a PDF" aria-label="Print the to-do list">
           <Icon name="printer" size={13} />
         </button>
@@ -429,21 +415,9 @@ export function TodoPanel({ board, currentRootId = null, onOpen, onClose }: { bo
           <TodoSheet
             name={board.name}
             groups={groups.filter((g) => !g.key.endsWith('done') && g.items.length)}
-            tabs={
-              board.track === false
-                ? []
-                : tabs
-                    .map((t) => ({ title: t.title.length > 70 ? `${t.title.slice(0, 70).trim()}…` : t.title, items: (t.root.track?.tasks ?? []).filter((x) => x.approved && !x.dismissed && !x.done).map((x) => x.text) }))
-                    .filter((t) => t.items.length)
-            }
           />,
           document.body,
         )}
-      {view === 'tabs' ? (
-        <div className="td-body">
-          <TabTasks board={board} currentRootId={currentRootId} onOpen={(t) => onOpen?.(t)} />
-        </div>
-      ) : (
       <div className="td-body">
         <div className="td-add">
           <Icon name="plus" size={12} />
@@ -518,7 +492,6 @@ export function TodoPanel({ board, currentRootId = null, onOpen, onClose }: { bo
           })
         )}
       </div>
-      )}
     </aside>
   );
 }
@@ -543,9 +516,9 @@ function GroupAdd({ onAdd, onDone }: { onAdd: (v: string) => boolean; onDone: ()
 }
 
 /** The list on paper: a box to tick on every open item, grouped as on screen, and room for notes. */
-function TodoSheet({ name, groups, tabs }: { name: string; groups: Group[]; tabs: { title: string; items: string[] }[] }) {
+function TodoSheet({ name, groups }: { name: string; groups: Group[] }) {
   const day = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const total = groups.reduce((n, g) => n + g.items.length, 0) + tabs.reduce((n, t) => n + t.items.length, 0);
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
   return (
     <div className="tdp">
       <header className="tdp-head">
@@ -570,21 +543,6 @@ function TodoSheet({ name, groups, tabs }: { name: string; groups: Group[]; tabs
               <li key={t.id}>
                 <span className="tdp-box" />
                 <span className="tdp-text">{t.text}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {tabs.map((t, i) => (
-        <section key={i} className="tdp-group">
-          <h2>
-            {t.title} <span>{t.items.length}</span>
-          </h2>
-          <ul>
-            {t.items.map((x, j) => (
-              <li key={j}>
-                <span className="tdp-box" />
-                <span className="tdp-text">{x}</span>
               </li>
             ))}
           </ul>

@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.101.0
+
+- **Switch approval mode from the bottom bar.** The bar always shows the project's mode (Ask me, Go mode and so on). Click it to switch, Go mode included. Full access asks you to confirm
+- **To-do is just your list.** The Tabs view is gone, and agents no longer fill in task cards from each chat
+
 ## 0.100.0
 
 - **Agents can set up Forkspace for you.** Ask an agent to add folders as projects, rename a project or change its model, and it does it straight away. New projects show in your left bar at once. No access keys, no questions. Agents can't change a project's approval mode: that stays yours
