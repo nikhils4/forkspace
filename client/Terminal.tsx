@@ -7,6 +7,7 @@ import { Icon } from './icons.tsx';
 import { markRefused, markRunning, settleTag } from './RunBox.tsx';
 import { onTerminal, request, send, toast, useStore } from './store.ts';
 import { taskName } from './status.ts';
+import { copyOnSelect, writeClipboard } from './termCopy.ts';
 import { isTurn, pathTo } from './tree.ts';
 import { useResolvedTheme, useTheme } from './theme.ts';
 
@@ -115,6 +116,21 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
     });
     const input = t.onData((data) => send({ type: 'termInput', id: info.id, data }));
     const resize = t.onResize(({ cols, rows }) => send({ type: 'termResize', id: info.id, cols, rows }));
+    // Copy on select: when a mouse selection ends, it goes on the clipboard.
+    const el = host.current!;
+    const copySel = () =>
+      setTimeout(() => {
+        const text = t.getSelection();
+        if (!copyOnSelect() || !t.hasSelection() || !text.trim()) return;
+        void writeClipboard(text).then((ok) => {
+          if (!ok) return toast('Could not copy', 'error');
+          const lines = text.split('\n').length;
+          const first = text.trim().split('\n')[0];
+          toast(lines > 1 ? `Copied ${lines} lines` : `Copied “${first.length > 40 ? first.slice(0, 40) + '…' : first}”`);
+        });
+        t.focus();
+      });
+    el.addEventListener('mouseup', copySel);
     const ro = new ResizeObserver(() => {
       if (!host.current?.offsetParent) return;
       try {
@@ -124,6 +140,7 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
     ro.observe(host.current!);
     return () => {
       off();
+      el.removeEventListener('mouseup', copySel);
       blocks.dispose();
       input.dispose();
       resize.dispose();

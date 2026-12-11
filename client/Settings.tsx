@@ -13,6 +13,7 @@ import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
 import { inMacApp } from './native.ts';
+import { setCopyOnSelect, useCopyOnSelect } from './termCopy.ts';
 
 interface MacAppStatus {
   supported: boolean;
@@ -238,6 +239,24 @@ function SoundSection() {
   );
 }
 
+function TerminalSection() {
+  const on = useCopyOnSelect();
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="terminal" size={16} /> Terminal
+      </h3>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Copy when you select</b>
+          <span>Select text in the terminal and it's copied. A note shows in the corner.</span>
+        </div>
+        <Switch on={on} onChange={setCopyOnSelect} />
+      </div>
+    </section>
+  );
+}
+
 /** Your own stylesheet, and how to have an agent change the look for you. */
 function CustomCssSection() {
   const { home, customCss } = useStore();
@@ -437,6 +456,7 @@ export function Settings() {
               <MacApp />
             )}
           </section>
+          <TerminalSection />
           <AlwaysOn />
           <Dictation />
         </>
