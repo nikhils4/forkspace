@@ -143,7 +143,7 @@ const pending = new Map<string, { payload: Payload; at: number }>();
 // An export file is untrusted input: ids end up in folder names and git refs, so only plain ids pass.
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const SESSION = /^[A-Za-z0-9-]{1,64}$/;
-const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'bypassPermissions']);
+const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'go', 'bypassPermissions']);
 const finite = (p: any) => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
 
 function validate(p: Payload) {
@@ -207,7 +207,7 @@ export function readImport(buf: Buffer): ImportPlan {
         steps: payload.nodes.filter((n) => n.boardId === b.id && n.kind === 'turn').length,
         notes: payload.nodes.filter((n) => n.boardId === b.id && n.kind === 'note').length,
         code: payload.bundles.some((x) => x.boardId === b.id),
-        fullAccess: b.permissionMode === 'bypassPermissions',
+        fullAccess: b.permissionMode === 'bypassPermissions' || b.permissionMode === 'go',
       };
     }),
   };
@@ -245,8 +245,9 @@ export async function applyImport(id: string, folders: Record<string, string>): 
     const notes: string[] = [];
     const root = await g.repoRoot(cwd);
     // Only known fields. Full access never comes from a file: you turn that on yourself, here.
-    const mode = MODES.has(old.permissionMode) && old.permissionMode !== 'bypassPermissions' ? old.permissionMode : 'default';
-    if (old.permissionMode === 'bypassPermissions') notes.push('Full access was switched to Ask me. Turn it back on in board settings if you want it.');
+    const wide = old.permissionMode === 'bypassPermissions' || old.permissionMode === 'go';
+    const mode = MODES.has(old.permissionMode) && !wide ? old.permissionMode : 'default';
+    if (wide) notes.push(`${old.permissionMode === 'go' ? 'Go mode' : 'Full access'} was switched to Ask me. Turn it back on in board settings if you want it.`);
     const board: Board = {
       id: old.id,
       name: String(old.name).slice(0, 80),

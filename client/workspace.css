@@ -90,8 +90,11 @@
 .dock .update-pill {
   color: var(--accent);
 }
-.dock-btn.danger {
+.dock .dock-btn.danger {
   color: var(--err);
+}
+.dock .dock-btn.go {
+  color: var(--accent);
 }
 .dock-board b {
   font-weight: 600;

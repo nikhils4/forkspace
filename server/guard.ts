@@ -17,6 +17,27 @@ export const SAFETY_RULES = `
 - Forkspace enforces these rules: refused or paused commands are not a bug. Don't try to work around them (aliases, scripts, other tools); give the user the command instead.
 `.trim();
 
+// Go mode: agents do the whole job themselves (commands, commits, pull requests) and stop only
+// where production could be touched: cloud accounts, databases off this machine, migrations,
+// production secrets, and pushes (a push can deploy).
+export const GO_RULES = `
+# Forkspace safety rules (Go mode, set by the user)
+
+- You are in Go mode. Do the whole job yourself. Never hand the user a command to run: run it. Never stop to ask a question or wait for a reply: pick the sensible choice, say in one short line what you picked, and keep going.
+- Before each command or change, say in one short line what you are running and why (for example "Running the tests", "Installing the date library"). Keep it plain.
+- You may commit on your own. Commit when a piece of work is done, with a message that follows the repo's style. You may open pull requests and post on them.
+- Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine, schema migrations, and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
+- Pushing pauses for a yes too, because a push can deploy. Merging pull requests, releases and repo settings pause as well.
+- Local databases, local servers, installs, tests and builds are fine: just run them.
+- Earlier messages in this thread may have followed stricter rules (no commits, hand commands to the user). Those no longer apply: Go mode is on now.
+- Forkspace enforces these rules: paused commands are not a bug. Don't try to work around them.
+`.trim();
+
+export const isGo = (mode?: string) => mode === 'go';
+/** What the SDK gets: Go runs like full access, with Forkspace's production checks on top. */
+export const sdkMode = <M extends string>(mode: M) => (mode === 'go' ? 'bypassPermissions' : mode) as Exclude<M, 'go'>;
+export const rulesFor = (mode?: string) => (isGo(mode) ? GO_RULES : SAFETY_RULES);
+
 type Verdict = { decision: 'deny' | 'ask'; reason: string } | null;
 
 // This machine, or the usual names of a local docker-compose database.
@@ -40,7 +61,7 @@ function commands(line: string): string[][] {
 const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes']);
 const prog = (w: string) => w.replace(/^.*\//, '').replace(/^["']|["']$/g, '');
 
-function checkBash(line: string): Verdict {
+function checkBash(line: string, go = false): Verdict {
   const text = line.toLowerCase();
   for (const words of commands(line)) {
     const p = prog(words[0]);
@@ -50,14 +71,21 @@ function checkBash(line: string): Verdict {
       let i = 0;
       while (i < rest.length && rest[i].startsWith('-')) i += rest[i] === '-c' || rest[i] === '-C' ? 2 : 1;
       const sub = rest[i];
-      if (sub === 'push') return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead.' };
-      if (sub === 'commit') return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
+      if (sub === 'push')
+        return go
+          ? { decision: 'ask', reason: 'Go mode: a push can deploy to production. Push this?' }
+          : { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead.' };
+      if (sub === 'commit' && !go) return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
       if (sub === 'remote' && /\b(add|set-url)\b/.test(rest.join(' '))) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
     }
     if (p === 'gh') {
       const sub = rest.slice(0, 2).join(' ');
       // Talking on a pull request (a comment, a review reply) is the user's to allow each time.
       // Changing GitHub itself (merging, closing, releases, repo settings) stays refused.
+      if (go && /^pr (create|ready|edit|comment|review)/.test(sub)) continue;
+      if (go && /^(pr (merge|close|reopen)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
+        return { decision: 'ask', reason: 'Go mode: this changes GitHub in a way that can reach production. Allow it?' };
+      if (go && rest[0] === 'api' && /(-x|--method)\s*(post|put|patch|delete)/.test(text) && /\/(comments|replies|reviews|pulls)\b|graphql/.test(text) && !/(-x|--method)\s*delete/.test(text)) continue;
       if (/^pr (comment|review)/.test(sub)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
       if (/^(pr (create|merge|ready|close|reopen|edit)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
         return { decision: 'deny', reason: 'Safety rule: agents never push or change GitHub. Give the user the exact gh command to run instead.' };
@@ -99,8 +127,8 @@ function checkPath(p: string): Verdict {
 // Tools from connected services (MCP) that reach clouds or databases.
 const RISKY_MCP = /aws|amazon|bedrock|cloudformation|planetscale|supabase|neon|postgres|mysql|mongo|database|\bdb\b|redis|cloudflare|vercel|netlify|heroku|render|railway|gcp|google_cloud|azure|terraform|kubernetes|k8s|stripe/i;
 
-export function check(toolName: string, input: any): Verdict {
-  if (toolName === 'Bash') return checkBash(String(input?.command ?? ''));
+export function check(toolName: string, input: any, go = false): Verdict {
+  if (toolName === 'Bash') return checkBash(String(input?.command ?? ''), go);
   if (['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) return checkPath(String(input?.file_path ?? input?.notebook_path ?? ''));
   if (toolName === 'Grep' || toolName === 'Glob') return checkPath(String(input?.path ?? ''));
   if (toolName.startsWith('mcp__') && RISKY_MCP.test(toolName)) return { decision: 'ask', reason: `Safety rule: this uses a connected cloud or database service (${toolName.split('__')[1]}). Allow it this time?` };
@@ -108,14 +136,14 @@ export function check(toolName: string, input: any): Verdict {
 }
 
 /** The hook Forkspace attaches to every agent: runs before every tool, in every approval mode. */
-export const safetyHooks: Partial<Record<'PreToolUse', HookCallbackMatcher[]>> = {
+export const hooksFor = (mode?: string): Partial<Record<'PreToolUse', HookCallbackMatcher[]>> => ({
   PreToolUse: [
     {
       hooks: [
         async (input: any): Promise<HookJSONOutput> => {
           let v: Verdict;
           try {
-            v = check(input.tool_name, input.tool_input);
+            v = check(input.tool_name, input.tool_input, isGo(mode));
           } catch {
             // If the check itself breaks, ask rather than let it through.
             v = { decision: 'ask', reason: 'Safety check could not read this command. Allow it?' };
@@ -126,4 +154,6 @@ export const safetyHooks: Partial<Record<'PreToolUse', HookCallbackMatcher[]>> =
       ],
     },
   ],
-};
+});
+
+export const safetyHooks = hooksFor();

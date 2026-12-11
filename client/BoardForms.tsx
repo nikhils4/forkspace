@@ -10,6 +10,7 @@ export const MODES: { value: PermissionMode; label: string; hint: string }[] = [
   { value: 'acceptEdits', label: 'Accept edits', hint: 'File edits run on their own, commands ask' },
   { value: 'auto', label: 'Auto', hint: 'Safe steps run, unsure ones ask' },
   { value: 'plan', label: 'Plan only', hint: 'Reads and plans, changes nothing' },
+  { value: 'go', label: 'Go', hint: 'Runs everything and commits. Stops only for production' },
   { value: 'bypassPermissions', label: 'Full access', hint: 'Never asks. Throwaway folders only' },
 ];
 

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.97.0
+
+- **Go mode.** A new approval mode in board settings. Agents do the whole job themselves: they run commands instead of handing them to you, commit, open pull requests, and never stop to ask a question. Each step says in one line what it is running. They still stop for your yes before anything that can reach production: AWS and other cloud accounts, databases not on this machine, migrations, production secrets, and pushes. The bottom bar shows Go mode while it is on
+
 ## 0.96.1
 
 - **Know a pinned tab before you click it.** Hover a pinned tab and its name and state show under it straight away. Hover any tab and its agent lights up in the left bar (or its group, if folded shut)

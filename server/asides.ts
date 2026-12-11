@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Aside, Attachment, NoteNode, PendingPermission, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
-import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
+import { check, hooksFor, isGo, rulesFor, sdkMode } from './guard.ts';
 import { AGENTS, FORKSPACE_NOTES, customAgents, emitNode, plugins, touch } from './runner.ts';
 import { explainCommand } from './tutor.ts';
 import { ensureSessionAt } from './sessions.ts';
@@ -157,7 +157,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   // Same as the thread: anything your permission mode doesn't allow asks you, here in the side window.
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
-      const safety = check(toolName, input)?.reason;
+      const safety = check(toolName, input, isGo(board.permissionMode))?.reason;
       const p: Waiting = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       w.queue.push(p);
       if (safety)
@@ -247,8 +247,9 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(board.effort && !MODEL ? { effort: board.effort } : {}),
           ...(resume ? { resume, forkSession: true } : {}),
           persistSession: false,
-          permissionMode: board.permissionMode,
-          allowDangerouslySkipPermissions: board.permissionMode === 'bypassPermissions',
+          permissionMode: sdkMode(board.permissionMode),
+          allowDangerouslySkipPermissions: sdkMode(board.permissionMode) === 'bypassPermissions',
+          ...(isGo(board.permissionMode) ? { disallowedTools: ['AskUserQuestion'] } : {}),
           allowedTools: [...THREAD_TOOLS, SAVE_NOTE],
           mcpServers: { forkspace: sideTools(node) },
           plugins,
@@ -256,8 +257,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
           abortController: abort,
           includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: SAFETY_RULES + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
-          hooks: safetyHooks,
+          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
+          hooks: hooksFor(board.permissionMode),
           canUseTool,
         },
       });

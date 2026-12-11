@@ -418,7 +418,7 @@ wss.on('connection', (ws) => {
   });
 });
 
-const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'bypassPermissions']);
+const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'go', 'bypassPermissions']);
 
 /** Positions come from clients; never let a bad one into the saved state. */
 const goodPos = (p: any): p is { x: number; y: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -443,7 +443,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         repoRoot: root ?? undefined,
         relPath: root ? path.relative(root, cwd) : undefined,
         isolation,
-        permissionMode: msg.permissionMode,
+        permissionMode: MODES.has(msg.permissionMode) ? msg.permissionMode : 'default',
         learn: { on: true, level: 'growing' },
         createdAt: Date.now(),
         links: [],

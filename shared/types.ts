@@ -1,6 +1,6 @@
 // Types shared by the server and the canvas client.
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'bypassPermissions';
+export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'go' | 'bypassPermissions';
 
 export type Isolation = 'worktree' | 'none';
 

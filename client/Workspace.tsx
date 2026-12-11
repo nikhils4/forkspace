@@ -631,6 +631,11 @@ export function Dock({
           <Icon name="shield" size={12} /> Full access
         </button>
       )}
+      {board?.permissionMode === 'go' && (
+        <button className="dock-btn go" onClick={onBoardSettings} title="Agents run everything themselves and stop only for production. Click to change">
+          <Icon name="spark" size={12} /> Go mode
+        </button>
+      )}
       <span className="dock-dot">·</span>
       <DockStates onPick={onPick} />
       <span className="spacer" />
