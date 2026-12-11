@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, Todo, TodoPriority, TodoStatus } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { Collapse, SPRING, animate, useFlip } from './motion.tsx';
+import { AnimatePresence, Collapse, SPRING, SOFT, animate, motion, useFlip } from './motion.tsx';
 import { printPage } from './native.ts';
 import { send, snapshotBoards, toast } from './store.ts';
 
@@ -97,14 +97,17 @@ type GroupKey = string; // 'p:2' or 'p:done'
 type Group = { key: GroupKey; label: string; icon: React.ReactNode; items: Todo[]; set: Partial<Todo> };
 
 /** Open (a ring) or done (a filled check). Older items marked in progress or backlog count as open. */
-function StatusIcon({ s }: { s: TodoStatus }) {
+function StatusIcon({ s, fresh = false }: { s: TodoStatus; fresh?: boolean }) {
+  // Ticked just now: the dot fills with a little bounce, then the check draws itself.
+  const grow = fresh ? { initial: { scale: 0.2 }, animate: { scale: 1 }, transition: { type: 'spring' as const, stiffness: 700, damping: 18 } } : {};
+  const draw = fresh ? { initial: { pathLength: 0 }, animate: { pathLength: 1 }, transition: { delay: 0.1, duration: 0.22, ease: 'easeOut' as const } } : {};
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" className={`td-st st-${s === 'done' ? 'done' : 'todo'}`} aria-hidden>
       {s !== 'done' && <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />}
       {s === 'done' && (
         <>
-          <circle cx="7" cy="7" r="6.25" fill="currentColor" />
-          <path d="M4.4 7.1l1.8 1.8 3.5-3.6" fill="none" stroke="var(--surface)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <motion.circle cx="7" cy="7" r="6.25" fill="currentColor" style={{ transformOrigin: '7px 7px' }} {...grow} />
+          <motion.path d="M4.4 7.1l1.8 1.8 3.5-3.6" fill="none" stroke="var(--surface)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" {...draw} />
         </>
       )}
     </svg>
@@ -190,17 +193,27 @@ function Row({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(t.text);
   const [menu, setMenu] = useState<null | 'priority'>(null);
-  const s = statusOf(t);
+  // Ticking it off plays out before it leaves: check, strike through, then it slides into Done.
+  const [closing, setClosing] = useState(false);
+  const s = closing ? 'done' : statusOf(t);
   const p = t.priority ?? 0;
+  const tick = () => {
+    if (closing) return;
+    if (statusOf(t) === 'done') return change({ status: 'todo' });
+    setClosing(true);
+    setTimeout(() => change({ status: 'done' }), 560);
+  };
   const finish = () => {
     setEditing(false);
     if (draft.trim() !== t.text) draft.trim() ? change({ text: draft.trim() }) : remove();
   };
   return (
-    <li
+    <motion.li
       data-id={t.id}
       data-flip={t.id}
-      className={`td-row s-${s} ${flash ? 'flash' : ''} ${drag.on ? 'lifted' : ''} ${menu ? 'menu-open' : ''}`}
+      initial={false}
+      exit={{ opacity: 0, x: 28, height: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, transition: { opacity: { duration: 0.16 }, x: { duration: 0.22, ease: [0.4, 0, 1, 1] }, default: { ...SOFT, delay: 0.06 } } }}
+      className={`td-row s-${s} ${closing ? 'closing' : ''} ${flash ? 'flash' : ''} ${drag.on ? 'lifted' : ''} ${menu ? 'menu-open' : ''}`}
       tabIndex={0}
       onPointerDown={(e) => !editing && drag.down(e)}
       onKeyDown={(e) => {
@@ -208,7 +221,7 @@ function Row({
         if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) move(e.key === 'ArrowUp' ? -1 : 1);
         else if (e.key === 'Enter') (setDraft(t.text), setEditing(true));
         else if (e.key === 'Backspace' || e.key === 'Delete') remove();
-        else if (e.key === ' ' || e.key === 'x') change({ status: s === 'done' ? 'todo' : 'done' });
+        else if (e.key === ' ' || e.key === 'x') tick();
         else if (/^[0-4]$/.test(e.key)) change({ priority: Number(e.key) ? (Number(e.key) as TodoPriority) : undefined });
         else return;
         // The row's own keys: keep them from the app's shortcuts.
@@ -220,8 +233,8 @@ function Row({
         <Icon name="more" size={11} />
       </span>
       <span className="td-anchor left">
-        <button className="td-sbtn" onClick={() => change({ status: s === 'done' ? 'todo' : 'done' })} aria-pressed={s === 'done'} aria-label={s === 'done' ? 'Mark not done' : 'Mark done'} title={s === 'done' ? 'Mark not done' : 'Mark done'}>
-          <StatusIcon s={s} />
+        <button className="td-sbtn" onClick={tick} aria-pressed={s === 'done'} aria-label={s === 'done' ? 'Mark not done' : 'Mark done'} title={s === 'done' ? 'Mark not done' : 'Mark done'}>
+          <StatusIcon s={s} fresh={closing} />
         </button>
       </span>
       {editing ? (
@@ -259,7 +272,7 @@ function Row({
       <button className="td-del" onClick={remove} aria-label="Delete" title="Delete">
         <Icon name="x" size={11} />
       </button>
-    </li>
+    </motion.li>
   );
 }
 
@@ -467,6 +480,9 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     addEventListener('keydown', esc, true);
   };
 
+  // Counts only bump once the panel is open, not as it first appears.
+  const settled = useRef(false);
+  useEffect(() => void (settled.current = true), []);
   const rowFor = (t: Todo) => (
     <Row
       key={t.id}
@@ -533,7 +549,10 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                     <Icon name={isShut ? 'chevronRight' : 'chevronDown'} size={11} />
                     {g.icon}
                     <span>{g.label}</span>
-                    <span className="td-gn">{g.items.length}</span>
+                    {/* The count ticks over with a little bump, so you see where the item went. */}
+                    <motion.span key={g.items.length} className="td-gn" initial={settled.current ? { scale: 1.6, opacity: 0.4 } : false} animate={{ scale: 1, opacity: 1 }} transition={SPRING}>
+                      {g.items.length}
+                    </motion.span>
                   </button>
                   <span className="td-gline" />
                   {g.key.endsWith('done') && g.items.length > 0 && !isShut && (
@@ -555,7 +574,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                         <GroupAdd onDone={() => setAddTo(null)} onAdd={(v) => add(v, g.set)} />
                       </li>
                     )}
-                    {g.items.map(rowFor)}
+                    <AnimatePresence initial={false}>{g.items.map(rowFor)}</AnimatePresence>
                     {/* Kept while the item you're holding is the only thing in it, so the page doesn't shift under you. */}
                     {dragId && !g.items.some((x) => x.id !== dragId) && <li className="td-dropzone" data-group={g.key}>Drop here</li>}
                   </ul>

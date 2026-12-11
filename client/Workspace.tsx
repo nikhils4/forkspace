@@ -12,7 +12,7 @@ import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
 import { MODES, ModePicker } from './BoardForms.tsx';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
-import { Pop, useFlip } from './motion.tsx';
+import { motion, Pop, SPRING, useFlip } from './motion.tsx';
 
 // Chrome's tab group colours, given to the left bar's groups in order.
 
@@ -453,6 +453,8 @@ export function TaskTabs({
                 onMouseLeave={() => peekAt(null)}
                 onMouseDown={() => setPeek(null)}
               >
+                {/* The open tab's surface glides to whichever tab you open. */}
+                {on && <motion.span layoutId={`tk-surface-${board.id}`} className="tk-surface" transition={SPRING} aria-hidden />}
                 <button
                   className="tk-main"
                   role="tab"

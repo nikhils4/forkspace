@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.110.0
+
+- **Ticking a to-do plays out.** The circle fills with a little bounce, the check draws itself, a line strikes through the words, then the row slides away into Done and the Done count ticks up
+- **The open tab glides.** Switch tabs and the open tab's surface slides over to the new one
+- **Even tab bar.** Pinned tabs are identical squares with their state as a badge in the corner, so the space after them never changes. On other tabs the state dot sits in one fixed spot on the right
+- **Pinned agents, redone.** In the left bar they're small cards: the name, then its state or age and the lines it changed. Needs you gets an amber edge and a soft pulse. Unpin from the corner
+- **State labels pop in** when an agent becomes Ready or needs you
+
 ## 0.109.0
 
 - **Tabs and page are one piece.** The open tab joins the page under it, like a browser or an editor. Panes and side panels sit in one surface, split by thin lines

@@ -4829,3 +4829,224 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-size: 11px;
   text-align: center;
 }
+
+/* Ticking a to-do: a line strikes through the text, left to right, as the check draws. */
+.td-row.closing .td-text {
+  color: var(--text-3);
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0 1.5px;
+  animation: td-strike 0.32s 0.08s cubic-bezier(0.3, 0.7, 0.4, 1) forwards;
+  transition: color 0.3s;
+}
+@keyframes td-strike {
+  to {
+    background-size: 100% 1.5px;
+  }
+}
+.td-row.closing {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .td-row.closing .td-text {
+    animation: none;
+    text-decoration: line-through;
+  }
+}
+
+/* =========================================================
+   Tab bar, tidied: one rhythm for every tab whatever its state.
+   ========================================================= */
+/* The open tab's surface is its own layer, so it can glide from tab to tab. */
+.tk-surface {
+  display: none;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.on {
+  background-color: transparent;
+  box-shadow: none;
+}
+:root:not([data-theme='terminal']) .ws .tk-surface {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--surface);
+  box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border), inset 0 1px 0 var(--border);
+  pointer-events: none;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk > :not(.tk-surface) {
+  position: relative;
+  z-index: 1;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk > .tk-x {
+  position: absolute;
+}
+/* Pinned: identical squares. Their state is a badge in the corner, never taking room. */
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.pinned {
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  background-image: none;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.pinned .tk-st {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.pinned.on .tk-st {
+  box-shadow: 0 0 0 2px var(--surface);
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.pinned .tx-spin.tk-st {
+  width: 8px;
+  height: 8px;
+  top: 4px;
+  right: 4px;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.pinned + .tk:not(.pinned) {
+  margin-left: 10px;
+  background-image: none;
+}
+/* Other tabs: the state dot has one fixed spot on the right, where the close button appears. */
+:root:not([data-theme='terminal']) .ws .tk-bar .tk:not(.pinned) .tk-st {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  margin: -3px 0 0;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk:not(.pinned) .tx-spin.tk-st {
+  margin-top: -5px;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk:not(.pinned):is(.on, :hover) .tk-st {
+  opacity: 0;
+}
+
+/* Pinned agents in the left bar: small cards, two to a row. Name on top; state, age or
+   changes underneath. The unpin button floats in the corner on hover, moving nothing. */
+.sb-pins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 2px 8px 8px 10px;
+}
+.sb-pinned {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  height: 46px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
+}
+.sb-pinned:hover,
+.sb-pinned.peek {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border-2);
+}
+.sb-pinned:active {
+  transform: scale(0.97);
+}
+.sb-pinned.on {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.sb-pinned-t {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding-right: 10px;
+}
+.sb-pinned-m {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sb-pinned-m .sb-st {
+  width: 8px;
+  height: 8px;
+}
+.sb-pinned-d {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.sb-pinned-d .add {
+  color: var(--ok);
+}
+.sb-pinned-d .del {
+  color: var(--err);
+}
+.sb-pinned-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  opacity: 0.6;
+}
+.sb-pinned.st-needs { border-color: color-mix(in srgb, var(--warn) 50%, var(--border)); }
+.sb-pinned.st-needs .sb-pinned-dot { background: var(--warn); opacity: 1; animation: sb-beat 1.6s ease-in-out infinite; }
+.sb-pinned.st-needs .sb-pinned-s { color: var(--warn); }
+.sb-pinned.st-ready .sb-pinned-dot { background: var(--ready, var(--accent)); opacity: 1; }
+.sb-pinned.st-ready .sb-pinned-s { color: var(--ready, var(--accent)); }
+.sb-pinned.st-failed .sb-pinned-dot { background: var(--err); opacity: 1; }
+.sb-pinned.st-failed .sb-pinned-s { color: var(--err); }
+.sb-pinned.st-working .sb-pinned-s { color: var(--text-2); }
+@keyframes sb-beat {
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 25%, transparent); }
+}
+.sb-pinned-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.sb-pinned:hover .sb-pinned-x {
+  opacity: 1;
+}
+.sb-pinned-x:hover {
+  color: var(--text);
+  background: var(--border);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-pinned.st-needs .sb-pinned-dot { animation: none; }
+}
+/* The state badge is placed against the whole tab, not the title inside it. */
+:root:not([data-theme='terminal']) .ws .tk-bar .tk .tk-title {
+  position: static;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk > .tk-main {
+  align-self: stretch;
+}
+/* The strike is as long as the words, not the row. */
+.td-row.closing .td-text {
+  flex: 0 1 auto;
+  width: fit-content;
+}

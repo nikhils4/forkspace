@@ -3,16 +3,16 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
-import { threadsOf, type ThreadRow } from './status.ts';
+import { diffTotals, threadsOf, type ThreadRow } from './status.ts';
 import { toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
-import { isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
+import { Diff, isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
-import { useFlip } from './motion.tsx';
+import { motion, useFlip } from './motion.tsx';
 
 // The left rail: your projects, then every agent across them, grouped by project. Click an agent
 // to read it, wherever it lives. Pages and settings sit at the bottom.
@@ -123,6 +123,10 @@ export function Sidebar({
     setMenu({ x: r.left, y: r.bottom + 4, items });
   };
 
+  const diffs = useMemo(() => diffTotals(nodes), [nodes]);
+  // State labels pop in when they change, not on first paint.
+  const settled = useRef(false);
+  useEffect(() => void (settled.current = true), []);
   const byBoard = new Map<string, AgentRow[]>();
   for (const t of rows) byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
   const count = (st: AgentState) => rows.filter((t) => t.state === st).length;
@@ -246,9 +250,16 @@ export function Sidebar({
                   <span className="sb-tail">
                   <span className="sb-tail-st">
                   {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
-                    <span className={`sb-pill ${t.state}`} title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}>
+                    <motion.span
+                      key={t.state}
+                      className={`sb-pill ${t.state}`}
+                      initial={settled.current ? { scale: 0.5, opacity: 0 } : false}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 600, damping: 22 }}
+                      title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}
+                    >
                       {STATE_LABEL[t.state]}
-                    </span>
+                    </motion.span>
                   ) : (
                     t.state === 'working' && <span className="tx-spin sb-st" title="Working" />
                   )}
@@ -385,10 +396,24 @@ export function Sidebar({
                       className={`sb-pinned st-${t.state} ${page === 'board' && t.root.id === currentRootId ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''}`}
                       onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                       onContextMenu={(e) => at(e, agentMenu(t))}
-                      title={`${t.title}\n${STATE_LABEL[t.state]} · pinned`}
+                      title={`${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}`}
                     >
-                      {t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className="sb-pinned-dot" />}
-                      <span className="ellipsis">{t.title}</span>
+                      <span className="sb-pinned-t ellipsis">{t.title}</span>
+                      <span className="sb-pinned-m">
+                        {t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className="sb-pinned-dot" />}
+                        <span className="sb-pinned-s">{t.state === 'idle' ? age(t.at) : STATE_LABEL[t.state]}</span>
+                        {diffs.get(t.root.id) && <Diff d={diffs.get(t.root.id)!} className="sb-pinned-d" />}
+                      </span>
+                      <span
+                        className="sb-pinned-x"
+                        role="button"
+                        tabIndex={-1}
+                        title="Unpin"
+                        aria-label={`Unpin ${t.title}`}
+                        onClick={(e) => (e.stopPropagation(), setPinned(t.root.boardId, t.root.id, false))}
+                      >
+                        <Icon name="x" size={10} />
+                      </span>
                     </button>
                   ))}
                 </div>
