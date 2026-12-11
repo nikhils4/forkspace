@@ -632,6 +632,7 @@ export type ClientMsg =
   | { type: 'serviceStatus'; reqId: string }
   | { type: 'macAppStatus'; reqId: string }
   | { type: 'macAppInstall'; reqId: string }
+  | { type: 'macAppRelaunch'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }
   | { type: 'serviceDisable'; reqId: string }
   | { type: 'deleteBoard'; id: string }

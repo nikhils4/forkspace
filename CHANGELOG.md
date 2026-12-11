@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.116.0
+
+- **Printing works after an update.** An update rebuilt the Mac app but left the old one running, so Print kept asking you to update. Now an open Mac app restarts itself when it's rebuilt
+- **One click fix.** If the app open is older than the one installed, Print offers Restart. It takes a second and you stay where you were
+
 ## 0.115.0
 
 - **Review is now Adversarial review.** The button wears a red sign, so it's clear a second agent is out to break the work

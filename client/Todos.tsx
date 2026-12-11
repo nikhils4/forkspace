@@ -4,7 +4,7 @@ import type { Board, Todo, TodoPriority, TodoStatus } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { AnimatePresence, Collapse, SPRING, SOFT, animate, motion, useFlip } from './motion.tsx';
 import { printPage } from './native.ts';
-import { send, snapshotBoards, toast } from './store.ts';
+import { request, send, snapshotBoards, toast } from './store.ts';
 
 // The to-do panel, beside the threads. Two views: your own list, grouped by priority (new items
 // land at the top, to sort), and Tabs: a card per open tab with the tasks Claude read from its
@@ -298,7 +298,11 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     addEventListener('afterprint', done);
     const t = setTimeout(() => {
       if (!printPage()) {
-        toast('Update the Mac app to print: Settings → General → Mac app.', 'error');
+        // The app on disk can print; the one open is older (it was updated while running).
+        toast('Restart the Mac app to print. It takes a second and you stay where you are.', 'error', {
+          label: 'Restart',
+          run: () => request({ type: 'macAppRelaunch' }).catch(() => toast('Quit Forkspace (⌘Q) and open it again.', 'error')),
+        });
         done();
       }
     }, 60);

@@ -108,11 +108,36 @@ export async function installMacApp(port: number, open = true) {
   return macAppStatus();
 }
 
-/** After an update: if the app is installed and out of date, rebuild it quietly. */
-export async function refreshMacApp(port: number) {
+/** The running Mac app's process, if it's open. Matched on its exact program path, nothing broader. */
+const EXE = path.join(MAC_APP, 'Contents', 'MacOS', 'Forkspace');
+async function appPid(): Promise<number | null> {
+  const r = await run('pgrep', ['-x', '-f', EXE]).catch(() => null);
+  const pid = Number(r?.stdout.trim().split('\n')[0]);
+  return pid > 0 ? pid : null;
+}
+
+/** Close the open Mac app and open the copy on disk, so a rebuilt app actually runs. It's only a
+ *  window onto the server, so nothing is lost: the page comes back where it was. */
+export async function relaunchMacApp(port: number) {
+  await refreshMacApp(port, false);
+  const pid = await appPid();
+  if (pid) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {}
+    for (let i = 0; i < 50 && (await appPid()); i++) await new Promise((r) => setTimeout(r, 100));
+  }
+  await run('open', [MAC_APP]);
+}
+
+/** After an update: if the app is installed and out of date, rebuild it quietly. A rebuilt app
+ *  that is open gets restarted, or it would keep running the old program until you quit it. */
+export async function refreshMacApp(port: number, restart = true) {
   const st = macAppStatus();
   if (!st.supported || !st.installed) return;
   const have = fs.readFileSync(PLIST, 'utf8').match(/<key>ForkspaceStamp<\/key><string>([^<]*)</)?.[1];
   if (have === stamp(port)) return;
+  const open = await appPid();
   await installMacApp(port, false).catch((err) => console.warn(`Could not refresh the Mac app: ${err?.message ?? err}`));
+  if (restart && open) await relaunchMacApp(port).catch(() => {});
 }

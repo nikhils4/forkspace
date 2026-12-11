@@ -12,7 +12,7 @@ import { importSessions, listImportable } from './importer.ts';
 import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
-import { installMacApp, macAppStatus, refreshMacApp } from './macapp.ts';
+import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './macapp.ts';
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
@@ -719,6 +719,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return macAppStatus();
     case 'macAppInstall':
       return installMacApp(PORT);
+    case 'macAppRelaunch':
+      // Answer first: the app asking is the one about to close.
+      setTimeout(() => relaunchMacApp(PORT).catch((err) => console.warn(`Could not restart the Mac app: ${err?.message ?? err}`)), 200);
+      return true;
     case 'serviceEnable':
       return enableService(PORT, () => {
         flush();
