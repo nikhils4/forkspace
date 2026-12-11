@@ -150,26 +150,42 @@ function Grow({ value, onChange, onKeyDown, onBlur, placeholder, autoFocus, clas
   return <textarea ref={ref} rows={1} className={className} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} spellCheck />;
 }
 
-/** A small menu under a button; closes on a click outside or Esc. */
+/** A small menu under a button; closes on a click outside, Esc or a scroll. Drawn over the whole
+ *  page (not inside the list), so a section below or the panel's edge never covers it. */
 function Pop({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const mark = useRef<HTMLSpanElement>(null);
   const ref = useRef<HTMLDivElement>(null);
-  // No room under the row (the list's bottom edge cuts it off)? Open upward.
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
+    const anchor = mark.current?.parentElement;
     const el = ref.current;
-    const box = el?.closest('.td-body')?.getBoundingClientRect();
-    if (el && box && el.getBoundingClientRect().bottom > box.bottom) el.classList.add('up');
+    if (!anchor || !el) return;
+    const a = anchor.getBoundingClientRect();
+    const m = el.getBoundingClientRect();
+    const left = anchor.classList.contains('left') ? a.left : a.right - m.width;
+    // Under the button, or above it when there's no room below.
+    const top = a.bottom + 4 + m.height > innerHeight - 8 ? a.top - 4 - m.height : a.bottom + 4;
+    setAt({ top: Math.max(8, top), left: Math.max(8, Math.min(left, innerWidth - m.width - 8)) });
   }, []);
   useEffect(() => {
     const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
+    const scroll = (e: Event) => !ref.current?.contains(e.target as Node) && onClose();
     setTimeout(() => addEventListener('mousedown', down));
     addEventListener('keydown', key, true);
-    return () => (removeEventListener('mousedown', down), removeEventListener('keydown', key, true));
+    addEventListener('scroll', scroll, true);
+    addEventListener('resize', onClose);
+    return () => (removeEventListener('mousedown', down), removeEventListener('keydown', key, true), removeEventListener('scroll', scroll, true), removeEventListener('resize', onClose));
   }, []);
   return (
-    <div ref={ref} className="td-pop" role="menu">
-      {children}
-    </div>
+    <span ref={mark} hidden>
+      {createPortal(
+        <div ref={ref} className="td-pop" role="menu" style={at ? { top: at.top, left: at.left } : { visibility: 'hidden' }}>
+          {children}
+        </div>,
+        document.body,
+      )}
+    </span>
   );
 }
 
@@ -230,7 +246,7 @@ function Row({
       }}
     >
       <span className="td-grip" aria-hidden title="Drag to move (or Alt+↑ / Alt+↓)">
-        <Icon name="more" size={11} />
+        <Icon name="grip" size={12} />
       </span>
       <span className="td-anchor left">
         <button className="td-sbtn" onClick={tick} aria-pressed={s === 'done'} aria-label={s === 'done' ? 'Mark not done' : 'Mark done'} title={s === 'done' ? 'Mark not done' : 'Mark done'}>
@@ -279,7 +295,12 @@ function Row({
 export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => void }) {
   // Changes show at once here; the server's copy wins when it comes back.
   const [list, setList] = useState<Todo[]>(board.todos ?? []);
-  useEffect(() => setList(board.todos ?? []), [board.id, board.todos]);
+  // Not while you're holding an item: an update arriving mid-drag would snap it back. The drop
+  // saves the list you made, and the server's copy follows.
+  const holding = useRef(false);
+  useEffect(() => {
+    if (!holding.current) setList(board.todos ?? []);
+  }, [board.id, board.todos]);
   const [shut, setShutRaw] = useState<Set<GroupKey>>(() => new Set(JSON.parse(ls.get('forkspace:todo-shut') ?? '["p:done"]')));
   const toggle = (k: GroupKey) => {
     const n = new Set(shut);
@@ -410,6 +431,9 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('.td-grip')) return;
     const startY = e.clientY;
     const row = e.currentTarget;
+    // No text selection or native drag from a press on the row: in the Mac app (Safari's engine)
+    // either one can cancel the move. Focus it by hand, since that stops it focusing itself.
+    if (e.pointerType === 'mouse') (e.preventDefault(), row.focus({ preventScroll: true }));
     const grab = startY - row.getBoundingClientRect().top;
     let started = false;
     const layoutTop = (el: HTMLElement) => el.getBoundingClientRect().top - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
@@ -418,6 +442,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
         if (Math.abs(ev.clientY - startY) < 4) return;
         started = true;
         lift.current = { id, grab, y: ev.clientY, from: latest.current.list, target: '' };
+        holding.current = true;
         setDragId(id);
         getSelection()?.removeAllRanges();
       }
@@ -465,6 +490,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
       if (cancelled) setList(d.from);
       else latest.current.save(latest.current.list);
       lift.current = null;
+      holding.current = false;
       setDragId(null);
       // Settle into its place.
       if (el) {

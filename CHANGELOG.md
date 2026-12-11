@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.118.0
+
+- **The priority menu is never covered.** It used to open under the next section, so most choices were hidden. It now floats over everything, opening upward when there's no room below
+- **Dragging between sections holds.** An update arriving while you held an item snapped it back; now the list waits until you drop. Pressing on a to-do no longer starts selecting its text, which could cancel the drag in the Mac app
+- **A real drag handle.** Rows show six dots to grab, not three, so it no longer looks like a menu
+
 ## 0.117.0
 
 - **Keep is now Commit.** The button in an agent's header says what it does, with a commit icon. It still turns red when a check it ran failed

@@ -24,6 +24,7 @@ const P: Record<string, string> = {
   stop: 'M7 7h10v10H7z',
   send: 'M12 19V5M5.5 11.5L12 5l6.5 6.5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   chevronDown: 'M6 9l6 6 6-6',
   chevronUp: 'M6 15l6-6 6 6',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2',

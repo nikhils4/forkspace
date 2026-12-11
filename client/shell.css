@@ -3296,6 +3296,9 @@ code {
 .td-row:hover {
   background: var(--surface-2, var(--surface-3));
 }
+.td-row:not(.td-adding) {
+  -webkit-user-drag: none;
+}
 .td-check {
   width: 15px;
   height: 15px;
@@ -3485,25 +3488,15 @@ code {
   color: var(--text-3);
   text-decoration: line-through;
 }
-.td-pop.up {
-  top: auto !important;
-  bottom: 24px;
-}
 .td-pop {
-  position: absolute;
-  top: 24px;
-  right: 0;
-  z-index: 30;
+  position: fixed;
+  z-index: 80;
   min-width: 160px;
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
-}
-.td-anchor.left .td-pop {
-  right: auto;
-  left: 0;
 }
 .td-pop button {
   width: 100%;
