@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Md, ToolLine } from './nodes.tsx';
-import { RunButton, RunSince } from './RunBox.tsx';
+import { RunButton, RunScope, RunSince } from './RunBox.tsx';
 import { ToolDiff, editsOf } from './ToolDiff.tsx';
 import { isLive } from './tree.ts';
 
@@ -85,7 +85,7 @@ function Tools({ list, cwd, live }: { list: Tool[]; cwd?: string; live: boolean 
             <details key={e.id} className="sy-tool" open={!!e.isError}>
               <summary>
                 <ToolLine e={e} cwd={cwd} />
-                {cmd.trim() && <RunButton cmd={cmd} className="sv-run" />}
+                {cmd.trim() && <RunButton cmd={cmd} id={e.id} className="sv-run" />}
               </summary>
               {editsOf(e) ? <ToolDiff e={e} cwd={cwd} /> : cmd ? null : <pre className="pre">{JSON.stringify(e.input, null, 2)}</pre>}
               {cmd && <pre className="pre">{cmd}</pre>}
@@ -150,7 +150,9 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
           </div>
         ) : b.k === 'say' ? (
           <div key={i} className="sy-say">
-            <Md text={b.text} partial={b.partial} />
+            <RunScope.Provider value={`${node.id}:${i}`}>
+              <Md text={b.text} partial={b.partial} />
+            </RunScope.Provider>
           </div>
         ) : b.k === 'think' ? (
           <Thought key={i} text={b.text} />

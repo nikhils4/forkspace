@@ -11,11 +11,17 @@ import { request, runInTerminal, toast } from './store.ts';
 // the shell's real exit code) that stays, so you don't run the same thing twice by accident. Running
 // it again takes a second click. A button only counts runs made after its own step started, so when
 // an agent asks for the same command again later, that later one reads Run, not Ran.
+//
+// Each button is its own: it's known by where it sits (the tool call's id, or the message and code
+// block), not by its text. The same `npm install` three times, for three folders, are three buttons;
+// running one shows Running on that one only.
 
-type Shell = { run: (cmd: string) => void; rootId: string };
+type Shell = { run: (cmd: string, id?: string) => void; rootId: string };
 const ShellCtx = createContext<Shell | null>(null);
 /** When the step showing these commands started. Runs before it belong to an earlier ask. */
 export const RunSince = createContext(0);
+/** Where the code blocks below sit (a message), so each block's Run button has its own id. */
+export const RunScope = createContext('');
 export const useTaskRun = () => useContext(ShellCtx)?.run ?? null;
 
 const SHELL_LANGS = new Set(['', 'sh', 'bash', 'zsh', 'shell', 'console', 'terminal', 'fish']);
@@ -48,7 +54,9 @@ try {
 } catch {}
 const subs = new Set<() => void>();
 let version = 0;
-const runKey = (tag: string, cmd: string) => `${tag}\n${cmd.trim()}`;
+/** One button's runs: by its id when it has one, else by its text. */
+const runKey = (tag: string, ident: string) => `${tag}\n${ident.trim()}`;
+const identOf = (cmd: string, id?: string) => (id ? `@${id}` : cmd);
 function save() {
   version++;
   subs.forEach((f) => f());
@@ -113,8 +121,8 @@ async function tick() {
 }
 /** Clicked: show Running right away, while the terminal opens. */
 const beforeStart = new Map<string, RunState | undefined>();
-function markStarting(tag: string, cmd: string) {
-  const k = runKey(tag, cmd);
+function markStarting(tag: string, ident: string) {
+  const k = runKey(tag, ident);
   const before = runs.get(k);
   beforeStart.set(k, before);
   runs.set(k, { state: 'running', at: Date.now() });
@@ -128,8 +136,8 @@ function markStarting(tag: string, cmd: string) {
   }, 8000);
 }
 /** The terminal turned it down (something else is still running). */
-export function markRefused(tag: string, cmd: string) {
-  const k = runKey(tag, cmd);
+export function markRefused(tag: string, ident: string) {
+  const k = runKey(tag, ident);
   if (watching.has(k)) return;
   const before = beforeStart.get(k);
   if (before) runs.set(k, before);
@@ -137,8 +145,8 @@ export function markRefused(tag: string, cmd: string) {
   save();
 }
 /** The terminal sent it: show Running until the shell is back at its prompt. */
-export function markRunning(boardId: string, term: TerminalInfo, tag: string, cmd: string) {
-  const k = runKey(tag, cmd);
+export function markRunning(boardId: string, term: TerminalInfo, tag: string, cmd: string, ident = cmd) {
+  const k = runKey(tag, ident);
   const at = runs.get(k)?.state === 'running' ? runs.get(k)!.at : Date.now();
   runs.set(k, { state: 'running', at });
   save();
@@ -156,12 +164,12 @@ export function settleTag(tag: string) {
     }
   if (changed) save();
 }
-function useRunState(tag: string | null, cmd: string, since: number) {
+function useRunState(tag: string | null, ident: string, since: number) {
   useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
     () => version,
   );
-  const r = tag ? runs.get(runKey(tag, cmd)) : undefined;
+  const r = tag ? runs.get(runKey(tag, ident)) : undefined;
   // A run from before this step was for an earlier ask, not this one.
   return r && r.at >= since ? r : undefined;
 }
@@ -175,10 +183,10 @@ const ago = (at: number) => {
 };
 
 /** Run, then Running, then a green Ran or a red Failed that stays. Either asks before running again. */
-export function RunButton({ cmd, className }: { cmd: string; className: string }) {
+export function RunButton({ cmd, className, id }: { cmd: string; className: string; /** Where this button sits; buttons with the same text keep their own state. */ id?: string }) {
   const ctx = useContext(ShellCtx);
   const c = clean(cmd);
-  const r = useRunState(ctx ? `run:${ctx.rootId}` : null, c, useContext(RunSince));
+  const r = useRunState(ctx ? `run:${ctx.rootId}` : null, identOf(c, id), useContext(RunSince));
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
     if (!confirm) return;
@@ -192,7 +200,7 @@ export function RunButton({ cmd, className }: { cmd: string; className: string }
     if (r?.state === 'running') return;
     if ((r?.state === 'done' || r?.state === 'failed') && !confirm) return setConfirm(true);
     setConfirm(false);
-    ctx.run(cmd);
+    ctx.run(cmd, id);
   };
   const state = confirm ? 'again' : (r?.state ?? 'idle');
   return (
@@ -236,11 +244,12 @@ export function RunButton({ cmd, className }: { cmd: string; className: string }
 }
 
 export function TaskShell({ rootId, branchId, children }: { rootId: string; branchId: string; children: ReactNode }) {
-  const run = (raw: string) => {
+  const run = (raw: string, id?: string) => {
     const cmd = clean(raw);
     if (!cmd.trim()) return;
-    markStarting(`run:${rootId}`, cmd);
-    runInTerminal(branchId, `run:${rootId}`, cmd);
+    const ident = identOf(cmd, id);
+    markStarting(`run:${rootId}`, ident);
+    runInTerminal(branchId, `run:${rootId}`, cmd, ident);
   };
   return <ShellCtx.Provider value={{ run, rootId }}>{children}</ShellCtx.Provider>;
 }

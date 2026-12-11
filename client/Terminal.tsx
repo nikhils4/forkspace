@@ -183,7 +183,7 @@ function whenReady(id: string) {
   });
 }
 
-export function TerminalPanel({ board, branchId, openFor, onClose, docked = false }: { board: Board; branchId?: string; openFor?: { branchId: string; n: number; type?: string; tag?: string; run?: string } | null; onClose: () => void; /** Part of the layout, not floating over it. */ docked?: boolean }) {
+export function TerminalPanel({ board, branchId, openFor, onClose, docked = false }: { board: Board; branchId?: string; openFor?: { branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string } | null; onClose: () => void; /** Part of the layout, not floating over it. */ docked?: boolean }) {
   const { connected, branches, nodes } = useStore();
   const panel = useRef<HTMLDivElement>(null);
   // Docked extra: fill the window.
@@ -232,7 +232,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
   // Run: in the task's own shell (found by its tag), so a `cd` from one Run carries to the next.
   // If that shell is busy (a dev server, a watcher), the command runs in another shell for the
   // same task instead of being turned away; the tabs read "Task 1", "Task 2".
-  const runIn = async (branchId: string, tag: string, cmd: string) => {
+  const runIn = async (branchId: string, tag: string, cmd: string, ident = cmd) => {
     const l = await load();
     const mine = l.filter((x) => x.tag === tag && x.exited === undefined);
     let t: TerminalInfo | undefined = mine.filter((x) => !x.running).at(-1);
@@ -243,12 +243,12 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     }
     if (t) setActive(t.id);
     if (!t) t = await open(branchId, tag);
-    if (!t) return markRefused(tag, cmd);
+    if (!t) return markRefused(tag, ident);
     // Several lines go in as one paste so zsh takes them as one block; otherwise line by line.
     const multi = cmd.includes('\n');
     send({ type: 'termInput', id: t.id, data: multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r` });
 
-    markRunning(board.id, t, tag, cmd);
+    markRunning(board.id, t, tag, cmd, ident);
   };
   // Fresh: close this shell and start a new one in the same folder, keeping its place (and tag).
   const fresh = async (t: TerminalInfo) => {
@@ -276,7 +276,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     if (!openFor || openFor.n === handled.current || !connected) return;
     handled.current = openFor.n;
     opened.current = true;
-    if (openFor.run && openFor.tag) return void runIn(openFor.branchId, openFor.tag, openFor.run);
+    if (openFor.run && openFor.tag) return void runIn(openFor.branchId, openFor.tag, openFor.run, openFor.runId);
     const mine = list.filter((t) => t.branchId === openFor.branchId && t.exited === undefined);
     const type = openFor.type;
     if (mine.length) {

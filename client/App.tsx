@@ -114,10 +114,10 @@ function Shell() {
   const filedCount = Object.values(store.nodes).filter((n) => n.kind === 'note' && n.filed).length;
   const [termOpen, setTermOpen] = useState(false);
   // A card's "Terminal here": show the panel and open a terminal in that card's folder.
-  const [termFor, setTermFor] = useState<{ branchId: string; n: number; type?: string; tag?: string; run?: string } | null>(null);
+  const [termFor, setTermFor] = useState<{ branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string } | null>(null);
   useEffect(() => {
     const on = (e: Event) => {
-      const d = (e as CustomEvent<{ branchId: string; type?: string; tag?: string; run?: string }>).detail;
+      const d = (e as CustomEvent<{ branchId: string; type?: string; tag?: string; run?: string; runId?: string }>).detail;
       setTermFor({ ...d, n: Date.now() });
       setTermOpen(true);
     };

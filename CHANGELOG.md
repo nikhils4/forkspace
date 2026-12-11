@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.120.0
+
+- **Each Run button is its own.** Buttons were matched by their text, so the same command shown three times (say, npm install in three folders) all showed Running when you ran one. Now each knows its own place: the tool call it belongs to, or its code block in a message. Only the one you ran shows Running, then Ran
+
 ## 0.119.0
 
 - **The spinner stops when the agent does.** An agent that started something in the background that never ends, like a dev server or a watcher, kept its run open, so the sidebar spun forever. Now only background sub-agents keep a run going, and Forkspace follows the live list of background work, so one missed "finished" can't leave it spinning

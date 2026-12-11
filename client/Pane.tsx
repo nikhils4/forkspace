@@ -10,7 +10,7 @@ import { TaskMemo, editMemo } from './Memo.tsx';
 import { Md, Permission, branchColor, toolSummary } from './nodes.tsx';
 import { KeepButton, KeepSheet, stepLabel, type KeepMode } from './Reader.tsx';
 import { useReady } from './review.ts';
-import { RunButton, RunSince, TaskShell } from './RunBox.tsx';
+import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
 import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -251,7 +251,7 @@ function ToolRow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean;
           <b>{e.name.startsWith('mcp__') ? e.name.split('__').slice(1).join(' ') : e.name}</b>
           {shortArg && <span className="tx-arg">({shortArg})</span>}
         </button>
-        {cmd.trim() && <RunButton cmd={cmd} className="tx-run" />}
+        {cmd.trim() && <RunButton cmd={cmd} id={e.id} className="tx-run" />}
       </div>
       {res && (
         <div className="tx-res">
@@ -446,7 +446,9 @@ function StepBlock({
             <div key={i} className="tx-say">
               <span className="tx-ico tx-bullet">●</span>
               <div className="tx-md">
-                <Md text={b.text} partial={b.partial} />
+                <RunScope.Provider value={`${node.id}:${i}`}>
+                  <Md text={b.text} partial={b.partial} />
+                </RunScope.Provider>
               </div>
               {!b.partial && (
                 <span className="tx-say-acts">

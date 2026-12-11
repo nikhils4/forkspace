@@ -1,9 +1,9 @@
 import { editCounts } from './ToolDiff.tsx';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Markdown } from './Markdown.tsx';
 import type { PendingPermission, TurnEvent, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { RunButton, runnable, useTaskRun } from './RunBox.tsx';
+import { RunButton, RunScope, runnable, useTaskRun } from './RunBox.tsx';
 import { openTerminalFor, send, useSelect, toast } from './store.ts';
 
 export const NOTE_COLORS = ['#fde68a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#e9d5ff', '#e5e7eb'];
@@ -66,13 +66,14 @@ export function StatusDot({ status }: { status: TurnNode['status'] }) {
 
 /** Tiny, safe markdown: fenced code, inline code, bold. Rendered as React nodes, never HTML. */
 /** A code block with a copy button in its corner. */
-export function CodeBlock({ code, className = 'code', lang = '' }: { code: string; className?: string; lang?: string }) {
+export function CodeBlock({ code, className = 'code', lang = '', at }: { code: string; className?: string; lang?: string; /** Which block this is in its message. */ at?: number }) {
   const [done, setDone] = useState(false);
   const run = useTaskRun();
+  const scope = useContext(RunScope);
   return (
     <div className="code-wrap">
       <pre className={className}>{code}</pre>
-      {run && runnable(code, lang) && <RunButton cmd={code} className="code-run" />}
+      {run && runnable(code, lang) && <RunButton cmd={code} id={scope && at != null ? `${scope}#${at}` : undefined} className="code-run" />}
       <button
         className={`code-copy ${done ? 'done' : ''}`}
         title={done ? 'Copied' : 'Copy'}
@@ -100,7 +101,7 @@ const hideTeamBlocks = (text: string) => (text.includes('```forkspace-') ? text.
 export function Md({ text, partial }: { text: string; partial?: boolean }) {
   return (
     <div className={`md ${partial ? 'partial' : ''}`}>
-      <Markdown text={hideTeamBlocks(text)} code={(code, lang, key) => <CodeBlock key={key} code={code} lang={lang} />} />
+      <Markdown text={hideTeamBlocks(text)} code={(code, lang, key) => <CodeBlock key={key} at={key} code={code} lang={lang} />} />
     </div>
   );
 }
