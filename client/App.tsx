@@ -22,6 +22,7 @@ import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
 import { AnimatePresence, QUICK, motion } from './motion.tsx';
 import { KeySheet } from './Keys.tsx';
+import { ThemeStudio } from './ThemeStudio.tsx';
 import { AgentPane } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
@@ -73,7 +74,7 @@ function Shell() {
   const [boardId, setBoardId] = useState<string | null>(ls.get('forkspace:board'));
   const [targets, setTargets] = useState<Record<string, string | null>>({});
   const [openId, setOpenIdRaw] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'import' | 'keys'>(null);
+  const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'import' | 'keys' | 'themes'>(null);
   // A saved response: open Notes, or go back to the step it came from.
   const goToRef = useRef<(t: TurnNode) => void>(() => {});
   useEffect(() => {
@@ -508,6 +509,7 @@ function Shell() {
     if (board) paletteItems.push({ id: 'a-import', group: 'Actions', label: 'Bring in Claude Code sessions', icon: 'download', run: () => setSheet('import') });
     if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTermOpen(!termOpen)) });
     paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), setSheet('devices')) });
+    paletteItems.push({ id: 't-studio', group: 'Themes', label: 'Themes…', hint: 'try every theme live', icon: 'spark', run: () => setSheet('themes') });
     for (const x of THEMES) paletteItems.push({ id: `t-${x.id}`, group: 'Themes', label: `Theme: ${x.label}`, hint: x.note, icon: x.dark ? 'moon' : 'sun', run: () => setTheme(x.id) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
     paletteItems.push({ id: 'a-learn', group: 'Actions', label: 'Learn: ask how this codebase works', icon: 'cap', run: () => (setPage('board'), setLearnOpenRaw(true)) });
@@ -566,6 +568,7 @@ function Shell() {
         />
       )}
       {sheet === 'keys' && <KeySheet key="keys" onClose={() => setSheet(null)} />}
+      {sheet === 'themes' && <ThemeStudio key="themes" onClose={() => setSheet(null)} />}
       {sheet === 'devices' && (
         <Sheet key="settings" title="Settings" onClose={() => setSheet(null)} wide>
           <Settings />
@@ -840,7 +843,7 @@ function Shell() {
         extra={
           <>
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />
-            <ThemeToggle />
+            <ThemeToggle onOpen={() => setSheet('themes')} />
           </>
         }
       />
@@ -869,29 +872,16 @@ function Welcome({ onNew }: { onNew: () => void }) {
   );
 }
 
-/** Light, dark, the colour themes and terminal, one tap each. "System" lives in Settings. */
-const COLOURS = THEMES.filter((x) => !['light', 'dark', 'terminal'].includes(x.id));
-function ThemeToggle() {
-  const resolved = useResolvedTheme();
+/** The theme you're in, as a swatch and its name. Click for the theme studio. */
+function ThemeToggle({ onOpen }: { onOpen: () => void }) {
   const t = useTheme();
-  const colour = COLOURS.find((x) => x.id === t);
-  const on = t === 'terminal' ? 'terminal' : colour ? 'colour' : resolved;
-  // The paint button steps through the colour themes, starting where you left off.
-  const next = COLOURS[(COLOURS.findIndex((x) => x.id === t) + 1) % COLOURS.length];
-  const opts = [
-    { v: 'light', icon: 'sun', label: 'Light', run: () => setTheme('light') },
-    { v: 'dark', icon: 'moon', label: 'Dark', run: () => setTheme('dark') },
-    { v: 'colour', icon: 'spark', label: colour ? `${colour.label}. Click for ${next.label}` : `Colour themes: ${next.label}`, run: () => setTheme(next.id) },
-    { v: 'terminal', icon: 'code', label: 'Terminal mode (⌥⌘T)', run: () => on !== 'terminal' && toggleTerminal() },
-  ] as const;
+  const resolved = useResolvedTheme();
+  const shown = THEMES.find((x) => x.id === t) ?? THEMES.find((x) => x.id === (resolved === 'dark' ? 'dark' : 'light'))!;
   return (
-    <div className="theme-pick" role="radiogroup" aria-label="Theme">
-      {opts.map((o) => (
-        <button key={o.v} role="radio" aria-checked={on === o.v} className={on === o.v ? 'on' : ''} title={o.label} aria-label={o.label} onClick={o.run}>
-          <Icon name={o.icon} size={14} />
-        </button>
-      ))}
-    </div>
+    <button className="dock-btn dock-theme" onClick={onOpen} title="Themes (try them live)">
+      <span className="dock-swatch" style={{ background: `linear-gradient(135deg, ${shown.swatch[1]} 50%, ${shown.swatch[2]} 50%)` }} />
+      {t === 'system' ? 'Match Mac' : shown.label}
+    </button>
   );
 }
 

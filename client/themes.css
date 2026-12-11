@@ -596,3 +596,645 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .dr-line.same { color: var(--text-2); }
 :root[data-theme='terminal'] .ctx { max-width: 340px; }
 :root[data-theme='terminal'] .px-input .composer-row::before { line-height: 22px; padding-top: 6px; }
+
+/* =========================================================
+   Developer classics: the palettes coders live in all day, each with its own
+   syntax colours. Frost, Mocha, Harbor, Vamp, Retro, Ink, Solar and Dawn.
+   ========================================================= 
+
+/* ---------- Frost: arctic slate, frosted blue ---------- */
+:root[data-theme='frost'] {
+  --bg: #242933;
+  --bg-2: #272c36;
+  --surface: #2e3440;
+  --surface-2: #3b4252;
+  --surface-3: #434c5e;
+  --border: rgba(216,222,233, 0.08);
+  --border-2: rgba(216,222,233, 0.16);
+  --text: #eceff4;
+  --text-2: #a7b1c2;
+  --text-3: #6f7a8e;
+  --accent: #88c0d0;
+  --accent-2: #81a1c1;
+  --accent-grad: linear-gradient(135deg, #88c0d0 0%, #81a1c1 100%);
+  --accent-soft: rgba(136, 192, 208, 0.14);
+  --accent-ink: #1d222b;
+  --ok: #a3be8c;
+  --warn: #ebcb8b;
+  --warn-soft: rgba(235, 203, 139, 0.13);
+  --err: #bf616a;
+  --err-soft: rgba(191, 97, 106, 0.13);
+  --add: #a3be8c;
+  --del: #bf616a;
+  --ready: #81a1c1;
+  --ready-soft: rgba(129, 161, 193, 0.15);
+  --calm-card: #2e3440;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 12px 34px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 30px 80px -28px rgba(0, 0, 0, 0.9);
+  --syn-keyword: #81a1c1;
+  --syn-string: #a3be8c;
+  --syn-number: #b48ead;
+  --syn-fn: #88c0d0;
+  --syn-type: #8fbcbb;
+  --syn-prop: #d8dee9;
+  --syn-comment: #616e88;
+  --syn-punct: #9aa5b8;
+  --syn-def: #eceff4;
+  --term-selection: rgba(136, 192, 208, 0.28);
+  --xy-background-pattern-dots-color-default: rgba(216,222,233, 0.14);
+  color-scheme: dark;
+}
+:root[data-theme='frost'] ::selection {
+  background: rgba(136, 192, 208, 0.32);
+}
+
+/* ---------- Mocha: soft pastels on deep plum ---------- */
+:root[data-theme='mocha'] {
+  --bg: #181825;
+  --bg-2: #1b1b2a;
+  --surface: #1e1e2e;
+  --surface-2: #262637;
+  --surface-3: #313244;
+  --border: rgba(205,214,244, 0.08);
+  --border-2: rgba(205,214,244, 0.16);
+  --text: #cdd6f4;
+  --text-2: #a6adc8;
+  --text-3: #6c7086;
+  --accent: #cba6f7;
+  --accent-2: #b4befe;
+  --accent-grad: linear-gradient(135deg, #cba6f7 0%, #b4befe 100%);
+  --accent-soft: rgba(203, 166, 247, 0.14);
+  --accent-ink: #1e1e2e;
+  --ok: #a6e3a1;
+  --warn: #f9e2af;
+  --warn-soft: rgba(249, 226, 175, 0.13);
+  --err: #f38ba8;
+  --err-soft: rgba(243, 139, 168, 0.13);
+  --add: #a6e3a1;
+  --del: #f38ba8;
+  --ready: #89b4fa;
+  --ready-soft: rgba(137, 180, 250, 0.15);
+  --calm-card: #1e1e2e;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 12px 34px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 30px 80px -28px rgba(0, 0, 0, 0.9);
+  --syn-keyword: #cba6f7;
+  --syn-string: #a6e3a1;
+  --syn-number: #fab387;
+  --syn-fn: #89b4fa;
+  --syn-type: #f9e2af;
+  --syn-prop: #94e2d5;
+  --syn-comment: #6c7086;
+  --syn-punct: #9399b2;
+  --syn-def: #cdd6f4;
+  --term-selection: rgba(203, 166, 247, 0.28);
+  --xy-background-pattern-dots-color-default: rgba(205,214,244, 0.14);
+  color-scheme: dark;
+}
+:root[data-theme='mocha'] ::selection {
+  background: rgba(203, 166, 247, 0.32);
+}
+
+/* ---------- Harbor: night city blues ---------- */
+:root[data-theme='harbor'] {
+  --bg: #16161e;
+  --bg-2: #181922;
+  --surface: #1a1b26;
+  --surface-2: #222436;
+  --surface-3: #2a2d43;
+  --border: rgba(169,177,214, 0.08);
+  --border-2: rgba(169,177,214, 0.16);
+  --text: #c0caf5;
+  --text-2: #9aa5ce;
+  --text-3: #565f89;
+  --accent: #7aa2f7;
+  --accent-2: #7dcfff;
+  --accent-grad: linear-gradient(135deg, #7aa2f7 0%, #7dcfff 100%);
+  --accent-soft: rgba(122, 162, 247, 0.14);
+  --accent-ink: #16161e;
+  --ok: #9ece6a;
+  --warn: #e0af68;
+  --warn-soft: rgba(224, 175, 104, 0.13);
+  --err: #f7768e;
+  --err-soft: rgba(247, 118, 142, 0.13);
+  --add: #9ece6a;
+  --del: #f7768e;
+  --ready: #7dcfff;
+  --ready-soft: rgba(125, 207, 255, 0.15);
+  --calm-card: #1a1b26;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 12px 34px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 30px 80px -28px rgba(0, 0, 0, 0.9);
+  --syn-keyword: #bb9af7;
+  --syn-string: #9ece6a;
+  --syn-number: #ff9e64;
+  --syn-fn: #7aa2f7;
+  --syn-type: #2ac3de;
+  --syn-prop: #73daca;
+  --syn-comment: #565f89;
+  --syn-punct: #89ddff;
+  --syn-def: #c0caf5;
+  --term-selection: rgba(122, 162, 247, 0.28);
+  --xy-background-pattern-dots-color-default: rgba(169,177,214, 0.14);
+  color-scheme: dark;
+}
+:root[data-theme='harbor'] ::selection {
+  background: rgba(122, 162, 247, 0.32);
+}
+
+/* ---------- Vamp: purple, pink, after dark ---------- */
+:root[data-theme='vamp'] {
+  --bg: #1e1f29;
+  --bg-2: #21222c;
+  --surface: #282a36;
+  --surface-2: #313442;
+  --surface-3: #3b3e50;
+  --border: rgba(248,248,242, 0.08);
+  --border-2: rgba(248,248,242, 0.16);
+  --text: #f8f8f2;
+  --text-2: #b6b9cc;
+  --text-3: #6272a4;
+  --accent: #bd93f9;
+  --accent-2: #ff79c6;
+  --accent-grad: linear-gradient(135deg, #bd93f9 0%, #ff79c6 100%);
+  --accent-soft: rgba(189, 147, 249, 0.14);
+  --accent-ink: #1e1f29;
+  --ok: #50fa7b;
+  --warn: #f1fa8c;
+  --warn-soft: rgba(241, 250, 140, 0.13);
+  --err: #ff5555;
+  --err-soft: rgba(255, 85, 85, 0.13);
+  --add: #50fa7b;
+  --del: #ff5555;
+  --ready: #8be9fd;
+  --ready-soft: rgba(139, 233, 253, 0.15);
+  --calm-card: #282a36;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 12px 34px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 30px 80px -28px rgba(0, 0, 0, 0.9);
+  --syn-keyword: #ff79c6;
+  --syn-string: #f1fa8c;
+  --syn-number: #bd93f9;
+  --syn-fn: #50fa7b;
+  --syn-type: #8be9fd;
+  --syn-prop: #8be9fd;
+  --syn-comment: #6272a4;
+  --syn-punct: #c6c6c2;
+  --syn-def: #f8f8f2;
+  --term-selection: rgba(189, 147, 249, 0.28);
+  --xy-background-pattern-dots-color-default: rgba(248,248,242, 0.14);
+  color-scheme: dark;
+}
+:root[data-theme='vamp'] ::selection {
+  background: rgba(189, 147, 249, 0.32);
+}
+
+/* ---------- Retro: warm, groovy, easy on the eyes ---------- */
+:root[data-theme='retro'] {
+  --bg: #1d2021;
+  --bg-2: #202324;
+  --surface: #282828;
+  --surface-2: #32302f;
+  --surface-3: #3c3836;
+  --border: rgba(235,219,178, 0.08);
+  --border-2: rgba(235,219,178, 0.16);
+  --text: #ebdbb2;
+  --text-2: #bdae93;
+  --text-3: #7c6f64;
+  --accent: #fabd2f;
+  --accent-2: #fe8019;
+  --accent-grad: linear-gradient(135deg, #fabd2f 0%, #fe8019 100%);
+  --accent-soft: rgba(250, 189, 47, 0.14);
+  --accent-ink: #1d2021;
+  --ok: #b8bb26;
+  --warn: #fe8019;
+  --warn-soft: rgba(254, 128, 25, 0.13);
+  --err: #fb4934;
+  --err-soft: rgba(251, 73, 52, 0.13);
+  --add: #b8bb26;
+  --del: #fb4934;
+  --ready: #83a598;
+  --ready-soft: rgba(131, 165, 152, 0.15);
+  --calm-card: #282828;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 12px 34px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 30px 80px -28px rgba(0, 0, 0, 0.9);
+  --syn-keyword: #fb4934;
+  --syn-string: #b8bb26;
+  --syn-number: #d3869b;
+  --syn-fn: #fabd2f;
+  --syn-type: #8ec07c;
+  --syn-prop: #83a598;
+  --syn-comment: #7c6f64;
+  --syn-punct: #a89984;
+  --syn-def: #ebdbb2;
+  --term-selection: rgba(250, 189, 47, 0.28);
+  --xy-background-pattern-dots-color-default: rgba(235,219,178, 0.14);
+  color-scheme: dark;
+}
+:root[data-theme='retro'] ::selection {
+  background: rgba(250, 189, 47, 0.32);
+}
+
+/* ---------- Ink: true black, high contrast ---------- */
+:root[data-theme='ink'] {
+  --bg: #000000;
+  --bg-2: #050505;
+  --surface: #0b0b0b;
+  --surface-2: #161616;
+  --surface-3: #222222;
+  --border: rgba(255,255,255, 0.14);
+  --border-2: rgba(255,255,255, 0.28);
+  --text: #ffffff;
+  --text-2: #c8c8c8;
+  --text-3: #9a9a9a;
+  --accent: #4da3ff;
+  --accent-2: #7cbcff;
+  --accent-grad: linear-gradient(135deg, #4da3ff 0%, #7cbcff 100%);
+  --accent-soft: rgba(77, 163, 255, 0.14);
+  --accent-ink: #000000;
+  --ok: #3ddc84;
+  --warn: #ffc247;
+  --warn-soft: rgba(255, 194, 71, 0.13);
+  --err: #ff5c5c;
+  --err-soft: rgba(255, 92, 92, 0.13);
+  --add: #3ddc84;
+  --del: #ff5c5c;
+  --ready: #4da3ff;
+  --ready-soft: rgba(77, 163, 255, 0.15);
+  --calm-card: #0b0b0b;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 12px 34px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 30px 80px -28px rgba(0, 0, 0, 0.9);
+  --syn-keyword: #ff7ab6;
+  --syn-string: #7ee787;
+  --syn-number: #ffb86b;
+  --syn-fn: #79c0ff;
+  --syn-type: #ffd479;
+  --syn-prop: #d2a8ff;
+  --syn-comment: #8b949e;
+  --syn-punct: #c9d1d9;
+  --syn-def: #ffffff;
+  --term-selection: rgba(77, 163, 255, 0.28);
+  --xy-background-pattern-dots-color-default: rgba(255,255,255, 0.14);
+  color-scheme: dark;
+}
+:root[data-theme='ink'] ::selection {
+  background: rgba(77, 163, 255, 0.32);
+}
+
+/* ---------- Solar: warm beige, calm accents ---------- */
+:root[data-theme='solar'] {
+  --bg: #fdf6e3;
+  --bg-2: #f8f0da;
+  --surface: #fffbef;
+  --surface-2: #eee8d5;
+  --surface-3: #e4dcc4;
+  --border: rgba(88,110,117, 0.14);
+  --border-2: rgba(88,110,117, 0.24);
+  --text: #073642;
+  --text-2: #586e75;
+  --text-3: #839496;
+  --accent: #268bd2;
+  --accent-2: #2aa198;
+  --accent-grad: linear-gradient(135deg, #268bd2 0%, #2aa198 100%);
+  --accent-soft: rgba(38, 139, 210, 0.12);
+  --accent-ink: #ffffff;
+  --ok: #859900;
+  --warn: #b58900;
+  --warn-soft: rgba(181, 137, 0, 0.13);
+  --err: #dc322f;
+  --err-soft: rgba(220, 50, 47, 0.1);
+  --add: #859900;
+  --del: #dc322f;
+  --ready: #6c71c4;
+  --ready-soft: rgba(108, 113, 196, 0.1);
+  --calm-card: #fffbef;
+  --shadow-sm: 0 1px 2px rgba(88,110,117, 0.08);
+  --shadow: 0 12px 34px -14px rgba(88,110,117, 0.25);
+  --shadow-lg: 0 30px 80px -28px rgba(88,110,117, 0.32);
+  --syn-keyword: #859900;
+  --syn-string: #2aa198;
+  --syn-number: #d33682;
+  --syn-fn: #268bd2;
+  --syn-type: #b58900;
+  --syn-prop: #6c71c4;
+  --syn-comment: #93a1a1;
+  --syn-punct: #657b83;
+  --syn-def: #073642;
+  --term-selection: rgba(38, 139, 210, 0.22);
+  --xy-background-pattern-dots-color-default: rgba(88,110,117, 0.2);
+  color-scheme: light;
+}
+:root[data-theme='solar'] ::selection {
+  background: rgba(38, 139, 210, 0.25);
+}
+
+/* ---------- Dawn: rosy morning light ---------- */
+:root[data-theme='dawn'] {
+  --bg: #faf4ed;
+  --bg-2: #f6eee5;
+  --surface: #fffaf3;
+  --surface-2: #f2e9e1;
+  --surface-3: #e8ded4;
+  --border: rgba(87,82,121, 0.12);
+  --border-2: rgba(87,82,121, 0.22);
+  --text: #575279;
+  --text-2: #797593;
+  --text-3: #9893a5;
+  --accent: #d7827e;
+  --accent-2: #b4637a;
+  --accent-grad: linear-gradient(135deg, #d7827e 0%, #b4637a 100%);
+  --accent-soft: rgba(215, 130, 126, 0.12);
+  --accent-ink: #ffffff;
+  --ok: #56949f;
+  --warn: #ea9d34;
+  --warn-soft: rgba(234, 157, 52, 0.13);
+  --err: #b4637a;
+  --err-soft: rgba(180, 99, 122, 0.1);
+  --add: #56949f;
+  --del: #b4637a;
+  --ready: #907aa9;
+  --ready-soft: rgba(144, 122, 169, 0.1);
+  --calm-card: #fffaf3;
+  --shadow-sm: 0 1px 2px rgba(87,82,121, 0.08);
+  --shadow: 0 12px 34px -14px rgba(87,82,121, 0.25);
+  --shadow-lg: 0 30px 80px -28px rgba(87,82,121, 0.32);
+  --syn-keyword: #286983;
+  --syn-string: #ea9d34;
+  --syn-number: #907aa9;
+  --syn-fn: #d7827e;
+  --syn-type: #56949f;
+  --syn-prop: #907aa9;
+  --syn-comment: #9893a5;
+  --syn-punct: #797593;
+  --syn-def: #575279;
+  --term-selection: rgba(215, 130, 126, 0.22);
+  --xy-background-pattern-dots-color-default: rgba(87,82,121, 0.2);
+  color-scheme: light;
+}
+:root[data-theme='dawn'] ::selection {
+  background: rgba(215, 130, 126, 0.25);
+}
+
+/* Ink: every line a touch stronger, for bright rooms and tired eyes. */
+:root[data-theme='ink'] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Ligatures in code, on unless you turn them off in the theme studio. */
+:root[data-liga='off'] :is(code, pre, kbd, .mono, .cm-editor, .cm-content, .xterm) {
+  font-variant-ligatures: none;
+  font-feature-settings: 'calt' 0, 'liga' 0;
+}
+
+/* =========================================================
+   The theme studio.
+   ========================================================= */
+.ts {
+  display: grid;
+  gap: 18px;
+}
+.ts-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.ts-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ts-seg button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ts-seg button.on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.ts-hint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.ts-hint b {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.ts-groups {
+  display: grid;
+  gap: 18px;
+}
+.ts h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.ts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+}
+.ts-card {
+  display: grid;
+  gap: 2px;
+  padding: 6px 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ts-card:hover {
+  border-color: var(--border-2);
+  box-shadow: var(--shadow);
+}
+.ts-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ts-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 4px 0;
+  font-size: 12.5px;
+}
+.ts-name svg {
+  color: var(--accent);
+}
+.ts-name em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+.ts-note {
+  margin: 0 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+/* The little Forkspace drawn in each card. */
+.ts-mini {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  height: 96px;
+  border: 1px solid;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ts-side {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px 7px;
+}
+.ts-side i,
+.ts-tab b {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+}
+.ts-right {
+  display: grid;
+  grid-template-rows: 18px 1fr;
+  padding-right: 6px;
+  min-width: 0;
+}
+.ts-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ts-tab {
+  width: 44%;
+  height: 12px;
+  padding: 4px 6px 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+.ts-tab b {
+  width: 70%;
+}
+.ts-tab:not(.on) {
+  height: 9px;
+  margin-bottom: 2px;
+}
+.ts-page {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  margin-bottom: 6px;
+  padding: 6px 7px;
+  border: 1px solid;
+  border-radius: 0 6px 6px 6px;
+  overflow: hidden;
+}
+.ts-page code {
+  font-size: 8.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  background: none;
+  padding: 0;
+}
+.ts-diff {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 8px;
+}
+.ts-diff span {
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.ts-diff .ts-btn {
+  margin-left: auto;
+  width: 22px;
+  height: 9px;
+  padding: 0;
+  border-radius: 3px;
+}
+.ts-raise {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  opacity: 0.9;
+}
+/* Code font picker: each name in its own font. */
+.ts-fonts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.ts-fonts button {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ts-fonts button small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.ts-fonts button:hover:not(:disabled) {
+  border-color: var(--border-2);
+}
+.ts-fonts button.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ts-fonts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ts-liga {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+/* In the status bar: the theme you're in. */
+.dock-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dock-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border-2);
+}

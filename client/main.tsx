@@ -4,7 +4,7 @@ import App from './App.tsx';
 import { Boundary } from './Boundary.tsx';
 import { MotionRoot } from './motion.tsx';
 import { removeOldServiceWorker } from './pwa.ts';
-import { applyTheme } from './theme.ts';
+import { applyMono, applyTheme } from './theme.ts';
 import { applyLook, loadCustomCss } from './look.ts';
 import { connect } from './store.ts';
 import './styles.css';
@@ -14,6 +14,7 @@ import './shell.css';
 import './themes.css';
 
 applyTheme();
+applyMono();
 applyLook();
 loadCustomCss();
 removeOldServiceWorker();

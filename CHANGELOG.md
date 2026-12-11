@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.111.0
+
+- **Eight developer themes.** Frost, Mocha, Harbor, Vamp, Retro and Ink (true black, high contrast) for dark. Solar and Dawn for light. Each brings its own syntax colours for code and diffs
+- **Theme studio.** Click the theme name in the status bar, or ⌘K and type "themes". Every theme is drawn as a little Forkspace: tabs, left bar, code and a diff. Hover one and the whole app wears it; click to keep it
+- **Match my Mac, your way.** Pick which light theme and which dark theme to switch between
+- **Code font.** Choose JetBrains Mono, Fira Code, Cascadia Code and others already on your computer, and turn ligatures on or off
+
 ## 0.110.0
 
 - **Ticking a to-do plays out.** The circle fills with a little bounce, the check draws itself, a line strikes through the words, then the row slides away into Done and the Done count ticks up
