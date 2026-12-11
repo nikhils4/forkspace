@@ -1050,6 +1050,12 @@ html.theme-fade *::after {
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 12px;
 }
+@media (max-width: 767px) {
+  .ts-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+}
 .ts-card {
   display: grid;
   gap: 2px;
@@ -1175,15 +1181,6 @@ html.theme-fade *::after {
   height: 9px;
   padding: 0;
   border-radius: 3px;
-}
-.ts-raise {
-  position: absolute;
-  right: 7px;
-  top: 7px;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  opacity: 0.9;
 }
 /* Code font picker: each name in its own font. */
 .ts-fonts {

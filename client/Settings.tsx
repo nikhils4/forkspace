@@ -391,9 +391,11 @@ export function Settings() {
   return (
     <div className="settings">
       <div className="settings-tabs">
-        <Segmented<Tab> value={tab} onChange={pick} options={TABS} />
+        <Segmented<Tab> value={tab} onChange={pick} options={TABS} glide="settings-tab" />
       </div>
 
+      {/* The window keeps one size; only this part scrolls, and it starts at the top on every tab. */}
+      <div className="settings-pane" key={tab}>
       {tab === 'connections' && <ConnectionsSection />}
 
       {tab === 'look' && (
@@ -457,6 +459,7 @@ export function Settings() {
           </section>
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -570,7 +570,7 @@ function Shell() {
       {sheet === 'keys' && <KeySheet key="keys" onClose={() => setSheet(null)} />}
       {sheet === 'themes' && <ThemeStudio key="themes" onClose={() => setSheet(null)} />}
       {sheet === 'devices' && (
-        <Sheet key="settings" title="Settings" onClose={() => setSheet(null)} wide>
+        <Sheet key="settings" title="Settings" onClose={() => setSheet(null)} wide className="settings-sheet">
           <Settings />
         </Sheet>
       )}

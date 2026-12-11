@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './icons.tsx';
-import { QUICK, motion } from './motion.tsx';
+import { QUICK, SPRING, motion } from './motion.tsx';
 
 export function timeAgo(t?: number) {
   if (!t) return '';
@@ -21,7 +21,7 @@ export function useTick(ms = 30000) {
 }
 
 /** A centred dialog. */
-export function Sheet({ title, onClose, children, wide }: { title?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Sheet({ title, onClose, children, wide, className }: { title?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -29,7 +29,7 @@ export function Sheet({ title, onClose, children, wide }: { title?: ReactNode; o
   }, [onClose]);
   return (
     <motion.div className="sheet-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()} initial={false} exit={{ opacity: 0, transition: { duration: 0.16 } }}>
-      <motion.div className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" initial={false} exit={{ opacity: 0, scale: 0.97, y: 8, transition: QUICK }}>
+      <motion.div className={`sheet ${wide ? 'wide' : ''} ${className ?? ''}`} role="dialog" aria-modal="true" initial={false} exit={{ opacity: 0, scale: 0.97, y: 8, transition: QUICK }}>
         <div className="sheet-grip" />
         {title != null && (
           <div className="sheet-head">
@@ -45,9 +45,10 @@ export function Sheet({ title, onClose, children, wide }: { title?: ReactNode; o
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+/** `glide` names a sliding highlight that moves between options instead of jumping. */
+export function Segmented<T extends string>({ value, options, onChange, glide }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; glide?: string }) {
   return (
-    <div className="segmented" role="tablist">
+    <div className={'segmented' + (glide ? ' glide' : '')} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -58,7 +59,8 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           className={o.value === value ? 'on' : ''}
           onClick={() => onChange(o.value)}
         >
-          {o.label}
+          {glide && o.value === value && <motion.span layoutId={glide} className="seg-glide" transition={SPRING} />}
+          {glide ? <span className="seg-label">{o.label}</span> : o.label}
         </button>
       ))}
     </div>

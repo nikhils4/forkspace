@@ -32,7 +32,7 @@ function Preview({ t }: { t: ThemeInfo }) {
           <span className="ts-tab on" style={{ background: panel, borderColor: border }}>
             <b style={{ background: text }} />
           </span>
-          <span className="ts-tab">
+          <span className="ts-tab" style={{ background: raised }}>
             <b style={{ background: dim, opacity: 0.6 }} />
           </span>
         </div>
@@ -46,7 +46,6 @@ function Preview({ t }: { t: ThemeInfo }) {
             <span style={{ color: del, background: `color-mix(in srgb, ${del} 14%, transparent)` }}>− 7</span>
             <span className="ts-btn" style={{ background: accent, borderRadius: sq ? 0 : undefined }} />
           </div>
-          <div className="ts-raise" style={{ background: raised }} />
         </div>
       </div>
     </div>

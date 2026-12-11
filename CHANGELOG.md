@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.113.0
+
+- **Settings keeps one size.** Switching tabs no longer shrinks or jumps the window. Only the tab's content scrolls, and it starts at the top each time
+- **Tabs fill the row and stay put.** The highlight slides to the tab you pick, and the tabs stay visible while you scroll
+- **Wider Settings.** Themes show four to a row, two on a phone
+- **Cleaner theme previews.** Code no longer runs under the little square
+
 ## 0.112.0
 
 - **Changes shows a folder tree.** Files sit under their folders, like your editor. Folders fold open and shut, a closed one shows how many files it holds, and a single-child chain reads as one line ("lib/git"). New files get an N
