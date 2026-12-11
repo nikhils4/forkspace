@@ -687,7 +687,6 @@ export type ClientMsg =
   | { type: 'setDiscarded'; nodeId: string; discarded: boolean }
   | { type: 'setTaskMemo'; nodeId: string; memo: string }
   | { type: 'setTaskGroup'; nodeId: string; group: string | null }
-  | { type: 'sortAgents'; reqId: string; boardId: string; ids: string[] }
   | { type: 'setStart'; rootId: string; stepId: string | null }
   | { type: 'keep'; reqId: string; nodeId: string; mode: 'commit' | 'folder'; message?: string }
   | { type: 'files'; reqId: string; branchId: string }

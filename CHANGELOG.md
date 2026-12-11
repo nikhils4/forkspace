@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.107.0
+
+- **Groups are gone.** No more coloured group labels in the tab bar, no folders, emoji or Tidy in the left bar. Tabs are just tabs
+- **Agents listed by state.** Each project's agents in the left bar sort into Needs you, Running, Ready and Idle. Headings show only when there's more than one kind
+
 ## 0.106.0
 
 - **Faster tab switching.** A long agent opens at its last few steps. Earlier ones load as you scroll up, and you keep your place
