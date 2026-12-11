@@ -3545,26 +3545,18 @@ code {
 .td-row:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--border-2);
 }
-.td-row.dragging {
-  opacity: 0.4;
+.td-row.lifted {
+  z-index: 5;
+  background: var(--surface-3);
+  box-shadow: 0 0 0 1px var(--border-2), 0 10px 24px -8px rgba(0, 0, 0, 0.45);
+  cursor: grabbing;
+  user-select: none;
 }
-.td-row.over-before::before,
-.td-row.over-after::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent);
-}
-.td-row.over-before::before {
-  top: -1px;
-}
-.td-row.over-after::after {
-  bottom: -1px;
+.td-row.lifted .td-grip {
+  opacity: 0.8;
 }
 .td-grip {
+  touch-action: none;
   width: 10px;
   margin-top: 4.5px;
   flex: none;
@@ -3693,9 +3685,6 @@ code {
   margin-top: 10px;
   border-radius: 8px;
   transition: background 0.12s;
-}
-.td-group.over {
-  background: var(--accent-soft);
 }
 .td-gh {
   display: flex;

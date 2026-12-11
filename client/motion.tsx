@@ -98,6 +98,8 @@ export function useFlip(ref: RefObject<HTMLElement | null>, key: string) {
     moving.current.clear();
     const to = positions(box);
     box.querySelectorAll<HTMLElement>('[data-flip]').forEach((el) => {
+      // Something you're holding moves with the pointer, not on its own.
+      if (el.classList.contains('lifted')) return;
       const id = el.dataset.flip!;
       const now = to.get(id)!;
       const was = from.get(id);
@@ -126,4 +128,4 @@ function positions(box: HTMLElement) {
   return out;
 }
 
-export { AnimatePresence, motion };
+export { AnimatePresence, animate, motion };

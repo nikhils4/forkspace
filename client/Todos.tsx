@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, Todo, TodoPriority, TodoStatus, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { Collapse, useFlip } from './motion.tsx';
+import { Collapse, SPRING, animate, useFlip } from './motion.tsx';
 import { printPage } from './native.ts';
 import { send, snapshotBoards, toast } from './store.ts';
 
@@ -185,7 +185,7 @@ function Row({
   change: (patch: Partial<Todo>) => void;
   remove: () => void;
   move: (by: -1 | 1) => void;
-  drag: { on: boolean; over: Drop; start: () => void; end: () => void; overRow: (before: boolean) => void; drop: () => void };
+  drag: { on: boolean; down: (e: React.PointerEvent<HTMLLIElement>) => void };
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(t.text);
@@ -196,22 +196,13 @@ function Row({
     setEditing(false);
     if (draft.trim() !== t.text) draft.trim() ? change({ text: draft.trim() }) : remove();
   };
-  const over = drag.over && 'id' in drag.over && drag.over.id === t.id ? (drag.over.before ? 'over-before' : 'over-after') : '';
   return (
     <li
       data-id={t.id}
       data-flip={t.id}
-      className={`td-row s-${s} ${flash ? 'flash' : ''} ${drag.on ? 'dragging' : ''} ${over} ${menu ? 'menu-open' : ''}`}
-      draggable={!editing}
+      className={`td-row s-${s} ${flash ? 'flash' : ''} ${drag.on ? 'lifted' : ''} ${menu ? 'menu-open' : ''}`}
       tabIndex={0}
-      onDragStart={(e) => (e.dataTransfer.setData('text/plain', t.text), (e.dataTransfer.effectAllowed = 'move'), drag.start())}
-      onDragEnd={drag.end}
-      onDragOver={(e) => {
-        e.preventDefault();
-        const r = e.currentTarget.getBoundingClientRect();
-        drag.overRow(e.clientY < r.top + r.height / 2);
-      }}
-      onDrop={(e) => (e.preventDefault(), drag.drop())}
+      onPointerDown={(e) => !editing && drag.down(e)}
       onKeyDown={(e) => {
         if (editing || e.target !== e.currentTarget || e.metaKey || e.ctrlKey) return;
         if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) move(e.key === 'ArrowUp' ? -1 : 1);
@@ -225,7 +216,7 @@ function Row({
         e.stopPropagation();
       }}
     >
-      <span className="td-grip" aria-hidden title="Drag to move">
+      <span className="td-grip" aria-hidden title="Drag to move (or Alt+↑ / Alt+↓)">
         <Icon name="more" size={11} />
       </span>
       <span className="td-anchor left">
@@ -300,7 +291,6 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
     }, 60);
     return () => (clearTimeout(t), removeEventListener('afterprint', done));
   }, [printing]);
-  const [over, setOver] = useState<Drop>(null);
 
   const save = (next: Todo[]) => {
     const clean = next.map((t) => ({ ...t, done: statusOf(t) === 'done' || undefined }));
@@ -347,7 +337,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
   useFlip(listBox, groups.map((g) => `${g.key}${shut.has(g.key) ? '-' : '+'}:${g.items.map((t) => t.id).join(',')}`).join('|'));
 
   /** Move one item to sit before or after another (or at the end of a group), taking that group's status or priority. */
-  const place = (id: string, target: Drop) => {
+  const place = (id: string, target: Drop, commit = true) => {
     if (!target) return;
     const item = list.find((x) => x.id === id);
     if (!item || !target) return;
@@ -372,13 +362,109 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
       if (into.key !== 'p:done' && statusOf(item) === 'done') moved.status = 'todo';
     }
     rest = [...rest.slice(0, at), moved, ...rest.slice(at)];
-    save(rest);
+    if (commit) save(rest);
+    else setList(rest);
   };
   const move = (t: Todo, by: -1 | 1) => {
     const g = groups.find((x) => x.key === groupOf(t))!;
     const i = g.items.findIndex((x) => x.id === t.id);
     const other = g.items[i + by];
     if (other) place(t.id, { id: other.id, before: by < 0 });
+  };
+
+  // Pick an item up and move it: the row follows the pointer and the others slide out of its way
+  // (useFlip). Crossing into another group gives it that group's priority. Saved on drop; Esc
+  // puts everything back.
+  const latest = useRef({ list, place, save });
+  latest.current = { list, place, save };
+  const lift = useRef<{ id: string; grab: number; y: number; from: Todo[]; target: string } | null>(null);
+  const liftedEl = () => listBox.current?.querySelector<HTMLElement>(`.td-row[data-flip="${lift.current?.id}"]`) ?? null;
+  const follow = () => {
+    const d = lift.current;
+    const el = liftedEl();
+    if (!d || !el) return;
+    el.style.transform = '';
+    el.style.transform = `translateY(${d.y - d.grab - el.getBoundingClientRect().top}px) scale(1.02)`;
+  };
+  // The list re-ordered under the pointer: keep the row where the pointer is.
+  useLayoutEffect(() => follow(), [list, dragId]);
+  const pickUp = (e: React.PointerEvent<HTMLLIElement>, id: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, textarea, input, .td-pop')) return;
+    if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('.td-grip')) return;
+    const startY = e.clientY;
+    const row = e.currentTarget;
+    const grab = startY - row.getBoundingClientRect().top;
+    let started = false;
+    const layoutTop = (el: HTMLElement) => el.getBoundingClientRect().top - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+    const move = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.abs(ev.clientY - startY) < 4) return;
+        started = true;
+        lift.current = { id, grab, y: ev.clientY, from: latest.current.list, target: '' };
+        setDragId(id);
+        getSelection()?.removeAllRanges();
+      }
+      const d = lift.current!;
+      d.y = ev.clientY;
+      follow();
+      // Scroll the list when the pointer nears its top or bottom.
+      const box = listBox.current!;
+      const b = box.getBoundingClientRect();
+      if (ev.clientY < b.top + 36) box.scrollTop -= 10;
+      else if (ev.clientY > b.bottom - 36) box.scrollTop += 10;
+      // Where it would land: before the first row (or empty group) whose middle is below the
+      // pointer. A group's heading is a border: just above it means the end of the group before.
+      const spots = [...box.querySelectorAll<HTMLElement>('.td-gh, .td-row[data-flip], .td-dropzone')].filter((x) => x.dataset.flip !== id);
+      const as = (x: HTMLElement, before: boolean): Drop => (x.dataset.group ? { group: x.dataset.group as GroupKey } : { id: x.dataset.flip!, before });
+      let target: Drop = null;
+      for (let i = 0; i < spots.length && !target; i++) {
+        const x = spots[i];
+        if (ev.clientY >= layoutTop(x) + x.offsetHeight / 2) continue;
+        if (!x.classList.contains('td-gh')) target = as(x, true);
+        else {
+          const prev = spots.slice(0, i).reverse().find((y) => !y.classList.contains('td-gh'));
+          const next = spots.slice(i + 1).find((y) => !y.classList.contains('td-gh'));
+          target = prev ? as(prev, false) : next ? as(next, true) : null;
+        }
+      }
+      if (!target) {
+        const last = spots.filter((x) => !x.classList.contains('td-gh')).pop();
+        if (last) target = as(last, false);
+      }
+      const key = JSON.stringify(target);
+      if (!target || key === d.target) return;
+      d.target = key;
+      latest.current.place(id, target, false);
+    };
+    const end = (ev: Event) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      removeEventListener('keydown', esc, true);
+      if (!started) return;
+      const d = lift.current!;
+      const el = liftedEl();
+      const cancelled = ev.type === 'keydown' || ev.type === 'pointercancel';
+      if (cancelled) setList(d.from);
+      else latest.current.save(latest.current.list);
+      lift.current = null;
+      setDragId(null);
+      // Settle into its place.
+      if (el) {
+        const from = el.style.transform;
+        el.style.transform = '';
+        if (!cancelled && from) animate(el, { transform: [from, 'translateY(0px) scale(1)'] }, SPRING).then(() => (el.style.transform = ''));
+      }
+      // A drag isn't a click: don't open the text for editing.
+      addEventListener('click', stop, true);
+      setTimeout(() => removeEventListener('click', stop, true), 0);
+    };
+    const stop = (c: Event) => c.stopPropagation();
+    const esc = (k: KeyboardEvent) => k.key === 'Escape' && lift.current && (k.stopPropagation(), end(k));
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    addEventListener('keydown', esc, true);
   };
 
   const rowFor = (t: Todo) => (
@@ -389,14 +475,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
       change={(patch) => change(t.id, patch)}
       remove={() => remove(t.id)}
       move={(by) => move(t, by)}
-      drag={{
-        on: dragId === t.id,
-        over,
-        start: () => setDragId(t.id),
-        end: () => (setDragId(null), setOver(null)),
-        overRow: (before) => dragId && (over && 'id' in over && over.id === t.id && over.before === before ? null : setOver({ id: t.id, before })),
-        drop: () => (dragId && place(dragId, over), setDragId(null), setOver(null)),
-      }}
+      drag={{ on: dragId === t.id, down: (e) => pickUp(e, t.id) }}
     />
   );
 
@@ -444,22 +523,10 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
             // Empty groups stay out of the way unless you're dragging something into one.
             if (!g.items.length && !dragId && addTo !== g.key) return null;
             const isShut = shut.has(g.key) && !dragId;
-            const dropHere = over && 'group' in over && over.group === g.key;
             return (
               <section
                 key={g.key}
-                className={`td-group g-${g.key.replace(':', '-')} ${dropHere ? 'over' : ''} ${g.items.length ? '' : 'empty'}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (e.target === e.currentTarget || (e.target as HTMLElement).closest('.td-gh')) !(over && 'group' in over && over.group === g.key) && setOver({ group: g.key });
-                }}
-                onDrop={(e) => {
-                  if ((e.target as HTMLElement).closest('.td-row')) return;
-                  e.preventDefault();
-                  dragId && place(dragId, { group: g.key });
-                  setDragId(null);
-                  setOver(null);
-                }}
+                className={`td-group g-${g.key.replace(':', '-')} ${g.items.length ? '' : 'empty'}`}
               >
                 <div className="td-gh">
                   <button className="td-gt" onClick={() => toggle(g.key)} aria-expanded={!isShut}>
@@ -489,7 +556,8 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                       </li>
                     )}
                     {g.items.map(rowFor)}
-                    {dragId && !g.items.length && <li className="td-dropzone">Drop here</li>}
+                    {/* Kept while the item you're holding is the only thing in it, so the page doesn't shift under you. */}
+                    {dragId && !g.items.some((x) => x.id !== dragId) && <li className="td-dropzone" data-group={g.key}>Drop here</li>}
                   </ul>
                 </Collapse>
               </section>

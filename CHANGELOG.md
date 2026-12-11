@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.103.0
+
+- **Drag to-dos up and down.** Pick an item up from anywhere on its row and move it: the others slide out of the way as you go. Drop it in another group to give it that priority, or under a group's last item to keep it at the end. The list scrolls when you near its edge, Esc puts it back, and a plain click still edits the text. Alt+↑ and Alt+↓ move the selected item too
+
 ## 0.102.0
 
 - **Smoother everywhere.** Forkspace now moves with [Motion](https://motion.dev). Tabs slide over when one opens, closes or is pinned. Agents slide into place in the left bar, and groups fold open and shut smoothly. To-do items slide when you add, tick or move them. Pop-ups, settings and notes in the corner ease out instead of vanishing. If your Mac is set to reduce motion, things fade instead of moving
