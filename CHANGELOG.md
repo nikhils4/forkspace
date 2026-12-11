@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.117.0
+
+- **Keep is now Commit.** The button in an agent's header says what it does, with a commit icon. It still turns red when a check it ran failed
+- **The menu uses git words.** Commit (git commit), Open a pull request (gh pr create), Leave uncommitted, Mark done, Discard
+- **The commit sheet names your branch** when it knows it, and its title follows what you pick: Commit changes, Open a pull request, Leave uncommitted
+- **No git, no Commit.** In a folder that isn't a git repo the button just says Mark done
+
 ## 0.116.0
 
 - **Printing works after an update.** An update rebuilt the Mac app but left the old one running, so Print kept asking you to update. Now an open Mac app restarts itself when it's rebuilt

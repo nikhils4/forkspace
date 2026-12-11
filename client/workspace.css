@@ -1314,8 +1314,16 @@
   box-shadow: var(--shadow-lg);
 }
 .ks h3 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 16px;
+}
+.ks-task {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ks-opt {
   display: flex;

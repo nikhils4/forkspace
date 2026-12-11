@@ -91,7 +91,7 @@ export function StepTree({ rootId, selectedId, pathIds, onSelect }: { rootId: st
   const startHere = (t: TurnNode) => {
     send({ type: 'setStart', rootId: root.id, stepId: t.id });
     if (!pathTo(nodes, selectedId).some((s) => s.id === t.id)) onSelect(t.id);
-    toast('Earlier steps hidden. They’re not deleted, and Keep still includes their changes.');
+    toast('Earlier steps hidden. They’re not deleted, and Commit still includes their changes.');
   };
   const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast('Could not copy', 'error'));
   const menuFor = (t: TurnNode): MenuItem[] => {
@@ -469,8 +469,8 @@ function CallBar({ row, onJump }: { row: ThreadRow; onJump: (id: string) => void
 }
 
 /**
- * In the header, once a task has finished: a small green Keep, with a menu for the other ways to
- * keep it and for Done and Discard. Its checks (tests, lint, builds it ran) show on hover.
+ * In the header, once a task has finished: Commit (git's own word for it), with a menu for a PR,
+ * leaving it uncommitted, Done and Discard. Its checks (tests, lint, builds it ran) show on hover.
  */
 export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode; onKeep: (mode: KeepMode) => void }) {
   const { nodes, branches } = useStore();
@@ -499,34 +499,37 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
   const failed = tip.status === 'error' || failing.length > 0;
   const checkLine = !checks.size ? 'No checks ran' : failing.length ? `${failing.length} of ${checks.size} check${checks.size === 1 ? '' : 's'} failing: ${failing.join(', ')}` : `${checks.size === 1 ? 'Check' : `All ${checks.size} checks`} passed: ${[...checks.keys()].join(', ')}`;
   const open = (e: React.MouseEvent) => {
-    // Line the menu's right edge up with the Keep group's.
+    // Line the menu's right edge up with the button group's.
     const r = (e.currentTarget.closest('.hk') ?? e.currentTarget).getBoundingClientRect();
     setMenu({ x: r.right, y: r.bottom + 6 });
   };
   const items: MenuItem[] = [
     ...(root.baseCommit
       ? [
-          { label: 'Commit it', icon: 'check' as const, hint: 'as you', onClick: () => onKeep('commit') },
-          { label: own ? 'Leave it uncommitted' : 'Put the changes in my folder', icon: 'folder' as const, onClick: () => onKeep('folder') },
-          { label: 'Open a pull request', icon: 'branch' as const, hint: 'gh', onClick: () => onKeep('pr') },
+          { label: 'Commit…', icon: 'commit' as const, hint: 'git commit', onClick: () => onKeep('commit') },
+          { label: 'Open a pull request', icon: 'branch' as const, hint: 'gh pr create', onClick: () => onKeep('pr') },
+          { label: own ? 'Leave uncommitted' : 'Apply to my folder', icon: 'folder' as const, onClick: () => onKeep('folder') },
           'sep' as const,
         ]
       : []),
-    { label: 'Done', icon: 'check', hint: 'keep nothing', onClick: () => send({ type: 'setCompleted', nodeId: root.id, completed: true }) },
+    { label: 'Mark done', icon: 'check', onClick: () => send({ type: 'setCompleted', nodeId: root.id, completed: true }) },
     { label: 'Discard', icon: 'trash', danger: true, onClick: discard },
   ];
   return (
     <>
-      <span className={`hk ${failed ? 'quiet' : ''}`} title={`${checkLine}${root.baseCommit ? '\nNothing is committed until you keep it.' : ''}`}>
+      <span className={`hk ${failed ? 'quiet' : ''}`}>
         {root.baseCommit ? (
-          <button onClick={() => onKeep('commit')}>
-            <StatusIcon kind={failed ? 'failed' : 'done'} size={13} />
-            Keep
+          <button onClick={() => onKeep('commit')} title={`Commit its changes, as you. Nothing is committed until you do.\n${checkLine}`}>
+            {failed ? <StatusIcon kind="failed" size={13} /> : <Icon name="commit" size={14} />}
+            Commit
           </button>
         ) : (
-          <button onClick={open}>Finish</button>
+          <button onClick={() => send({ type: 'setCompleted', nodeId: root.id, completed: true })} title={`Close the task. This folder isn't in git, so there's nothing to commit.\n${checkLine}`}>
+            <Icon name="check" size={13} />
+            Mark done
+          </button>
         )}
-        <button className="hk-more" onClick={open} aria-label="More ways to finish" title="More">
+        <button className="hk-more" onClick={open} aria-label="More: pull request, leave uncommitted, done, discard" title="Pull request, leave uncommitted, done, discard">
           <Icon name="chevronDown" size={12} />
         </button>
       </span>
@@ -535,10 +538,11 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
   );
 }
 
-/** Keep: commit on your branch, leave the changes in your folder, or have it open a PR. */
+/** Commit on your branch, open a PR, or leave the changes uncommitted in your folder. */
 export function KeepSheet({ root, tip, start, onClose, onAsk }: { root: TurnNode; tip: TurnNode; start: KeepMode; onClose: () => void; onAsk: (prompt: string) => void }) {
   const { branches, boards } = useStore();
   const own = !branches[tip.branchId]?.worktree;
+  const here = branches[tip.branchId]?.gitBranch;
   const board = boards.find((b) => b.id === root.boardId);
   const [mode, setMode] = useState<KeepMode>(start);
   const [msg, setMsg] = useState((root.title || root.prompt).split('\n')[0].slice(0, 72));
@@ -577,19 +581,20 @@ export function KeepSheet({ root, tip, start, onClose, onAsk }: { root: TurnNode
   );
   return (
     <div className="ks-veil" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="ks" role="dialog" aria-modal="true" aria-label="Keep this work">
-        <h3>Keep “{root.title || stepLabel(root)}”</h3>
+      <div className="ks" role="dialog" aria-modal="true" aria-label="Commit this work">
+        <h3>{mode === 'commit' ? 'Commit changes' : mode === 'pr' ? 'Open a pull request' : own ? 'Leave uncommitted' : 'Apply to my folder'}</h3>
+        <p className="ks-task">{root.title || stepLabel(root)}</p>
         {opt(
           'commit',
-          'Commit it',
-          `${own ? 'Commits the files it changed' : 'Brings the changes into your folder and commits them'}, as you, on the branch ${board?.name ? `your ${board.name} folder is on` : 'you are on'}.`,
+          'Commit',
+          `${own ? 'Commits the files it changed' : 'Brings the changes into your folder and commits them'}, as you, on ${own && here ? here : board?.name ? `the branch your ${board.name} folder is on` : 'the branch you are on'}.`,
           <input className="ks-msg" value={msg} onChange={(e) => setMsg(e.target.value)} aria-label="Commit message" autoFocus onKeyDown={(e) => e.key === 'Enter' && go()} />,
         )}
-        {opt('folder', own ? 'Leave it uncommitted' : 'Just put the changes in my folder', own ? 'The changes are already in your folder. Close the task and commit them yourself later.' : 'Uncommitted, for you to look over and commit yourself.')}
-        {opt('pr', 'Open a pull request', 'Asks the agent to push a new branch and open a PR with gh.')}
+        {opt('folder', own ? 'Leave uncommitted' : 'Apply to my folder', own ? 'The changes are already in your folder. Close the task and commit them yourself later.' : 'Uncommitted, for you to look over and commit yourself.')}
+        {opt('pr', 'Open a pull request', 'Asks the agent to make a branch, commit, push and open a PR with gh.')}
         <div className="ks-actions">
           <button className="btn primary keep" onClick={go} disabled={busy || (mode === 'commit' && !msg.trim())}>
-            {busy ? 'Keeping…' : mode === 'pr' ? 'Ask for a PR' : 'Keep'}
+            {busy ? (mode === 'commit' ? 'Committing…' : 'Applying…') : mode === 'pr' ? 'Ask for a PR' : mode === 'commit' ? 'Commit' : own ? 'Close task' : 'Apply'}
           </button>
           <button className="btn ghost" onClick={onClose}>
             Cancel
