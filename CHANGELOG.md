@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.112.0
+
+- **Changes shows a folder tree.** Files sit under their folders, like your editor. Folders fold open and shut, a closed one shows how many files it holds, and a single-child chain reads as one line ("lib/git"). New files get an N
+- **Diffs follow the tree.** The right side reads in the same order as the left
+
 ## 0.111.0
 
 - **Eight developer themes.** Frost, Mocha, Harbor, Vamp, Retro and Ink (true black, high contrast) for dark. Solar and Dawn for light. Each brings its own syntax colours for code and diffs

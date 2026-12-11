@@ -37,7 +37,7 @@
 .chm-body { flex: 1; min-height: 0; display: flex; }
 .chm-files {
   flex: none;
-  width: 240px;
+  width: 260px;
   overflow-y: auto;
   padding: 8px;
   border-right: 1px solid var(--border);
@@ -49,8 +49,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -62,7 +63,17 @@
 }
 .chm-files button:hover { background: var(--surface-2); color: var(--text); }
 .chm-files .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chm-files b { font-weight: 550; }
+.chm-files .chm-dir { color: var(--text-2); font-weight: 500; }
+.chm-files .chm-dir svg { flex: none; color: var(--text-3); }
+.chm-caret { flex: none; width: 11px; display: grid; place-items: center; color: var(--text-3); transition: transform 0.14s ease; }
+.chm-caret.open { transform: rotate(90deg); }
+.chm-files .chm-file { color: var(--text); font-family: var(--mono); font-size: 11.5px; }
+.chm-files .chm-file.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chm-files :is(.add-text, .del-text, .chm-n) { flex: none; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chm-n { color: var(--text-3); }
+.chm-new { flex: none; font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--ok, var(--accent)); }
+.chm-tree { display: grid; gap: 1px; }
+.chm-tree [role='group'] { display: grid; gap: 1px; }
 .chm-scroll { position: relative; flex: 1; min-width: 0; overflow-y: auto; padding: 12px 16px 40px; scrollbar-width: thin; }
 .chm-diffs .cp-files { gap: 10px; }
 :root[data-theme='terminal'] :is(.chm, .chm-files button) { border-radius: 0; }

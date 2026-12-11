@@ -59,7 +59,8 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
     return () => removeEventListener('forkspace:file', on);
   }, []);
 
-  const files = useMemo(() => parseDiff(diff ?? ''), [diff]);
+  // Diffs follow the tree's order, so the right side reads in the same order as the left.
+  const files = useMemo(() => treeOrder(parseDiff(diff ?? '')), [diff]);
   // Open the first few small files; lockfiles, build output and anything past the budget start closed.
   const opens = useMemo(() => {
     let budget = 1500;
@@ -109,16 +110,7 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
         <div className="chm-body">
           {files.length > 1 && (
             <nav className="chm-files" aria-label="Files">
-              {files.map((f) => (
-                <button key={f.path} onClick={() => go(f.path)} title={f.path}>
-                  <span className="ellipsis">
-                    <b>{f.path.split('/').pop()}</b>
-                    {f.path.includes('/') && <span className="faint"> {f.path.slice(0, f.path.lastIndexOf('/'))}</span>}
-                  </span>
-                  <span className="add-text">+{f.add}</span>
-                  <span className="del-text">−{f.del}</span>
-                </button>
-              ))}
+              <FileTree files={files} onPick={go} />
             </nav>
           )}
           <div className="chm-scroll" ref={scroll}>
@@ -154,6 +146,79 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
       </div>
     </div>
   );
+}
+
+type DiffStat = { path: string; add: number; del: number; isNew: boolean };
+type Dir = { name: string; path: string; dirs: Dir[]; files: DiffStat[]; add: number; del: number; count: number };
+
+/** Files grouped by folder. A folder holding only one folder folds into it ("client/src"), like an editor does. */
+function buildTree(files: DiffStat[]): Dir {
+  const root: Dir = { name: '', path: '', dirs: [], files: [], add: 0, del: 0, count: 0 };
+  for (const f of files) {
+    const parts = f.path.split('/');
+    let d = root;
+    for (const name of parts.slice(0, -1)) {
+      d.add += f.add, d.del += f.del, d.count++;
+      let next = d.dirs.find((x) => x.name === name);
+      if (!next) d.dirs.push((next = { name, path: d.path ? d.path + '/' + name : name, dirs: [], files: [], add: 0, del: 0, count: 0 }));
+      d = next;
+    }
+    d.add += f.add, d.del += f.del, d.count++;
+    d.files.push(f);
+  }
+  const squash = (d: Dir): Dir => {
+    d.dirs = d.dirs.map(squash).sort((a, b) => a.name.localeCompare(b.name));
+    d.files.sort((a, b) => a.path.localeCompare(b.path));
+    if (d.path && d.dirs.length === 1 && !d.files.length) {
+      const c = d.dirs[0];
+      return { ...c, name: d.name + '/' + c.name };
+    }
+    return d;
+  };
+  return squash(root);
+}
+
+function treeOrder<T extends DiffStat>(files: T[]): T[] {
+  const out: DiffStat[] = [];
+  const walk = (d: Dir) => (d.dirs.forEach(walk), out.push(...d.files));
+  walk(buildTree(files));
+  return out as T[];
+}
+
+function FileTree({ files, onPick }: { files: DiffStat[]; onPick: (path: string) => void }) {
+  const tree = useMemo(() => buildTree(files), [files]);
+  const [shut, setShut] = useState<Set<string>>(() => new Set());
+  const [cur, setCur] = useState<string | null>(null);
+  const flip = (p: string) => setShut((s) => { const n = new Set(s); n.has(p) ? n.delete(p) : n.add(p); return n; });
+  const pad = (depth: number) => ({ paddingLeft: 6 + depth * 12 });
+  const render = (d: Dir, depth: number): React.ReactNode => (
+    <>
+      {d.dirs.map((x) => {
+        const open = !shut.has(x.path);
+        return (
+          <div key={'d:' + x.path} role="group">
+            <button className="chm-dir" style={pad(depth)} onClick={() => flip(x.path)} aria-expanded={open} title={x.path}>
+              <span className={'chm-caret' + (open ? ' open' : '')}><Icon name="chevronRight" size={11} /></span>
+              <Icon name="folder" size={13} />
+              <span className="ellipsis">{x.name}</span>
+              {!open && <span className="chm-n">{x.count}</span>}
+            </button>
+            {open && render(x, depth + 1)}
+          </div>
+        );
+      })}
+      {d.files.map((f) => (
+        <button key={f.path} className={'chm-file' + (cur === f.path ? ' on' : '')} style={pad(depth)} onClick={() => (setCur(f.path), onPick(f.path))} title={f.path}>
+          <span className="chm-caret" />
+          <span className="ellipsis">{f.path.split('/').pop()}</span>
+          {f.isNew && <span className="chm-new" title="New file">N</span>}
+          <span className="add-text">+{f.add}</span>
+          <span className="del-text">−{f.del}</span>
+        </button>
+      ))}
+    </>
+  );
+  return <div className="chm-tree" role="tree">{render(tree, 0)}</div>;
 }
 
 /** Lockfiles, minified bundles, build output and snapshots: long, and rarely what you want to read. */
