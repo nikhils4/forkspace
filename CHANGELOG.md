@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.108.0
+
+- **Reorder agents.** Drag an agent up or down in the left bar, or right-click it for Move up and Move down. The tabs at the top follow, and dragging a tab moves the agent in the left bar too. One order for both
+
 ## 0.107.0
 
 - **Groups are gone.** No more coloured group labels in the tab bar, no folders, emoji or Tidy in the left bar. Tabs are just tabs

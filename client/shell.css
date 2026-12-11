@@ -4829,3 +4829,20 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .sb-board .sb-name {
   flex: 1;
 }
+
+/* Dragging an agent up or down in the left bar: where it will land. */
+.sb-agent-wrap { position: relative; }
+.sb-agent-wrap.dragging { opacity: 0.4; }
+.sb-agent-wrap.drop-above::before,
+.sb-agent-wrap.drop-below::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.sb-agent-wrap.drop-above::before { top: -1px; }
+.sb-agent-wrap.drop-below::after { bottom: -1px; }

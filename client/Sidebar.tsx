@@ -8,7 +8,7 @@ import { toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
-import { setPinned, useTabLayout } from './tabOrder.ts';
+import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
@@ -164,6 +164,13 @@ export function Sidebar({
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
+    ...((layout.pins[t.root.boardId] ?? []).includes(t.root.id)
+      ? []
+      : ([
+          'sep',
+          { label: 'Move up', icon: 'chevronUp', onClick: () => nudge(t, -1) },
+          { label: 'Move down', icon: 'chevronDown', onClick: () => nudge(t, 1) },
+        ] as MenuItem[])),
     'sep',
     { label: 'Mark done', icon: 'check', hint: 'closes it', onClick: () => closeTask(t.root.id) },
     { label: 'Discard', icon: 'trash', danger: true, onClick: () => closeTask(t.root.id, true) },
@@ -173,28 +180,60 @@ export function Sidebar({
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
 
-  // Each project's agents, by where they stand: what needs you first, then what's running,
-  // what's ready to look at, and the rest. Headings only when there's more than one kind.
-  const byState = (rows: AgentRow[]): [string, AgentRow[]][] => {
-    const kinds: [string, AgentState[]][] = [
-      ['Needs you', ['needs', 'failed']],
-      ['Running', ['working']],
-      ['Ready', ['ready', 'checks']],
-      ['Idle', ['idle']],
-    ];
-    const out = kinds.map(([k, sts]) => [k, rows.filter((t) => sts.includes(t.state))] as [string, AgentRow[]]).filter(([, l]) => l.length);
-    return out.length < 2 ? [['', rows]] : out;
+  // Each project's agents in your order: the same order as the tabs at the top. Drag a row up or
+  // down (or use Move up / Move down) and its tab moves too, and the other way round.
+  const ordered = (b: string, rows: AgentRow[]) =>
+    arrange(b, [...rows].sort((x, y) => x.root.createdAt - y.root.createdAt), (t) => t.root.id).filter((t) => !(layout.pins[b] ?? []).includes(t.root.id));
+  const place = (boardId: string, id: string, targetId: string, after: boolean) => {
+    if (id === targetId) return;
+    const ids = ordered(boardId, byBoard.get(boardId) ?? []).map((t) => t.root.id).filter((x) => x !== id);
+    const at = ids.indexOf(targetId);
+    if (at < 0) return;
+    ids.splice(at + (after ? 1 : 0), 0, id);
+    setOrder(boardId, ids);
   };
+  const nudge = (t: AgentRow, dir: -1 | 1) => {
+    const list = ordered(t.root.boardId, byBoard.get(t.root.boardId) ?? []);
+    const other = list[list.findIndex((x) => x.root.id === t.root.id) + dir];
+    if (other) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
+  };
+  const [drag, setDrag] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   // Agents slide to their new place when they start, finish or reorder.
   const agentsBox = useRef<HTMLDivElement>(null);
-  const flipKey = [...byBoard.values()].flat().map((t) => `${t.root.id}:${t.state}`).join();
+  const flipKey = [...byBoard.entries()].map(([b, l]) => ordered(b, l).map((t) => t.root.id).join()).join('|');
   useFlip(agentsBox, flipKey);
   const agentBoards = boards.filter((b) => byBoard.has(b.id)).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
 
   const agentRow = (t: AgentRow) => {
               const on = page === 'board' && t.root.id === currentRootId;
               return (
-                <div key={t.root.id} className="sb-agent-wrap" data-flip={t.root.id}>
+                <div
+                  key={t.root.id}
+                  className={`sb-agent-wrap ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
+                  data-flip={t.root.id}
+                  draggable
+                  onDragStart={(e) => {
+                    setDrag(t.root.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', t.root.id);
+                  }}
+                  onDragOver={(e) => {
+                    const d = drag && rows.find((x) => x.root.id === drag);
+                    if (!d || d.root.id === t.root.id || d.root.boardId !== t.root.boardId) return;
+                    e.preventDefault();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const after = e.clientY > r.top + r.height / 2;
+                    if (dropAt?.id !== t.root.id || dropAt.after !== after) setDropAt({ id: t.root.id, after });
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (drag && dropAt) place(t.root.boardId, drag, dropAt.id, dropAt.after);
+                    setDrag(null);
+                    setDropAt(null);
+                  }}
+                  onDragEnd={() => (setDrag(null), setDropAt(null))}
+                >
                 <button
                   className={`sb-agent ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
                   data-root={t.root.id}
@@ -354,12 +393,7 @@ export function Sidebar({
                   ))}
                 </div>
               )}
-              {byState(mine).map(([label, rows]) => (
-                <div key={label} className="sb-when">
-                  {label && <div className="sb-when-h">{label}</div>}
-                  {rows.map(agentRow)}
-                </div>
-              ))}
+              {ordered(b.id, mine).map(agentRow)}
             </div>
           );
         })}
