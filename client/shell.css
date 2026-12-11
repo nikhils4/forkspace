@@ -4751,3 +4751,81 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   height: 7px;
   border-radius: 50%;
 }
+
+/* A long thread opens at its last steps; earlier ones load as you scroll up. */
+.px-earlier {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px auto 14px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.px-earlier:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* Pinned tabs at the top: a small square, not a full tab. */
+:root:not([data-theme='terminal']) .tk-bar .tk.pinned {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+}
+/* Pinned agents in the left bar: small tiles under the project, two to a row. */
+.sb-pins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 2px 8px 6px 10px;
+}
+.sb-pinned {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.sb-pinned:hover,
+.sb-pinned.peek {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sb-pinned.on {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border-2);
+}
+.sb-pinned .sb-st {
+  flex: none;
+}
+.sb-pinned-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  opacity: 0.5;
+}
+.sb-pinned.st-needs .sb-pinned-dot { background: var(--warn, #e5a00d); opacity: 1; }
+.sb-pinned.st-ready .sb-pinned-dot { background: var(--ok, #3fb950); opacity: 1; }
+.sb-pinned.st-failed .sb-pinned-dot { background: var(--err, #f85149); opacity: 1; }
+/* With the folder name gone, the name takes the room so the state sits at the right. */
+.sb-board .sb-name {
+  flex: 1;
+}

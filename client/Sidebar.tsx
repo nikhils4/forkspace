@@ -344,7 +344,7 @@ export function Sidebar({
                   onDragEnd={() => setOver(null)}
                   onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => at(e, agentMenu(t))}
-                  title={`${t.title}\n${STATE_LABEL[t.state]}${t.now ? ` · ${t.now}` : ''}`}
+                  title={`${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
                 >
                   <ClaudeMark size={13} />
                   <span className="sb-agent-t ellipsis">{t.title}</span>
@@ -355,15 +355,7 @@ export function Sidebar({
                       {STATE_LABEL[t.state]}
                     </span>
                   ) : (
-                    <>
-                      <span className="sb-age">{age(t.at)}</span>
-                      {t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : <span className="sb-st ring" title="Idle" />}
-                    </>
-                  )}
-                  {(layout.pins[t.root.boardId] ?? []).includes(t.root.id) && (
-                    <span className="sb-pin" title="Pinned tab">
-                      <Icon name="pin" size={11} />
-                    </span>
+                    t.state === 'working' && <span className="tx-spin sb-st" title="Working" />
                   )}
                   </span>
                   <span className="sb-tail-acts">
@@ -429,9 +421,6 @@ export function Sidebar({
           <Icon name="plus" size={13} />
         </button>
       </div>
-      <div className="sb-machine">
-        <Icon name="monitor" size={12} /> This computer
-      </div>
       <div className="sb-boards">
         {boards.map((b) => {
           const list = byBoard.get(b.id) ?? [];
@@ -448,7 +437,6 @@ export function Sidebar({
             >
               <ProjectMark board={b} size={18} />
               <span className="sb-name ellipsis">{b.name}</span>
-              <span className="sb-meta ellipsis">{folder(b).toLowerCase() === b.name.toLowerCase() ? '' : folder(b)}</span>
               {/* State and the hover button share one slot, so nothing moves on hover. */}
               <span className="sb-tail">
                 <span className="sb-tail-st">{n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}</span>
@@ -480,7 +468,11 @@ export function Sidebar({
       </div>
       <div className="sb-agents" ref={agentsBox}>
         {agentBoards.map((b) => {
-          const mine = byBoard.get(b.id) ?? [];
+          const all = byBoard.get(b.id) ?? [];
+          // Pinned agents sit as small tiles under the project name, out of the lists below.
+          const pinIds = layout.pins[b.id] ?? [];
+          const pinnedRows = pinIds.map((id) => all.find((t) => t.root.id === id)).filter((t): t is AgentRow => !!t);
+          const mine = all.filter((t) => !pinIds.includes(t.root.id));
           const groups = b.groups ?? [];
           const known = new Set(groups.map((g) => g.id));
           const loose = mine.filter((t) => !t.root.group || !known.has(t.root.group));
@@ -489,7 +481,7 @@ export function Sidebar({
               <div className={`sb-group-h ${over === `${b.id}:` ? 'drop' : ''}`} {...dropOn(b, null)} title={groups.length ? 'Drop an agent here to take it out of its group' : undefined}>
                 <ProjectMark board={b} size={14} />
                 <span className="sb-group-n ellipsis">{b.name}</span>
-                {mine.length > 0 && <span className="sb-group-c">{mine.length}</span>}
+                {all.length > 0 && <span className="sb-group-c">{all.length}</span>}
                 <span className="sb-group-acts">
                   {mine.length > 2 && (
                     <button className={`sb-group-add ${sorting === b.id ? 'busy' : ''}`} onClick={() => tidy(b, mine)} disabled={!!sorting} title="Tidy: sort these agents into a few groups by topic" aria-label={`Tidy ${b.name} into groups`}>
@@ -501,6 +493,24 @@ export function Sidebar({
                   </button>
                 </span>
               </div>
+              {pinnedRows.length > 0 && (
+                <div className="sb-pins">
+                  {pinnedRows.map((t) => (
+                    <button
+                      key={t.root.id}
+                      data-flip={t.root.id}
+                      data-root={t.root.id}
+                      className={`sb-pinned st-${t.state} ${page === 'board' && t.root.id === currentRootId ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''}`}
+                      onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
+                      onContextMenu={(e) => at(e, agentMenu(t))}
+                      title={`${t.title}\n${STATE_LABEL[t.state]} · pinned`}
+                    >
+                      {t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className="sb-pinned-dot" />}
+                      <span className="ellipsis">{t.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {groups.map((g) => {
                 const list = mine.filter((t) => t.root.group === g.id);
                 if (editing?.boardId === b.id && editing.id === g.id) return <GroupEditor key={g.id} start={g} onDone={(v) => saveGroup(b, g.id, undefined, v)} />;

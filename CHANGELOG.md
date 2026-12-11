@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.106.0
+
+- **Faster tab switching.** A long agent opens at its last few steps. Earlier ones load as you scroll up, and you keep your place
+- **Pinned agents are small.** In the left bar they sit as compact tiles under the project. Pinned tabs at the top are small squares
+- **Less text.** Agent rows drop the age and idle ring (hover for them). Projects drop the folder name. The bottom bar drops "This computer", "idle" and "commands"
+
 ## 0.105.0
 
 - **Tab groups, like Chrome.** Your left-bar groups now show in the tab bar: a coloured label, then that group's tabs with a line under them. Click the label to fold the tabs away (the left bar folds too). Drag a tab into a group to add it, or right-click a tab: Add to a group, Add to a new group, Take out of group. Each group's colour shows in the left bar as well

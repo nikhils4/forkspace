@@ -30,6 +30,10 @@ import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 const CHALLENGE =
   'Review this work: have the adversary sub-agent try to break what changed in this thread and what you say works. Tell me what it finds, worst first, and what you would change. Don\'t change code yet.\nFocus on: '
 
+/** Steps drawn when a thread opens, and how many more each time you scroll up. */
+const FIRST_STEPS = 6;
+const EARLIER = 8;
+
 const took = (ms: number) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`);
 const lines = (s: string) => s.replace(/\s+$/, '').split('\n');
 
@@ -566,6 +570,21 @@ export function AgentPane({
 
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  // Long threads open fast: only the last few steps are drawn. Earlier ones come in as you scroll
+  // up (or from the button at the top), keeping your place.
+  const [extra, setExtra] = useState(0);
+  useEffect(() => setExtra(0), [rootId, tip?.branchId]);
+  const keepPlace = useRef<number | null>(null);
+  const showEarlier = () => {
+    const el = scroller.current;
+    if (el) keepPlace.current = el.scrollHeight - el.scrollTop;
+    setExtra((x) => x + EARLIER);
+  };
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && keepPlace.current != null) el.scrollTop = el.scrollHeight - keepPlace.current;
+    keepPlace.current = null;
+  }, [extra]);
   const [away, setAway] = useState(false);
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -619,6 +638,7 @@ export function AgentPane({
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     follow.current = atEnd;
     setAway(!atEnd);
+    if (el.scrollTop < 300 && hiddenSteps > 0 && keepPlace.current == null) showEarlier();
     markAnchor();
     measurePin();
   };
@@ -714,6 +734,7 @@ export function AgentPane({
   // Each line shows its own steps: a branch starts where it split off, main ends where it does.
   const mainId = root.branchId;
   const path = tip.branchId === mainId ? whole : whole.filter((t) => t.branchId === tip.branchId);
+  const hiddenSteps = Math.max(0, path.length - FIRST_STEPS - extra);
   const splitFrom = path[0]?.parentId && path[0].branchId !== mainId ? (nodes[path[0].parentId] as TurnNode | undefined) : undefined;
   const pathIds = new Set(full.map((t) => t.id));
   const cwd = branches[tip.branchId]?.cwd;
@@ -902,9 +923,14 @@ export function AgentPane({
             );
           })()}
           <div className="px-doc">
-            {path.map((t, i) => (
+            {hiddenSteps > 0 && (
+              <button className="px-earlier" onClick={showEarlier}>
+                <Icon name="chevronUp" size={11} /> {hiddenSteps} earlier step{hiddenSteps === 1 ? '' : 's'}
+              </button>
+            )}
+            {path.slice(hiddenSteps).map((t, i) => (
               <Fragment key={t.id}>
-              {i === 0 && splitFrom && (
+              {i + hiddenSteps === 0 && splitFrom && (
                 <button className="px-from" style={{ ['--branch' as any]: branchColor(tip.branchId) }} onClick={() => setTipId(splitFrom.id)} title="Open the line this branch came from">
                   <Icon name="branch" size={11} /> Branched from {lines.find((l) => l.id === splitFrom.branchId)?.name ?? 'Main'} after “{stepLabel(splitFrom)}”
                 </button>

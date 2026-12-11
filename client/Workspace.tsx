@@ -686,15 +686,12 @@ export function Dock({
         </button>
       )}
       <span className="dock-txt" title={connected ? 'Connected' : 'Reconnecting'}>
-        <span className={`conn ${connected ? 'on' : ''}`} /> This computer
+        <span className={`conn ${connected ? 'on' : ''}`} />
       </span>
       {board && (
-        <>
-          <span className="dock-dot">·</span>
-          <span className="dock-txt mono" title={board.cwd}>
-            {board.name}
-          </span>
-        </>
+        <span className="dock-txt mono" title={board.cwd}>
+          {board.name}
+        </span>
       )}
       {board && (
         <button
@@ -708,7 +705,6 @@ export function Dock({
           <Icon name={board.permissionMode === 'go' ? 'spark' : 'shield'} size={12} /> {board.permissionMode === 'go' ? 'Go mode' : MODES.find((m) => m.value === board.permissionMode)?.label}
         </button>
       )}
-      <span className="dock-dot">·</span>
       <DockStates onPick={onPick} />
       <span className="spacer" />
       {extra}
@@ -716,7 +712,7 @@ export function Dock({
         <Icon name="terminal" size={13} /> Terminal
       </button>
       <button className="dock-btn dock-keys" onClick={onSearch} title="Commands and search">
-        <kbd>⌘K</kbd> commands
+        <kbd>⌘K</kbd>
       </button>
     </footer>
   );
@@ -726,7 +722,7 @@ export function Dock({
 function DockStates({ onPick }: { onPick: (tip: TurnNode) => void }) {
   const { nodes } = useStore();
   const rows = useAgentRows();
-  if (!rows.length) return <span className="dock-txt">No agents running</span>;
+  if (!rows.length) return null;
   const shown = (['needs', 'failed', 'ready', 'checks', 'working'] as AgentState[]).map((st) => [st, rows.filter((t) => t.state === st)] as const).filter(([, l]) => l.length);
   return (
     <>
@@ -736,7 +732,7 @@ function DockStates({ onPick }: { onPick: (tip: TurnNode) => void }) {
           {list.length} {st === 'needs' ? (list.length === 1 ? 'needs you' : 'need you') : st === 'checks' ? 'with checks running' : STATE_LABEL[st].toLowerCase()}
         </button>
       ))}
-      {!shown.length && <span className="dock-txt">{rows.length} idle</span>}
+
     </>
   );
 }
