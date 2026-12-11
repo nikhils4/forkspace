@@ -4370,9 +4370,13 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 :root:not([data-theme='terminal']) .tk-bar .tk.on .tk-title {
   font-weight: 550;
 }
-/* Long titles fade out at the edge. */
+/* Long titles fade out at the tab's end. The title fills the tab, so the fade sits at the edge
+   and a short title that fits never reaches it. */
 :root:not([data-theme='terminal']) .tk-bar .tk-title .ellipsis {
+  flex: 1 1 auto;
   text-overflow: clip;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-title .ellipsis.over {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
 }

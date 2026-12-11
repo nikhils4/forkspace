@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.114.0
+
+- **Tab titles fade only when they don't fit.** A title that fits shows in full, however short. A long one fades at the tab's end, the same place on every tab
+
 ## 0.113.0
 
 - **Settings keeps one size.** Switching tabs no longer shrinks or jumps the window. Only the tab's content scrolls, and it starts at the top each time

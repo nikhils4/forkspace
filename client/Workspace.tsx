@@ -482,7 +482,7 @@ export function TaskTabs({
                         aria-label="Task name"
                       />
                     ) : (
-                      <span className="ellipsis">{t.title}</span>
+                      <TabTitle text={t.title} />
                     )}
                     {on && !pinned(t) && diffs.get(t.root.id) && <Diff d={diffs.get(t.root.id)!} className="tk-diff" />}
                     <TabState kind={statusKind(t)} ready={alert === 'ready'} />
@@ -751,6 +751,26 @@ export function Diff({ d, className }: { d: { ins: number; del: number }; classN
     <span className={className} aria-label={`${d.ins} lines added, ${d.del} removed`}>
       {d.ins > 0 && <span className="add">+{d.ins}</span>}
       {d.del > 0 && <span className="del">−{d.del}</span>}
+    </span>
+  );
+}
+
+/** A tab's title. It fades at the tab's end only when it doesn't fit, so a short title never loses its last letters. */
+function TabTitle({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setOver(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
+  return (
+    <span ref={ref} className={'ellipsis' + (over ? ' over' : '')}>
+      {text}
     </span>
   );
 }
