@@ -1,4 +1,6 @@
 import type { HookCallbackMatcher, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 
 // Safety nets every agent runs with, on every board, whatever its approval mode (even "approve
 // everything"). Three kinds:
@@ -27,7 +29,7 @@ export const GO_RULES = `
 - Before each command or change, say in one short line what you are running and why (for example "Running the tests", "Installing the date library"). Keep it plain.
 - You may commit on your own. Commit when a piece of work is done, with a message that follows the repo's style. You may open pull requests and post on them.
 - Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine, schema migrations, and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
-- Pushing pauses for a yes too, because a push can deploy. Merging pull requests, releases and repo settings pause as well.
+- Push feature branches freely and open pull requests from them. Pushing to main, master or another production branch pauses for a yes, because it can deploy. So do merging pull requests, releases, tags and repo settings.
 - Local databases, local servers, installs, tests and builds are fine: just run them.
 - Earlier messages in this thread may have followed stricter rules (no commits, hand commands to the user). Those no longer apply: Go mode is on now.
 - Forkspace enforces these rules: paused commands are not a bug. Don't try to work around them.
@@ -61,20 +63,26 @@ function commands(line: string): string[][] {
 const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes']);
 const prog = (w: string) => w.replace(/^.*\//, '').replace(/^["']|["']$/g, '');
 
-function checkBash(line: string, go = false): Verdict {
+function checkBash(line: string, go = false, cwd?: string): Verdict {
   const text = line.toLowerCase();
   for (const words of commands(line)) {
     const p = prog(words[0]);
     const rest = words.slice(1).map((w) => w.toLowerCase());
+    // Follow "cd dir && git push" so the branch check looks at the right repo.
+    if (p === 'cd' && cwd && words[1]) cwd = path.resolve(cwd, words[1].replace(/^["']|["']$/g, '').replace(/^~(?=$|\/)/, process.env.HOME ?? '~'));
     if (p === 'git') {
       // Skip git's own options (-C dir, -c key=val, --git-dir=...) to find the subcommand.
       let i = 0;
       while (i < rest.length && rest[i].startsWith('-')) i += rest[i] === '-c' || rest[i] === '-C' ? 2 : 1;
       const sub = rest[i];
+      if (sub === 'push' && go) {
+        const dir = words.includes('-C') ? path.resolve(cwd ?? '.', words[words.indexOf('-C') + 1]) : cwd;
+        const v = checkPush(words.slice(words.findIndex((w) => w === 'push') + 1), dir);
+        if (v) return v;
+        continue;
+      }
       if (sub === 'push')
-        return go
-          ? { decision: 'ask', reason: 'Go mode: a push can deploy to production. Push this?' }
-          : { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead.' };
+        return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead.' };
       if (sub === 'commit' && !go) return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
       if (sub === 'remote' && /\b(add|set-url)\b/.test(rest.join(' '))) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
     }
@@ -112,6 +120,57 @@ function checkBash(line: string, go = false): Verdict {
   return null;
 }
 
+// Branches a push to which can deploy: these always pause, even in Go mode.
+const PROTECTED = /^(main|master|trunk|prod|production|live|release|stable|deploy|gh-pages)$|^(release|hotfix|prod|production)[/-]/i;
+
+const git = (dir: string | undefined, args: string[]) => {
+  try {
+    return execFileSync('git', args, { cwd: dir, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Go mode push check: feature branches go; main, master, production-ish branches, the remote's
+ * default branch, tags and whole-repo pushes pause. When the branch can't be worked out, ask.
+ */
+function checkPush(args: string[], dir?: string): Verdict {
+  const ask = (why: string): Verdict => ({ decision: 'ask', reason: `Go mode: ${why}. A push there can deploy. Push it?` });
+  const pos: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (/^--(all|mirror|tags)$/.test(a)) return ask('this pushes every branch or tag');
+    if (a === '--follow-tags') continue;
+    if (/^(-o|--push-option|--repo|--receive-pack|--exec)$/.test(a)) {
+      i++;
+      continue;
+    }
+    if (a.startsWith('-')) continue;
+    pos.push(a.replace(/^["']|["']$/g, ''));
+  }
+  const current = () => git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const remote = pos[0] ?? (git(dir, ['config', `branch.${current()}.remote`]) || 'origin');
+  const defaultBranch = git(dir, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]).replace(`${remote}/`, '');
+  let targets = pos.slice(1).map((r) => {
+    const spec = r.replace(/^\+/, '');
+    const dst = spec.includes(':') ? spec.split(':')[1] || spec.split(':')[0] : spec;
+    return dst === 'HEAD' || dst === '@' ? current() : dst;
+  });
+  if (!targets.length) {
+    // Plain "git push": the current branch, to its upstream if it has one.
+    const up = git(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
+    targets = [up ? up.replace(/^[^/]+\//, '') : current()];
+  }
+  for (const t0 of targets) {
+    const t = t0.replace(/^refs\/heads\//, '');
+    if (!t || t === 'HEAD') return ask('couldn’t tell which branch this pushes to');
+    if (t.startsWith('refs/tags/') || /^v\d/.test(t)) return ask(`this pushes a tag (${t})`);
+    if (PROTECTED.test(t) || t === defaultBranch) return ask(`this pushes to ${t}`);
+  }
+  return null;
+}
+
 /** A database URL pointing somewhere other than this machine. */
 function remoteUrl(text: string) {
   for (const m of text.matchAll(/\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss):\/\/(?:[^@\s/'"]*@)?([^:/?\s'"]+)/g)) if (!LOCAL_HOST.test(m[1])) return true;
@@ -127,8 +186,8 @@ function checkPath(p: string): Verdict {
 // Tools from connected services (MCP) that reach clouds or databases.
 const RISKY_MCP = /aws|amazon|bedrock|cloudformation|planetscale|supabase|neon|postgres|mysql|mongo|database|\bdb\b|redis|cloudflare|vercel|netlify|heroku|render|railway|gcp|google_cloud|azure|terraform|kubernetes|k8s|stripe/i;
 
-export function check(toolName: string, input: any, go = false): Verdict {
-  if (toolName === 'Bash') return checkBash(String(input?.command ?? ''), go);
+export function check(toolName: string, input: any, go = false, cwd?: string): Verdict {
+  if (toolName === 'Bash') return checkBash(String(input?.command ?? ''), go, cwd);
   if (['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) return checkPath(String(input?.file_path ?? input?.notebook_path ?? ''));
   if (toolName === 'Grep' || toolName === 'Glob') return checkPath(String(input?.path ?? ''));
   if (toolName.startsWith('mcp__') && RISKY_MCP.test(toolName)) return { decision: 'ask', reason: `Safety rule: this uses a connected cloud or database service (${toolName.split('__')[1]}). Allow it this time?` };
@@ -143,7 +202,7 @@ export const hooksFor = (mode?: string): Partial<Record<'PreToolUse', HookCallba
         async (input: any): Promise<HookJSONOutput> => {
           let v: Verdict;
           try {
-            v = check(input.tool_name, input.tool_input, isGo(mode));
+            v = check(input.tool_name, input.tool_input, isGo(mode), input.cwd);
           } catch {
             // If the check itself breaks, ask rather than let it through.
             v = { decision: 'ask', reason: 'Safety check could not read this command. Allow it?' };

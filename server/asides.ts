@@ -157,7 +157,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   // Same as the thread: anything your permission mode doesn't allow asks you, here in the side window.
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
-      const safety = check(toolName, input, isGo(board.permissionMode))?.reason;
+      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd)?.reason;
       const p: Waiting = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       w.queue.push(p);
       if (safety)

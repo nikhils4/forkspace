@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.99.0
+
+- **Go mode pushes feature branches.** Agents in Go mode now push feature branches and open pull requests on their own. Pushing to main, master, a release or production branch, the repo's default branch, or tags still waits for your yes
+
 ## 0.98.0
 
 - **Select to copy in the terminal.** Select text in the terminal and it goes straight to your clipboard, with a small note in the bottom right. Turn it off in Settings → General → Terminal

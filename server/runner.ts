@@ -317,7 +317,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
       // Paused by a safety rule: say why, and offer no "Always" (each one gets its own yes).
-      const safety = check(toolName, input, isGo(board.permissionMode))?.reason;
+      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd)?.reason;
       const p: Pending = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       r.queue.push(p);
       if (r.queue.length === 1) queueMicrotask(() => notifyFn(node, 'waiting'));
