@@ -50,7 +50,9 @@ const DB_CLIS = ['psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'mysql', 'mysqld
 /** Split a shell line into simple commands, and each into words (good enough for checks, not a full shell parser). */
 function commands(line: string): string[][] {
   return line
-    .split(/\|\||&&|;|\||\n|\$\(|`|\(|\)/)
+    // Redirects like 2>&1 and &> aren't command breaks; a lone & (run in background) is.
+    .replace(/\d*>&\d*-?|&>>?/g, ' ')
+    .split(/\|\||&&|;|\||&|\n|\$\(|`|\(|\)/)
     .map((c) => {
       const words = c.trim().split(/\s+/).filter(Boolean);
       // Skip leading env settings (FOO=1), sudo, npx, "yarn run" and friends: look at the real program.
@@ -68,6 +70,16 @@ function checkBash(line: string, go = false, cwd?: string): Verdict {
   for (const words of commands(line)) {
     const p = prog(words[0]);
     const rest = words.slice(1).map((w) => w.toLowerCase());
+    // This command alone, so one harmless command on the line can't vouch for another.
+    const cmd = [p, ...rest].join(' ');
+    // A command run inside "bash -c '…'" or "eval …": check what's inside it too.
+    const dashC = rest.indexOf('-c');
+    if ((['sh', 'bash', 'zsh', 'dash'].includes(p) && dashC >= 0) || p === 'eval') {
+      const inner = words.slice(p === 'eval' ? 1 : dashC + 2).join(' ').replace(/^["']|["']$/g, '');
+      const v = checkBash(inner, go, cwd);
+      if (v) return v;
+      continue;
+    }
     // Follow "cd dir && git push" so the branch check looks at the right repo.
     if (p === 'cd' && cwd && words[1]) cwd = path.resolve(cwd, words[1].replace(/^["']|["']$/g, '').replace(/^~(?=$|\/)/, process.env.HOME ?? '~'));
     if (p === 'git') {
@@ -93,13 +105,22 @@ function checkBash(line: string, go = false, cwd?: string): Verdict {
       if (go && /^pr (create|ready|edit|comment|review)/.test(sub)) continue;
       if (go && /^(pr (merge|close|reopen)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
         return { decision: 'ask', reason: 'Go mode: this changes GitHub in a way that can reach production. Allow it?' };
-      if (go && rest[0] === 'api' && /(-x|--method)\s*(post|put|patch|delete)/.test(text) && /\/(comments|replies|reviews|pulls)\b|graphql/.test(text) && !/(-x|--method)\s*delete/.test(text)) continue;
+      // gh api: a write is any -X POST/PUT/PATCH/DELETE, or fields given with no method (gh then POSTs).
+      const method = cmd.match(/(?:-x|--method)[=\s]+(\w+)/)?.[1] ?? (/(^|\s)(-f|-F|--field|--raw-field|--input)(\s|=|$)/i.test([p, ...words.slice(1)].join(' ')) ? 'post' : 'get');
+      const write = rest[0] === 'api' && method !== 'get';
+      const endpoint = (rest.slice(1).find((w) => !w.startsWith('-') && /^\/?(repos\/|graphql$)/.test(w)) ?? '').replace(/^\//, '');
+      // Go mode: opening a pull request and talking on one go ahead. Every other write to GitHub
+      // (merging, closing, moving refs, GraphQL mutations) pauses.
+      if (go && write) {
+        if (method === 'post' && /^repos\/[^/]+\/[^/]+\/(pulls|issues\/\d+\/comments|pulls\/\d+\/(comments|reviews)|pulls\/comments\/\d+\/replies)$/.test(endpoint)) continue;
+        return { decision: 'ask', reason: 'Go mode: this changes GitHub beyond posting on a pull request. Allow it?' };
+      }
       if (/^pr (comment|review)/.test(sub)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
       if (/^(pr (create|merge|ready|close|reopen|edit)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
         return { decision: 'deny', reason: 'Safety rule: agents never push or change GitHub. Give the user the exact gh command to run instead.' };
-      if (rest[0] === 'api' && /(-x|--method)\s*(post|put|patch|delete)/.test(text)) {
+      if (write) {
         // Replying on review comments or threads: ask. Deleting, or any other write: refused.
-        if (/\/(comments|replies|reviews)\b|graphql/.test(text) && !/(-x|--method)\s*delete/.test(text)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
+        if ((/\/(comments|replies|reviews)$/.test(endpoint) || endpoint === 'graphql') && method !== 'delete') return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
         return { decision: 'deny', reason: 'Safety rule: agents never change GitHub. Give the user the command instead.' };
       }
     }
@@ -165,7 +186,7 @@ function checkPush(args: string[], dir?: string): Verdict {
   for (const t0 of targets) {
     const t = t0.replace(/^refs\/heads\//, '');
     if (!t || t === 'HEAD') return ask('couldn’t tell which branch this pushes to');
-    if (t.startsWith('refs/tags/') || /^v\d/.test(t)) return ask(`this pushes a tag (${t})`);
+    if (t.startsWith('refs/tags/') || /^v\d/.test(t) || git(dir, ['show-ref', '--verify', `refs/tags/${t}`])) return ask(`this pushes a tag (${t})`);
     if (PROTECTED.test(t) || t === defaultBranch) return ask(`this pushes to ${t}`);
   }
   return null;

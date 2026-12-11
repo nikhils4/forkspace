@@ -1,11 +1,9 @@
 import { listModels } from './models.ts';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nanoid } from 'nanoid';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode } from '../shared/types.ts';
 import { openFolder } from './editor.ts';

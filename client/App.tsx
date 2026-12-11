@@ -21,6 +21,7 @@ import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
 import { AnimatePresence, QUICK, motion } from './motion.tsx';
+import { KeySheet } from './Keys.tsx';
 import { AgentPane } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
@@ -72,7 +73,7 @@ function Shell() {
   const [boardId, setBoardId] = useState<string | null>(ls.get('forkspace:board'));
   const [targets, setTargets] = useState<Record<string, string | null>>({});
   const [openId, setOpenIdRaw] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'import'>(null);
+  const [sheet, setSheet] = useState<null | 'new' | 'board' | 'devices' | 'import' | 'keys'>(null);
   // A saved response: open Notes, or go back to the step it came from.
   const goToRef = useRef<(t: TurnNode) => void>(() => {});
   useEffect(() => {
@@ -317,6 +318,12 @@ function Shell() {
     return () => removeEventListener('message', onMsg);
   }, [openUrl]);
 
+  // The diff on an agent's header opens what it changed.
+  useEffect(() => {
+    const on = () => setChanges({});
+    addEventListener('forkspace:changes', on);
+    return () => removeEventListener('forkspace:changes', on);
+  }, []);
   // Global shortcuts.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -348,6 +355,10 @@ function Shell() {
       }
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], .cm-editor')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        return setSheet((v) => (v === 'keys' ? null : v ? v : 'keys'));
+      }
       if (e.key === '/' || e.key === 'r') {
         e.preventDefault();
         if (e.key === 'r') wantFork(null);
@@ -554,6 +565,7 @@ function Shell() {
           }}
         />
       )}
+      {sheet === 'keys' && <KeySheet key="keys" onClose={() => setSheet(null)} />}
       {sheet === 'devices' && (
         <Sheet key="settings" title="Settings" onClose={() => setSheet(null)} wide>
           <Settings />
@@ -823,6 +835,8 @@ function Shell() {
         sidebarHidden={!railOpen}
         onShowSidebar={() => setRailOpen(true)}
         onPick={openTip}
+        gitBranch={reading ? store.branches[reading.branchId]?.gitBranch : undefined}
+        onKeys={() => setSheet('keys')}
         extra={
           <>
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />

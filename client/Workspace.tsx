@@ -4,10 +4,10 @@ import type { Board, CanvasNode, PermissionMode, TurnNode } from '../shared/type
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
-import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
-import { send, toast, useStore } from './store.ts';
+import { diffTotals, STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
+import { getSnapshot, send, toast, useStore } from './store.ts';
 import { ask, timeAgo, useTick } from './ui.tsx';
-import { childrenOf, isLive, isTurn, pathTo } from './tree.ts';
+import { childrenOf, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
 import { MODES, ModePicker } from './BoardForms.tsx';
@@ -208,6 +208,8 @@ export function TaskTabs({
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const history = threads.filter(isFinished).sort((a, b) => (b.root.discarded ?? b.root.kept?.at ?? b.at) - (a.root.discarded ?? a.root.kept?.at ?? a.at));
   const alerts = new Map(open.map((t) => [t.root.id, alertOf(t, ready, nodes)]));
+  // Lines each agent has changed, shown git-style on its tab.
+  const diffs = useMemo(() => diffTotals(nodes), [nodes]);
   const strip = useRef<HTMLDivElement>(null);
   // Tabs slide over when one opens, closes, moves or is pinned.
   useFlip(strip, open.map((t) => t.root.id + (pinned(t) ? '*' : '')).join());
@@ -224,6 +226,27 @@ export function TaskTabs({
     setPeek({ t, x: r.left, y: r.bottom + 6 });
   };
   useEffect(() => () => void dispatchEvent(new CustomEvent('forkspace:peek', { detail: null })), []);
+  // Tabs from the keyboard, like a browser: ⌘1 to ⌘8 for a tab, ⌘9 for the last,
+  // ⌃Tab and ⌃⇧Tab (or ⌘⇧] and ⌘⇧[) for the next and previous.
+  const keyTabs = useRef({ open, currentRootId, onPick, nodes });
+  keyTabs.current = { open, currentRootId, onPick, nodes };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const { open, currentRootId, onPick, nodes } = keyTabs.current;
+      if (!open.length) return;
+      const go = (t: ThreadRow | undefined) => t && (e.preventDefault(), onPick(tipFrom(nodes, t.root.id)));
+      const at = open.findIndex((t) => t.root.id === currentRootId);
+      const step = (d: number) => go(open[(Math.max(at, 0) + d + open.length) % open.length]);
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
+        const n = Number(e.code.slice(5));
+        return go(n === 9 ? open[open.length - 1] : open[n - 1]);
+      }
+      if (e.ctrlKey && e.key === 'Tab') return step(e.shiftKey ? -1 : 1);
+      if (e.metaKey && e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) return step(e.code === 'BracketRight' ? 1 : -1);
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
   // The sidebar's History link opens the same list.
   useEffect(() => {
     const on = (e: Event) => setHistAt((cur) => (cur ? null : (e as CustomEvent<{ x: number; bottom: number }>).detail));
@@ -345,7 +368,13 @@ export function TaskTabs({
     const on = (e: Event) => {
       const { rootId, discard } = (e as CustomEvent<{ rootId: string; discard?: boolean }>).detail;
       const t = threadsRef.current.find((x) => x.root.id === rootId);
-      if (t) closeRef.current(t, discard);
+      if (t) return closeRef.current(t, discard);
+      // An agent from another project (the left bar lists them all): no tab here to close, so
+      // just mark it done or discard it.
+      const n = getSnapshot().nodes[rootId] as TurnNode | undefined;
+      if (n) setPinned(n.boardId, rootId, false);
+      send(discard ? { type: 'setDiscarded', nodeId: rootId, discarded: true } : { type: 'setCompleted', nodeId: rootId, completed: true });
+      toast(discard ? 'Discarded. It’s in History.' : 'Marked done. It’s in History.');
     };
     addEventListener('forkspace:close-task', on);
     return () => removeEventListener('forkspace:close-task', on);
@@ -431,7 +460,7 @@ export function TaskTabs({
                   onClick={() => renaming !== t.root.id && onPick(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => (e.preventDefault(), setTabMenu({ x: e.clientX, y: e.clientY, t }))}
                   onAuxClick={(e) => e.button === 1 && isFinished(t) && close(t)}
-                  title={pinned(t) ? undefined : `${t.title}\n${taskWord(t)}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
+                  title={pinned(t) ? undefined : `${t.title}\n${taskWord(t)}${open.indexOf(t) < 9 ? `  ·  ⌘${open.indexOf(t) + 1}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
                 >
                   <span className="tk-title">
                     <ClaudeMark size={13} />
@@ -453,6 +482,7 @@ export function TaskTabs({
                     ) : (
                       <span className="ellipsis">{t.title}</span>
                     )}
+                    {on && !pinned(t) && diffs.get(t.root.id) && <Diff d={diffs.get(t.root.id)!} className="tk-diff" />}
                     <TabState kind={statusKind(t)} ready={alert === 'ready'} />
                   </span>
                 </button>
@@ -588,7 +618,11 @@ export function Dock({
   onShowSidebar,
   onPick,
   extra,
+  gitBranch,
+  onKeys,
 }: {
+  gitBranch?: string;
+  onKeys: () => void;
   board: Board | null;
   agents: TurnNode[];
   termOpen: boolean;
@@ -601,15 +635,16 @@ export function Dock({
   onPick: (tip: TurnNode) => void;
   extra?: ReactNode;
 }) {
-  const { nodes, connected } = useStore();
+  const { connected } = useStore();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const waiting = agents.filter((a) => a.status === 'waiting');
-  const at = (e: React.MouseEvent, items: MenuItem[]) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ x: r.left, y: r.top - 6, items });
-  };
   // Switch the approval mode right from the bar.
   const [modeAt, setModeAt] = useState<{ left: number; bottom: number } | null>(null);
+  useEffect(() => {
+    if (!modeAt) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setModeAt(null);
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [modeAt]);
   const pickMode = (b: Board, m: PermissionMode) => {
     setModeAt(null);
     if (m === b.permissionMode) return;
@@ -618,7 +653,6 @@ export function Dock({
     const x = MODES.find((y) => y.value === m)!;
     toast(`${b.name}: ${x.label}. ${x.hint}.`);
   };
-  const agentItems = (): MenuItem[] => agents.map((t) => ({ label: rootOf(nodes, t.id)?.title || t.prompt, icon: (t.status === 'waiting' ? 'bell' : 'spark') as IconName, hint: t.status === 'waiting' ? 'Needs you' : 'Working', onClick: () => onAgent(t) }));
   return (
     <footer className="dock">
       {menu && <ContextMenu x={menu.x} y={menu.y} above items={menu.items} onClose={() => setMenu(null)} />}
@@ -626,7 +660,7 @@ export function Dock({
         createPortal(
           <>
             {modeAt && <div className="mode-pop-veil" onMouseDown={() => setModeAt(null)} />}
-            <Pop show={!!modeAt} className="mode-pop" style={modeAt ? { left: modeAt.left, bottom: modeAt.bottom } : undefined} onKeyDown={(e) => e.key === 'Escape' && setModeAt(null)}>
+            <Pop show={!!modeAt} className="mode-pop" style={modeAt ? { left: modeAt.left, bottom: modeAt.bottom } : undefined}>
               <div className="mode-pop-h">How much agents in {board.name} do without asking</div>
               <ModePicker value={board.permissionMode} onChange={(m) => pickMode(board, m)} />
             </Pop>
@@ -646,6 +680,12 @@ export function Dock({
           {board.name}
         </span>
       )}
+      {board && gitBranch && (
+        <span className="dock-txt mono dock-branch" title={`Git branch of the agent you're on: ${gitBranch}`}>
+          <Icon name="branch" size={11} />
+          {gitBranch}
+        </span>
+      )}
       {board && (
         <button
           className={`dock-btn mode ${board.permissionMode === 'go' ? 'go' : board.permissionMode === 'bypassPermissions' ? 'danger' : ''}`}
@@ -663,6 +703,9 @@ export function Dock({
       {extra}
       <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} title="Terminal (Ctrl+`)">
         <Icon name="terminal" size={13} /> Terminal
+      </button>
+      <button className="dock-btn dock-keys" onClick={onKeys} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+        <kbd>?</kbd>
       </button>
       <button className="dock-btn dock-keys" onClick={onSearch} title="Commands and search">
         <kbd>⌘K</kbd>
@@ -698,4 +741,14 @@ function TabState({ kind, ready }: { kind: StatusKind; ready: boolean }) {
   if (kind === 'checks') return <span className="tk-st dot checks" title="GitHub checks are running on its pull request" />;
   if (ready) return <span className="tk-st dot ready" title="Ready" />;
   return null;
+}
+
+/** Lines added and removed, git style: +12 −3. A side that's zero is left out. */
+export function Diff({ d, className }: { d: { ins: number; del: number }; className: string }) {
+  return (
+    <span className={className} aria-label={`${d.ins} lines added, ${d.del} removed`}>
+      {d.ins > 0 && <span className="add">+{d.ins}</span>}
+      {d.del > 0 && <span className="del">−{d.del}</span>}
+    </span>
+  );
 }

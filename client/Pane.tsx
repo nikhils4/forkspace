@@ -13,7 +13,7 @@ import { useReady } from './review.ts';
 import { RunButton, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
-import { taskName, threadsOf, turnsOfBranch } from './status.ts';
+import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
@@ -572,13 +572,20 @@ export function AgentPane({
   const follow = useRef(true);
   // Long threads open fast: only the last few steps are drawn. Earlier ones come in as you scroll
   // up (or from the button at the top), keeping your place.
+  // The first step drawn is held by its id, so new steps arriving at the bottom never push the
+  // one you're reading out of view.
   const [extra, setExtra] = useState(0);
-  useEffect(() => setExtra(0), [rootId, tip?.branchId]);
+  const firstShown = useRef<{ key: string; id: string } | null>(null);
+  const pathNow = useRef<TurnNode[]>([]);
   const keepPlace = useRef<number | null>(null);
   const showEarlier = () => {
     const el = scroller.current;
+    const list = pathNow.current;
+    const at = list.findIndex((t) => t.id === firstShown.current?.id);
+    if (at <= 0 || !firstShown.current) return;
     if (el) keepPlace.current = el.scrollHeight - el.scrollTop;
-    setExtra((x) => x + EARLIER);
+    firstShown.current = { ...firstShown.current, id: list[Math.max(0, at - EARLIER)].id };
+    setExtra((x) => x + 1);
   };
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -726,6 +733,7 @@ export function AgentPane({
     return () => removeEventListener('keydown', on);
   }, [focused]);
 
+  const diffAll = useMemo(() => diffTotals(nodes), [nodes]);
   if (!root || !tip) return <div className="px px-gone">This agent was deleted.</div>;
   const board = boards.find((b) => b.id === root.boardId);
   const full = pathTo(nodes, tip.id);
@@ -734,10 +742,18 @@ export function AgentPane({
   // Each line shows its own steps: a branch starts where it split off, main ends where it does.
   const mainId = root.branchId;
   const path = tip.branchId === mainId ? whole : whole.filter((t) => t.branchId === tip.branchId);
-  const hiddenSteps = Math.max(0, path.length - FIRST_STEPS - extra);
+  pathNow.current = path;
+  const windowKey = `${root.id}:${tip.branchId}`;
+  if (firstShown.current?.key !== windowKey || !path.some((t) => t.id === firstShown.current!.id)) {
+    const from = path[Math.max(0, path.length - FIRST_STEPS)];
+    firstShown.current = from ? { key: windowKey, id: from.id } : null;
+  }
+  const hiddenSteps = Math.max(0, path.findIndex((t) => t.id === firstShown.current?.id));
   const splitFrom = path[0]?.parentId && path[0].branchId !== mainId ? (nodes[path[0].parentId] as TurnNode | undefined) : undefined;
   const pathIds = new Set(full.map((t) => t.id));
   const cwd = branches[tip.branchId]?.cwd;
+  const gitBranch = branches[tip.branchId]?.gitBranch;
+  const diff = diffAll.get(root.id);
   const folder = board ? (home ? board.cwd.replace(home, '~') : board.cwd) : '';
   const live = path.find(isLive);
   keys.current = { live, pending: path.find((t) => t.pending) };
@@ -810,14 +826,29 @@ export function AgentPane({
     <TaskShell rootId={root.id} branchId={tip.branchId}>
       <section ref={box} className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">
-          <ClaudeMark size={14} />
-          <b className="px-title" title={taskName(root)}>
-            {taskName(root)}
-          </b>
-          {board && (
-            <span className="px-where" title={`${folder}${cwd && cwd !== board.cwd ? `\nThis branch works in ${cwd}` : ''}`}>
-              <span className="ellipsis">{folder.split('/').filter(Boolean).pop()}</span>
+          {/* Alone, the tab above already says its name: this line says where it works instead. */}
+          {!solo && <ClaudeMark size={14} />}
+          {!solo && (
+            <b className="px-title" title={taskName(root)}>
+              {taskName(root)}
+            </b>
+          )}
+          {board && solo && (
+            <span className="px-crumb" title={`${folder}${cwd && cwd !== board.cwd ? `\nThis agent works in ${cwd}` : ''}`}>
+              <span className="px-crumb-dir ellipsis">{folder.split('/').filter(Boolean).pop()}</span>
+              {gitBranch && (
+                <>
+                  <Icon name="branch" size={11} />
+                  <span className="px-crumb-br ellipsis">{gitBranch}</span>
+                </>
+              )}
             </span>
+          )}
+          {diff && (
+            <button className="px-diff" onClick={() => dispatchEvent(new CustomEvent('forkspace:changes'))} title="See what changed (])">
+              {diff.ins > 0 && <span className="add">+{diff.ins}</span>}
+              {diff.del > 0 && <span className="del">−{diff.del}</span>}
+            </button>
           )}
           {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
           <span className="spacer" />

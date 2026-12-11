@@ -109,11 +109,11 @@ export function Sidebar({
     return () => removeEventListener('forkspace:peek', on);
   }, []);
   useEffect(() => {
-    if (peek) document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(peek)}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (peek) document.querySelector(`.sb :is(.sb-agent, .sb-pinned)[data-root="${CSS.escape(peek)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [peek]);
   // The agent on screen is always in view on the left, highlighted, whichever tab you came from.
   useEffect(() => {
-    const t = setTimeout(() => document.querySelector('.sb .sb-agent.on')?.scrollIntoView({ block: 'nearest' }), 50);
+    const t = setTimeout(() => document.querySelector('.sb :is(.sb-agent, .sb-pinned).on')?.scrollIntoView({ block: 'nearest' }), 50);
     return () => clearTimeout(t);
   }, [currentRootId]);
   // The ⋯ on a row opens the same menu as a right-click, under the button.

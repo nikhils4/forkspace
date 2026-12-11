@@ -189,3 +189,26 @@ export async function sendFix(nodes: Record<string, CanvasNode>, last: TurnNode,
     toast(e.message, 'error');
   }
 }
+
+/** Lines each agent has changed so far (every step's own diff, added up), by the agent's first step. */
+export function diffTotals(nodes: Record<string, CanvasNode>): Map<string, { ins: number; del: number }> {
+  const rootOf = new Map<string, string>();
+  const find = (id: string): string => {
+    const hit = rootOf.get(id);
+    if (hit) return hit;
+    const n = nodes[id];
+    const r = n && isTurn(n) && n.parentId && nodes[n.parentId] ? find(n.parentId) : id;
+    rootOf.set(id, r);
+    return r;
+  };
+  const out = new Map<string, { ins: number; del: number }>();
+  for (const n of Object.values(nodes)) {
+    if (!isTurn(n) || !n.diffStat?.files) continue;
+    const r = find(n.id);
+    const t = out.get(r) ?? { ins: 0, del: 0 };
+    t.ins += n.diffStat.insertions;
+    t.del += n.diffStat.deletions;
+    out.set(r, t);
+  }
+  return out;
+}

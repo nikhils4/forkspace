@@ -492,20 +492,20 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .px-head { background: var(--surface-2); border-bottom: 1px solid var(--border); }
 :root[data-theme='terminal'] .px.focused .px-head { background: var(--surface-3); }
 
-:root[data-theme='terminal'] :is(.px-challenge, .px-btn, .hk > button, .hk-more) {
+:root[data-theme='terminal'] :is(.px-btn, .hk > button, .hk-more) {
   border-radius: 0 !important;
   border: 0 !important;
   background: none !important;
   color: var(--accent) !important;
   box-shadow: none !important;
 }
-:root[data-theme='terminal'] :is(.px-challenge, .px-btn) svg { display: none; }
+:root[data-theme='terminal'] :is(.px-btn) svg { display: none; }
 /* Icon-only buttons in side panel headers have no label to fall back on: keep the icon. */
 :root[data-theme='terminal'] .lp-head .px-btn svg { display: block; }
-:root[data-theme='terminal'] :is(.px-challenge .px-lbl, .hk > button:first-child)::before { content: '[ '; color: var(--text-3); }
-:root[data-theme='terminal'] :is(.px-challenge .px-lbl, .hk > button:first-child)::after { content: ' ]'; color: var(--text-3); }
-:root[data-theme='terminal'] :is(.px-challenge, .px-btn, .hk > button):hover { background: var(--accent) !important; color: #000 !important; text-shadow: none; }
-:root[data-theme='terminal'] :is(.px-challenge, .hk > button):hover * { color: #000 !important; }
+:root[data-theme='terminal'] :is(.hk > button:first-child)::before { content: '[ '; color: var(--text-3); }
+:root[data-theme='terminal'] :is(.hk > button:first-child)::after { content: ' ]'; color: var(--text-3); }
+:root[data-theme='terminal'] :is(.px-btn, .hk > button):hover { background: var(--accent) !important; color: #000 !important; text-shadow: none; }
+:root[data-theme='terminal'] :is(.hk > button):hover * { color: #000 !important; }
 
 /* ---- the transcript: $ for what you typed, plain tool lines, no boxes ---- */
 :root[data-theme='terminal'] .tx-caret { color: var(--accent); font-size: 0; }

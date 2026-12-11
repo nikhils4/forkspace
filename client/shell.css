@@ -181,24 +181,7 @@ body {
   font-size: 11.5px;
   color: var(--text-3);
 }
-.sb-sec-needs {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-style: normal;
-  font-size: 10.5px;
-  line-height: 15px;
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.sb-machine {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px 4px;
-  font-size: 11px;
-  color: var(--text-3);
-}
+
 .sb-boards {
   flex: none;
   max-height: 34vh;
@@ -252,14 +235,7 @@ body {
   min-width: 0;
   color: var(--text);
 }
-.sb-meta {
-  flex: 1 1 0;
-  min-width: 0;
-  text-align: right;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-3);
-}
+
 .sb-needs {
   flex: none;
   padding: 1px 6px;
@@ -327,52 +303,9 @@ body {
   color: var(--text-3);
 }
 /* New group: floats on the heading's right edge, shown on hover. */
-.sb-group-add {
-  position: absolute;
-  right: 4px;
-  top: 3px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-3);
-  cursor: pointer;
-  opacity: 0;
-}
-.sb-group-h:hover .sb-group-add,
-.sb-group-add:focus-visible {
-  opacity: 1;
-}
-.sb-group-add:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
+
 /* A group of agents: folds open and shut, and takes agents dropped on it. */
-.sb-fold {
-  width: 100%;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 6px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  font: inherit;
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-}
-.sb-fold:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.sb-fold:focus-visible {
-  outline-offset: -2px;
-}
+
 .sb-fold-caret {
   flex: none;
   color: var(--text-3);
@@ -427,8 +360,7 @@ body {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 /* The agent whose tab you're hovering at the top (or its folded group). */
-.sb-agent.peek,
-.sb-fold.peek {
+.sb-agent.peek {
   background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
   box-shadow: inset 2px 0 0 var(--accent);
   color: var(--text);
@@ -474,34 +406,13 @@ body {
 }
 
 /* Naming a group. */
-.sb-gedit {
-  margin: 2px 0 4px;
-  padding: 6px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  box-shadow: var(--shadow);
-}
+
 .sb-gedit-row {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.sb-gedit input {
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--border-2);
-  border-radius: 5px;
-  background: var(--bg);
-  font: inherit;
-  font-size: 12px;
-  color: var(--text);
-}
-.sb-gedit input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
+
 .sb-gedit-syms {
   display: flex;
   flex-wrap: wrap;
@@ -538,12 +449,7 @@ body {
   flex: 1;
   min-width: 0;
 }
-.sb-age {
-  flex: none;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-3);
-}
+
 .sb-foot {
   flex: none;
   display: flex;
@@ -708,10 +614,7 @@ body {
 .dock-txt .conn.on {
   background: var(--ok);
 }
-.dock-dot {
-  color: var(--text-3);
-  opacity: 0.7;
-}
+
 .dock .dock-btn,
 .dock .update-pill,
 .dock .side-link {
@@ -733,18 +636,7 @@ body {
   background: none !important;
   color: var(--text-3) !important;
 }
-.dock-agents b {
-  font-weight: 500;
-  color: var(--warn);
-}
-.dock-agents.warn {
-  color: var(--text-2);
-}
-.dock-pulse {
-  width: 6px;
-  height: 6px;
-  background: var(--ok);
-}
+
 .dock-keys kbd {
   font-family: var(--mono);
   font-size: 10.5px;
@@ -2097,26 +1989,6 @@ code {
 }
 
 /* Challenge: try to break it. */
-.px-challenge {
-  height: 22px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adv) 40%, transparent);
-  background: none;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--adv);
-  cursor: pointer;
-}
-.px-challenge:hover {
-  background: color-mix(in srgb, var(--adv) 12%, transparent);
-}
 
 /* =========================================================
    Learn: the teacher's panel.
@@ -2384,11 +2256,7 @@ code {
   .px-state {
     display: none !important;
   }
-  .px-challenge {
-    width: 26px;
-    padding: 0;
-    justify-content: center;
-  }
+  
   .px-head {
     padding-left: 14px;
     gap: 8px;
@@ -2517,11 +2385,11 @@ code {
 .sb-tail .sb-x {
   display: grid;
 }
-:is(.sb-agent, .sb-board, .sb-fold):hover .sb-tail-acts {
+:is(.sb-agent, .sb-board):hover .sb-tail-acts {
   opacity: 1;
   pointer-events: auto;
 }
-:is(.sb-agent, .sb-board, .sb-fold):hover .sb-tail-st {
+:is(.sb-agent, .sb-board):hover .sb-tail-st {
   visibility: hidden;
 }
 :is(.sb-board, .sb-agent, .sb-link):focus-visible {
@@ -2733,13 +2601,6 @@ code {
 .sb-more:hover {
   background: var(--surface-3);
   color: var(--text);
-}
-
-.sb-pin {
-  flex: none;
-  display: grid;
-  place-items: center;
-  color: var(--text-3);
 }
 
 /* Keys on permission buttons (desktop). */
@@ -4302,12 +4163,7 @@ code {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .tdp-tag {
-    flex: none;
-    font-size: 8.5pt;
-    color: #777;
-    margin-top: 1.5pt;
-  }
+  
   .tdp-none {
     color: #666;
   }
@@ -4321,7 +4177,6 @@ code {
     border-bottom: 0.5pt solid #ccc;
   }
 }
-
 
 /* The ask you're reading the answer to, pinned at the top of the pane while you scroll its answer. */
 .px-pin-at {
@@ -4600,32 +4455,7 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   color: var(--text-3);
 }
 /* Actions float on the heading's right edge, shown on hover. */
-.sb-group-acts {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.sb-group-h:hover .sb-group-acts,
-.sb-group-acts:focus-within,
-.sb-group-acts:has(.busy) {
-  opacity: 1;
-}
-.sb-group-acts .sb-group-add {
-  position: static;
-  width: 20px;
-  height: 20px;
-  opacity: 1;
-  background: var(--surface);
-}
-.sb-group-add.busy {
-  color: var(--accent);
-  animation: sb-tidy 1s ease-in-out infinite;
-}
+
 @keyframes sb-tidy {
   50% {
     opacity: 0.4;
@@ -4685,33 +4515,7 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 }
 
 /* Tab groups at the top, Chrome style: a coloured label, then its tabs with a line under them. */
-.tk-grp {
-  flex: none;
-  align-self: center;
-  height: 22px;
-  max-width: 140px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 2px 0 6px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--g);
-  color: #fff;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: filter 0.12s;
-}
-.tk-grp:hover {
-  filter: brightness(1.1);
-}
-.tk-grp:first-child {
-  margin-left: 0;
-}
+
 .tk-grp-n {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4729,21 +4533,9 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   line-height: 15px;
   text-align: center;
 }
-:root:not([data-theme='terminal']) .tk-bar .tk.in-grp {
-  box-shadow: inset 0 -2px 0 var(--g);
-}
-:root:not([data-theme='terminal']) .tk-bar .tk.in-grp.on {
-  box-shadow: inset 0 -2px 0 var(--g), 0 0 0 1px var(--border), 0 2px 6px -2px rgba(0, 0, 0, 0.35);
-}
+
 /* No divider right after a group's label, or between a group and what follows it. */
-:root:not([data-theme='terminal']) .tk-bar .tk-grp + .tk,
-:root:not([data-theme='terminal']) .tk-bar .tk.grp-end + .tk,
-:root:not([data-theme='terminal']) .tk-bar .tk.in-grp + .tk.in-grp {
-  background-image: none;
-}
-.tk-bar .tk.grp-end {
-  margin-right: 6px;
-}
+
 /* The same colour beside the group in the left bar. */
 .sb-fold-dot {
   flex: none;
@@ -4846,3 +4638,194 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 }
 .sb-agent-wrap.drop-above::before { top: -1px; }
 .sb-agent-wrap.drop-below::after { bottom: -1px; }
+
+/* =========================================================
+   Connected shell: the tabs and the page are one piece, like a browser or an editor.
+   The page is one surface; the open tab is cut from it, with no line between them.
+   Panes and side panels inside it are split by hairlines, not floating cards.
+   ========================================================= */
+:root:not([data-theme='terminal']) .ws .ws-col {
+  background: var(--bg);
+}
+:root:not([data-theme='terminal']) .ws .tk-bar {
+  height: 42px;
+  margin-bottom: -1px;
+  position: relative;
+  z-index: 3;
+  background: transparent;
+  border-bottom: 0;
+  align-items: stretch;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk-wrap,
+:root:not([data-theme='terminal']) .ws .tk-bar .tk-strip {
+  height: 100%;
+  align-items: flex-end;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk-tools {
+  align-self: center;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk {
+  height: 28px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.on {
+  height: 36px;
+  margin-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background-color: var(--surface);
+  color: var(--text);
+  box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border), inset 0 1px 0 var(--border);
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.on .tk-main {
+  padding-bottom: 2px;
+}
+:root:not([data-theme='terminal']) .ws .ws-main {
+  background: transparent;
+}
+:root:not([data-theme='terminal']) .ws .tp-panes,
+:root:not([data-theme='terminal']) .ws .ws-main > .main-body {
+  margin: 0 8px 8px;
+  padding: 0;
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+:root:not([data-theme='terminal']) .ws .tp-panes :is(.px, .td),
+:root:not([data-theme='terminal']) .ws .tp-panes > .cp,
+:root:not([data-theme='terminal']) .ws .tp-side > .cp {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+:root:not([data-theme='terminal']) .ws .px-grid {
+  gap: 0;
+}
+:root:not([data-theme='terminal']) .ws .px-grid > .px + .px {
+  border-left: 1px solid var(--border);
+}
+:root:not([data-theme='terminal']) .ws .tp-side {
+  gap: 0;
+  border-left: 1px solid var(--border);
+}
+:root:not([data-theme='terminal']) .ws .tp-side > * + * {
+  border-top: 1px solid var(--border);
+}
+/* Side by side: the pane you're typing in has a thin accent line on top. */
+:root:not([data-theme='terminal']) .ws .px.focused:not(.solo) .px-head {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+/* Git-style line counts: on tabs, on an agent's header. */
+.tk-diff,
+.px-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.tk-diff .add,
+.px-diff .add {
+  color: var(--ok);
+}
+.tk-diff .del,
+.px-diff .del {
+  color: var(--err);
+}
+.tk-diff {
+  margin-left: 4px;
+  opacity: 0.75;
+}
+.tk.on .tk-diff,
+.tk:hover .tk-diff {
+  opacity: 1;
+}
+.px-diff {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.px-diff:hover {
+  background: var(--surface-2);
+}
+/* Where the agent works: folder, then git branch. */
+.px-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.px.solo .px-crumb,
+.tp-panes.solo .px-crumb {
+  color: var(--text-2);
+}
+.px-crumb > svg {
+  flex: none;
+  opacity: 0.8;
+}
+.px-crumb-br {
+  color: var(--text-2);
+}
+.dock-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The keyboard sheet. */
+.keys {
+  display: grid;
+  gap: 18px;
+}
+.keys h3 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.keys-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.keys-row:last-child {
+  border-bottom: 0;
+}
+.keys-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.keys-k kbd {
+  min-width: 22px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: center;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Board, Todo, TodoPriority, TodoStatus, TurnNode } from '../shared/types.ts';
+import type { Board, Todo, TodoPriority, TodoStatus } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Collapse, SPRING, animate, useFlip } from './motion.tsx';
 import { printPage } from './native.ts';

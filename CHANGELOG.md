@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.109.0
+
+- **Tabs and page are one piece.** The open tab joins the page under it, like a browser or an editor. Panes and side panels sit in one surface, split by thin lines
+- **Git at a glance.** The open tab shows the lines its agent changed (+42 −7). The agent's header shows its folder, git branch and changes; click the changes to see them. The status bar shows the branch you're on
+- **Keyboard.** ⌘1 to ⌘8 jump to a tab, ⌘9 to the last. ⌃Tab and ⌘⇧] / ⌘⇧[ step through them. Press ? for every shortcut
+- **Go mode is stricter where it matters.** Merging, closing or moving branches through `gh api`, and GraphQL writes, now ask. So do pushes hidden in `bash -c`, `eval` or after a lone `&`, and tag pushes like `2.0.0`
+- **Fixes.** A long agent no longer drops the step you're reading when a new one lands. Closing another project's agent from the left bar works. Pinned agents scroll into view. Esc closes the approval mode picker
+- **Cleanup.** Code and styles left over from groups, tags and challenge are gone
+
 ## 0.108.0
 
 - **Reorder agents.** Drag an agent up or down in the left bar, or right-click it for Move up and Move down. The tabs at the top follow, and dragging a tab moves the agent in the left bar too. One order for both

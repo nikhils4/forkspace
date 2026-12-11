@@ -96,52 +96,7 @@
 .dock .dock-btn.go {
   color: var(--accent);
 }
-.dock-board b {
-  font-weight: 600;
-  color: var(--text);
-}
-.dock-board .conn {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-.dock-board .conn.on {
-  background: var(--ok);
-}
-.dock-sep {
-  width: 1px;
-  height: 14px;
-  margin: 0 4px;
-  background: var(--border-2);
-}
-.dock-count {
-  min-width: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  font-size: 10.5px;
-  line-height: 16px;
-  text-align: center;
-  background: var(--surface-3);
-  color: var(--text-2);
-}
-.dock-count.warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.dock-pulse {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: dock-pulse 1.6s ease-in-out infinite;
-}
-.dock-agents.warn {
-  color: var(--warn);
-}
-.dock-agents.warn .dock-pulse {
-  background: var(--warn);
-}
+
 @keyframes dock-pulse {
   50% {
     opacity: 0.35;
