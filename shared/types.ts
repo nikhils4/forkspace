@@ -20,8 +20,6 @@ export interface Board {
   id: string;
   /** Sub-agents you made for this project. */
   subagents?: CustomSubagent[];
-  /** Every change gets an adversary sub-agent that tries to break it before the agent reports back. */
-  challenge?: boolean;
   /** Team mode for new tabs: they start with it on (you can still flip it per tab). */
   team?: boolean;
   /** Commands Forkspace runs itself after each build (blank: found from package.json, Cargo.toml, go.mod). */
@@ -52,8 +50,6 @@ export interface Board {
   learn?: LearnSettings;
   /** Unused since 0.2.1: whether a session is on the board comes from its cards. Kept so old state files load. */
   imported?: string[];
-  /** Quick tags you made for this project's tasks (security, infra…). */
-  tags?: TaskTag[];
   /** Groups in the left bar for this project's agents, in order. */
   groups?: AgentGroup[];
   /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
@@ -85,15 +81,6 @@ export interface AgentGroup {
   /** Folded shut in the left bar. */
   closed?: boolean;
 }
-
-export interface TaskTag {
-  id: string;
-  name: string;
-  /** One of TAG_COLORS. */
-  color: string;
-}
-
-export const TAG_COLORS = ['red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet', 'pink', 'grey'] as const;
 
 export type LearnLevel = 'new' | 'growing' | 'expert';
 
@@ -536,8 +523,6 @@ export interface TurnNode {
   discarded?: number;
   /** On a thread's first step: the step its tree and numbering start from. Steps above it are hidden, not deleted. */
   startAt?: string;
-  /** Tags on a task (on its first step): ids from its board's tags. */
-  tags?: string[];
   /** The left-bar group it's in (on its first step): an id from its board's groups. */
   group?: string;
   /** You named it yourself (Rename). Otherwise a task is called by the start of what you asked. */
@@ -626,7 +611,7 @@ export type ClientMsg =
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'tags' | 'groups' | 'challenge' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -700,7 +685,6 @@ export type ClientMsg =
   | { type: 'termSettings'; reqId: string }
   | { type: 'setCompleted'; nodeId: string; completed: boolean }
   | { type: 'setDiscarded'; nodeId: string; discarded: boolean }
-  | { type: 'setTaskTags'; nodeId: string; tags: string[] }
   | { type: 'setTaskMemo'; nodeId: string; memo: string }
   | { type: 'setTaskGroup'; nodeId: string; group: string | null }
   | { type: 'sortAgents'; reqId: string; boardId: string; ids: string[] }

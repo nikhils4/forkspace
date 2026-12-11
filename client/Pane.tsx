@@ -16,7 +16,6 @@ import { beatsOf, planOf, type Tool } from './StepStory.tsx';
 import { taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
-import { TagPicker } from './Tags.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
@@ -27,9 +26,9 @@ import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 // thing it said or did as one line with its result under it, edits as red and green lines, and
 // how long it worked. A one-line header above, the prompt below. Panes sit side by side.
 
-// Challenge only writes the instruction into the box. You edit it, add what to focus on, and send it yourself.
+// Review only writes the instruction into the box. You edit it, add what to focus on, and send it yourself.
 const CHALLENGE =
-  'Use the adversary sub-agent to attack the work in this thread so far: give it what changed and what you claim works. Then tell me what it found, most serious first, and what you would change. Do not change any code yet.\nFocus on: '
+  'Review this work: have the adversary sub-agent try to break what changed in this thread and what you say works. Tell me what it finds, worst first, and what you would change. Don\'t change code yet.\nFocus on: '
 
 const took = (ms: number) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`);
 const lines = (s: string) => s.replace(/\s+$/, '').split('\n');
@@ -561,7 +560,6 @@ export function AgentPane({
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
@@ -750,19 +748,7 @@ export function AgentPane({
     onOpenBeside(l.head);
   };
   const items: MenuItem[] = [
-    ...(!live && tip.sessionId ? [{ label: 'Challenge this work', icon: 'swords' as const, hint: 'adversary', onClick: () => (onFocus(tip.id), composerInsert(CHALLENGE, box.current)) }] : []),
-    'sep',
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
-    ...(board
-      ? [
-          {
-            label: board.challenge ? 'Stop challenging every change' : 'Challenge every change',
-            icon: 'swords' as const,
-            hint: board.challenge ? 'on' : 'project',
-            onClick: () => send({ type: 'updateBoard', id: board.id, patch: { challenge: !board.challenge } }),
-          },
-        ]
-      : []),
     ...(board
       ? [
           'sep' as const,
@@ -774,11 +760,10 @@ export function AgentPane({
               setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
             },
           })),
-          { label: 'Sub-agents…', icon: 'settings' as const, hint: 'make your own', onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: board.id })) },
+          { label: 'Helper agents…', icon: 'agents' as const, onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: board.id })) },
           'sep' as const,
         ]
       : []),
-    { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: menu?.x ?? 300, y: menu?.y ?? 80 }) },
     { label: 'Copy what you asked first', icon: 'copy', onClick: () => navigator.clipboard?.writeText(root.prompt).then(() => toast('Copied')) },
     ...(branchCount > 1
       ? [
@@ -834,6 +819,11 @@ export function AgentPane({
               <Icon name="bookmark" size={12} fill="currentColor" />
               <span>{savedHere.length}</span>
               {savedHere.some((n) => n.review === 'todo') && <span className="px-saved-dot" />}
+            </button>
+          )}
+          {!live && tip.sessionId && (
+            <button className="px-review" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Have a second agent try to break this work and report what it finds. Fills in the message; you send it.">
+              <Icon name="swords" size={12} /> Review
             </button>
           )}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}
@@ -978,7 +968,6 @@ export function AgentPane({
             onClose={() => setSavedMenu(null)}
           />
         )}
-        {tagging && board && <TagPicker board={board} root={root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
         {keeping && <KeepSheet root={root} tip={tip} start={keeping} onClose={() => setKeeping(null)} onAsk={(p) => onAsk(tip.id, p)} />}
       </section>
     </TaskShell>

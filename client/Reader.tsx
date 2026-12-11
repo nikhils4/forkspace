@@ -11,7 +11,6 @@ import { TaskMemo, editMemo } from './Memo.tsx';
 import { DiffStat, Permission, STATUS_LABEL, branchColor } from './nodes.tsx';
 import { useReady } from './review.ts';
 import { StepStory } from './StepStory.tsx';
-import { TagChips, TagPicker, tagsOf } from './Tags.tsx';
 import { TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { STAGE_LABEL, ownWords, pastedGist, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
@@ -230,7 +229,6 @@ export function ThreadReader({
   // Branching from a step: the box under the thread says so, until you send or cancel.
   const [branchFrom, setBranchFrom] = useState<string | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
-  const [tagging, setTagging] = useState<{ x: number; y: number } | null>(null);
   const liveStep = threadSteps(nodes, root.id).find((t) => t.status === 'running');
   const board = boards.find((b) => b.id === root.boardId);
   const [jump, setJump] = useState<{ x: number; y: number } | null>(null);
@@ -307,11 +305,7 @@ export function ThreadReader({
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (typing(e)) return;
-      if (e.key === 't' && board) {
-        e.preventDefault();
-        const r = document.querySelector('.rd-title-row .tg-chips')?.getBoundingClientRect();
-        setTagging({ x: r?.left ?? 300, y: (r?.bottom ?? 100) + 6 });
-      } else if (e.key === 'n' && !e.metaKey && !e.ctrlKey) {
+      if (e.key === 'n' && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         editMemo();
       } else if (e.key === 'j' && next) select(next.id);
@@ -330,15 +324,6 @@ export function ThreadReader({
           <h1 className="rd-title" title={title}>
             {title}
           </h1>
-          {board && (
-            <TagChips
-              tags={tagsOf(board, root)}
-              onEdit={(e) => {
-                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                setTagging({ x: r.left, y: r.bottom + 6 });
-              }}
-            />
-          )}
           {row && (
             <span className={`rd-stage k-${statusKind(row)}`}>
               <StatusIcon kind={statusKind(row)} size={14} />
@@ -447,7 +432,6 @@ export function ThreadReader({
         )}
         {composer(target, () => setBranchFrom(null), !!branchFrom)}
       </div>
-      {tagging && board && <TagPicker board={board} root={root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
       {keeping && <KeepSheet root={root} tip={tip} start={keeping} onClose={() => setKeeping(null)} onAsk={(p) => onAsk(tip.id, p)} />}
     </section>
     </TaskShell>

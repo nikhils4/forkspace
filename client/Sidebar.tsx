@@ -6,7 +6,7 @@ import { useReady } from './review.ts';
 import { threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
-import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
+import { GROUP_COLORS, isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
@@ -161,7 +161,10 @@ export function Sidebar({
   useEffect(() => {
     const on = (e: Event) => setPeek((e as CustomEvent<string | null>).detail);
     addEventListener('forkspace:peek', on);
-    return () => removeEventListener('forkspace:peek', on);
+    // "Add to a new group…" from a tab's menu: name it here, and the tab moves in.
+    const fresh = (e: Event) => setEditing({ ...(e as CustomEvent<{ boardId: string; agent: string }>).detail, id: null });
+    addEventListener('forkspace:new-group', fresh);
+    return () => (removeEventListener('forkspace:peek', on), removeEventListener('forkspace:new-group', fresh));
   }, []);
   useEffect(() => {
     if (peek) document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(peek)}"], .sb .sb-fold.peek`)?.scrollIntoView({ block: 'nearest' });
@@ -228,7 +231,7 @@ export function Sidebar({
   const boardMenu = (b: Board): MenuItem[] => [
     { label: 'Open', icon: 'folder', onClick: () => onBoard(b.id) },
     { label: 'New group', icon: 'plus', hint: 'for its agents', onClick: () => setEditing({ boardId: b.id, id: null }) },
-    { label: 'Sub-agents…', icon: 'agents', hint: `${(b.subagents?.length ?? 0) + 1}`, onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: b.id })) },
+    { label: 'Helper agents…', icon: 'agents', onClick: () => dispatchEvent(new CustomEvent('forkspace:subagents', { detail: b.id })) },
     { label: 'Project settings', icon: 'settings', onClick: () => onBoardSettings(b.id) },
     { label: 'Copy folder path', icon: 'copy', onClick: () => navigator.clipboard?.writeText(b.cwd).then(() => toast('Path copied'), () => toast('Could not copy', 'error')) },
   ];
@@ -515,6 +518,7 @@ export function Sidebar({
                       title={`${g.name}: ${list.length} agent${list.length === 1 ? '' : 's'}`}
                     >
                       <Icon name="chevronRight" size={11} className={`sb-fold-caret ${open ? 'open' : ''}`} />
+                      <span className="sb-fold-dot" style={{ background: GROUP_COLORS[groups.indexOf(g) % GROUP_COLORS.length] }} />
                       <span className="sb-fold-sym">{g.symbol ?? <Icon name="folder" size={12} />}</span>
                       <span className="sb-fold-n ellipsis">{g.name}</span>
                       <span className="sb-tail">

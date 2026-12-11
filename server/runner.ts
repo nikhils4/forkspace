@@ -49,9 +49,6 @@ export function customAgents(board: Board) {
   return out;
 }
 
-const CHALLENGE_NOTE = `
-This project asks for every change to be challenged: before you report a change as done, give the adversary sub-agent what you changed and what you claim works, then fix what it proves and say what it found.`;
-
 export const FORKSPACE_NOTES = `
 
 # Working in Forkspace
@@ -349,7 +346,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + (board.challenge && !node.teamRole ? CHALLENGE_NOTE : '') + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       mcpServers: { forkspace: threadTools(node) },
       allowedTools: THREAD_TOOLS,

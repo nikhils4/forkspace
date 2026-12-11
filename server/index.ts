@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nanoid } from 'nanoid';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { EFFORT_LEVELS, TAG_COLORS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode } from '../shared/types.ts';
+import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode } from '../shared/types.ts';
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
@@ -437,7 +437,6 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (typeof p.permissionMode === 'string' && MODES.has(p.permissionMode)) board.permissionMode = p.permissionMode as Board['permissionMode'];
       if ('model' in p) board.model = typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : undefined;
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
-      if ('challenge' in p) board.challenge = p.challenge === true || undefined;
       if ('team' in p) board.team = p.team === true || undefined;
       if ('autoFix' in p) board.autoFix = p.autoFix === false ? false : undefined;
       if ('checks' in p)
@@ -455,13 +454,6 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         const u = typeof p.previewUrl === 'string' ? p.previewUrl.trim() : '';
         if (u && !/^https?:\/\/[^\s]+$/i.test(u)) throw new Error('Use a full address, like http://localhost:3000');
         board.previewUrl = u || undefined;
-      }
-      if (Array.isArray(p.tags)) {
-        const seen = new Set<string>();
-        board.tags = p.tags
-          .filter((t: any) => t && typeof t.id === 'string' && typeof t.name === 'string' && t.name.trim() && !seen.has(t.id) && seen.add(t.id))
-          .slice(0, 40)
-          .map((t: any) => ({ id: t.id.slice(0, 24), name: t.name.trim().slice(0, 32), color: TAG_COLORS.includes(t.color) ? t.color : 'grey' }));
       }
       if (Array.isArray(p.groups)) {
         const seen = new Set<string>();
@@ -1019,15 +1011,6 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       save();
       broadcast({ type: 'node', node: root });
       return root.kept;
-    }
-    case 'setTaskTags': {
-      const t = getTurn(msg.nodeId);
-      if (!t) throw new Error('Task not found');
-      const ids = Array.isArray(msg.tags) ? [...new Set(msg.tags.filter((x) => typeof x === 'string'))].slice(0, 12) : [];
-      t.tags = ids.length ? ids : undefined;
-      save();
-      broadcast({ type: 'node', node: t });
-      return;
     }
     case 'setTaskGroup': {
       const t = getTurn(msg.nodeId);

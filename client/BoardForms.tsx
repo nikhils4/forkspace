@@ -278,13 +278,6 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
           </div>
           <div className="setting-row">
             <div className="setting-text">
-              <b>Challenge every change</b>
-              <span>Before an agent says it's done, an adversary sub-agent tries to break the work. Slower, catches more.</span>
-            </div>
-            <Switch on={!!board.challenge} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { challenge: on } })} />
-          </div>
-          <div className="setting-row">
-            <div className="setting-text">
               <b>New tabs start with Team mode</b>
               <span>The default for new tasks. Flip it per task with the Team switch in the new task box, or per tab from its header. A team writes a brief you approve, builds, runs your checks and gets a fresh review. Up to 3 rounds of fixes.</span>
             </div>

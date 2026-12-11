@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, CanvasNode, PermissionMode, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
-import { TagBand, TagPicker, tagsOf } from './Tags.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
@@ -14,6 +13,9 @@ import { ClaudeMark } from './marks.tsx';
 import { MODES, ModePicker } from './BoardForms.tsx';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { Pop, useFlip } from './motion.tsx';
+
+// Chrome's tab group colours, given to the left bar's groups in order.
+export const GROUP_COLORS = ['#3b82f6', '#e5484d', '#e2a336', '#30a46c', '#d6409f', '#8e4ec6', '#12a594', '#f76b15', '#8b8d98'];
 
 // The desktop frame: a tab per task along the top, the page in the middle, a status bar below.
 
@@ -184,6 +186,21 @@ export function TaskTabs({
   const pins = layout.pins[board.id] ?? [];
   const open = arrange(board.id, [...live, ...(current && isFinished(current) ? [current] : [])], (t) => t.root.id);
   const pinned = (t: ThreadRow) => pins.includes(t.root.id);
+  // Tab groups, Chrome style: the left bar's groups. A group's tabs sit together behind its
+  // coloured label; click the label to fold them away. Pinned tabs stay out of groups.
+  const groupList = board.groups ?? [];
+  const gOf = (t: ThreadRow) => (pinned(t) ? undefined : groupList.find((g) => g.id === t.root.group));
+  const shown = (() => {
+    const out: ThreadRow[] = [];
+    const seen = new Set<string>();
+    for (const t of open) {
+      if (seen.has(t.root.id)) continue;
+      const g = gOf(t);
+      for (const x of g ? open.filter((y) => gOf(y)?.id === g.id) : [t]) (out.push(x), seen.add(x.root.id));
+    }
+    return out;
+  })();
+  const foldGroup = (id: string) => send({ type: 'updateBoard', id: board.id, patch: { groups: groupList.map((g) => (g.id === id ? { ...g, closed: !g.closed || undefined } : g)) } });
   // Move a tab within its group (pinned or not): to another tab's place, or one step left/right.
   const moveTo = (id: string, targetId: string, after: boolean) => {
     if (id === targetId) return;
@@ -209,11 +226,10 @@ export function TaskTabs({
   const alerts = new Map(open.map((t) => [t.root.id, alertOf(t, ready, nodes)]));
   const strip = useRef<HTMLDivElement>(null);
   // Tabs slide over when one opens, closes, moves or is pinned.
-  useFlip(strip, open.map((t) => t.root.id + (pinned(t) ? '*' : '')).join());
+  useFlip(strip, shown.map((t) => t.root.id + (pinned(t) ? '*' : '') + (gOf(t) ? `@${gOf(t)!.id}${gOf(t)!.closed ? '-' : ''}` : '')).join());
   const [edges, setEdges] = useState<{ left: string[]; right: string[] }>({ left: [], right: [] });
   const [histAt, setHistAt] = useState<{ x: number; bottom: number } | null>(null);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
-  const [tagging, setTagging] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   // Hovering a tab: its agent lights up in the left bar, and a pinned tab says its name straight away.
   const [peek, setPeek] = useState<{ t: ThreadRow; x: number; y: number } | null>(null);
@@ -360,7 +376,10 @@ export function TaskTabs({
       { label: 'Move left', icon: 'chevronLeft', disabled: gi <= 0, onClick: () => step(t, -1) },
       { label: 'Move right', icon: 'chevronRight', disabled: gi >= group.length - 1, onClick: () => step(t, 1) },
       'sep',
-      { label: 'Tags…', icon: 'tag', onClick: () => setTagging({ x: tabMenu?.x ?? 200, y: tabMenu?.y ?? 60, t }) },
+      ...groupList.filter((g) => g.id !== t.root.group).map((g) => ({ label: `Add to ${g.symbol ? `${g.symbol} ` : ''}${g.name}`, icon: 'folder' as const, onClick: () => send({ type: 'setTaskGroup', nodeId: t.root.id, group: g.id }) })),
+      { label: 'Add to a new group…', icon: 'plus', onClick: () => dispatchEvent(new CustomEvent('forkspace:new-group', { detail: { boardId: board.id, agent: t.root.id } })) },
+      ...(t.root.group && gOf(t) ? [{ label: 'Take out of group', icon: 'x' as const, onClick: () => send({ type: 'setTaskGroup', nodeId: t.root.id, group: null }) }] : []),
+      'sep',
       { label: 'Rename', icon: 'note', onClick: () => setRenaming(t.root.id) },
       { label: 'Copy title', icon: 'copy', onClick: () => navigator.clipboard?.writeText(t.title).then(() => toast('Title copied'), () => toast('Could not copy', 'error')) },
       'sep',
@@ -389,15 +408,36 @@ export function TaskTabs({
       <div className="tk-wrap">
         {beacon('left')}
         <div className="tk-strip" ref={strip} onScroll={measure} onWheel={onWheel} role="tablist" aria-label="Tasks">
-          {open.map((t) => {
+          {shown.map((t, i) => {
             const on = view === 'stacks' && t.root.id === currentRootId;
             const alert = alerts.get(t.root.id);
-            const tags = tagsOf(board, t.root);
+            const g = gOf(t);
+            const first = !!g && (i === 0 || gOf(shown[i - 1]) !== g);
+            const last = !!g && (i === shown.length - 1 || gOf(shown[i + 1]) !== g);
+            const color = g ? GROUP_COLORS[groupList.indexOf(g) % GROUP_COLORS.length] : undefined;
+            const n = g ? shown.filter((x) => gOf(x) === g).length : 0;
+            // A folded group hides its tabs, except the one you're on.
+            const hidden = !!g?.closed && !on;
             return (
+              <Fragment key={t.root.id}>
+              {first && g && (
+                <button
+                  className={`tk-grp ${g.closed ? 'shut' : ''}`}
+                  data-flip={`g:${g.id}`}
+                  style={{ ['--g' as any]: color }}
+                  onClick={() => foldGroup(g.id)}
+                  title={`${g.name}: ${n} tab${n === 1 ? '' : 's'}. Click to ${g.closed ? 'show' : 'fold'} them`}
+                >
+                  {g.symbol && <span className="tk-grp-sym">{g.symbol}</span>}
+                  <span className="tk-grp-n">{g.name}</span>
+                  {g.closed && <span className="tk-grp-c">{n}</span>}
+                </button>
+              )}
+              {!hidden && (
               <div
-                key={t.root.id}
                 data-flip={t.root.id}
-                className={`tk ${on ? 'on' : ''} stage-${t.stage} ${isFinished(t) ? 'done' : ''} ${t.root.discarded ? 'discarded' : ''} ${tags.length ? 'tagged' : ''} ${pinned(t) ? 'pinned' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-r' : 'drop-l') : ''}`}
+                style={color ? { ['--g' as any]: color } : undefined}
+                className={`tk ${on ? 'on' : ''} ${g ? 'in-grp' : ''} ${last ? 'grp-end' : ''} stage-${t.stage} ${isFinished(t) ? 'done' : ''} ${t.root.discarded ? 'discarded' : ''} ${pinned(t) ? 'pinned' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-r' : 'drop-l') : ''}`}
                 data-id={t.root.id}
                 data-alert={alert ?? undefined}
                 draggable={renaming !== t.root.id}
@@ -417,6 +457,9 @@ export function TaskTabs({
                 onDragLeave={() => dropAt?.id === t.root.id && setDropAt(null)}
                 onDrop={(e) => {
                   e.preventDefault();
+                  // Dropped among another group's tabs: it joins that group (Chrome does this too).
+                  const d = open.find((x) => x.root.id === drag);
+                  if (d && !pinned(d) && (d.root.group ?? null) !== (g?.id ?? null)) send({ type: 'setTaskGroup', nodeId: d.root.id, group: g?.id ?? null });
                   if (drag && dropAt) moveTo(drag, dropAt.id, dropAt.after);
                   setDrag(null);
                   setDropAt(null);
@@ -426,7 +469,6 @@ export function TaskTabs({
                 onMouseLeave={() => peekAt(null)}
                 onMouseDown={() => setPeek(null)}
               >
-                <TagBand tags={tags} />
                 <button
                   className="tk-main"
                   role="tab"
@@ -434,7 +476,7 @@ export function TaskTabs({
                   onClick={() => renaming !== t.root.id && onPick(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => (e.preventDefault(), setTabMenu({ x: e.clientX, y: e.clientY, t }))}
                   onAuxClick={(e) => e.button === 1 && isFinished(t) && close(t)}
-                  title={pinned(t) ? undefined : `${t.title}\n${taskWord(t)}${tags.length ? `\nTags: ${tags.map((x) => x.name).join(', ')}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
+                  title={pinned(t) ? undefined : `${t.title}\n${taskWord(t)}${g ? `\nGroup: ${g.name}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
                 >
                   <span className="tk-title">
                     <ClaudeMark size={13} />
@@ -465,6 +507,8 @@ export function TaskTabs({
                   </button>
                 )}
               </div>
+              )}
+              </Fragment>
             );
           })}
           {peek &&
@@ -512,7 +556,6 @@ export function TaskTabs({
           ))}
         </div>
       </div>
-      {tagging && <TagPicker board={board} root={tagging.t.root} x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} items={menuFor(tabMenu.t)} onClose={() => setTabMenu(null)} />}
       {histAt && <HistoryPanel at={histAt} rows={history} openIds={new Set(open.map((t) => t.root.id))} onOpen={openFromHistory} onClose={() => setHistAt(null)} />}
     </header>

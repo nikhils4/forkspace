@@ -630,17 +630,6 @@ body {
   height: 18px;
   margin-right: 4px;
 }
-/* Tags: a short colour line under the title, inside the chip. */
-.tk-bar .tk-band {
-  inset: auto 9px 3px 9px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--band) !important;
-  opacity: 0.9;
-}
-.tk-bar .tk-band::before {
-  display: none;
-}
 .tk-bar .tk-new {
   width: 28px;
   height: 28px;
@@ -2714,8 +2703,7 @@ code {
   justify-content: center;
   gap: 3px;
 }
-.tk-bar .tk.pinned .ellipsis,
-.tk-bar .tk.pinned .tk-band {
+.tk-bar .tk.pinned .ellipsis {
   display: none;
 }
 .tk-bar .tk.pinned + .tk:not(.pinned) {
@@ -4653,4 +4641,113 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   letter-spacing: 0.02em;
   color: var(--text-3);
   opacity: 0.8;
+}
+
+/* Review: a second agent tries to break the work. Visible in every agent's header. */
+.px-review {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--border-2);
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.px-review:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sa-explain {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+.sa-explain b {
+  font-size: 12px;
+  color: var(--text);
+}
+.sa-explain p {
+  margin: 0 0 6px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.sa-explain p:last-child {
+  margin: 0;
+}
+
+/* Tab groups at the top, Chrome style: a coloured label, then its tabs with a line under them. */
+.tk-grp {
+  flex: none;
+  align-self: center;
+  height: 22px;
+  max-width: 140px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px 0 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--g);
+  color: #fff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.12s;
+}
+.tk-grp:hover {
+  filter: brightness(1.1);
+}
+.tk-grp:first-child {
+  margin-left: 0;
+}
+.tk-grp-n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tk-grp-sym {
+  font-size: 11px;
+}
+.tk-grp-c {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk.in-grp {
+  box-shadow: inset 0 -2px 0 var(--g);
+}
+:root:not([data-theme='terminal']) .tk-bar .tk.in-grp.on {
+  box-shadow: inset 0 -2px 0 var(--g), 0 0 0 1px var(--border), 0 2px 6px -2px rgba(0, 0, 0, 0.35);
+}
+/* No divider right after a group's label, or between a group and what follows it. */
+:root:not([data-theme='terminal']) .tk-bar .tk-grp + .tk,
+:root:not([data-theme='terminal']) .tk-bar .tk.grp-end + .tk,
+:root:not([data-theme='terminal']) .tk-bar .tk.in-grp + .tk.in-grp {
+  background-image: none;
+}
+.tk-bar .tk.grp-end {
+  margin-right: 6px;
+}
+/* The same colour beside the group in the left bar. */
+.sb-fold-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
 }

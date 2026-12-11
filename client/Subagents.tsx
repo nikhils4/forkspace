@@ -74,10 +74,13 @@ export function SubagentsSheet({ board, onClose }: { board: Board; onClose: () =
     </div>
   );
   return (
-    <Sheet title={`Sub-agents · ${board.name}`} onClose={onClose} wide>
-      <p className="faint">
-        Agents in this project can hand work to these. They pick one when its “when to use it” fits, or you can ask: “have the reviewer sub-agent check this”. Each runs live inside the agent’s pane.
-      </p>
+    <Sheet title={`Helper agents · ${board.name}`} onClose={onClose} wide>
+      <div className="sa-explain">
+        <b>What they are</b>
+        <p>Specialists your agents can call in for one job, like a reviewer or a test writer. Each gets its own instructions and a fresh view, so it isn't biased by the work so far.</p>
+        <b>How they're used</b>
+        <p>Your agent calls one when the job fits. Or ask in your message: “have the reviewer check this”. You see it work inside the agent's pane.</p>
+      </div>
       <div className="sa-list">
         <div className="sa-row builtin">
           <span className="sa-row-ico adv">
@@ -85,7 +88,7 @@ export function SubagentsSheet({ board, onClose }: { board: Board; onClose: () =
           </span>
           <span className="sa-row-text">
             <b>adversary</b>
-            <span>Built in. Tries to break the work before it's reported done. Read only.</span>
+            <span>Built in. Tries to break the work and reports what it finds. The Review button uses it. Read only.</span>
           </span>
         </div>
         {list.map((a, i) => (
@@ -123,7 +126,7 @@ export function SubagentsSheet({ board, onClose }: { board: Board; onClose: () =
           {field(draft, setDraft)}
           <div className="sa-row-acts">
             <button className="btn sm primary" onClick={() => add(draft)}>
-              Add sub-agent
+              Add helper
             </button>
             <button className="btn sm ghost" onClick={() => setOpen(null)}>
               Cancel
@@ -133,7 +136,7 @@ export function SubagentsSheet({ board, onClose }: { board: Board; onClose: () =
       ) : (
         <div className="sa-add">
           <button className="btn sm" onClick={() => (setDraft(blank()), setOpen(-1))}>
-            <Icon name="plus" size={12} /> New sub-agent
+            <Icon name="plus" size={12} /> New helper
           </button>
           {IDEAS.filter((x) => !list.some((a) => a.name === x.name)).map((x) => (
             <button key={x.name} className="btn sm ghost" onClick={() => (setDraft({ ...x }), setOpen(-1))} title={x.description}>

@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.105.0
+
+- **Tab groups, like Chrome.** Your left-bar groups now show in the tab bar: a coloured label, then that group's tabs with a line under them. Click the label to fold the tabs away (the left bar folds too). Drag a tab into a group to add it, or right-click a tab: Add to a group, Add to a new group, Take out of group. Each group's colour shows in the left bar as well
+- **Tags are gone.** Groups do that job now
+- **Review button.** Every agent's header has Review: a second agent tries to break the work and says what it finds. It fills in the message; you send it
+- **Simpler menu.** "Challenge every change" is gone. Sub-agents are now Helper agents, with a short note on what they are and how they're used
+
 ## 0.104.0
 
 - **Cleaner tabs.** Tabs look like Chrome's: flat, with thin dividers, the open one raised. Long titles fade out at the edge, and × shows only on hover

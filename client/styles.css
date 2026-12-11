@@ -10384,12 +10384,6 @@ code.code-ref:hover {
 .term-panel.max .term-grip {
   display: none;
 }
-.tg-make svg {
-  flex: none;
-}
-.tg-make {
-  min-width: 0;
-}
 .term-new:focus-visible,
 .code-list button:focus-visible {
   outline-offset: -2px;
