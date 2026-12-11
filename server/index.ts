@@ -21,6 +21,7 @@ import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
 import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint } from './runner.ts';
+import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
@@ -355,6 +356,7 @@ function broadcast(msg: ServerMsg) {
   for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
 }
 setEmitter(broadcast);
+setAppEmit((board) => broadcast({ type: 'board', board }));
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
@@ -427,32 +429,8 @@ const expand = (p: string) => path.resolve(p.replace(/^~(?=$|\/)/, os.homedir())
 
 async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
   switch (msg.type) {
-    case 'createBoard': {
-      const cwd = expand(msg.cwd.trim());
-      if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw new Error(`Folder not found: ${cwd}`);
-      const root = await g.repoRoot(cwd);
-      let isolation = msg.isolation;
-      if (isolation === 'worktree') {
-        if (!root) throw new Error('Worktree mode needs a git repo. Pick "Same folder" or run `git init` there first.');
-        if (!(await g.hasCommits(root))) throw new Error('This repo has no commits yet. Make one commit first, then create the board.');
-      }
-      const board: Board = {
-        id: nanoid(8),
-        name: msg.name.trim() || path.basename(cwd),
-        cwd,
-        repoRoot: root ?? undefined,
-        relPath: root ? path.relative(root, cwd) : undefined,
-        isolation,
-        permissionMode: MODES.has(msg.permissionMode) ? msg.permissionMode : 'default',
-        learn: { on: true, level: 'growing' },
-        createdAt: Date.now(),
-        links: [],
-      };
-      state.boards.push(board);
-      save();
-      broadcast({ type: 'board', board });
-      return board;
-    }
+    case 'createBoard':
+      return makeBoard({ cwd: msg.cwd, name: msg.name, isolation: msg.isolation, permissionMode: MODES.has(msg.permissionMode) ? msg.permissionMode : 'default' });
     case 'updateBoard': {
       const board = getBoard(msg.id);
       if (!board) throw new Error('Board not found');

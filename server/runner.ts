@@ -59,6 +59,7 @@ export const FORKSPACE_NOTES = `
 The person reads your messages in Forkspace, often while other agents run. Before you write to them, follow the forkspace:plain-language skill. Before you say a task is done or fixed, follow the forkspace:check-your-work skill.
 Reading GitHub: use the gh command line, which is signed in. For a pull request's conversation run \`gh pr view <number> --comments\`; for review comments on code run \`gh api repos/{owner}/{repo}/pulls/<number>/comments\`; for reviews use \`gh pr view <number> --json reviews,comments\`. Don't report GitHub as unreachable without trying gh.
 Connected services (Linear, Gmail and others) appear as mcp__ tools. If one you need isn't among your tools, say which service isn't connected and that the user can connect it (Forkspace Settings, Connections); don't call it a broken connection.
+Changing Forkspace itself: add projects with mcp__forkspace__add_project, list them with mcp__forkspace__list_projects, rename one or change its model with mcp__forkspace__update_project. Use these; never connect to the running app or read its key in ~/.forkspace.
 Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspace looks, follow the forkspace:forkspace-look skill.`;
 
 type Emit = (msg: import('../shared/types.ts').ServerMsg) => void;
