@@ -486,20 +486,21 @@ export function TaskTabs({
       <div className="tk-tools">
         {view === 'stacks' && (
           <>
-            <button className="tk-act" onClick={onSplit} disabled={!canSplit} title="Show another agent beside this one">
-              <Icon name="split" size={13} /> Split
+            <button className="tk-act" onClick={onSplit} disabled={!canSplit} title="Split: show another agent beside this one" aria-label="Split">
+              <Icon name="split" size={14} />
             </button>
-            <button className={`tk-act ${changesOn ? 'on' : ''}`} onClick={onChanges} disabled={!canSplit} title="What the focused agent changed (])">
-              <Icon name="changes" size={13} /> Changes
+            <button className={`tk-act ${changesOn ? 'on' : ''}`} onClick={onChanges} disabled={!canSplit} title="Changes: what the focused agent changed (])" aria-label="Changes">
+              <Icon name="changes" size={14} />
             </button>
           </>
         )}
-        <button className={`tk-act ${learnOn ? 'on' : ''}`} onClick={onLearn} title="Ask how this codebase works, and read what the teacher explained">
-          <Icon name="cap" size={14} /> Learn
+        <button className={`tk-act ${learnOn ? 'on' : ''}`} onClick={onLearn} title="Learn: ask how this codebase works, and read what the teacher explained" aria-label="Learn">
+          <Icon name="cap" size={15} />
         </button>
         {view === 'stacks' && (
-          <button className={`tk-act ${todoOn ? 'on' : ''}`} onClick={onTodo} title="Your to-do list and notes for this project">
-            <Icon name="list" size={13} /> To-do{todoCount > 0 && <span className="tk-act-n">{todoCount}</span>}
+          <button className={`tk-act ${todoOn ? 'on' : ''}`} onClick={onTodo} title={`To-do: your list and notes for this project${todoCount ? ` (${todoCount} open)` : ''}`} aria-label="To-do">
+            <Icon name="list" size={14} />
+            {todoCount > 0 && <span className="tk-act-n">{todoCount}</span>}
           </button>
         )}
         <span className="tk-sep" />

@@ -4,7 +4,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { threadsOf, type ThreadRow } from './status.ts';
-import { send, toast, useStore } from './store.ts';
+import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
@@ -288,6 +288,38 @@ export function Sidebar({
   };
 
   // Projects with agents first, the current one at the top of those.
+  // Tidy: Claude sorts a project's agents into a few groups by topic. One click, and Undo.
+  const [sorting, setSorting] = useState<string | null>(null);
+  const tidy = async (b: Board, rows: AgentRow[]) => {
+    const before = { groups: b.groups ?? [], of: rows.map((t) => [t.root.id, t.root.group ?? null] as const) };
+    setSorting(b.id);
+    toast(`Sorting ${b.name}’s agents by topic…`);
+    try {
+      const r = await request<{ moved: number; groups: number }>({ type: 'sortAgents', boardId: b.id, ids: rows.map((t) => t.root.id) });
+      if (!r.moved) return toast('Nothing to tidy: these agents don’t share a topic yet.');
+      toast(`Sorted ${r.moved} agent${r.moved === 1 ? '' : 's'}${r.groups ? ` into ${r.groups} new group${r.groups === 1 ? '' : 's'}` : ''}.`, 'info', {
+        label: 'Undo',
+        run: () => {
+          for (const [id, g] of before.of) send({ type: 'setTaskGroup', nodeId: id, group: before.groups.some((x) => x.id === g) ? g : null });
+          send({ type: 'updateBoard', id: b.id, patch: { groups: before.groups } });
+        },
+      });
+    } catch (e: any) {
+      toast(String(e?.message ?? e), 'error');
+    } finally {
+      setSorting(null);
+    }
+  };
+  // Loose agents, split by when they last moved: shown only when there's more than one.
+  const byAge = (rows: AgentRow[]): [string, AgentRow[]][] => {
+    const day = new Date().setHours(0, 0, 0, 0);
+    const label = (at: number) => (at >= day ? 'Today' : at >= day - 6 * 864e5 ? 'This week' : 'Older');
+    const out = new Map<string, AgentRow[]>();
+    for (const t of rows) out.set(label(t.at), [...(out.get(label(t.at)) ?? []), t]);
+    const order = ['Today', 'This week', 'Older'].filter((k) => out.has(k));
+    if (order.length < 2) return [['', rows]];
+    return order.map((k) => [k, out.get(k)!]);
+  };
   // Agents slide to their new place when they move group, start, finish or reorder.
   const agentsBox = useRef<HTMLDivElement>(null);
   const flipKey = [...byBoard.values()].flat().map((t) => `${t.root.id}:${t.root.group ?? ''}`).join() + '|' + boards.map((b) => (b.groups ?? []).map((g) => `${g.id}${g.closed ? '-' : '+'}`).join()).join();
@@ -452,10 +484,19 @@ export function Sidebar({
           return (
             <div key={b.id} className="sb-group">
               <div className={`sb-group-h ${over === `${b.id}:` ? 'drop' : ''}`} {...dropOn(b, null)} title={groups.length ? 'Drop an agent here to take it out of its group' : undefined}>
-                <span className="ellipsis">{b.name}</span>
-                <button className="sb-group-add" onClick={() => setEditing({ boardId: b.id, id: null })} title="New group" aria-label={`New group in ${b.name}`}>
-                  <Icon name="plus" size={11} />
-                </button>
+                <ProjectMark board={b} size={14} />
+                <span className="sb-group-n ellipsis">{b.name}</span>
+                {mine.length > 0 && <span className="sb-group-c">{mine.length}</span>}
+                <span className="sb-group-acts">
+                  {mine.length > 2 && (
+                    <button className={`sb-group-add ${sorting === b.id ? 'busy' : ''}`} onClick={() => tidy(b, mine)} disabled={!!sorting} title="Tidy: sort these agents into a few groups by topic" aria-label={`Tidy ${b.name} into groups`}>
+                      <Icon name="spark" size={11} />
+                    </button>
+                  )}
+                  <button className="sb-group-add" onClick={() => setEditing({ boardId: b.id, id: null })} title="New group" aria-label={`New group in ${b.name}`}>
+                    <Icon name="plus" size={11} />
+                  </button>
+                </span>
               </div>
               {groups.map((g) => {
                 const list = mine.filter((t) => t.root.group === g.id);
@@ -499,7 +540,12 @@ export function Sidebar({
                 );
               })}
               {editing?.boardId === b.id && editing.id === null && <GroupEditor onDone={(v) => saveGroup(b, null, editing.agent, v)} />}
-              {loose.map(agentRow)}
+              {byAge(loose).map(([label, rows]) => (
+                <div key={label} className="sb-when">
+                  {label && <div className="sb-when-h">{label}</div>}
+                  {rows.map(agentRow)}
+                </div>
+              ))}
             </div>
           );
         })}
@@ -519,7 +565,6 @@ export function Sidebar({
         {(
           [
             ['history', 'History', 0, 'clock'],
-            ['work', 'Work', counts.work, 'inbox'],
             ['learn', 'Learn', 0, 'cap'],
             ['notes', 'Notes', counts.notes, 'folder'],
           ] as [string, string, number, IconName][]

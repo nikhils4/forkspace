@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.104.0
+
+- **Cleaner tabs.** Tabs look like Chrome's: flat, with thin dividers, the open one raised. Long titles fade out at the edge, and × shows only on hover
+- **Cleaner header.** Split, Changes, Learn and To-do are icons now; hover one for its name. To-do shows a small count
+- **Clearer left bar.** Each project is its own section, with its colour tile and agent count. Agents not in a group split quietly into Today, This week and Older
+- **Tidy into groups.** Hover a project's heading and press ✦: Claude sorts its agents into a few broad groups by topic, with a symbol each. It only runs when you ask, and Undo puts everything back
+- **Work** is gone from the bottom of the left bar
+
 ## 0.103.0
 
 - **Drag to-dos up and down.** Pick an item up from anywhere on its row and move it: the others slide out of the way as you go. Drop it in another group to give it that priority, or under a group's last item to keep it at the end. The list scrolls when you near its edge, Esc puts it back, and a plain click still edits the text. Alt+↑ and Alt+↓ move the selected item too

@@ -134,6 +134,54 @@ export async function threadLabels(
   return out;
 }
 
+// ---- tidy the left bar: sort agents into a few groups by what they're about ----
+
+const SORT_SCHEMA = {
+  type: 'object',
+  properties: {
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, symbol: { type: 'string' }, ids: { type: 'array', items: { type: 'string' } } },
+        required: ['name', 'symbol', 'ids'],
+      },
+    },
+  },
+  required: ['groups'],
+};
+
+/**
+ * Put agents into 2 to 4 broad groups by topic (reusing the project's groups where they fit).
+ * Broad on purpose: "Checkout", "Tests", "Docs", not one group per agent. Agents that fit nowhere
+ * are left out.
+ */
+export async function sortAgents(agents: { id: string; title: string }[], existing: string[], cwd: string): Promise<{ name: string; symbol: string; ids: string[] }[]> {
+  if (agents.length < 2) return [];
+  try {
+    const res = await ask<{ groups: { name: string; symbol: string; ids: string[] }[] }>(
+      `Sort these coding agents into a few groups by what they work on.\n\nAgents:\n${agents.map((a) => `- id ${a.id}: ${clip(a.title, 120)}`).join('\n')}\n\n` +
+        (existing.length ? `Groups that already exist (reuse a name exactly when it fits): ${existing.map((g) => `"${g}"`).join(', ')}\n\n` : '') +
+        `Rules: 2 to 4 groups, broad ones (an area of the app or a kind of work), each with at least 2 agents unless it's an existing group. Names of 1 to 2 words, like "Checkout", "Tests", "Docs", "Setup". One emoji per group that fits it. Leave out agents that don't fit anywhere. Never one group per agent.`,
+      'You tidy a developer\'s list of running tasks into a few clear groups. You prefer fewer, broader groups.',
+      SORT_SCHEMA,
+      cwd,
+    );
+    const known = new Set(agents.map((a) => a.id));
+    const used = new Set<string>();
+    return (res?.groups ?? [])
+      .map((g) => ({
+        name: g.name.replace(/^["']|["'.]$/g, '').trim().slice(0, 24),
+        symbol: [...(g.symbol ?? '').trim()].slice(0, 2).join(''),
+        ids: g.ids.filter((id) => known.has(id) && !used.has(id) && used.add(id)),
+      }))
+      .filter((g) => g.name && g.ids.length)
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 // ---- dictation: fix what the speech recogniser got wrong ----
 
 const TIDY_SCHEMA = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] };

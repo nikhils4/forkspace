@@ -28,7 +28,7 @@ import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn
 import { answer, isRunning, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
-import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
+import { readImageText, sortAgents, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { connections } from './connections.ts';
 import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
@@ -1038,6 +1038,42 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       save();
       broadcast({ type: 'node', node: t });
       return;
+    }
+    case 'sortAgents': {
+      // Tidy: sort these agents (the ones the left bar shows for this project) into a few groups.
+      const board = getBoard(msg.boardId);
+      if (!board) throw new Error('Project not found');
+      const agents = (Array.isArray(msg.ids) ? msg.ids : []).map((id) => getTurn(String(id))).filter((t): t is TurnNode => !!t && t.boardId === board.id && !t.parentId);
+      const groups = board.groups ?? [];
+      const sorted = await sortAgents(
+        agents.map((t) => ({ id: t.id, title: t.title || t.prompt })),
+        groups.map((g) => g.name),
+        board.cwd,
+      );
+      if (!sorted.length) return { moved: 0, groups: 0 };
+      const next = [...groups];
+      let made = 0;
+      let moved = 0;
+      for (const s of sorted) {
+        let g = next.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
+        if (!g) {
+          if (next.length >= 40) continue;
+          g = { id: nanoid(8), name: s.name, ...(s.symbol ? { symbol: s.symbol } : {}) };
+          next.push(g);
+          made++;
+        }
+        for (const id of s.ids) {
+          const t = getTurn(id)!;
+          if (t.group === g.id) continue;
+          t.group = g.id;
+          moved++;
+          broadcast({ type: 'node', node: t });
+        }
+      }
+      board.groups = next;
+      save();
+      broadcast({ type: 'board', board });
+      return { moved, groups: made };
     }
     case 'setTaskMemo': {
       const t = getTurn(msg.nodeId);

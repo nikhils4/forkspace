@@ -4466,3 +4466,191 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
     border-radius: 0;
   }
 }
+
+/* =========================================================
+   Tabs, Chrome style: flat tabs with thin dividers, the open one raised; titles fade out
+   instead of ending in "…"; the close button shows on hover without moving anything.
+   ========================================================= */
+:root:not([data-theme='terminal']) .tk-bar {
+  height: 44px;
+  background: var(--bg);
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-strip {
+  gap: 2px;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk {
+  flex: 0 1 216px;
+  min-width: 72px;
+  height: 32px;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  /* The divider: a short line on the left edge, hidden next to the open or hovered tab. */
+  background-image: linear-gradient(var(--border-2), var(--border-2));
+  background-size: 1px 14px;
+  background-position: left center;
+  background-repeat: no-repeat;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk:first-child,
+:root:not([data-theme='terminal']) .tk-bar .tk.on,
+:root:not([data-theme='terminal']) .tk-bar .tk:hover,
+:root:not([data-theme='terminal']) .tk-bar .tk.on + .tk,
+:root:not([data-theme='terminal']) .tk-bar .tk:hover + .tk {
+  background-image: none;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk:not(.on):hover {
+  background-color: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  color: var(--text-2);
+}
+:root:not([data-theme='terminal']) .tk-bar .tk.on {
+  height: 32px;
+  background-color: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 0 0 1px var(--border), 0 2px 6px -2px rgba(0, 0, 0, 0.35);
+}
+:root[data-resolved='light']:not([data-theme='terminal']) .tk-bar .tk.on {
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgba(20, 20, 25, 0.12);
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-main {
+  padding: 0 24px 0 10px;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk.pinned .tk-main {
+  padding: 0;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-title {
+  font-size: 12.5px;
+  font-weight: 450;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk.on .tk-title {
+  font-weight: 550;
+}
+/* Long titles fade out at the edge. */
+:root:not([data-theme='terminal']) .tk-bar .tk-title .ellipsis {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-x {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  margin: -9px 0 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk:hover .tk-x,
+:root:not([data-theme='terminal']) .tk-bar .tk.on .tk-x {
+  opacity: 0.75;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-x:hover {
+  opacity: 1;
+}
+:root:not([data-theme='terminal']) .tk-bar .tk-new {
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  border-radius: 50%;
+}
+
+/* Header tools: icons only, names in their tooltips. */
+.tk-tools .tk-act {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-3);
+}
+.tk-tools .tk-act-n {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+/* Left bar: each project is a clear section, its agents under it. */
+.sb-agents .sb-group {
+  padding-bottom: 4px;
+}
+.sb-agents .sb-group + .sb-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.sb-agents .sb-group-h {
+  height: 26px;
+  gap: 7px;
+  margin: 2px 0 2px;
+  padding: 0 6px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.sb-group-n {
+  min-width: 0;
+}
+.sb-group-c {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+/* Actions float on the heading's right edge, shown on hover. */
+.sb-group-acts {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.sb-group-h:hover .sb-group-acts,
+.sb-group-acts:focus-within,
+.sb-group-acts:has(.busy) {
+  opacity: 1;
+}
+.sb-group-acts .sb-group-add {
+  position: static;
+  width: 20px;
+  height: 20px;
+  opacity: 1;
+  background: var(--surface);
+}
+.sb-group-add.busy {
+  color: var(--accent);
+  animation: sb-tidy 1s ease-in-out infinite;
+}
+@keyframes sb-tidy {
+  50% {
+    opacity: 0.4;
+  }
+}
+.sb-when-h {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  padding: 6px 10px 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+  opacity: 0.8;
+}
