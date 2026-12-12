@@ -6,7 +6,9 @@ import SwiftUI
 struct SidebarHome: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
+    @Environment(Macs.self) private var macs
     @State private var query = ""
+    @State private var adding: Link?
 
     var body: some View {
         ScrollView {
@@ -19,18 +21,59 @@ struct SidebarHome: View {
         }
         .background(Color.fsPage)
         .searchable(text: $query, prompt: "Search agents, history and to-dos")
-        .fsTitle("Forkspace")
+        .fsTitle(macs.many ? link.macName : "Forkspace")
         .fsBars()
         .toolbar {
+            if macs.many {
+                ToolbarItem(placement: .topBarLeading) { MacSwitcher(adding: $adding) }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { router.compose = ComposeRequest() } label: { Image(systemName: "plus") }
                     .accessibilityLabel("New agent")
             }
         }
         .refreshable { link.refreshPrefs() }
+        .sheet(item: $adding) { l in
+            AddMacSheet(cancel: { adding = nil }).environment(l).fsLook()
+        }
         #if DEBUG
         .onAppear { if let i = CommandLine.arguments.firstIndex(of: "-query"), i + 1 < CommandLine.arguments.count { query = CommandLine.arguments[i + 1] } }
         #endif
+    }
+}
+
+/// Paired with more than one Mac: pick which one the app shows. Each stays connected.
+struct MacSwitcher: View {
+    @Environment(Macs.self) private var macs
+    @Binding var adding: Link?
+
+    var body: some View {
+        Menu {
+            ForEach(macs.links) { l in
+                Button { macs.show(l) } label: {
+                    if l === macs.active {
+                        Label(title(l), systemImage: "checkmark")
+                    } else {
+                        Text(title(l))
+                    }
+                }
+            }
+            Divider()
+            Button { adding = macs.newLink() } label: { Label("Pair another Mac", systemImage: "plus") }
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "desktopcomputer")
+                if macs.links.contains(where: { $0 !== macs.active && $0.needsCount > 0 }) {
+                    Circle().fill(StageStyle.amber).frame(width: 8, height: 8).offset(x: 3, y: -2)
+                }
+            }
+        }
+        .accessibilityLabel("Switch Mac")
+    }
+
+    private func title(_ l: Link) -> String {
+        let state = l.status == .online ? (l.needsCount > 0 ? "\(l.needsCount) need you" : "Online") : l.status == .connecting ? "Connecting" : "Away"
+        return "\(l.macName) · \(state)"
     }
 }
 

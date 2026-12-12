@@ -102,6 +102,25 @@ object Vault {
         c.doFinal(B64.dec(ct))
     } catch (_: Exception) { null }
 
-    fun load(ctx: Context): Pairing? = read(ctx, "pairing")?.let { runCatching { json.decodeFromString<Pairing>(it.decodeToString()) }.getOrNull() }
-    fun save(ctx: Context, p: Pairing?): Boolean = write(ctx, "pairing", p?.let { json.encodeToString(Pairing.serializer(), it).toByteArray() })
+    private fun decode(b: ByteArray?): Pairing? = b?.let { runCatching { json.decodeFromString<Pairing>(it.decodeToString()) }.getOrNull() }
+    private fun rooms(ctx: Context): List<String> =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("pairings", null)?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    private fun setRooms(ctx: Context, r: List<String>) =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("pairings", r.distinct().joinToString(",")).commit()
+
+    /** Every paired Mac, each kept apart under its own room. The old single pairing moves over once. */
+    fun loadAll(ctx: Context): List<Pairing> {
+        decode(read(ctx, "pairing"))?.let { old -> if (save(ctx, old)) write(ctx, "pairing", null) }
+        return rooms(ctx).mapNotNull { decode(read(ctx, "pairing.$it")) }
+    }
+
+    fun save(ctx: Context, p: Pairing): Boolean {
+        if (!write(ctx, "pairing.${p.room}", json.encodeToString(Pairing.serializer(), p).toByteArray())) return false
+        return setRooms(ctx, rooms(ctx) + p.room)
+    }
+
+    fun remove(ctx: Context, room: String) {
+        write(ctx, "pairing.$room", null)
+        setRooms(ctx, rooms(ctx) - room)
+    }
 }

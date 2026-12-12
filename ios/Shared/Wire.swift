@@ -84,19 +84,56 @@ enum Keychain {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
-    static func load() -> Pairing? { read("pairing").flatMap { try? JSONDecoder().decode(Pairing.self, from: $0) } }
+    /// The one pairing from before a phone could pair with more than one Mac.
+    private static func legacy() -> Pairing? { read("pairing").flatMap { try? JSONDecoder().decode(Pairing.self, from: $0) } }
 
-    @discardableResult
-    static func save(_ p: Pairing?) -> Bool {
-        let ok = write("pairing", p.flatMap { try? JSONEncoder().encode($0) })
-        // The extension only needs the Mac → phone key, never the private key.
-        let inn = p.flatMap { try? Crypto.linkKeys($0).inn }.map { $0.withUnsafeBytes { Data($0) } }
-        write("notify", inn)
-        return ok
+    /// Each paired Mac has its own slot, named by its relay room. "pairings" lists them in order.
+    private static func slots() -> [String] { read("pairings").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? [] }
+    private static func loadSlot(_ id: String) -> Pairing? { read("pairing.\(id)").flatMap { try? JSONDecoder().decode(Pairing.self, from: $0) } }
+
+    /// Every paired Mac, in the order they were paired. Moves a pairing from before 0.137 into its slot.
+    static func loadAll() -> [Pairing] {
+        if slots().isEmpty, let old = legacy(), save(old) { write("pairing", nil) }
+        return slots().compactMap(loadSlot)
     }
 
-    /// The key the notification extension opens sealed notifications with.
-    static func notifyKey() -> SymmetricKey? { read("notify").map { SymmetricKey(data: $0) } }
+    /// Adds or updates this Mac's slot.
+    @discardableResult
+    static func save(_ p: Pairing) -> Bool {
+        guard write("pairing.\(p.room)", try? JSONEncoder().encode(p)) else { return false }
+        var ids = slots()
+        if !ids.contains(p.room) { ids.append(p.room) }
+        write("pairings", try? JSONEncoder().encode(ids))
+        writeNotify()
+        return true
+    }
+
+    static func remove(_ room: String) {
+        write("pairing.\(room)", nil)
+        write("pairings", try? JSONEncoder().encode(slots().filter { $0 != room }))
+        writeNotify()
+    }
+
+    /// The extension only needs each Mac's Mac → phone key, never a private key.
+    private static func writeNotify() {
+        let keys = slots().compactMap(loadSlot).compactMap { p in
+            (try? Crypto.linkKeys(p).inn).map { NotifyKey(key: $0.withUnsafeBytes { Data($0) }, mac: p.macName, room: p.room) }
+        }
+        write("notify", keys.isEmpty ? nil : try? JSONEncoder().encode(keys))
+    }
+
+    /// The keys the notification extension opens sealed notifications with, one per Mac.
+    static func notifyKeys() -> [NotifyKey] {
+        guard let d = read("notify") else { return [] }
+        if d.count == 32 { return [NotifyKey(key: d, mac: "", room: "")] } // one Mac, before 0.137
+        return (try? JSONDecoder().decode([NotifyKey].self, from: d)) ?? []
+    }
+}
+
+struct NotifyKey: Codable {
+    let key: Data
+    let mac: String
+    let room: String
 }
 
 /// What the Mac seals into a notification.
@@ -105,13 +142,22 @@ struct SealedNote: Codable {
     let body: String
     let agent: String
     let kind: String
+    /// Which Mac sent it (filled in on the phone, not sent).
+    var mac: String?
+    var room: String?
 }
 
 enum NoteOpener {
-    /// The relay sends the sealed blob as "nonce.ciphertext".
+    /// The relay sends the sealed blob as "nonce.ciphertext". Each paired Mac's key is tried.
     static func open(_ blob: String) -> SealedNote? {
         let parts = blob.split(separator: ".", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let key = Keychain.notifyKey(), let d = try? Crypto.open(key, n: parts[0], c: parts[1]) else { return nil }
-        return try? JSONDecoder().decode(SealedNote.self, from: d)
+        guard parts.count == 2 else { return nil }
+        for k in Keychain.notifyKeys() {
+            guard let d = try? Crypto.open(SymmetricKey(data: k.key), n: parts[0], c: parts[1]), var note = try? JSONDecoder().decode(SealedNote.self, from: d) else { continue }
+            note.mac = k.mac
+            note.room = k.room
+            return note
+        }
+        return nil
     }
 }

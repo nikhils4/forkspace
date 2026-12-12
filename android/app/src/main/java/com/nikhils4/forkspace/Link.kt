@@ -99,7 +99,7 @@ object Prefs {
     fun setString(k: String, v: String?) { p?.edit()?.putString(k, v)?.apply() }
 }
 
-class Link(private val ctx: Context) {
+class Link(private val ctx: Context, first: Pairing? = null) {
     enum class Status { offline, connecting, macAway, online }
 
     var pairing by mutableStateOf<Pairing?>(null); private set
@@ -152,9 +152,15 @@ class Link(private val ctx: Context) {
     /** Said once that the Mac doesn't know this phone, not on every reconnect. */
     private var toldUnknown = false
 
+    /** This link was unpaired or removed: the list of Macs drops it. */
+    var onGone: (() -> Unit)? = null
+    /** This link just paired: the list of Macs adds it. */
+    var onPaired: (() -> Unit)? = null
+    val room: String? get() = pairing?.room
+
     init {
-        pairing = Vault.load(ctx)
-        macName = pairing?.macName ?: ""
+        pairing = first
+        macName = first?.macName ?: ""
     }
 
     val paired: Boolean get() = pairing != null || demo
@@ -217,6 +223,7 @@ class Link(private val ctx: Context) {
                 macName = done.macName
                 demo = false
                 connect()
+                onPaired?.invoke()
             }
         } finally {
             ws.close(1000, null)
@@ -230,10 +237,11 @@ class Link(private val ctx: Context) {
         val t = task
         main.postDelayed({ t?.close(1000, null) }, 600)
         task = null
-        Vault.save(ctx, null)
+        pairing?.let { Vault.remove(ctx, it.room) }
         pairing = null
         demo = false
         reset()
+        onGone?.invoke()
         return told
     }
 
@@ -338,12 +346,13 @@ class Link(private val ctx: Context) {
             }
             "reload" -> hello()
             "removed" -> {
-                toast = "This Mac removed this phone. Pair again."
-                Vault.save(ctx, null)
+                toast = "${macName.ifBlank { "Your Mac" }} removed this phone. Pair again."
+                pairing?.let { Vault.remove(ctx, it.room) }
                 pairing = null
                 task?.close(1000, null)
                 task = null
                 reset()
+                onGone?.invoke()
             }
         }
     }

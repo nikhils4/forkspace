@@ -77,9 +77,10 @@ fun SidebarHome() {
     val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().background(C.page)) {
-        PageBar("Forkspace", large = true, onBack = null, actions = {
+        val macs = LocalMacs.current
+        PageBar(if (macs.many) link.macName else "Forkspace", large = true, onBack = null, actions = {
             RoundIcon("plus", "New agent", { router.compose = ComposeRequest() })
-        })
+        }, leading = if (macs.many) ({ MacSwitcher() }) else null)
         SearchField(query, { query = it }, "Search agents, history and to-dos")
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -600,6 +601,41 @@ private fun SearchField(text: String, onChange: (String) -> Unit, prompt: String
         }
         if (text.isNotEmpty()) {
             Icon(sym("xmark.circle.fill"), "Clear", Modifier.size(18.dp).clickable { onChange("") }, tint = C.tertiary)
+        }
+    }
+}
+
+/** Paired with more than one Mac: pick which one the app shows. Each stays connected. */
+@Composable
+fun MacSwitcher() {
+    val macs = LocalMacs.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box {
+            RoundIcon("desktopcomputer", "Switch Mac", { open = true })
+            if (macs.links.any { it !== macs.active && it.needsCount > 0 }) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).size(8.dp).background(C.amber, CircleShape))
+            }
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = C.raised) {
+            for (l in macs.links) {
+                val state = when (l.status) {
+                    Link.Status.online -> if (l.needsCount > 0) "${l.needsCount} need you" else "Online"
+                    Link.Status.connecting -> "Connecting"
+                    else -> "Away"
+                }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("${l.macName} · $state", style = fs(Fs.body), color = C.text) },
+                    leadingIcon = { Box(Modifier.size(20.dp)) { if (l === macs.active) Icon(sym("checkmark"), null, Modifier.size(20.dp), tint = C.accent) } },
+                    onClick = { open = false; macs.show(l) },
+                )
+            }
+            androidx.compose.material3.HorizontalDivider(color = C.line)
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Pair another Mac", style = fs(Fs.body), color = C.text) },
+                leadingIcon = { Icon(sym("plus"), null, Modifier.size(20.dp), tint = C.text) },
+                onClick = { open = false; macs.adding = macs.newLink() },
+            )
         }
     }
 }

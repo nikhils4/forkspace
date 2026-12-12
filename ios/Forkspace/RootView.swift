@@ -97,6 +97,11 @@ struct RootView: View {
             if args.contains("-drawer") { router.drawer = true }
             if args.contains("-compose") { router.compose = ComposeRequest() }
             #endif
+            // Switched here from another Mac's banner or notification: open that agent.
+            if let id = link.openAgent {
+                link.openAgent = nil
+                router.open(.agent(id))
+            }
         }
         .onChange(of: link.openAgent) { _, id in
             guard let id else { return }
@@ -167,18 +172,25 @@ struct ConnectionBar: View {
 
 /// A banner when an agent needs you or finishes while you're looking at something else.
 struct AlertBanner: View {
-    @Environment(Link.self) private var link
+    @Environment(Macs.self) private var macs
     @Environment(Router.self) private var router
     var body: some View {
         Group {
-            if let a = link.alert {
+            if let (link, a) = macs.banner {
+                let other = link !== macs.active
                 Button {
                     link.alert = nil
-                    router.open(.agent(a.agent))
+                    if other {
+                        link.openAgent = a.agent
+                        macs.show(link)
+                    } else {
+                        router.open(.agent(a.agent))
+                    }
                 } label: {
                     HStack(spacing: 12) {
                         StageDot(stage: a.kind == "needs" ? "needs" : a.kind == "failed" ? "failed" : "ready", size: 11)
                         VStack(alignment: .leading, spacing: 2) {
+                            if other { Text(link.macName).font(.fs(.caption).weight(.medium)).foregroundStyle(.secondary).lineLimit(1) }
                             Text(a.title).font(.fs(.subheadline).weight(.semibold)).lineLimit(1)
                             Text(a.body).font(.fs(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                         }
@@ -199,6 +211,6 @@ struct AlertBanner: View {
                 }
             }
         }
-        .animation(.spring(duration: 0.4), value: link.alert)
+        .animation(.spring(duration: 0.4), value: macs.banner?.alert)
     }
 }

@@ -82,6 +82,8 @@ fun sym(name: String): ImageVector = when (name) {
     "play.fill" -> Icons.Rounded.PlayArrow
     "plus" -> Icons.Rounded.Add
     "plus.circle.fill" -> Icons.Rounded.AddCircle
+    "plus.circle" -> Icons.Outlined.AddCircleOutline
+    "desktopcomputer" -> Icons.Rounded.DesktopMac
     "plus.square.fill" -> Icons.Rounded.AddBox
     "plusminus" -> Icons.Rounded.Difference
     "point.3.connected.trianglepath.dotted" -> Icons.Rounded.Hub

@@ -77,8 +77,12 @@ final class Link {
     var openAgent: String?
     /// Set while a demo with sample agents is running (no Mac needed).
     private(set) var demo = false
-    /// Where Apple sends this phone's notifications.
-    var pushToken: String? { didSet { if pushToken != oldValue, status == .online { hello() } } }
+    /// Where Apple sends this phone's notifications (the same for every Mac).
+    var pushToken: String? = Push.token { didSet { if pushToken != oldValue, status == .online { hello() } } }
+    /// This Mac removed the phone, or you removed the Mac: the list of Macs drops it.
+    var onGone: (() -> Void)?
+    /// This link just paired: the list of Macs adds it.
+    var onPaired: (() -> Void)?
 
     private var task: URLSessionWebSocketTask?
     private var keys: Crypto.Keys?
@@ -94,12 +98,14 @@ final class Link {
     private var toldUnknown = false
     private var wantOnline = false
 
-    init() {
-        pairing = Keychain.load()
+    /// One Mac's link. Without a pairing it's a new one, waiting to pair.
+    init(pairing: Pairing? = nil) {
+        self.pairing = pairing
         macName = pairing?.macName ?? ""
-        // Pairings from before notifications: give the extension its key.
-        if let p = pairing, Keychain.notifyKey() == nil { Keychain.save(p) }
     }
+
+    /// The Mac's slot on this phone (its relay room).
+    var room: String? { pairing?.room }
 
     var paired: Bool { pairing != nil || demo }
     var needsCount: Int { agents.filter { $0.state == "needs" }.count }
@@ -156,6 +162,7 @@ final class Link {
                 macName = done.macName
                 demo = false
                 connect()
+                onPaired?()
                 return
             }
         }
@@ -170,10 +177,11 @@ final class Link {
         let t = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { t?.cancel(with: .normalClosure, reason: nil) }
         task = nil
-        Keychain.save(nil)
+        if let r = pairing?.room { Keychain.remove(r) }
         pairing = nil
         demo = false
         reset()
+        onGone?()
         return told
     }
 
@@ -294,12 +302,13 @@ final class Link {
         case "reload":
             hello()
         case "removed":
-            toast = "This Mac removed this phone. Pair again."
-            Keychain.save(nil)
+            toast = "\(macName.isEmpty ? "This Mac" : macName) removed this phone. Pair again."
+            if let r = pairing?.room { Keychain.remove(r) }
             pairing = nil
             task?.cancel(with: .normalClosure, reason: nil)
             task = nil
             reset()
+            onGone?()
         default:
             break
         }
@@ -387,7 +396,7 @@ final class Link {
 
     private func applyBadge() {
         guard !demo else { return }
-        UNUserNotificationCenter.current().setBadgeCount(needsCount)
+        UNUserNotificationCenter.current().setBadgeCount(Macs.shared?.needsTotal ?? needsCount)
     }
 
     static func order(_ a: Agent, _ b: Agent) -> Bool {

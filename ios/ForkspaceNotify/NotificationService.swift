@@ -15,8 +15,11 @@ final class NotificationService: UNNotificationServiceExtension {
             c.body = note.body
             c.threadIdentifier = note.agent
             c.categoryIdentifier = note.kind == "needs" ? "needs" : "agent"
+            // Paired with more than one Mac: say which one.
+            if let mac = note.mac, Keychain.notifyKeys().count > 1 { c.subtitle = mac }
             var info = c.userInfo
             info["agent"] = note.agent
+            info["mac"] = note.room
             info["f"] = nil
             c.userInfo = info
         }

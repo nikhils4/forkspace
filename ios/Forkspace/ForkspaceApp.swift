@@ -5,7 +5,8 @@ import UserNotifications
 @main
 struct ForkspaceApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var link = Link()
+    @State private var macs = Macs()
+    private var link: Link { macs.active }
     @Environment(\.scenePhase) private var phase
     @AppStorage("lock") private var lockOn = false
     @State private var locked = false
@@ -19,16 +20,17 @@ struct ForkspaceApp: App {
         WindowGroup {
             ZStack {
                 Group {
-                    if link.paired { RootView() } else { PairView(offer: $offer, locked: locked) }
+                    if link.paired { RootView().id(ObjectIdentifier(link)) } else { PairView(offer: $offer, locked: locked) }
                 }
                 .environment(link)
+                .environment(macs)
                 if locked { LockView { unlock() } }
             }
             .overlay(alignment: .bottom) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0; if $0 == nil { link.toastError = false } }), error: link.toastError) }
             .fsLook()
             .onOpenURL(perform: open)
             .onAppear {
-                Push.link = link
+                Push.macs = macs
                 #if DEBUG
                 // Tests: `simctl launch <device> com.nikhils4.forkspace -open <link>` follows a link without the system prompt.
                 let args = CommandLine.arguments
@@ -36,21 +38,28 @@ struct ForkspaceApp: App {
                     if let o = PairOffer(u) { offer = o } else { open(u) }
                 }
                 if args.contains("-demo") { link.startDemo() }
+                // Tests: `-add <link>` pairs another Mac, as Settings, Pair another Mac does.
+                if let i = args.firstIndex(of: "-add"), i + 1 < args.count, let u = URL(string: args[i + 1]), let o = PairOffer(u) {
+                    let l = macs.newLink()
+                    Task { try? await l.pair(with: o, phoneName: "Simulator") }
+                }
+                if let i = args.firstIndex(of: "-mac"), i + 1 < args.count { macs.show(room: args[i + 1]) }
                 if let i = args.firstIndex(of: "-theme"), i + 1 < args.count { Look.shared.theme = args[i + 1] }
                 if let i = args.firstIndex(of: "-font"), i + 1 < args.count, let f = TextFont(rawValue: args[i + 1]) { Look.shared.text = f }
                 if let i = args.firstIndex(of: "-scale"), i + 1 < args.count, let v = Double(args[i + 1]) { Look.shared.scale = v }
                 #endif
                 if lockOn { locked = true; unlock() }
-                if !locked { link.connect() }
+                if !locked { connect() }
                 if link.paired { Push.register() }
             }
             .onChange(of: link.paired) { _, p in if p && !link.demo { Push.ask {} } }
             .onChange(of: phase) { _, p in
                 switch p {
                 case .active:
-                    if !locked { link.connect() } else if wasAway { unlock() }
+                    if !locked { connect() } else if wasAway { unlock() }
                     wasAway = false
                 case .background:
+                    macs.disconnectAll()
                     link.disconnect()
                     OwnerPass.end()
                     if lockOn { locked = true }
@@ -67,7 +76,7 @@ struct ForkspaceApp: App {
             // Already paired: a link can't queue up a new Mac for later.
             if link.pairing != nil {
                 link.toastError = true
-                link.toast = "This phone is already paired. Remove it in Settings to pair with another Mac."
+                link.toast = "This phone is already paired. To add a Mac, use Settings, Pair another Mac."
             } else {
                 o.fromLink = true
                 offer = o
@@ -76,12 +85,17 @@ struct ForkspaceApp: App {
         else if url.host == "agent", let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value { link.openAgent = id }
     }
 
+    private func connect() {
+        macs.connectAll()
+        link.connect()
+    }
+
     private func unlock() {
         let ctx = LAContext()
         var err: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
             locked = false
-            link.connect()
+            connect()
             return
         }
         ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock Forkspace") { ok, _ in
@@ -89,7 +103,7 @@ struct ForkspaceApp: App {
                 if ok {
                     OwnerPass.passed()
                     locked = false
-                    link.connect()
+                    connect()
                 }
             }
         }
@@ -99,7 +113,10 @@ struct ForkspaceApp: App {
 /// Notifications: ask once, register with Apple, hand the token to the Mac.
 @MainActor
 enum Push {
-    static weak var link: Link?
+    static weak var macs: Macs?
+    /// Apple's token for this phone; every Mac gets it.
+    static var token: String?
+    static var link: Link? { macs?.active }
 
     static func ask(_ done: @escaping () -> Void) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
@@ -126,7 +143,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         let hex = token.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in Push.link?.pushToken = hex }
+        Task { @MainActor in
+            if let m = Push.macs { m.setPushToken(hex) } else { Push.token = hex }
+        }
     }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError _: Error) {}
@@ -141,9 +160,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
         var agent = info["agent"] as? String
-        if agent == nil, let blob = info["f"] as? String { agent = NoteOpener.open(blob)?.agent }
+        var room = info["mac"] as? String
+        if agent == nil, let blob = info["f"] as? String, let note = NoteOpener.open(blob) {
+            agent = note.agent
+            room = note.room
+        }
         guard let agent else { return }
-        await MainActor.run { Push.link?.openAgent = agent }
+        await MainActor.run {
+            if let room { Push.macs?.show(room: room) }
+            Push.link?.openAgent = agent
+        }
     }
 }
 

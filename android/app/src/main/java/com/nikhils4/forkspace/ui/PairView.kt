@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
 @Composable
-fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean = false) {
+fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean = false, cancel: (() -> Unit)? = null) {
     val link = LocalLink.current
     var scanning by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
@@ -100,7 +100,12 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean 
         if (o.fromLink) asking = o else go(o)
     }
 
+    // Pairing a second Mac from Settings: no demo, and a way back.
+    if (cancel != null) androidx.activity.compose.BackHandler { job?.cancel(); cancel() }
     Column(Modifier.fillMaxSize().background(C.page).systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (cancel != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            TextButton(onClick = { job?.cancel(); cancel() }) { Text("Cancel", style = fs(Fs.body), color = C.accent) }
+        }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(sym("point.3.connected.trianglepath.dotted"), null, Modifier.size(52.dp), tint = C.accent)
@@ -139,7 +144,7 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean 
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     TextButton(onClick = { pasting = true }) { Text("Paste a link", style = fs(Fs.subheadline), color = C.accent) }
-                    TextButton(onClick = { link.startDemo() }) { Text("Try a demo", style = fs(Fs.subheadline), color = C.accent) }
+                    if (cancel == null) TextButton(onClick = { link.startDemo() }) { Text("Try a demo", style = fs(Fs.subheadline), color = C.accent) }
                 }
             }
             error?.let { Text(it, style = fs(Fs.footnote), color = C.del, textAlign = TextAlign.Center) }

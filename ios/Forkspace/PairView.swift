@@ -5,6 +5,8 @@ struct PairView: View {
     @Environment(Link.self) private var link
     @Binding var offer: PairOffer?
     var locked = false
+    /// Pairing a second Mac from Settings: no demo, and a way back.
+    var cancel: (() -> Void)? = nil
     /// A link from outside the app asked to pair: nothing happens until you agree.
     @State private var asking: PairOffer?
     @State private var scanning = false
@@ -49,7 +51,7 @@ struct PairView: View {
                         .buttonStyle(.borderedProminent)
                         HStack(spacing: 20) {
                             Button("Paste a link") { pasting = true }
-                            Button("Try a demo") { link.startDemo() }
+                            if cancel == nil { Button("Try a demo") { link.startDemo() } }
                         }
                         .font(.fs(.subheadline))
                     }
@@ -86,6 +88,11 @@ struct PairView: View {
                 Button("Cancel", role: .cancel) {}
             } message: { o in
                 Text("A link asked to pair this phone through \(o.relayHost). Only pair if you just made this code on your own Mac.")
+            }
+            .toolbar {
+                if let cancel {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { job?.cancel(); cancel() } }
+                }
             }
             .onChange(of: offer?.secret) { _, _ in go() }
             .onChange(of: locked) { _, _ in go() }

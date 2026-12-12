@@ -67,6 +67,7 @@ fun SettingsView() {
 @Composable
 private fun SettingsList(openLook: () -> Unit) {
     val link = LocalLink.current
+    val macs = LocalMacs.current
     val uri = LocalUriHandler.current
     var lockOn by remember { mutableStateOf(Prefs.lockOn) }
     var notifyNeeds by remember { mutableStateOf(Prefs.notifyNeeds) }
@@ -118,8 +119,12 @@ private fun SettingsList(openLook: () -> Unit) {
                 }
                 val host = link.pairing?.relay?.let { runCatching { java.net.URI(it).host }.getOrNull() }
                 if (host != null) Labeled("Relay") { Value(host) }
-                Labeled("Code on this phone", last = !showUpdate) { Value(if (link.showCode) "Shown" else "Stays on the Mac") }
-                if (showUpdate) MacUpdateRow(onGone = { updateGone = true })
+                Labeled("Code on this phone", last = !showUpdate && link.demo) { Value(if (link.showCode) "Shown" else "Stays on the Mac") }
+                if (showUpdate) MacUpdateRow(onGone = { updateGone = true }, last = link.demo)
+                if (!link.demo) ListRow(onClick = { macs.adding = macs.newLink() }, last = true) {
+                    Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(sym("plus.circle"), null, Modifier.size(20.dp), tint = C.accent) }
+                    Text("Pair another Mac", style = fs(Fs.body), color = C.accent, modifier = Modifier.weight(1f))
+                }
             }
 
             ListSection(
@@ -165,7 +170,7 @@ private fun SettingsList(openLook: () -> Unit) {
 
             ListSection(footer = "Forkspace ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") {
                 ListRow(onClick = { if (link.demo) link.unpair() else confirmUnpair = true }, last = true) {
-                    Text(if (link.demo) "Leave the demo" else "Unpair this phone", style = fs(Fs.body), color = C.del)
+                    Text(if (link.demo) "Leave the demo" else if (macs.many) "Unpair from ${link.macName}" else "Unpair this phone", style = fs(Fs.body), color = C.del)
                 }
             }
         }
@@ -174,9 +179,10 @@ private fun SettingsList(openLook: () -> Unit) {
     Confirm(
         show = confirmUnpair,
         title = "Unpair from ${link.macName}?",
-        message = "Your agents keep running on the Mac. Pair again any time.",
+        message = if (macs.many) "Your other Macs stay paired. Your agents keep running on this one." else "Your agents keep running on the Mac. Pair again any time.",
         buttons = listOf(DialogButton("Unpair", destructive = true) {
-            if (!link.unpair()) link.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone."
+            // Unpairing shows the next Mac (or pairing), so the note goes there.
+            if (!link.unpair()) { macs.active.toastError = true; macs.active.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone." }
         }),
         onDismiss = { confirmUnpair = false },
     )
@@ -208,7 +214,7 @@ private fun ToggleRow(label: String, on: Boolean, last: Boolean = false, set: (B
 
 /** The Mac's Forkspace version, and Update when a newer one is out: the desktop's Settings → Updates. */
 @Composable
-fun MacUpdateRow(onGone: () -> Unit = {}) {
+fun MacUpdateRow(onGone: () -> Unit = {}, last: Boolean = true) {
     val link = LocalLink.current
     var info by remember { mutableStateOf<MacUpdate?>(null) }
     var checking by remember { mutableStateOf(false) }
@@ -236,7 +242,7 @@ fun MacUpdateRow(onGone: () -> Unit = {}) {
         }
     }
     if (next != null) {
-        ListRow(onClick = { confirm = true }, last = true) {
+        ListRow(onClick = { confirm = true }, last = last) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Update your Mac to ${next.version}", style = fs(Fs.body).copy(fontWeight = FontWeight.SemiBold), color = C.accent)
                 next.notes?.firstOrNull()?.let { Text(it.replace("**", ""), style = fs(Fs.caption), color = C.dim, maxLines = 2, overflow = TextOverflow.Ellipsis) }

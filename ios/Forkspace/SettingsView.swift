@@ -3,6 +3,8 @@ import UserNotifications
 
 struct SettingsView: View {
     @Environment(Link.self) private var link
+    @Environment(Macs.self) private var macs
+    @State private var adding: Link?
     @AppStorage("lock") private var lockOn = false
     @AppStorage("notifyNeeds") private var notifyNeeds = true
     @AppStorage("notifyDone") private var notifyDone = true
@@ -37,6 +39,11 @@ struct SettingsView: View {
                 }
                 LabeledContent("Code on this phone", value: link.showCode ? "Shown" : "Stays on the Mac")
                 if link.status == .online || link.demo { MacUpdateRow() }
+                if !link.demo {
+                    Button { adding = macs.newLink() } label: {
+                        Label("Pair another Mac", systemImage: "plus.circle")
+                    }
+                }
             }
 
             Section {
@@ -79,7 +86,7 @@ struct SettingsView: View {
             }
 
             Section {
-                Button(link.demo ? "Leave the demo" : "Unpair this phone", role: .destructive) {
+                Button(link.demo ? "Leave the demo" : macs.many ? "Unpair from \(link.macName)" : "Unpair this phone", role: .destructive) {
                     if link.demo { link.unpair() } else { confirmUnpair = true }
                 }
             } footer: {
@@ -92,12 +99,22 @@ struct SettingsView: View {
         .fsTitle("Settings")
         .fsBars()
         .task { refresh() }
+        .sheet(item: $adding) { l in
+            AddMacSheet(cancel: { adding = nil })
+                .environment(l)
+                .overlay(alignment: .bottom) { Toast(text: Binding(get: { l.toast }, set: { l.toast = $0 }), error: l.toastError) }
+                .fsLook()
+        }
         .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) {
-                if !link.unpair() { link.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone." }
+                // Unpairing shows the next Mac (or pairing), so the note goes there.
+                if !link.unpair() {
+                    macs.active.toastError = true
+                    macs.active.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone."
+                }
             }
         } message: {
-            Text("Your agents keep running on the Mac. Pair again any time.")
+            Text(macs.many ? "Your other Macs stay paired. Your agents keep running on this one." : "Your agents keep running on the Mac. Pair again any time.")
         }
     }
 
@@ -170,3 +187,12 @@ struct MacUpdateRow: View {
         }
     }
 }
+
+/// Pair another Mac: the pairing screen, for a new link that joins the list once it pairs.
+struct AddMacSheet: View {
+    let cancel: () -> Void
+    @State private var offer: PairOffer?
+    var body: some View { PairView(offer: $offer, cancel: cancel) }
+}
+
+extension Link: Identifiable {}

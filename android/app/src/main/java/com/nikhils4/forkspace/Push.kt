@@ -23,7 +23,7 @@ import kotlinx.serialization.Serializable
 
 /** What the Mac seals into a push. Only this phone has the key to open it. */
 @Serializable
-data class SealedNote(val title: String, val body: String, val agent: String, val kind: String)
+data class SealedNote(val title: String, val body: String, val agent: String, val kind: String, val mac: String? = null, val room: String? = null)
 
 /**
  * Notifications, like the iPhone's Push: the phone hands the Mac a Firebase token. When the app is
@@ -52,7 +52,7 @@ object Push {
         channels(app)
         runCatching {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { tok -> (app as? ForkspaceApp)?.link?.pushToken = tok }
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { tok -> (app as? ForkspaceApp)?.macs?.setPushToken(tok) }
         }
     }
 
@@ -62,15 +62,18 @@ object Push {
         nm.createNotificationChannel(NotificationChannel("agent", "Done or failed", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
-    /** The sealed blob arrives as "nonce.ciphertext", opened with the Mac-to-phone key. */
+    /** The sealed blob arrives as "nonce.ciphertext", opened with the Mac-to-phone key. Each paired Mac's key is tried. */
     fun open(ctx: Context, blob: String): SealedNote? {
         val parts = blob.split(".", limit = 2)
         if (parts.size != 2) return null
-        val p = Vault.load(ctx) ?: return null
-        return runCatching {
-            val d = Crypto.open(Crypto.linkKeys(p).inn, parts[0], parts[1])
-            Vault.json.decodeFromString(SealedNote.serializer(), d.decodeToString())
-        }.getOrNull()
+        for (p in Vault.loadAll(ctx)) {
+            val note = runCatching {
+                val d = Crypto.open(Crypto.linkKeys(p).inn, parts[0], parts[1])
+                Vault.json.decodeFromString(SealedNote.serializer(), d.decodeToString())
+            }.getOrNull() ?: continue
+            return note.copy(mac = p.macName, room = p.room)
+        }
+        return null
     }
 
     fun show(ctx: Context, note: SealedNote) {
@@ -78,15 +81,19 @@ object Push {
         // App open and linked: the in-app banner covers it, like the iPhone.
         val app = ctx.applicationContext as? ForkspaceApp
         val front = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (front && app?.link?.status == Link.Status.online) return
+        val from = app?.macs?.links?.firstOrNull { it.room == note.room } ?: app?.link
+        if (front && from?.status == Link.Status.online) return
         if (BuildConfig.DEBUG) android.util.Log.i("Forkspace", "notify ${note.kind} ${note.agent}")
         channels(ctx)
-        val open = Intent(Intent.ACTION_VIEW, Uri.parse("forkspace://agent?id=${Uri.encode(note.agent)}"), ctx, MainActivity::class.java)
+        val mac = note.room?.let { "&mac=${Uri.encode(it)}" } ?: ""
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse("forkspace://agent?id=${Uri.encode(note.agent)}$mac"), ctx, MainActivity::class.java)
         val tap = PendingIntent.getActivity(ctx, note.agent.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, if (note.kind == "needs") "needs" else "agent")
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(note.title)
             .setContentText(note.body)
+            // Paired with more than one Mac: say which one.
+            .apply { if (note.mac != null && (app?.macs?.many == true)) setSubText(note.mac) }
             .setStyle(NotificationCompat.BigTextStyle().bigText(note.body))
             .setContentIntent(tap)
             .setAutoCancel(true)
@@ -101,7 +108,7 @@ object Push {
 
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
-        (applicationContext as? ForkspaceApp)?.link?.pushToken = token
+        (applicationContext as? ForkspaceApp)?.macs?.setPushToken(token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nikhils4.forkspace.Link
+import com.nikhils4.forkspace.Macs
 import com.nikhils4.forkspace.PairOffer
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -62,6 +63,7 @@ import java.util.UUID
 // banners, toasts and the lock screen.
 
 val LocalLink = staticCompositionLocalOf<Link> { error("no link") }
+val LocalMacs = staticCompositionLocalOf<Macs> { error("no macs") }
 val LocalRouter = staticCompositionLocalOf<Router> { error("no router") }
 
 enum class Tab { agents, history, todo, settings }
@@ -132,6 +134,12 @@ fun RootView() {
             DebugArgs.arg("-diff")?.let { router.open(Route.Changes(it, null)) }
             if (DebugArgs.has("-drawer")) router.drawer = true
             if (DebugArgs.has("-compose")) router.compose = ComposeRequest()
+        }
+        // Switched here from another Mac's banner or notification: open that agent.
+        LaunchedEffect(Unit) {
+            val id = link.openAgent ?: return@LaunchedEffect
+            link.openAgent = null
+            router.open(Route.Agent(id))
         }
         LaunchedEffect(link.openAgent) {
             val id = link.openAgent ?: return@LaunchedEffect
@@ -240,25 +248,31 @@ private fun Bar(icon: String, text: String, color: androidx.compose.ui.graphics.
 /** A banner when an agent needs you or finishes while you're looking at something else. */
 @Composable
 fun AlertBanner(modifier: Modifier = Modifier) {
-    val link = LocalLink.current
+    val macs = LocalMacs.current
     val router = LocalRouter.current
-    val a = link.alert
+    val b = macs.banner
+    val a = b?.second
     LaunchedEffect(a?.id) {
-        val id = a?.id ?: return@LaunchedEffect
+        val (from, al) = b ?: return@LaunchedEffect
         delay(5000)
-        if (link.alert?.id == id) link.alert = null
+        if (from.alert?.id == al.id) from.alert = null
     }
     AnimatedVisibility(a != null, modifier.statusBarsPadding(), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-        val al = a ?: return@AnimatedVisibility
+        val (from, al) = b ?: return@AnimatedVisibility
+        val other = from !== macs.active
         Surface(
             shape = RoundedCornerShape(18.dp), color = C.raised, shadowElevation = 10.dp,
             modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()
-                .pointerInput(al.id) { detectVerticalDragGestures { _, dy -> if (dy < -10) link.alert = null } }
-                .clickable { link.alert = null; router.open(Route.Agent(al.agent)) },
+                .pointerInput(al.id) { detectVerticalDragGestures { _, dy -> if (dy < -10) from.alert = null } }
+                .clickable {
+                    from.alert = null
+                    if (other) { from.openAgent = al.agent; macs.show(from) } else router.open(Route.Agent(al.agent))
+                },
         ) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StageDot(if (al.kind == "needs") "needs" else if (al.kind == "failed") "failed" else "ready", 11.dp)
                 Column(Modifier.weight(1f)) {
+                    if (other) Text(from.macName, style = fs(Fs.caption).copy(fontWeight = FontWeight.Medium), color = C.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(al.title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(al.body, style = fs(Fs.footnote), color = C.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -300,11 +314,20 @@ fun LockView(unlock: () -> Unit) {
 }
 
 @Composable
-fun AppRoot(link: Link, locked: Boolean, offer: PairOffer?, setOffer: (PairOffer?) -> Unit, unlock: () -> Unit) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalLink provides link) {
+fun AppRoot(macs: Macs, locked: Boolean, offer: PairOffer?, setOffer: (PairOffer?) -> Unit, unlock: () -> Unit) {
+    val link = macs.active
+    androidx.compose.runtime.CompositionLocalProvider(LocalLink provides link, LocalMacs provides macs) {
         FsLook {
             Box(Modifier.fillMaxSize().background(C.page)) {
-                if (link.paired) RootView() else PairView(offer, setOffer, locked)
+                // A new Mac shown: a fresh set of pages, like the iPhone.
+                androidx.compose.runtime.key(link) { if (link.paired) RootView() else PairView(offer, setOffer, locked) }
+                macs.adding?.let { l ->
+                    var addOffer by androidx.compose.runtime.remember(l) { mutableStateOf<PairOffer?>(null) }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalLink provides l) {
+                        PairView(addOffer, { addOffer = it }, locked, cancel = { macs.adding = null })
+                        Toast(l.toast, l.toastError, { l.toast = null; l.toastError = false }, Modifier.align(Alignment.BottomCenter))
+                    }
+                }
                 if (locked) LockView(unlock)
                 Toast(link.toast, link.toastError, { link.toast = null; link.toastError = false }, Modifier.align(Alignment.BottomCenter))
             }

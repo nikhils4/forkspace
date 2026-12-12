@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.137.0
+
+- **One phone, more than one Mac.** Pair your work Mac and your personal Mac and keep them apart. Settings has Pair another Mac. On the home screen, the Mac button switches between them. Each Mac keeps its own key, agents and history. Your current pairing carries over. iPhone and Android
+- **Alerts from every Mac.** While the app is open, each Mac stays connected. An agent that needs you on the other Mac shows a banner with that Mac's name. Tap it to switch. Notifications say which Mac too
+- **Unpair one Mac at a time.** Unpair, or removing the phone on a Mac, drops only that Mac. The others stay paired
+
 ## 0.136.0
 
 - **For contributors: Android releases in one step.** `android/upload.mjs` puts the signed bundle on a Google Play testing track, with notes from this changelog, like `ios/upload.sh` does for TestFlight. Setup is in android/README.md

@@ -56,11 +56,12 @@ fun PageBar(
     onBack: (() -> Unit)? = LocalRouter.current.let { r -> { r.back(); Unit } },
     actions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().background(C.page).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (onBack != null && !large) RoundIcon("chevron.left", "Back", onBack)
+                if (onBack != null && !large) RoundIcon("chevron.left", "Back", onBack) else leading?.invoke()
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 if (!large) titleContent?.invoke() ?: Text(title, style = fs(Fs.headline), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
