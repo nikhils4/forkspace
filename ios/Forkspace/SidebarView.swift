@@ -18,7 +18,7 @@ struct SidebarHome: View {
             .padding(.bottom, 28)
         }
         .background(Color.fsPage)
-        .searchable(text: $query, prompt: "Search agents and projects")
+        .searchable(text: $query, prompt: "Search agents, history and to-dos")
         .fsTitle("Forkspace")
         .fsBars()
         .toolbar {
@@ -28,6 +28,9 @@ struct SidebarHome: View {
             }
         }
         .refreshable { link.refreshPrefs() }
+        #if DEBUG
+        .onAppear { if let i = CommandLine.arguments.firstIndex(of: "-query"), i + 1 < CommandLine.arguments.count { query = CommandLine.arguments[i + 1] } }
+        #endif
     }
 }
 
@@ -90,6 +93,79 @@ struct SidebarContent: View {
         VStack(alignment: .leading, spacing: 20) {
             agents
             if query.isEmpty && !compact { projects }
+            if !query.isEmpty { found }
+        }
+    }
+
+    // MARK: search beyond the open agents: History, to-dos and projects
+
+    private var oldHits: [Agent] { Array(link.history.filter(matches).prefix(20)) }
+    private var todoHits: [(Project, Todo)] {
+        link.projects.flatMap { p in (p.todos ?? []).filter { $0.status != "done" && $0.text.localizedCaseInsensitiveContains(query) }.map { (p, $0) } }
+    }
+    private var projectHits: [Project] { link.projects.filter { $0.name.localizedCaseInsensitiveContains(query) } }
+    private var anyHits: Bool { !sections.isEmpty || !oldHits.isEmpty || !todoHits.isEmpty || !projectHits.isEmpty }
+
+    @ViewBuilder private var found: some View {
+        if !projectHits.isEmpty {
+            group("Projects", projectHits.count) {
+                ForEach(Array(projectHits.enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 54) }
+                    Button { router.open(.project(p.id)) } label: { ProjectRow(project: p) }.buttonStyle(.plain)
+                }
+            }
+        }
+        if !oldHits.isEmpty {
+            group("In History", oldHits.count) {
+                ForEach(Array(oldHits.enumerated()), id: \.element.id) { i, a in
+                    if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 40) }
+                    Button { router.open(.agent(a.id)) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: a.discarded == true ? "trash" : "checkmark.circle").foregroundStyle(Color.fsDim).frame(width: 16)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.title).font(.fs(.subheadline).weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text("\(link.project(a.project)?.name ?? "") · \(Fmt.ago(a.at))").font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        if !todoHits.isEmpty {
+            group("To-dos", todoHits.count) {
+                ForEach(Array(todoHits.enumerated()), id: \.element.1.id) { i, hit in
+                    if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 40) }
+                    Button {
+                        UserDefaults.standard.set(hit.0.id, forKey: "todoProject")
+                        router.tab = .todo
+                    } label: {
+                        HStack(spacing: 10) {
+                            PriorityIcon(p: hit.1.priority ?? 0, faint: true).frame(width: 16)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hit.1.text).font(.fs(.subheadline)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(hit.0.name).font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func group<C: View>(_ title: String, _ n: Int, @ViewBuilder _ rows: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header(title, trailing: AnyView(Text("\(n)").font(.fs(.caption).monospacedDigit()).foregroundStyle(Color.fsDim)))
+            VStack(spacing: 0) { rows() }
+                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.fsLine))
         }
     }
 
@@ -112,7 +188,7 @@ struct SidebarContent: View {
 
     private var agents: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if sections.isEmpty && link.loaded {
+            if sections.isEmpty && link.loaded && (query.isEmpty || !anyHits) {
                 VStack(spacing: 10) {
                     Text(query.isEmpty ? "No agents open." : "Nothing matches.").font(.fs(.subheadline)).foregroundStyle(Color.fsDim)
                     if query.isEmpty { Button("Start one") { router.compose = ComposeRequest() }.buttonStyle(.bordered) }
@@ -269,9 +345,13 @@ struct HistoryView: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
     @State private var query = ""
+    @State private var forgetting: Agent?
 
     private var days: [(String, [Agent])] {
-        let list = link.history.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        let list = link.history.filter { a in
+            query.isEmpty || a.title.localizedCaseInsensitiveContains(query) || a.last.localizedCaseInsensitiveContains(query)
+                || (link.project(a.project)?.name.localizedCaseInsensitiveContains(query) ?? false)
+        }
         let cal = Calendar.current
         var out: [(String, [Agent])] = []
         for a in list {
@@ -311,7 +391,13 @@ struct HistoryView: View {
                         }
                         .buttonStyle(.plain)
                         .swipeActions {
+                            Button { forgetting = a } label: { Label("Delete", systemImage: "trash") }.tint(.fsDel)
                             if a.discarded != true { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") }.tint(.fsAccent) }
+                        }
+                        .contextMenu {
+                            Button { router.open(.agent(a.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
+                            if a.discarded != true { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
+                            Button(role: .destructive) { forgetting = a } label: { Label("Delete for good", systemImage: "trash") }
                         }
                     }
                 }
@@ -321,6 +407,11 @@ struct HistoryView: View {
         .fsList()
         .searchable(text: $query, prompt: "Search history")
         .fsTitle("History")
+        .confirmationDialog("Delete “\(forgetting?.title ?? "")” for good?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), titleVisibility: .visible) {
+            Button("Delete for good", role: .destructive) { if let a = forgetting { link.forget(a.id) }; forgetting = nil }
+        } message: {
+            Text("Its steps and its copy of the code are removed from your Mac. This can't be undone.")
+        }
         .fsBars()
     }
 }

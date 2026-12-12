@@ -149,6 +149,8 @@ struct PRView: View {
     let agent: String
     let pr: PrSummary?
     let items: [PrItem]
+    @State private var url = ""
+    @State private var confirmUnlink = false
 
     var body: some View {
         List { Group {
@@ -175,6 +177,7 @@ struct PRView: View {
                     if pr.state != "MERGED" && pr.state != "CLOSED" && !items.isEmpty {
                         Button { link.pr(agent, "fix") } label: { Label("Fix what's wrong", systemImage: "wand.and.stars") }
                     }
+                    Button(role: .destructive) { confirmUnlink = true } label: { Label("Unlink", systemImage: "xmark.circle").foregroundStyle(Color.fsDel) }
                 }
                 if !items.isEmpty {
                     Section(header: Text("What needs attention").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
@@ -193,11 +196,32 @@ struct PRView: View {
                     }
                 }
             } else {
-                EmptyNote(icon: "arrow.triangle.pull", title: "No pull request", text: "Use the + menu, Open a pull request.").listRowBackground(Color.clear)
+                EmptyNote(icon: "arrow.triangle.pull", title: "No pull request", text: "Ask the agent to open one from ⋯, or link one that's already on GitHub.").listRowBackground(Color.clear)
+                Section {
+                    HStack(spacing: 8) {
+                        TextField("https://github.com/you/repo/pull/12", text: $url)
+                            .font(.fsMono(.footnote))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        if url.isEmpty, UIPasteboard.general.hasURLs || UIPasteboard.general.hasStrings {
+                            Button("Paste") { url = UIPasteboard.general.url?.absoluteString ?? UIPasteboard.general.string ?? "" }.font(.fs(.footnote).weight(.semibold))
+                        }
+                    }
+                    Button { link.linkPr(agent, url: url.trimmingCharacters(in: .whitespacesAndNewlines)); url = "" } label: { Label("Link this pull request", systemImage: "link") }
+                        .disabled(!url.contains("/pull/"))
+                } header: {
+                    Text("Link one").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                } footer: {
+                    Text("Forkspace then watches its checks and review comments, and Fix sends them to the agent.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                }
             }
         }.fsRow() }
         .listStyle(.insetGrouped)
         .fsList()
+        .confirmationDialog("Unlink this pull request?", isPresented: $confirmUnlink, titleVisibility: .visible) {
+            Button("Unlink", role: .destructive) { link.linkPr(agent, url: nil) }
+        } message: {
+            Text("The pull request stays on GitHub. Forkspace stops watching it for this agent.")
+        }
         .fsList()
     }
 

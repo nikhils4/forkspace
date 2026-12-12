@@ -502,6 +502,17 @@ final class Link {
     func markDone(_ agent: String) { act(["op": "done", "agent": agent]) }
     func reopen(_ agent: String) { act(["op": "reopen", "agent": agent]) }
     func discard(_ agent: String) { act(["op": "discard", "agent": agent]) }
+    /// Delete a finished task for good. It leaves this phone at once when the Mac says it's done.
+    func forget(_ agent: String) {
+        act(["op": "forget", "agent": agent]) { [weak self] r in
+            if r.ok { self?.merge([], gone: [agent]) }
+        }
+    }
+    func linkPr(_ agent: String, url: String?) {
+        var b: [String: Any] = ["op": "pr", "agent": agent, "action": url == nil ? "unlink" : "link"]
+        if let url { b["url"] = url }
+        act(b)
+    }
     func keep(_ agent: String, commit: Bool, message: String) { act(["op": "keep", "agent": agent, "mode": commit ? "commit" : "folder", "text": message]) }
     func rename(_ agent: String, _ title: String) { act(["op": "rename", "agent": agent, "text": title]) }
     func memo(_ agent: String, _ text: String) { act(["op": "memo", "agent": agent, "text": text]) }

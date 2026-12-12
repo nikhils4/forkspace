@@ -11,6 +11,7 @@ enum AgentSheet: String, Identifiable {
 struct AgentView: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
     let id: String
     @State private var text = ""
     @State private var renaming = false
@@ -20,6 +21,7 @@ struct AgentView: View {
     @State private var keeping: Bool?
     @State private var keepMessage = ""
     @State private var confirmDiscard = false
+    @State private var confirmForget = false
     @State private var challenging = false
     @State private var focus = ""
     @FocusState private var typing: Bool
@@ -134,6 +136,11 @@ struct AgentView: View {
         } message: {
             Text("A fresh agent tries to break what changed and reports what it finds, worst first. No code changes yet.")
         }
+        .confirmationDialog("Delete this task for good?", isPresented: $confirmForget, titleVisibility: .visible) {
+            Button("Delete for good", role: .destructive) { link.forget(id); dismiss() }
+        } message: {
+            Text("Its steps and its copy of the code are removed from your Mac. This can't be undone.")
+        }
         .confirmationDialog("Discard this agent?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { link.discard(id) }
         } message: {
@@ -243,6 +250,7 @@ struct AgentView: View {
                         Button { sheet = .pr } label: { Label("Pull request #\(agent!.pr!.number)", systemImage: "arrow.triangle.pull") }
                     } else {
                         Button { link.openPr(id) } label: { Label("Open a pull request", systemImage: "arrow.triangle.pull") }
+                        Button { sheet = .pr } label: { Label("Link a pull request", systemImage: "link") }
                     }
                 }
                 Section {
@@ -271,7 +279,11 @@ struct AgentView: View {
                     Button { link.markDone(id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
                 }
                 if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }
-                Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard", systemImage: "trash") }
+                if agent?.live == false {
+                    Button(role: .destructive) { confirmForget = true } label: { Label("Delete for good", systemImage: "trash") }
+                } else {
+                    Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard", systemImage: "trash") }
+                }
             }
         } label: {
             Image(systemName: "ellipsis")

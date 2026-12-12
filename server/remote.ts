@@ -894,6 +894,13 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const kept = (await desk?.({ type: 'keep', nodeId: tip.id, mode: m.mode, message: text || undefined })) as any;
       return { note: m.mode === 'commit' ? `Committed${kept?.commit ? ` ${kept.commit}` : ''}.` : 'Put in your folder.' };
     }
+    case 'forget': {
+      // Delete for good, like History on the desktop: only a finished task, never one still open.
+      const r = needRoot();
+      if (!finished(r, stepsOf(r))) throw new Error('Only finished tasks can be deleted. Mark it done or discard it first.');
+      await desk?.({ type: 'deleteNodes', ids: [r.id] });
+      return { note: 'Deleted for good.' };
+    }
     case 'rename':
       if (!text) throw new Error('Type a name.');
       await desk?.({ type: 'setTitle', nodeId: needRoot().id, title: text.slice(0, 120) });
@@ -942,6 +949,12 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'pr': {
       const tip = headOf(needRoot(), p.branch);
+      if (m.action === 'link' || m.action === 'unlink') {
+        const url = m.action === 'link' ? String(m.url ?? '').trim() : null;
+        if (url !== null && !/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)) throw new Error('Paste a GitHub pull request link, like https://github.com/you/repo/pull/12.');
+        await desk?.({ type: 'linkPr', branchId: tip.branchId, url });
+        return { note: url ? 'Pull request linked.' : 'Unlinked.' };
+      }
       if (m.action === 'refresh') await desk?.({ type: 'refreshPr', branchId: tip.branchId });
       else if (m.action === 'fix') await desk?.({ type: 'prFix', branchId: tip.branchId });
       else throw new Error('Unknown PR action.');

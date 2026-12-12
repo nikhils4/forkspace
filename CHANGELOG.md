@@ -13,6 +13,9 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 - **Edit and sort to-dos on the phone.** Tap an item to edit it, Edit to drag items within a priority, and pick a priority before you add one
 - **Team mode per task on the phone.** ⋯ → Team mode turns it on or off for this task and picks the reviewer, the same as the desktop's tab chip
 - **Update your Mac from the phone.** Settings shows the Mac's Forkspace version, and Update when a newer one is out
+- **Link a pull request from the phone.** Paste a GitHub link in the pull request sheet, or Unlink one. Forkspace then watches its checks and comments
+- **Delete for good from the phone.** Swipe a task in History, or use ⋯ on a finished agent. Open tasks can't be deleted
+- **Search more from the phone.** The home search finds History, to-dos and projects too, not only open agents
 
 ## 0.130.0
 
