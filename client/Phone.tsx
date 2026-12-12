@@ -19,6 +19,7 @@ interface PhoneStatus {
   pairing: { link: string; until: number } | null;
   awake: { supported: boolean; ready: boolean; active: boolean; want: boolean; note: string };
   showCode: boolean;
+  allowRun: boolean;
 }
 
 const ago = (t?: number) => {
@@ -125,6 +126,15 @@ export function PhoneSection() {
               <span>Command output, edits and diffs. Sealed end to end either way. Off: the phone sees only what agents say.</span>
             </div>
             <Switch on={st.showCode} onChange={(on) => act({ action: on ? 'showCodeOn' : 'showCodeOff' })} />
+          </div>
+        )}
+        {st.on && (
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Run commands from your phone</b>
+              <span>Run runs in the task's terminal here, like the Run button. Face ID on the phone each time.</span>
+            </div>
+            <Switch on={st.allowRun} onChange={(on) => act({ action: on ? 'runOn' : 'runOff' })} />
           </div>
         )}
       </section>

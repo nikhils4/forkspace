@@ -21,6 +21,8 @@ struct AgentView: View {
     @State private var challenging = false
     @State private var focus = ""
     @FocusState private var typing: Bool
+    @State private var asking: AskTarget?
+    @State private var running: RunTarget?
 
     private var d: Detail? { link.detail?.agent.id == id ? link.detail : nil }
     private var agent: Agent? { d?.agent ?? link.agent(id) }
@@ -50,7 +52,10 @@ struct AgentView: View {
             Divider()
             Group {
                 switch tab {
-                case .chat: ChatList(id: id, detail: d)
+                case .chat:
+                    // Ask needs Forkspace 0.126 on the Mac (the one that also reports allowRun).
+                    ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
+                        .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
                 case .plan: PlanView(items: d?.plan ?? [])
                 case .changes: ChangesView(agent: id, detail: d)
                 case .team: TeamView(agent: id, team: d?.team)
@@ -61,6 +66,8 @@ struct AgentView: View {
         }
         .background(Color(.systemGroupedBackground))
         .safeAreaInset(edge: .bottom) { bottom }
+        .sheet(item: $asking) { AskSheet(target: $0).environment(\.selectionActions, nil) }
+        .sheet(item: $running) { RunSheet(agent: id, target: $0) }
         .navigationTitle(agent?.title ?? "Agent")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -76,6 +83,14 @@ struct AgentView: View {
             #if DEBUG
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "-section"), i + 1 < args.count, let t = AgentTab(rawValue: args[i + 1]) { tab = t }
+            if let i = args.firstIndex(of: "-askstep"), i + 1 < args.count {
+                let step = args[i + 1]
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { asking = AskTarget(step: step, quote: "await page.waitForURL('/home')") }
+            }
+            if let i = args.firstIndex(of: "-run"), i + 1 < args.count {
+                let c = args[i + 1]
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { running = RunTarget(cmd: c) }
+            }
             #endif
         }
         .onDisappear { if link.watching == id { link.watch(nil) } }
@@ -266,6 +281,13 @@ struct AgentView: View {
         .padding(.vertical, 4)
     }
 
+    /// Reply with quote: the picked text goes into your reply as a quote, ready to answer.
+    private func quote(_ picked: String) {
+        let q = picked.components(separatedBy: "\n").map { "> \($0)" }.joined(separator: "\n")
+        text = text.isEmpty ? "\(q)\n\n" : "\(text)\n\n\(q)\n\n"
+        typing = true
+    }
+
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Menu {
@@ -283,6 +305,11 @@ struct AgentView: View {
                         Button { keeping = false } label: { Label("Put in my folder", systemImage: "folder.badge.plus") }
                     }
                     Button { link.openPr(id) } label: { Label("Open a pull request", systemImage: "arrow.triangle.pull") }
+                }
+                if link.allowRun == true {
+                    Section("Mac") {
+                        Button { running = RunTarget(cmd: "") } label: { Label("Run a command", systemImage: "terminal") }
+                    }
                 }
                 Section {
                     Button { link.markDone(id) } label: { Label("Mark done", systemImage: "checkmark.circle") }

@@ -651,7 +651,7 @@ export type ClientMsg =
   | { type: 'serviceStatus'; reqId: string }
   | { type: 'macAppStatus'; reqId: string }
   /** The phone link: its state, or a change to it (on/off, relay address, pair a phone, remove one). */
-  | { type: 'phone'; reqId: string; action?: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff'; relay?: string; id?: string }
+  | { type: 'phone'; reqId: string; action?: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff' | 'runOn' | 'runOff'; relay?: string; id?: string }
   | { type: 'macAppInstall'; reqId: string }
   | { type: 'macAppRelaunch'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }
@@ -703,6 +703,8 @@ export type ClientMsg =
   | { type: 'labelThread'; reqId: string; rootId: string }
   | { type: 'termAttach'; reqId: string; id: string }
   | { type: 'termInput'; id: string; data: string }
+  /** Run a command in a task's own shell (the phone's Run). Opens the panel on that tab. */
+  | { type: 'runTask'; reqId: string; nodeId: string; branchId: string; cmd: string }
   | { type: 'termResize'; id: string; cols: number; rows: number }
   | { type: 'termClose'; id: string }
   | { type: 'termSettings'; reqId: string }
@@ -727,6 +729,8 @@ export type ServerMsg =
   | { type: 'termExit'; id: string; code: number }
   /** Terminals on a board changed (one opened or closed). */
   | { type: 'termList'; boardId: string }
+  /** Show this terminal (the phone ran a command in it). */
+  | { type: 'termShow'; boardId: string; branchId?: string; id: string }
   | { type: 'board'; board: Board }
   | { type: 'boardDeleted'; id: string }
   | { type: 'branch'; branch: Branch }

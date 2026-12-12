@@ -239,6 +239,36 @@ export function closeTerminal(id: string) {
   emit({ type: 'termList', boardId: t.boardId });
 }
 
+/**
+ * Run a command in a task's own shell (tag "run:<task id>"), the way the desktop's Run button does:
+ * the last idle one with that tag, else a new one beside a busy one. Used from the phone.
+ */
+export function runTagged(boardId: string, cwd: string, branchId: string | undefined, tag: string, cmd: string): TerminalInfo {
+  const mine = [...terms.values()].filter((t) => t.boardId === boardId && t.tag === tag && t.exited === undefined);
+  let t = mine.filter((x) => !x.running && !x.busy).at(-1);
+  if (!t) t = terms.get(openTerminal(boardId, cwd, branchId, 100, 30, tag).id)!;
+  const before = info(t);
+  const multi = cmd.includes('\n');
+  writeTerminal(t.id, multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r`);
+  return before;
+}
+
+/** The end of a terminal's output as plain text (colours and cursor moves taken out), and its state. */
+export function peekTerminal(id: string, max = 8000) {
+  const t = terms.get(id);
+  if (!t) return null;
+  const plain = t.buffer
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b[()][A-Za-z0-9]|\x1b[=>78]/g, '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => (l.includes('\r') ? l.slice(l.lastIndexOf('\r', l.length - 2) + 1).replace(/\r$/, '') : l))
+    .join('\n')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+  return { ...info(t), out: plain.slice(-max) };
+}
+
 /** A board was deleted: its terminals go with it. */
 export function closeBoardTerminals(boardId: string) {
   for (const t of [...terms.values()]) if (t.boardId === boardId) closeTerminal(t.id);

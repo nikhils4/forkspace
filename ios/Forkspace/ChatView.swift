@@ -5,6 +5,9 @@ struct ChatList: View {
     @Environment(Link.self) private var link
     let id: String
     let detail: Detail?
+    /// Ask about picked text (a side question) or quote it in your reply.
+    var onAsk: ((AskTarget) -> Void)?
+    var onQuote: ((String) -> Void)?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -14,7 +17,7 @@ struct ChatList: View {
                         if let n = detail.earlier, n > 0 {
                             Text("\(n) earlier step\(n == 1 ? "" : "s") on your Mac").font(.caption).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
                         }
-                        ForEach(detail.steps) { s in StepView(agent: id, step: s) }
+                        ForEach(detail.steps) { s in StepView(agent: id, step: s, onAsk: onAsk, onQuote: onQuote) }
                         Color.clear.frame(height: 1).id("end")
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
@@ -36,6 +39,14 @@ struct StepView: View {
     @Environment(Router.self) private var router
     let agent: String
     let step: Step
+    var onAsk: ((AskTarget) -> Void)?
+    var onQuote: ((String) -> Void)?
+
+    private var actions: SelectionActions? {
+        guard let onAsk, let onQuote else { return nil }
+        let id = step.id
+        return SelectionActions(ask: { onAsk(AskTarget(step: id, quote: $0)) }, quote: onQuote)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -52,6 +63,8 @@ struct StepView: View {
                 Chip(text: role == "brief" ? "Team: writing the brief" : role == "build" ? "Team: building" : role == "fix" ? "Team: fixing findings" : "Team", icon: "person.3.fill", color: .purple)
             }
             ForEach(Array(step.items.enumerated()), id: \.offset) { _, it in ItemView(item: it) }
+                .environment(\.selectionActions, actions)
+            if let onAsk { AsideMarks(step: step, open: onAsk) }
             if step.status == "running" {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)

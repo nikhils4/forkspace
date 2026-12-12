@@ -124,7 +124,7 @@ An envelope is `{v: 1, dev, n, c}`: the device id, then base64url nonce and ciph
 
 | op (phone → Mac) | does |
 |---|---|
-| `hello` | answered with a snapshot: Mac name, `showCode`, projects, live agents, history. Carries the phone's name, APNs token and notification choices |
+| `hello` | answered with a snapshot: Mac name, `showCode`, `allowRun`, projects, live agents, history. Carries the phone's name, APNs token and notification choices |
 | `watch` / `unwatch` | open or close an agent's page; the Mac then sends `detail` on every change |
 | `send`, `challenge`, `askPr` | reply to an agent (its latest step), ask the adversary to break the work, ask it to open a PR |
 | `new` | start an agent in a project (`team` true or false) |
@@ -137,6 +137,9 @@ An envelope is `{v: 1, dev, n, c}`: the device id, then base64url nonce and ciph
 | `diff` | the whole task, or one `step`. Refused when Show code is off |
 | `project` | patch a project: permissionMode, model, effort, team, autoFix, todos, protectedBranches |
 | `models` | the models this Mac can use |
+| `aside`, `asideAnswer`, `dropAside` | a side question on a `step` about a `quote` (`root` for a follow-up), its approvals, removing it. Answers come back in the step's `asides` |
+| `run` | run `cmd` in the agent's own terminal (tag `run:<task>`); answers `term` and `base` (commands finished there before). Refused when the Mac turns it off |
+| `peek`, `interrupt` | that terminal's output and state, or Ctrl-C. Only `run:` terminals; output empty when Show code is off |
 | `bye` | this phone unpairs itself |
 
 The Mac answers every command with `ack` (`re`, `ok`, `note` or `error`, `data`) and pushes `agents` (changed and gone, plus `projects` when they change), `detail`, `alert` (needs you, done, failed) and `reload` as things happen. Pushes for a closed app go Mac → relay as `{t: 'push', tok, env, kind, d}`, where `d` is sealed for the phone.

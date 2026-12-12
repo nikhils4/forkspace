@@ -187,21 +187,33 @@ struct Markdown: View {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 
+    @Environment(\.selectionActions) private var selecting
+
+    /// One block of text. Where Ask is on, it's a selectable UIKit text so the menu can offer Ask.
+    @ViewBuilder private func words(_ s: String, style: UIFont.TextStyle = .body, bold: Bool = false, color: UIColor = .label) -> some View {
+        if selecting != nil {
+            SelectableText(text: Self.inline(s), style: style, bold: bold, color: color)
+        } else {
+            Text(Self.inline(s)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
                 switch b {
                 case let .para(s):
-                    Text(Self.inline(s)).fixedSize(horizontal: false, vertical: true)
+                    words(s)
                 case let .heading(s, l):
-                    Text(Self.inline(s)).font(l <= 1 ? .title3.bold() : l == 2 ? .headline : .subheadline.bold()).padding(.top, 4)
+                    words(s, style: l <= 1 ? .title3 : l == 2 ? .headline : .subheadline, bold: true)
+                        .font(l <= 1 ? .title3.bold() : l == 2 ? .headline : .subheadline.bold()).padding(.top, 4)
                 case let .bullet(mark, s):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(mark).foregroundStyle(.secondary).monospacedDigit()
-                        Text(Self.inline(s)).fixedSize(horizontal: false, vertical: true)
+                        words(s)
                     }
                 case let .quote(s):
-                    Text(Self.inline(s))
+                    words(s, color: .secondaryLabel)
                         .foregroundStyle(.secondary)
                         .padding(.leading, 10)
                         .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
@@ -221,11 +233,20 @@ struct CodeBlock: View {
     var lang = ""
     var maxHeight: CGFloat? = 360
     @State private var copied = false
+    @Environment(\.runCommand) private var runCommand
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(lang.isEmpty ? "code" : lang).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
+                if let runCommand, Shell.runnable(code, lang: lang) {
+                    Button { runCommand(Shell.clean(code)) } label: {
+                        Label("Run", systemImage: "play.fill").font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.trailing, 10)
+                }
                 Button {
                     UIPasteboard.general.string = code
                     copied = true

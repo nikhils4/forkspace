@@ -183,7 +183,7 @@ function whenReady(id: string) {
   });
 }
 
-export function TerminalPanel({ board, branchId, openFor, onClose, docked = false }: { board: Board; branchId?: string; openFor?: { branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string } | null; onClose: () => void; /** Part of the layout, not floating over it. */ docked?: boolean }) {
+export function TerminalPanel({ board, branchId, openFor, onClose, docked = false }: { board: Board; branchId?: string; openFor?: { branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string; show?: string } | null; onClose: () => void; /** Part of the layout, not floating over it. */ docked?: boolean }) {
   const { connected, branches, nodes } = useStore();
   const panel = useRef<HTMLDivElement>(null);
   // Docked extra: fill the window.
@@ -277,6 +277,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     handled.current = openFor.n;
     opened.current = true;
     if (openFor.run && openFor.tag) return void runIn(openFor.branchId, openFor.tag, openFor.run, openFor.runId);
+    if (openFor.show) return void load().then(() => setActive(openFor.show!));
     const mine = list.filter((t) => t.branchId === openFor.branchId && t.exited === undefined);
     const type = openFor.type;
     if (mine.length) {

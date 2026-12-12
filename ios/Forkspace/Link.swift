@@ -51,6 +51,8 @@ final class Link {
     private(set) var status: Status = .offline
     private(set) var macName = ""
     private(set) var showCode = true
+    /// The Mac lets this phone run commands (nil: an older Mac that can't).
+    private(set) var allowRun: Bool?
     private(set) var projects: [Project] = []
     private(set) var agents: [Agent] = []
     private(set) var history: [Agent] = []
@@ -322,6 +324,7 @@ final class Link {
         proto = s.proto ?? 1
         macName = s.mac
         showCode = s.showCode ?? true
+        allowRun = s.allowRun
         projects = s.projects
         agents = s.agents.sorted(by: Self.order)
         history = (s.history ?? []).sorted { $0.at > $1.at }
@@ -463,6 +466,34 @@ final class Link {
             if let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }), let a = o["agent"] as? String { opened(a) }
         }
     }
+
+    /// Ask about part of a step's answer. The answer comes back beside it, not in the thread.
+    func askAside(step: String, quote: String, question: String, root: String?, asked: @escaping (String?) -> Void) {
+        var b: [String: Any] = ["op": "aside", "step": step, "quote": quote, "text": question]
+        if let root { b["root"] = root }
+        act(b, quiet: true) { r in
+            let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            asked(o?["id"] as? String)
+        }
+    }
+    func answerAside(step: String, id: String, requestId: String, decision: String) {
+        act(["op": "asideAnswer", "step": step, "id": id, "requestId": requestId, "decision": decision])
+    }
+    func dropAside(step: String, id: String) { act(["op": "dropAside", "step": step, "id": id]) }
+
+    /// Run a command in the agent's own terminal on the Mac (the desktop's Run button).
+    /// `started` gets the terminal and how many commands had finished there before this one.
+    func run(_ agent: String, cmd: String, started: @escaping (String?, Int) -> Void) {
+        act(["op": "run", "agent": agent, "cmd": cmd], quiet: true) { r in
+            let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            started(r.ok ? (o?["term"] as? String) : nil, o?["base"] as? Int ?? 0)
+        }
+    }
+    /// What that terminal shows now.
+    func peek(_ term: String, then: @escaping (RunPeek?) -> Void) {
+        ask(["op": "peek", "term": term]) { r in then(r.ok ? r.decode(RunPeek.self) : nil) }
+    }
+    func interrupt(_ term: String) { act(["op": "interrupt", "term": term]) }
 
     func diff(_ agent: String, step: String?, then: @escaping (Result<String, LinkError>) -> Void) {
         var b: [String: Any] = ["op": "diff", "agent": agent]

@@ -17,7 +17,7 @@ import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './ma
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
-import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
+import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runTagged, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint, world } from './runner.ts';
 import { stepDiff, threadFiles, threadView } from './changes.ts';
@@ -837,6 +837,15 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         })
         .finally(() => labelling.delete(root.id));
       return null;
+    }
+    case 'runTask': {
+      const root = getTurn(msg.nodeId);
+      const board = root && getBoard(root.boardId);
+      if (!root || !board) throw new Error('That task is gone.');
+      const branch = getBranch(msg.branchId);
+      const t = runTagged(board.id, branch?.boardId === board.id ? branch.cwd : board.cwd, branch?.boardId === board.id ? branch.id : undefined, `run:${root.id}`, msg.cmd);
+      broadcast({ type: 'termShow', boardId: board.id, branchId: t.branchId, id: t.id });
+      return t;
     }
     case 'termOpen':
     case 'termList':

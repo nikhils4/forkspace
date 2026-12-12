@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.127.0
+
+- **Ask on your phone.** Select text in an agent's reply and tap Ask. The answer shows beside that step and is never added to the thread, the same as asking on the desktop. Follow-ups, approvals and Remove work there too. Reply with quote puts the text in your reply instead
+- **Run from your phone.** Shell code blocks get a Run button, and the + menu has Run a command. It runs in that agent's own terminal on your Mac, the same one the desktop's Run button uses, and the Mac's terminal panel opens on it. The phone shows the output as it runs, with Stop
+- **Settings → Phone → Run commands from your phone** turns it off. The phone asks for Face ID before each run. With Show code off, the output stays on your Mac
+
 ## 0.126.0
 
 - **Changes shows only what that agent did.** It used to compare the folder at the start with the folder now, so anything else that touched the folder got mixed in: another agent in the same folder, your own edits and pulls between steps, main merged or rebased into the branch. Now each step's own work is added up and the rest is left out. In an agent's own copy, your hand edits still count

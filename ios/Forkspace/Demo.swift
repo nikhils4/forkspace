@@ -17,9 +17,11 @@ enum Demo {
     ]
 
     static func snapshot() -> Snapshot {
-        Snapshot(mac: "Demo Mac", showCode: true, projects: projects, agents: agents(), history: [
+        var s = Snapshot(mac: "Demo Mac", showCode: true, projects: projects, agents: agents(), history: [
             Agent(id: "h1", project: "p1", title: "Add a footer with links", stage: "done", at: ago(1440), last: "Committed in 3 files.", cost: 0.21, files: 3, add: 48, del: 4, kept: Kept(mode: "commit", commit: "a1b2c3d", files: 3)),
         ])
+        s.allowRun = true
+        return s
     }
 
     static func agents() -> [Agent] {
@@ -46,6 +48,15 @@ enum Demo {
     }
 
     static func detail(_ id: String, link: Link) -> Detail? {
+        guard var d = baseDetail(id, link: link) else { return nil }
+        // A side question already asked about the fix, so the marker under the step shows.
+        if id == "a4", !d.steps.isEmpty {
+            d.steps[0].asides = [SideQ(id: "q0", quote: "work on phones", question: "Which breakpoint did you use?", answer: "The shared **$bp-sm** (640px), so it matches the rest of the site.", at: ago(5))]
+        }
+        return d
+    }
+
+    static func baseDetail(_ id: String, link: Link) -> Detail? {
         guard let a = link.agent(id) else { return nil }
         switch id {
         case "a1":
@@ -53,7 +64,7 @@ enum Demo {
                 Step(id: "s1", prompt: "The login test fails about one run in five. Find out why and fix it.", status: "done", at: ago(9), ms: 84000, cost: 0.07, diff: DiffStat(files: 1, add: 6, del: 2), items: [
                     Item(k: "tool", name: "Grep", what: "waitFor.*login"),
                     Item(k: "tool", name: "Read", what: "tests/login.test.ts", out: "test('logs in', async () => {\n  await page.click('#login')\n  expect(await page.title()).toBe('Home')\n})"),
-                    Item(k: "said", text: "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\nI changed it to wait for the URL first:"),
+                    Item(k: "said", text: "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\nI changed it to wait for the URL first. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
                     Item(k: "tool", name: "Edit", what: "tests/login.test.ts", edit: Edit(old: "  expect(await page.title()).toBe('Home')", new: "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
                 ]),
                 Step(id: "s1b", prompt: "Run it a few times to be sure.", status: "waiting", at: ago(1), items: [
@@ -106,6 +117,8 @@ enum Demo {
         }
     }
 
+    static var runStart = Date()
+
     static func act(_ body: [String: Any], link: Link) -> Reply {
         let op = body["op"] as? String ?? ""
         let id = body["agent"] as? String ?? ""
@@ -133,6 +146,38 @@ enum Demo {
         case "diff":
             let diff = "diff --git a/tests/login.test.ts b/tests/login.test.ts\n--- a/tests/login.test.ts\n+++ b/tests/login.test.ts\n@@ -1,4 +1,5 @@\n test('logs in', async () => {\n   await page.click('#login')\n+  await page.waitForURL('/home')\n   expect(await page.title()).toBe('Home')\n })"
             return done("", data: try? JSONSerialization.data(withJSONObject: ["diff": diff]))
+        case "aside":
+            guard var d = link.detail, let i = d.steps.firstIndex(where: { $0.id == body["step"] as? String }) else { return done("Asked.") }
+            let qid = "q\(Int(Date().timeIntervalSince1970 * 1000))"
+            let q = SideQ(id: qid, quote: body["quote"] as? String ?? "", root: body["root"] as? String, question: body["text"] as? String ?? "", answer: "", at: Date().timeIntervalSince1970 * 1000, busy: true, doing: "Reading the step")
+            d.steps[i].asides.append(q)
+            link.demoSet([], detail: d)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                guard var d = link.detail, let i = d.steps.firstIndex(where: { $0.asides.contains { $0.id == qid } }), let j = d.steps[i].asides.firstIndex(where: { $0.id == qid }) else { return }
+                d.steps[i].asides[j].busy = false
+                d.steps[i].asides[j].answer = "It waits for the **redirect** to finish before checking the title. Without it the check ran on the login page, so it failed about one run in five."
+                link.demoSet([], detail: d)
+            }
+            return done("Asked.", data: try? JSONSerialization.data(withJSONObject: ["id": qid]))
+        case "dropAside":
+            if var d = link.detail {
+                for i in d.steps.indices { d.steps[i].asides.removeAll { $0.id == body["id"] as? String || $0.root == body["id"] as? String } }
+                link.demoSet([], detail: d)
+            }
+            return done("Removed.")
+        case "run":
+            runStart = Date()
+            return done("Running on your Mac.", data: try? JSONSerialization.data(withJSONObject: ["term": "t1", "base": 0]))
+        case "peek":
+            let t = Date().timeIntervalSince(runStart)
+            let lines = ["nikhil@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "nikhil@mac forkspace % "]
+            let n = min(lines.count, 1 + Int(t * 4))
+            let doneRun = n == lines.count
+            let peek = RunPeek(busy: !doneRun, running: doneRun ? nil : "node", finished: doneRun ? 1 : 0, lastExit: doneRun ? 0 : nil, out: lines.prefix(n).joined(separator: "\n"))
+            return done("", data: try? JSONEncoder().encode(peek))
+        case "interrupt":
+            runStart = .distantPast
+            return done("Stopped.")
         case "models":
             return done("", data: try? JSONEncoder().encode([ModelChoice(value: "opus", name: "Opus"), ModelChoice(value: "sonnet", name: "Sonnet"), ModelChoice(value: "haiku", name: "Haiku")]))
         case "new":

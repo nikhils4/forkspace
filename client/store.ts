@@ -190,6 +190,10 @@ function onMessage(msg: ServerMsg) {
     case 'termList':
       termListeners.forEach((f) => f(msg));
       break;
+    case 'termShow':
+      // The phone ran a command here: open the panel on that tab, like the Run button does.
+      dispatchEvent(new CustomEvent('forkspace:term-show', { detail: msg }));
+      break;
     case 'updateInfo':
       updateListeners.forEach((f) => f(msg.info));
       break;

@@ -162,8 +162,10 @@ struct Step: Codable, Identifiable, Hashable {
     var diff: DiffStat?
     var role: String?
     var items: [Item]
+    /// Side questions about this step's answer.
+    var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, diff, role, items }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, diff, role, items, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -176,7 +178,24 @@ struct Step: Codable, Identifiable, Hashable {
         at = c.maybe(.at) ?? 0
         ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); diff = c.maybe(.diff); role = c.maybe(.role)
         items = c.list(.items)
+        asides = c.list(.asides)
     }
+}
+
+struct SideAsk: Codable, Hashable { let requestId: String; let tool: String; var what: String?; var canAlways: Bool? }
+
+/// A side question about part of a step's answer, and its answer. Never part of the thread.
+struct SideQ: Codable, Hashable, Identifiable {
+    let id: String
+    let quote: String
+    var root: String?
+    let question: String
+    var answer: String
+    var at: Double?
+    var busy: Bool?
+    var doing: String?
+    var error: String?
+    var pending: SideAsk?
 }
 
 struct QOption: Codable, Hashable { let label: String; var description: String? }
@@ -302,11 +321,12 @@ struct Snapshot: Codable {
     var proto: Int?
     let mac: String
     var showCode: Bool?
+    var allowRun: Bool?
     var projects: [Project]
     var agents: [Agent]
     var history: [Agent]?
 
-    enum CodingKeys: String, CodingKey { case proto, mac, showCode, projects, agents, history }
+    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history }
     init(proto: Int? = 2, mac: String, showCode: Bool?, projects: [Project], agents: [Agent], history: [Agent]?) {
         self.proto = proto; self.mac = mac; self.showCode = showCode; self.projects = projects; self.agents = agents; self.history = history
     }
@@ -315,10 +335,22 @@ struct Snapshot: Codable {
         mac = try c.decode(String.self, forKey: .mac)
         proto = c.maybe(.proto) ?? 1
         showCode = c.maybe(.showCode)
+        allowRun = c.maybe(.allowRun)
         projects = c.list(.projects)
         agents = c.list(.agents)
         history = c.list(.history)
     }
+}
+
+/// A command's terminal on the Mac, as the phone last saw it.
+struct RunPeek: Codable, Hashable {
+    var gone: Bool?
+    var busy: Bool?
+    var running: String?
+    var exited: Int?
+    var finished: Int?
+    var lastExit: Int?
+    var out: String?
 }
 
 struct ModelChoice: Codable, Hashable, Identifiable {

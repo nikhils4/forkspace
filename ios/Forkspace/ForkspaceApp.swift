@@ -136,9 +136,10 @@ struct LockView: View {
 }
 
 /// Ask for Face ID (or the passcode) before something that runs on your Mac, when the lock is on.
+/// `always`: ask even with the lock off (running a shell command).
 @MainActor
-func confirmOwner(_ reason: String) async -> Bool {
-    guard UserDefaults.standard.bool(forKey: "lock") else { return true }
+func confirmOwner(_ reason: String, always: Bool = false) async -> Bool {
+    guard always || UserDefaults.standard.bool(forKey: "lock") else { return true }
     let ctx = LAContext()
     var err: NSError?
     guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return true }

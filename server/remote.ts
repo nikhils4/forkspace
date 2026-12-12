@@ -8,6 +8,7 @@ import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { answer, queueMessage, sayTo, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, HOME, state } from './store.ts';
+import { peekTerminal, writeTerminal } from './terminal.ts';
 
 // The phone link. Forkspace never opens a port for it: it dials out to a relay, and the relay only
 // passes sealed messages between this Mac and the phones you paired. Each phone shares a key with
@@ -53,6 +54,8 @@ interface Saved {
   stayAwake?: boolean;
   /** Send code (command output, edits, diffs) to the phone. Off: the phone sees only what the agents say. */
   showCode?: boolean;
+  /** Let the phone run commands in an agent's terminal on this Mac. */
+  allowRun?: boolean;
 }
 
 const b64 = (b: Buffer) => b.toString('base64url');
@@ -136,6 +139,7 @@ export function phoneStatus() {
     pairing: pairing && pairing.until > Date.now() ? { link: pairLink(), until: pairing.until } : null,
     awake: { ...awakeStatus(), want: !!cfg.stayAwake },
     showCode: cfg.showCode !== false,
+    allowRun: cfg.allowRun !== false,
   };
 }
 
@@ -160,8 +164,15 @@ const macName = () => {
 const wantAwake = () => cfg.on && !!cfg.stayAwake && cfg.devices.length > 0;
 setInterval(() => applyAwake(wantAwake()), 60_000).unref();
 
-export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff'; relay?: string; id?: string }) {
+export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff' | 'runOn' | 'runOff'; relay?: string; id?: string }) {
   switch (a.action) {
+    case 'runOn':
+    case 'runOff':
+      cfg.allowRun = a.action === 'runOn';
+      persist();
+      changed();
+      for (const [peer, p] of peers) if (p.keys) tell(peer, { op: 'reload' });
+      return phoneStatus();
     case 'showCodeOn':
     case 'showCodeOff':
       cfg.showCode = a.action === 'showCodeOn';
@@ -501,6 +512,7 @@ function snapshot() {
     proto: 2,
     mac: macName(),
     showCode: cfg.showCode !== false,
+    allowRun: cfg.allowRun !== false,
     projects: state.boards.map(projectRow),
     agents: live.map((r) => agentRow(r, kids)),
     history: old.map((r) => agentRow(r, kids)),
@@ -642,6 +654,20 @@ function buildDetail(rootId: string) {
       diff: s.diffStat?.files ? { files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions } : undefined,
       role: s.teamRole,
       items: items.slice(-150),
+      asides: (s.asides ?? []).slice(-30).map((a) => ({
+        id: a.id,
+        quote: clip(a.quote, 1500),
+        root: a.root,
+        question: a.question,
+        answer: clip(a.answer, 12000),
+        at: a.at,
+        busy: a.busy || undefined,
+        doing: a.doing,
+        error: a.error,
+        pending: a.pending
+          ? { requestId: a.pending.requestId, tool: a.pending.toolName, what: clip(String(a.pending.input.command ?? a.pending.input.file_path ?? a.pending.input.url ?? ''), 1000), canAlways: a.pending.canAlways }
+          : undefined,
+      })),
     };
   });
   const waiting = steps.find((s) => s.pending);
@@ -779,6 +805,27 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'memo':
       await desk?.({ type: 'setTaskMemo', nodeId: needRoot().id, memo: text });
       return { note: 'Note saved.' };
+    case 'run': {
+      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off. Turn it on in Settings → Phone on the Mac.');
+      const cmd = String(m.cmd ?? '').replace(/\s+$/, '');
+      if (!cmd.trim()) throw new Error('Type a command.');
+      if (cmd.length > 8000) throw new Error('That command is too long.');
+      const root = needRoot();
+      const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: tipOf(stepsOf(root)).branchId, cmd })) as { id: string; finished?: number } | undefined;
+      return { note: 'Running on your Mac.', data: { term: t?.id, base: t?.finished ?? 0 } };
+    }
+    case 'peek': {
+      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
+      const t = peekTerminal(String(m.term));
+      if (!t || !t.tag?.startsWith('run:')) return { data: { gone: true } };
+      const full = cfg.showCode !== false;
+      return { data: { busy: !!t.busy, running: t.running ?? null, exited: t.exited ?? null, finished: t.finished ?? 0, lastExit: t.lastExit ?? null, out: full ? t.out : '' } };
+    }
+    case 'interrupt':
+      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
+      if (!peekTerminal(String(m.term))?.tag?.startsWith('run:')) return { note: 'That terminal is gone.' };
+      writeTerminal(String(m.term), '\x03');
+      return { note: 'Stopped.' };
     case 'unqueue':
     case 'sendQueued': {
       const tip = tipOf(stepsOf(needRoot()));
@@ -820,6 +867,23 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'models':
       return { data: await desk?.({ type: 'listModels' }) };
+    case 'aside': {
+      // A side question about part of a step's answer: answered beside it, never added to the thread.
+      const step = getTurn(String(m.step));
+      if (!step) throw new Error('That step is gone from your Mac.');
+      if (!text) throw new Error('Ask a question.');
+      const a = (await desk?.({ type: 'askAside', nodeId: step.id, quote: String(m.quote ?? '').slice(0, 4000), question: text, root: typeof m.root === 'string' ? m.root : undefined })) as { id?: string } | undefined;
+      return { note: 'Asked.', data: { id: a?.id } };
+    }
+    case 'asideAnswer': {
+      const decision = ['allow', 'always', 'deny', 'skip', 'self'].includes(m.decision) ? m.decision : null;
+      if (!decision) throw new Error('Unknown answer.');
+      await desk?.({ type: 'asideAnswer', nodeId: String(m.step), id: String(m.id), requestId: String(m.requestId), decision, message: text || undefined });
+      return { note: decision === 'deny' ? 'Denied.' : 'Allowed.' };
+    }
+    case 'dropAside':
+      await desk?.({ type: 'dropAside', nodeId: String(m.step), id: String(m.id) });
+      return { note: 'Removed.' };
     case 'bye': {
       cfg.devices = cfg.devices.filter((d) => d.id !== p.dev);
       persist();

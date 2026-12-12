@@ -114,7 +114,7 @@ function Shell() {
   const filedCount = Object.values(store.nodes).filter((n) => n.kind === 'note' && n.filed).length;
   const [termOpen, setTermOpen] = useState(false);
   // A card's "Terminal here": show the panel and open a terminal in that card's folder.
-  const [termFor, setTermFor] = useState<{ branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string } | null>(null);
+  const [termFor, setTermFor] = useState<{ branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string; show?: string } | null>(null);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ branchId: string; type?: string; tag?: string; run?: string; runId?: string }>).detail;
@@ -123,6 +123,18 @@ function Shell() {
     };
     addEventListener('forkspace:term-for', on);
     return () => removeEventListener('forkspace:term-for', on);
+  }, []);
+  // The phone ran a command: show it, when this window is on that project.
+  const boardRef = useRef<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ boardId: string; branchId?: string; id: string }>).detail;
+      if (d.boardId !== boardRef.current) return;
+      setTermFor({ branchId: d.branchId ?? '', show: d.id, n: Date.now() });
+      setTermOpen(true);
+    };
+    addEventListener('forkspace:term-show', on);
+    return () => removeEventListener('forkspace:term-show', on);
   }, []);
   const [palette, setPalette] = useState(false);
   const [codeOpen, setCodeOpen] = useState<{ path: string; line?: number; n: number } | null>(null);
@@ -138,6 +150,7 @@ function Shell() {
   useWatchFinishes(store.nodes, store.loaded);
 
   const board = store.boards.find((b) => b.id === boardId) ?? store.boards[0] ?? null;
+  boardRef.current = board?.id ?? null;
   // Desktop: which view each board shows (Threads, Code, Map) and the step last open there.
   const [activeBy, setActiveBy] = useState<Record<string, ActiveTab>>(() => {
     try {
