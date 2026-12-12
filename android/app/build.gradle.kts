@@ -11,11 +11,23 @@ android {
         applicationId = "com.nikhils4.forkspace"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.132.0"
+        // Play needs a rising number: the commit count. The name follows the Forkspace release.
+        versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
+        versionName = Regex("\"version\":\\s*\"([^\"]+)\"").find(rootProject.file("../package.json").readText())?.groupValues?.get(1) ?: "0.0.0"
+    }
+    // The Play upload key lives outside the repo (~/.android-keys); release.sh passes its password in.
+    val uploadKey = file(System.getenv("FORKSPACE_UPLOAD_KEY") ?: "${System.getProperty("user.home")}/.android-keys/forkspace-upload.jks")
+    signingConfigs {
+        create("upload") {
+            storeFile = uploadKey
+            storePassword = System.getenv("FORKSPACE_UPLOAD_PASS")
+            keyAlias = "upload"
+            keyPassword = System.getenv("FORKSPACE_UPLOAD_PASS")
+        }
     }
     buildTypes {
         release {
+            if (System.getenv("FORKSPACE_UPLOAD_PASS") != null) signingConfig = signingConfigs.getByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

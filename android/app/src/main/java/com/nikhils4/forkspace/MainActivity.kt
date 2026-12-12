@@ -14,6 +14,8 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.nikhils4.forkspace.ui.AppRoot
 import com.nikhils4.forkspace.ui.DebugArgs
 import com.nikhils4.forkspace.ui.Look
@@ -61,7 +63,15 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun open(url: String) {
-        PairOffer.parse(url)?.let { offer = it; return }
+        PairOffer.parse(url)?.let { o ->
+            // Debug runs with -autopair pair straight away, for tests against a local Mac server.
+            if (BuildConfig.DEBUG && DebugArgs.has("-autopair")) {
+                lifecycleScope.launch {
+                    runCatching { link.pair(o, link.phoneName) }.onFailure { android.util.Log.w("Forkspace", "pair failed", it); link.toast = it.message }
+                }
+            } else offer = o
+            return
+        }
         val u = android.net.Uri.parse(url)
         if (u.scheme == "forkspace" && u.host == "agent") u.getQueryParameter("id")?.let { link.openAgent = it }
     }
