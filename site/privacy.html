@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Privacy · Forkspace</title>
+<meta name="description" content="Forkspace and the Forkspace iPhone app collect no data. Your code stays on your Mac." />
+<link rel="canonical" href="https://forkspace-app.netlify.app/privacy" />
+<link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root { color-scheme: dark light; --bg:#09090b; --fg:#ececef; --dim:#a1a1aa; --line:#27272a; --accent:#8b93ff; }
+  @media (prefers-color-scheme: light) { :root { --bg:#fafafa; --fg:#18181b; --dim:#52525b; --line:#e4e4e7; --accent:#5b5bd6; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 'Geist',ui-sans-serif,system-ui,-apple-system,sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:56px 22px 80px; }
+  a { color:var(--accent); }
+  h1 { font-size:34px; letter-spacing:-0.02em; margin:0 0 6px; }
+  h2 { font-size:19px; margin:34px 0 8px; }
+  p, li { color:var(--dim); }
+  .date { color:var(--dim); font-size:14px; margin-bottom:28px; }
+  ul { padding-left:20px; }
+  .home { display:inline-block; margin-bottom:28px; text-decoration:none; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <a class="home" href="/">← Forkspace</a>
+  <h1>Privacy</h1>
+  <div class="date">Updated December 12, 2026</div>
+
+  <p>Forkspace is open source software that runs on your own Mac. The Forkspace iPhone app is a remote for it. Neither collects any data about you, and nothing is sent to us.</p>
+
+  <h2>What the iPhone app does</h2>
+  <ul>
+    <li>It talks only to the Mac you paired it with. Messages pass through a relay, sealed end to end with a key made when you paired. The relay can't read them or change them, and it keeps nothing.</li>
+    <li>It shows what your Mac sends: agent titles, what Claude said, and one line per command. Your code and its changes stay on your Mac.</li>
+    <li>The pairing key is kept in the phone's Keychain, on that phone only. It's not in backups or iCloud.</li>
+    <li>The camera is used only to scan the pairing code. Face ID, if you turn it on, is checked by iOS; the app never sees it.</li>
+    <li>No accounts, no analytics, no ads, no tracking.</li>
+  </ul>
+
+  <h2>What the relay sees</h2>
+  <p>A random room id, the time a message passed, and encrypted bytes. Like any internet service, its host sees IP addresses to deliver messages. It doesn't store messages or logs of their content. You can run your own relay from the <a href="https://github.com/nikhils4/forkspace/tree/master/relay">relay folder</a> in the repo.</p>
+
+  <h2>Your agents</h2>
+  <p>Agents run on your Mac with your own Claude login or API key. What they send to Anthropic is covered by your agreement with Anthropic, not by Forkspace.</p>
+
+  <h2>Questions</h2>
+  <p>Open an issue on <a href="https://github.com/nikhils4/forkspace/issues">GitHub</a>.</p>
+</main>
+</body>
+</html>

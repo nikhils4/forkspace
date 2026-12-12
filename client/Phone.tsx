@@ -98,10 +98,10 @@ export function PhoneSection() {
         <div className="setting-row">
           <div className="setting-text">
             <b>Relay</b>
-            <span>Where your Mac and phone meet. Run your own from the relay folder in Forkspace's repo.</span>
+            <span>Where your Mac and phone meet. Forkspace's own works out of the box. To run your own, see the relay folder in the repo. Clear it to go back.</span>
           </div>
           <div className="phone-relay">
-            <input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="wss://your-relay.example.com" spellCheck={false} aria-label="Relay address" />
+            <input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="wss://forkspace-relay.fly.dev" spellCheck={false} aria-label="Relay address" />
             <button className="btn sm" disabled={relay.trim() === st.relay} onClick={() => act({ action: 'relay', relay })}>
               Save
             </button>

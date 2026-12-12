@@ -18,6 +18,8 @@ import { getBoard, getTurn, HOME, save, state } from './store.ts';
 // intents ("reply to this agent", "allow that") and they run through the same code as the desktop.
 
 const FILE = path.join(HOME, 'remote.json');
+/** The relay everyone uses unless they run their own. It only ever sees sealed bytes. */
+export const DEFAULT_RELAY = 'wss://forkspace-relay.fly.dev';
 const PROTO = 1;
 /** How long a pairing code works. */
 const PAIR_MS = 10 * 60_000;
@@ -53,7 +55,7 @@ function fresh(): Saved {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('x25519');
   return {
     on: false,
-    relay: process.env.FORKSPACE_RELAY || '',
+    relay: process.env.FORKSPACE_RELAY || DEFAULT_RELAY,
     roomSecret: b64(crypto.randomBytes(32)),
     sk: b64(privateKey.export({ format: 'der', type: 'pkcs8' }) as Buffer),
     pk: b64((publicKey.export({ format: 'der', type: 'spki' }) as Buffer).subarray(-32)),
@@ -64,7 +66,7 @@ function fresh(): Saved {
 function load(): Saved {
   try {
     const s = JSON.parse(fs.readFileSync(FILE, 'utf8')) as Saved;
-    if (s.sk && s.pk && s.roomSecret) return { ...fresh(), ...s, devices: Array.isArray(s.devices) ? s.devices : [] };
+    if (s.sk && s.pk && s.roomSecret) return { ...fresh(), ...s, relay: s.relay || process.env.FORKSPACE_RELAY || DEFAULT_RELAY, devices: Array.isArray(s.devices) ? s.devices : [] };
   } catch {}
   return fresh();
 }
@@ -175,7 +177,7 @@ export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' |
       pairing = null;
       break;
     case 'relay': {
-      const r = String(a.relay ?? '').trim().replace(/\/+$/, '');
+      const r = String(a.relay ?? '').trim().replace(/\/+$/, '') || DEFAULT_RELAY;
       if (r && !/^wss?:\/\/[^\s/]+/.test(r)) throw new Error('The relay address starts with wss://');
       if (r.startsWith('ws://') && !/^ws:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(r)) throw new Error('Use wss:// for a relay on the internet.');
       cfg.relay = r;

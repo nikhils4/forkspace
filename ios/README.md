@@ -66,7 +66,7 @@ You need to do these yourself (your Apple account):
 
 1. **Deploy the relay.** From `relay/`: `fly launch --copy-config --name <name>`, then `fly deploy`. Or use any host that runs Node or Docker and gives you `wss://`. It costs about one small always-on machine.
 2. **Make the relay the default** so people don't have to type it. Set `FORKSPACE_RELAY`, or put the URL in `server/remote.ts` `fresh()`, and pre-fill it in Settings → Phone.
-3. **Bundle id and team.** Open `ios/Forkspace.xcodeproj` and set your Team and a bundle id you own (it's `dev.forkspace.ios` now).
+3. **Bundle id and team.** Open `ios/Forkspace.xcodeproj` and set your Team and a bundle id you own (it's `com.nikhils4.forkspace` now).
 4. **App Store Connect.** Create the app. Category: Developer Tools. Age rating 4+.
 5. **Privacy.** Privacy policy URL: a page on the Forkspace site. Nutrition label: "Data Not Collected", since nothing goes to you or anyone else; the relay only passes ciphertext.
 6. **Export compliance.** The app uses standard encryption (CryptoKit) to protect user data. Answer the questions in App Store Connect; this usually qualifies for the exemption without paperwork. Check that the answer fits before you submit.
@@ -96,7 +96,7 @@ cd relay && npm install && PORT=8787 npm start   # a relay on this Mac
 In Forkspace, go to Settings → Phone, set the relay to `ws://localhost:8787`, turn the link on and tap **Pair a phone**. Then, in the simulator:
 
 ```sh
-xcrun simctl launch booted dev.forkspace.ios -open "<pairing link from Copy link>"
+xcrun simctl launch booted com.nikhils4.forkspace -open "<pairing link from Copy link>"
 ```
 
 `-open` works only in Debug builds. It follows a `forkspace://` link without the system prompt, which helps in scripted tests.

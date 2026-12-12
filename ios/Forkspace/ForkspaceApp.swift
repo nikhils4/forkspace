@@ -22,7 +22,7 @@ struct ForkspaceApp: App {
             .onOpenURL(perform: open)
             .onAppear {
                 #if DEBUG
-                // Tests: `simctl launch <device> dev.forkspace.ios -open <link>` follows a link without the system prompt.
+                // Tests: `simctl launch <device> com.nikhils4.forkspace -open <link>` follows a link without the system prompt.
                 if let i = CommandLine.arguments.firstIndex(of: "-open"), i + 1 < CommandLine.arguments.count, let u = URL(string: CommandLine.arguments[i + 1]) { open(u) }
                 #endif
                 if lockOn { locked = true; unlock() }
