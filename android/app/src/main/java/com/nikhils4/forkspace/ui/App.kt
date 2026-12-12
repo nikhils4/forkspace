@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -142,6 +143,8 @@ fun RootView() {
         }
         Box(Modifier.fillMaxSize().background(C.page)) {
             Scaffold(
+                // With the drawer open, TalkBack stays in the drawer, like the iPhone's modal panel.
+                modifier = if (router.drawer) Modifier.clearAndSetSemantics {} else Modifier,
                 containerColor = C.page,
                 contentWindowInsets = WindowInsets(0),
                 // Like the iPhone, an agent's page hides the tab bar: its reply box sits at the bottom instead.

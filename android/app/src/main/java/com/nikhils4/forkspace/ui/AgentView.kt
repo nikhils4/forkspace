@@ -138,9 +138,9 @@ private fun AgentPage(id: String) {
     val link = LocalLink.current
     val router = LocalRouter.current
     val clipboard = LocalClipboardManager.current
-    var field by remember { val t = AgentDrafts.get(id); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
+    var field by remember { val t = Drafts.get(id); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
     val text = field.text
-    fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)); AgentDrafts.set(id, t) }
+    fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)); Drafts.set(id, t) }
     var renaming by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var noting by remember { mutableStateOf(false) }
@@ -405,7 +405,7 @@ private fun AgentPage(id: String) {
                             if (tray.isEmpty) tray.restore(files)
                         })
                         setText("")
-                        AgentDrafts.set(id, "")
+                        Drafts.set(id, "")
                         tray.clear()
                     }
                     .semantics { contentDescription = "Send" },
@@ -424,7 +424,7 @@ private fun AgentPage(id: String) {
                     val shape = RoundedCornerShape(22.dp)
                     BasicTextField(
                         value = field,
-                        onValueChange = { field = it; AgentDrafts.set(id, it.text) },
+                        onValueChange = { field = it; Drafts.set(id, it.text) },
                         textStyle = fs(Fs.body).copy(color = C.text),
                         cursorBrush = SolidColor(C.accent),
                         maxLines = 6,
@@ -973,23 +973,6 @@ private fun Modifier.aboveKeyboard(): Modifier {
     return this
         .onGloballyPositioned { c -> below = (view.rootView.height - c.boundsInWindow().bottom).toInt().coerceAtLeast(0) }
         .padding(bottom = with(density) { pad.toDp() })
-}
-
-/** What you were typing to each agent, kept until you send it (even if the app closes). Drafts in NewAgentView.swift. */
-private object AgentDrafts {
-    private const val key = "drafts"
-    private val ser = MapSerializer(String.serializer(), String.serializer())
-    private var all: MutableMap<String, String>? = null
-    private fun load(): MutableMap<String, String> = all ?: (Prefs.string(key)?.let { runCatching { Wire.decodeFromString(ser, it) }.getOrNull() } ?: emptyMap()).toMutableMap().also { all = it }
-    fun get(agent: String): String = load()[agent] ?: ""
-    fun set(agent: String, text: String) {
-        val m = load()
-        val t = text.takeIf { it.isNotBlank() }
-        if (m[agent] == t) return
-        if (t == null) m.remove(agent) else m[agent] = t
-        while (m.size > 60) m.remove(m.keys.first())
-        Prefs.setString(key, Wire.encodeToString(ser, m))
-    }
 }
 
 private fun Context.activity(): FragmentActivity? {
