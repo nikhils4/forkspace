@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.133.0
+
+- **Android app, built.** Same screens, features and look as the iPhone app, pairing with your Mac the same way. It goes on Google Play next
+- **No endless spinner.** If your phone can't read an agent's page, it says so and tells you to update Forkspace
+
 ## 0.132.0
 
 - **See earlier steps on the phone.** The phone opens on the last 10 steps. Tap Show earlier steps for 10 more
