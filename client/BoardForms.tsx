@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EFFORT_LEVELS, type Board, type EffortLevel, type Isolation, type LearnLevel, type ModelChoice, type PermissionMode } from '../shared/types.ts';
+import { DEFAULT_PROTECTED, EFFORT_LEVELS, type Board, type EffortLevel, type Isolation, type LearnLevel, type ModelChoice, type PermissionMode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { request, send, useStore } from './store.ts';
 import { Segmented, Sheet, Switch } from './ui.tsx';
@@ -226,7 +226,8 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
   const [name, setName] = useState(board.name);
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -254,6 +255,27 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
           <span className="field-label">Permissions</span>
           <ModePicker value={board.permissionMode} onChange={(m) => update({ permissionMode: m })} />
         </div>
+        {board.permissionMode === 'go' && (
+          <label className="field">
+            <span className="field-label">Protected branches</span>
+            <input
+              value={guarded}
+              placeholder={DEFAULT_PROTECTED.join(', ')}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setGuarded(e.target.value)}
+              onBlur={() => {
+                const list = guarded.split(/[,\s]+/).map((b) => b.trim()).filter(Boolean);
+                const same = list.join(',') === DEFAULT_PROTECTED.join(',');
+                const next = list.length && !same ? list : undefined;
+                if ((next ?? []).join(',') !== (board.protectedBranches ?? []).join(',')) update({ protectedBranches: next ?? [] });
+                if (!list.length) setGuarded(DEFAULT_PROTECTED.join(', '));
+              }}
+            />
+            <span className="field-hint">Agents pause before pushing to, merging into or deleting these. Every other branch runs freely. The repo's default branch is always protected. release/* covers every branch starting with release/.</span>
+          </label>
+        )}
         <div className="field learn-field">
           <div className="setting-row">
             <div className="setting-text">

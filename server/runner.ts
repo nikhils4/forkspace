@@ -330,7 +330,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
       // Paused by a safety rule: say why, and offer no "Always" (each one gets its own yes).
-      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd)?.reason;
+      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches)?.reason;
       const p: Pending = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       r.queue.push(p);
       if (r.queue.length === 1) queueMicrotask(() => notifyFn(node, 'waiting'));
@@ -362,11 +362,11 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       mcpServers: { forkspace: threadTools(node) },
       allowedTools: THREAD_TOOLS,
-      hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode),
+      hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode, board.protectedBranches),
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
       // A one-line "what it's doing" for each sub-agent, shown live in Forkspace.

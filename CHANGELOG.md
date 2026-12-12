@@ -6,6 +6,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 ## 0.122.0
 
 - **Go mode stops asking during pull request work.** Reading review threads, replying to a review comment, resolving a thread, editing the PR description, adding reviewers or labels, reopening a PR and re-running CI all go ahead now. Merging, closing, deleting branches, running workflows and pushing to main still pause for your yes
+- **Protected branches.** Each project in Go mode now has a list of protected branches (Project settings, Permissions). Out of the box: main, master, dev, develop, staging, production and the like, plus release/* and the repo's default branch. Agents pause only before pushing to, merging into or deleting one of those. Every other branch runs freely: merging a pull request into a feature branch, closing a pull request or deleting an old branch goes ahead
 - **Reading GitHub never asks, in any mode.** A GitHub query (gh api graphql) was treated as a write because it is sent as a POST. Only real changes count now
 
 ## 0.121.0

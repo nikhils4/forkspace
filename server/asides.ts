@@ -157,7 +157,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   // Same as the thread: anything your permission mode doesn't allow asks you, here in the side window.
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
-      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd)?.reason;
+      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches)?.reason;
       const p: Waiting = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       w.queue.push(p);
       if (safety)
@@ -257,8 +257,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
           abortController: abort,
           includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
-          hooks: hooksFor(board.permissionMode),
+          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
+          hooks: hooksFor(board.permissionMode, board.protectedBranches),
           canUseTool,
         },
       });

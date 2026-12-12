@@ -39,6 +39,9 @@ export interface Board {
   relPath?: string;
   isolation: Isolation;
   permissionMode: PermissionMode;
+  /** Go mode: branches that pause before a push, merge or delete touches them (unset: the usual
+   * ones, main, master, dev, develop, staging, production…). `release/*` matches by prefix. */
+  protectedBranches?: string[];
   /** Your app's address while it runs (http://localhost:3000). Snapped after steps that change files. */
   previewUrl?: string;
   model?: string;
@@ -55,6 +58,9 @@ export interface Board {
   /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
   todos?: Todo[];
 }
+
+/** Go mode's protected branches when a project hasn't set its own. */
+export const DEFAULT_PROTECTED = ['main', 'master', 'dev', 'develop', 'development', 'staging', 'production', 'prod', 'release', 'stable', 'trunk', 'live', 'gh-pages', 'release/*', 'hotfix/*'];
 
 export interface Todo {
   id: string;
@@ -611,7 +617,7 @@ export type ClientMsg =
   | { type: 'teach'; reqId: string; boardId: string; question: string }
   | { type: 'deleteLesson'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }

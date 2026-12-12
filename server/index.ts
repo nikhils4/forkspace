@@ -433,6 +433,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const p = (msg.patch ?? {}) as Record<string, unknown>;
       if (typeof p.name === 'string' && p.name.trim()) board.name = p.name.trim().slice(0, 80);
       if (typeof p.permissionMode === 'string' && MODES.has(p.permissionMode)) board.permissionMode = p.permissionMode as Board['permissionMode'];
+      if ('protectedBranches' in p) {
+        const list = Array.isArray(p.protectedBranches) ? (p.protectedBranches as unknown[]).map((b) => (typeof b === 'string' ? b.trim().slice(0, 100) : '')).filter(Boolean).slice(0, 40) : [];
+        board.protectedBranches = list.length ? [...new Set(list)] : undefined;
+      }
       if ('model' in p) board.model = typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : undefined;
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
       if ('team' in p) board.team = p.team === true || undefined;
