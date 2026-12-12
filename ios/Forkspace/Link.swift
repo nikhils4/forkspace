@@ -1,34 +1,11 @@
 import CryptoKit
 import Foundation
 import Observation
+import UIKit
+import UserNotifications
 
-// The phone's side of the link. The Mac and this phone share a key (X25519, then HKDF) and seal
-// every message with ChaCha20-Poly1305. The relay in between only sees ciphertext. Your Mac stays
-// the only writer: this app sends intents and shows what the Mac reports back.
-
-enum B64 {
-    static func enc(_ d: Data) -> String {
-        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-    static func dec(_ s: String) -> Data? {
-        var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        while t.count % 4 != 0 { t += "=" }
-        return Data(base64Encoded: t)
-    }
-}
-
-/// Everything needed to reach one Mac. Kept in the Keychain, on this device only.
-struct Pairing: Codable, Equatable {
-    var relay: String
-    var room: String
-    var macKey: String
-    var macName: String
-    /// This phone's private key (X25519, raw, base64url).
-    var phoneKey: String
-
-    var phonePublic: Data? { (try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: B64.dec(phoneKey) ?? Data()))?.publicKey.rawRepresentation }
-    var deviceId: String { B64.enc(Data(SHA256.hash(data: phonePublic ?? Data()))).prefix(16).description }
-}
+// The phone's side of the link. Your Mac stays the only writer: this app sends intents ("reply to
+// this agent", "allow that") and shows what the Mac reports back. Sealing lives in Shared/Wire.swift.
 
 /// A pairing code from the Mac (forkspace://pair?...).
 struct PairOffer {
@@ -43,106 +20,23 @@ struct PairOffer {
     }
 }
 
-enum Crypto {
-    struct Keys { let out: SymmetricKey; let inn: SymmetricKey }
-
-    static func shared(_ phoneKey: String, _ macKey: String) throws -> SharedSecret {
-        let sk = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: B64.dec(phoneKey) ?? Data())
-        let pk = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: B64.dec(macKey) ?? Data())
-        return try sk.sharedSecretFromKeyAgreement(with: pk)
-    }
-    static func derive(_ s: SharedSecret, salt: Data, info: String) -> SymmetricKey {
-        s.hkdfDerivedSymmetricKey(using: SHA256.self, salt: salt, sharedInfo: Data(info.utf8), outputByteCount: 32)
-    }
-    static func linkKeys(_ p: Pairing) throws -> Keys {
-        let s = try shared(p.phoneKey, p.macKey)
-        let salt = Data(p.room.utf8)
-        return Keys(out: derive(s, salt: salt, info: "forkspace link v1 p2m"), inn: derive(s, salt: salt, info: "forkspace link v1 m2p"))
-    }
-    static func seal(_ key: SymmetricKey, _ body: Data) throws -> (n: String, c: String) {
-        let box = try ChaChaPoly.seal(body, using: key)
-        return (B64.enc(Data(box.nonce)), B64.enc(box.ciphertext + box.tag))
-    }
-    static func open(_ key: SymmetricKey, n: String, c: String) throws -> Data {
-        guard let nonce = B64.dec(n), let all = B64.dec(c), all.count >= 16 else { throw CryptoKitError.incorrectParameterSize }
-        let box = try ChaChaPoly.SealedBox(nonce: ChaChaPoly.Nonce(data: nonce), ciphertext: all.dropLast(16), tag: all.suffix(16))
-        return try ChaChaPoly.open(box, using: key)
-    }
+/// The Mac's answer to one command.
+struct Reply {
+    let ok: Bool
+    let note: String?
+    let error: String?
+    let data: Data?
+    func decode<T: Decodable>(_: T.Type) -> T? { data.flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
 }
 
-enum Keychain {
-    private static let account = "pairing"
-    private static let service = "dev.forkspace.ios"
-    static func load() -> Pairing? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account, kSecReturnData as String: true]
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return try? JSONDecoder().decode(Pairing.self, from: d)
-    }
-    @discardableResult
-    static func save(_ p: Pairing?) -> Bool {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        guard let p, let d = try? JSONEncoder().encode(p) else { return true }
-        var add = base
-        add[kSecValueData as String] = d
-        // Never leaves this phone: not in backups, not in iCloud Keychain.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
-    }
-}
-
-// MARK: - What the Mac sends
-
-struct Project: Codable, Identifiable, Hashable { let id: String; let name: String }
-
-struct Agent: Codable, Identifiable, Hashable {
-    let id: String
-    let project: String
+/// A banner for something that happened while you were elsewhere in the app.
+struct Alert: Equatable, Identifiable {
+    let id = UUID()
+    let kind: String
     let title: String
-    /// needs, working, failed or ready
-    let stage: String
-    let at: Double
-    let last: String
+    let body: String
+    let agent: String
 }
-
-struct Item: Codable, Hashable {
-    let k: String
-    var text: String?
-    var name: String?
-    var what: String?
-    var err: Bool?
-    var open: Bool?
-    var files: Int?
-    var add: Int?
-    var del: Int?
-}
-
-struct Pending: Codable, Hashable {
-    let step: String
-    let requestId: String
-    let tool: String
-    let what: String
-    let why: String?
-    let risk: String?
-}
-
-struct Detail: Codable {
-    let agent: Agent
-    let items: [Item]
-    let pending: Pending?
-    let queued: Int
-}
-
-struct Header: Decodable {
-    let op: String?; let re: String?; let ok: Bool?; let note: String?; let error: String?
-    /// For a new agent: its id (other replies carry a whole agent here, so it's read separately).
-    var started: String?
-}
-private struct Snapshot: Decodable { let mac: String; let projects: [Project]; let agents: [Agent] }
-private struct AgentsPush: Decodable { let agents: [Agent]; let gone: [String]; let projects: [Project]? }
-
-// MARK: - The connection
 
 @MainActor @Observable
 final class Link {
@@ -150,28 +44,43 @@ final class Link {
 
     private(set) var pairing: Pairing?
     private(set) var status: Status = .offline
+    private(set) var macName = ""
+    private(set) var showCode = true
     private(set) var projects: [Project] = []
     private(set) var agents: [Agent] = []
+    private(set) var history: [Agent] = []
     private(set) var detail: Detail?
+    private(set) var activity: [Activity] = []
+    /// True once the first snapshot arrived, so lists can tell "empty" from "loading".
+    private(set) var loaded = false
     var toast: String?
-    /// An agent to open (from a forkspace://agent?id= link).
+    var alert: Alert?
+    /// An agent to open (from a link or a notification).
     var openAgent: String?
     /// Set while a demo with sample agents is running (no Mac needed).
     private(set) var demo = false
+    /// Where Apple sends this phone's notifications.
+    var pushToken: String? { didSet { if pushToken != oldValue, status == .online { hello() } } }
 
     private var task: URLSessionWebSocketTask?
     private var keys: Crypto.Keys?
-    private var watching: String?
+    private(set) var watching: String?
     /// Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once.
-    private var outbox: [(id: String, body: [String: Any], done: (Header) -> Void)] = []
+    private var outbox: [(id: String, body: [String: Any], done: (Reply) -> Void)] = []
     private var retry = 0
     private var wantOnline = false
 
     init() {
         pairing = Keychain.load()
+        macName = pairing?.macName ?? ""
+        // Pairings from before notifications: give the extension its key.
+        if let p = pairing, Keychain.notifyKey() == nil { Keychain.save(p) }
     }
 
     var paired: Bool { pairing != nil || demo }
+    var needsCount: Int { agents.filter { $0.stage == "needs" }.count }
+    func project(_ id: String) -> Project? { projects.first { $0.id == id } }
+    func agent(_ id: String) -> Agent? { agents.first { $0.id == id } ?? history.first { $0.id == id } }
 
     // MARK: pairing
 
@@ -205,11 +114,12 @@ final class Link {
                 throw LinkError.text(err == "pair-expired" ? "That code expired. Show a new one on your Mac." : "Pairing failed. Show a new code on your Mac.")
             }
             if let n = obj["n"] as? String, let c = obj["c"] as? String, let body = try? Crypto.open(keys.inn, n: n, c: c),
-               let h = try? JSONDecoder().decode(Header.self, from: body), h.op == "paired" {
+               let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any], o["op"] as? String == "paired" {
                 var done = p
-                if let m = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["mac"] as? String { done.macName = m }
+                if let m = o["mac"] as? String { done.macName = m }
                 if !Keychain.save(done) { toast = "Paired, but this phone couldn't save it. You'll need to pair again next time." }
                 pairing = done
+                macName = done.macName
                 demo = false
                 connect()
                 return
@@ -232,18 +142,20 @@ final class Link {
     func startDemo() {
         demo = true
         status = .online
-        let d = Demo.make()
-        projects = d.projects
-        agents = d.agents
+        apply(Demo.snapshot())
+        activity = Demo.activity()
     }
 
     private func reset() {
         status = .offline
         projects = []
         agents = []
+        history = []
+        activity = []
         detail = nil
         outbox = []
         keys = nil
+        loaded = false
     }
 
     // MARK: connection
@@ -260,7 +172,7 @@ final class Link {
         receive(t)
     }
 
-    /// Leaving the app: close the socket. The Mac keeps working; we catch up on return.
+    /// Leaving the app: close the socket. The Mac keeps working; notifications cover the gap.
     func disconnect() {
         wantOnline = false
         task?.cancel(with: .goingAway, reason: nil)
@@ -296,6 +208,11 @@ final class Link {
         }
     }
 
+    private static func sub(_ o: [String: Any], _ key: String) -> Data? {
+        guard let v = o[key], !(v is NSNull) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: v, options: .fragmentsAllowed)
+    }
+
     private func handle(_ raw: Data) {
         guard let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return }
         if obj["t"] as? String == "mac" {
@@ -319,44 +236,91 @@ final class Link {
             }
             return
         }
-        guard let keys, let n = obj["n"] as? String, let c = obj["c"] as? String, let body = try? Crypto.open(keys.inn, n: n, c: c) else { return }
-        guard let h = try? JSONDecoder().decode(Header.self, from: body) else { return }
-        switch h.op {
+        guard let keys, let n = obj["n"] as? String, let c = obj["c"] as? String, let body = try? Crypto.open(keys.inn, n: n, c: c),
+              let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return }
+        switch o["op"] as? String {
         case "ack":
-            if let i = outbox.firstIndex(where: { $0.id == h.re }) {
-                let item = outbox.remove(at: i)
-                var hh = h
-                hh.started = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["agent"] as? String
-                item.done(hh)
-            }
-            if let snap = try? JSONDecoder().decode(Snapshot.self, from: body) {
-                apply(snap)
-            } else if let d = try? JSONDecoder().decode(Detail.self, from: body), d.agent.id == watching {
-                detail = d
-            }
+            guard let re = o["re"] as? String, let i = outbox.firstIndex(where: { $0.id == re }) else { return }
+            let item = outbox.remove(at: i)
+            item.done(Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: Self.sub(o, "data")))
         case "agents":
-            if let push = try? JSONDecoder().decode(AgentsPush.self, from: body) {
-                var byId = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, $0) })
-                for a in push.agents { byId[a.id] = a }
-                for g in push.gone { byId[g] = nil }
-                agents = byId.values.sorted(by: Self.order)
-                if let p = push.projects { projects = p }
-            }
+            let rows = Self.sub(o, "agents").flatMap { try? JSONDecoder().decode([Agent].self, from: $0) } ?? []
+            let gone = o["gone"] as? [String] ?? []
+            if let p = Self.sub(o, "projects").flatMap({ try? JSONDecoder().decode([Project].self, from: $0) }) { projects = p }
+            merge(rows, gone: gone)
         case "detail":
-            if let d = try? JSONDecoder().decode(Detail.self, from: body), d.agent.id == watching { detail = d }
+            if let d = Self.sub(o, "data").flatMap({ try? JSONDecoder().decode(Detail.self, from: $0) }), d.agent.id == watching { detail = d }
+        case "alert":
+            let a = Alert(kind: o["kind"] as? String ?? "done", title: o["title"] as? String ?? "", body: o["body"] as? String ?? "", agent: o["agent"] as? String ?? "")
+            if a.agent != watching { alert = a }
+            if a.kind == "needs" { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+        case "reload":
+            hello()
         default:
             break
         }
     }
 
+    /// New rows from the Mac: update the lists and note what changed for the sidebar.
+    private func merge(_ rows: [Agent], gone: [String]) {
+        var live = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var old = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for a in rows {
+            let before = live[a.id] ?? old[a.id]
+            if before?.stage != a.stage { note(a, was: before?.stage) }
+            if a.live {
+                live[a.id] = a
+                old[a.id] = nil
+            } else {
+                old[a.id] = a
+                live[a.id] = nil
+            }
+        }
+        for g in gone {
+            live[g] = nil
+            old[g] = nil
+        }
+        agents = live.values.sorted(by: Self.order)
+        history = old.values.sorted { $0.at > $1.at }
+        applyBadge()
+    }
+
+    private func note(_ a: Agent, was: String?) {
+        let text: String
+        switch a.stage {
+        case "needs": text = a.ask?.question == true ? "Has a question" : "Needs your OK"
+        case "working": text = was == nil ? "Started" : "Working"
+        case "failed": text = "Stopped with an error"
+        case "ready": text = "Finished"
+        case "done": text = a.discarded == true ? "Discarded" : a.kept != nil ? "Kept" : "Marked done"
+        default: text = a.stage
+        }
+        activity.insert(Activity(agent: a.id, title: a.title, project: a.project, stage: a.stage, text: text, at: Date()), at: 0)
+        if activity.count > 80 { activity.removeLast(activity.count - 80) }
+    }
+
     private func apply(_ s: Snapshot) {
+        macName = s.mac
+        showCode = s.showCode ?? true
         projects = s.projects
         agents = s.agents.sorted(by: Self.order)
+        history = (s.history ?? []).sorted { $0.at > $1.at }
+        loaded = true
+        if activity.isEmpty {
+            // Seed the sidebar with what's happening now.
+            activity = agents.prefix(12).map { Activity(agent: $0.id, title: $0.title, project: $0.project, stage: $0.stage, text: $0.last, at: $0.date) }
+        }
         if var p = pairing, p.macName != s.mac {
             p.macName = s.mac
             pairing = p
             Keychain.save(p)
         }
+        applyBadge()
+    }
+
+    private func applyBadge() {
+        guard !demo else { return }
+        UNUserNotificationCenter.current().setBadgeCount(needsCount)
     }
 
     static func order(_ a: Agent, _ b: Agent) -> Bool {
@@ -367,11 +331,25 @@ final class Link {
 
     private func hello() {
         outbox.removeAll { ["hello", "watch", "unwatch"].contains($0.body["op"] as? String ?? "") }
-        send(["op": "hello"]) { _ in }
-        if let w = watching { send(["op": "watch", "agent": w]) { _ in } }
+        var h: [String: Any] = ["op": "hello", "name": UIDevice.current.name, "notify": ["needs": Prefs.notifyNeeds, "done": Prefs.notifyDone]]
+        if let pushToken {
+            h["apns"] = pushToken
+            #if DEBUG
+            h["apnsEnv"] = "sandbox"
+            #else
+            h["apnsEnv"] = "production"
+            #endif
+        }
+        send(h) { [weak self] r in
+            if let s = r.decode(Snapshot.self) { self?.apply(s) }
+        }
+        if let w = watching { watchNow(w) }
         // Anything still unconfirmed from before goes again, with the same id.
         for item in outbox where !["hello", "watch"].contains(item.body["op"] as? String ?? "") { transmit(item.id, item.body) }
     }
+
+    /// Notification choices changed: tell the Mac.
+    func refreshPrefs() { if status == .online { hello() } }
 
     private func transmit(_ id: String, _ body: [String: Any]) {
         guard status == .online, let keys, let p = pairing, let task else { return }
@@ -384,57 +362,109 @@ final class Link {
         task.send(.string(String(decoding: e, as: UTF8.self))) { _ in }
     }
 
-    private func send(_ body: [String: Any], done: @escaping (Header) -> Void) {
+    private func send(_ body: [String: Any], done: @escaping (Reply) -> Void) {
         let id = UUID().uuidString
         outbox.append((id, body, done))
         transmit(id, body)
     }
 
     /// A command that reports back in a toast.
-    private func act(_ body: [String: Any], then: ((Header) -> Void)? = nil) {
+    func act(_ body: [String: Any], quiet: Bool = false, then: ((Reply) -> Void)? = nil) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if demo {
-            toast = Demo.act(body, link: self)
+            let r = Demo.act(body, link: self)
+            if !quiet || !r.ok { toast = r.note ?? r.error }
+            then?(r)
             return
         }
         if status != .online { toast = "Sends when your Mac is back." }
-        send(body) { [weak self] h in
-            self?.toast = h.ok == true ? (h.note ?? "Done.") : (h.error ?? "That didn't work.")
-            then?(h)
+        send(body) { [weak self] r in
+            if !quiet || !r.ok { self?.toast = r.ok ? (r.note ?? "Done.") : (r.error ?? "That didn't work.") }
+            then?(r)
         }
+    }
+
+    /// A question for the Mac; the answer comes back to `then`.
+    func ask(_ body: [String: Any], then: @escaping (Reply) -> Void) {
+        if demo { then(Demo.act(body, link: self)); return }
+        send(body, done: then)
     }
 
     // MARK: what you can do
 
     func watch(_ agent: String?) {
+        guard agent != watching else { return }
         watching = agent
         detail = nil
         if demo {
-            if let agent { detail = Demo.detail(agent, agents: agents) }
+            if let agent { detail = Demo.detail(agent, link: self) }
             return
         }
-        if let agent { send(["op": "watch", "agent": agent]) { _ in } } else { send(["op": "unwatch"]) { _ in } }
+        if let agent { watchNow(agent) } else { send(["op": "unwatch"]) { _ in } }
+    }
+
+    private func watchNow(_ agent: String) {
+        send(["op": "watch", "agent": agent]) { [weak self] r in
+            guard let self, self.watching == agent else { return }
+            if let d = r.decode(Detail.self) { self.detail = d } else if !r.ok { self.toast = r.error }
+        }
     }
 
     func reply(_ agent: String, _ text: String) { act(["op": "send", "agent": agent, "text": text]) }
+    func challenge(_ agent: String, focus: String = "") { act(["op": "challenge", "agent": agent, "text": focus]) }
+    func openPr(_ agent: String) { act(["op": "askPr", "agent": agent]) }
     func stop(_ agent: String) { act(["op": "stop", "agent": agent]) }
     func markDone(_ agent: String) { act(["op": "done", "agent": agent]) }
-    func answer(_ agent: String, _ p: Pending, allow: Bool, note: String = "") {
-        act(["op": "answer", "agent": agent, "step": p.step, "requestId": p.requestId, "decision": allow ? "allow" : "deny", "text": note])
+    func reopen(_ agent: String) { act(["op": "reopen", "agent": agent]) }
+    func discard(_ agent: String) { act(["op": "discard", "agent": agent]) }
+    func keep(_ agent: String, commit: Bool, message: String) { act(["op": "keep", "agent": agent, "mode": commit ? "commit" : "folder", "text": message]) }
+    func rename(_ agent: String, _ title: String) { act(["op": "rename", "agent": agent, "text": title]) }
+    func memo(_ agent: String, _ text: String) { act(["op": "memo", "agent": agent, "text": text]) }
+    func unqueue(_ agent: String, _ id: String) { act(["op": "unqueue", "agent": agent, "id": id]) }
+    func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }
+    func team(_ agent: String, _ action: String, parallel: Bool = false) { act(["op": "team", "agent": agent, "action": action, "parallel": parallel]) }
+    func pr(_ agent: String, _ action: String) { act(["op": "pr", "agent": agent, "action": action]) }
+    func updateProject(_ id: String, _ patch: [String: Any]) { act(["op": "project", "project": id, "patch": patch], quiet: true) }
+
+    func answer(_ agent: String, step: String, requestId: String, decision: String, answers: [String: String]? = nil, note: String = "") {
+        var b: [String: Any] = ["op": "answer", "agent": agent, "step": step, "requestId": requestId, "decision": decision, "text": note]
+        if let answers { b["answers"] = answers }
+        act(b)
     }
-    func start(project: String, text: String, opened: @escaping (String) -> Void) {
-        act(["op": "new", "project": project, "text": text]) { h in
-            if let a = h.started { opened(a) }
+
+    func start(project: String, text: String, team: Bool, opened: @escaping (String) -> Void) {
+        act(["op": "new", "project": project, "text": text, "team": team]) { r in
+            if let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }), let a = o["agent"] as? String { opened(a) }
         }
     }
 
+    func diff(_ agent: String, step: String?, then: @escaping (Result<String, LinkError>) -> Void) {
+        var b: [String: Any] = ["op": "diff", "agent": agent]
+        if let step { b["step"] = step }
+        ask(b) { r in
+            if r.ok, let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) { then(.success(o["diff"] as? String ?? "")) }
+            else { then(.failure(.text(r.error ?? "Couldn't load the changes."))) }
+        }
+    }
+
+    func models(then: @escaping ([ModelChoice]) -> Void) {
+        ask(["op": "models"]) { r in then(r.decode([ModelChoice].self) ?? []) }
+    }
+
     // Demo plumbing.
-    func demoSet(agents: [Agent], detail: Detail?) {
-        self.agents = agents.sorted(by: Self.order)
+    func demoSet(_ rows: [Agent], detail: Detail?) {
+        merge(rows, gone: [])
         if let detail { self.detail = detail }
     }
+    func demoProjects(_ p: [Project]) { projects = p }
 }
 
-enum LinkError: LocalizedError {
+enum Prefs {
+    static var notifyNeeds: Bool { UserDefaults.standard.object(forKey: "notifyNeeds") as? Bool ?? true }
+    static var notifyDone: Bool { UserDefaults.standard.object(forKey: "notifyDone") as? Bool ?? true }
+}
+
+enum LinkError: Error, LocalizedError {
     case text(String)
     var errorDescription: String? { if case let .text(s) = self { return s }; return nil }
 }

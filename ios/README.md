@@ -26,8 +26,9 @@ Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to
 | Relay room | The Mac proves it owns the room with a secret only it holds (room id = SHA-256 of the secret). A phone can't pose as the Mac. |
 | On the phone | The private key lives in the Keychain, this device only. It isn't in backups or iCloud Keychain. Face ID can be required to open the app and before every Allow. |
 | On the Mac | `~/.forkspace/remote.json`, mode 600. Settings → Phone lists paired phones; Remove cuts one off at once. |
-| What the phone sees | Titles, states, what Claude said, one line per tool (the command, or a file name), and the details of an approval. Never file contents or diffs. |
-| What the phone can do | Reply, start an agent, stop, allow or deny, mark done. No terminal, no file reads, no settings. |
+| What the phone sees | Agents and projects, what Claude said, each tool with its output, edits, sub-agents, the plan, team rounds, PR status, and diffs. Turn off **Show code on your phone** on the Mac (Settings → Phone) and output, edits and diffs stay on the Mac. Nothing is kept on the phone after the app closes. |
+| What the phone can do | What the desktop does with an agent: reply, start one (solo or team), stop, every approval answer, questions, challenge the work, commit or put in your folder, open a PR, fix a PR, team approve/stop/resume, rename, notes, queued messages, mark done, reopen, discard. Per project: how much it asks, model, effort, team default, PR auto fix, to-dos. The Mac runs these through the desktop's own handler, from a fixed list with fixed fields. No terminal, no file reads, no other settings. |
+| Notifications | The Mac seals the text with the phone's key. The relay asks Apple to deliver a generic alert plus the sealed blob, and the app's notification extension opens it on the phone. Apple and the relay see only that something happened. |
 
 ## When the phone and the desktop overlap
 
@@ -40,25 +41,27 @@ Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to
 
 ## Status
 
-### Done (Forkspace 0.123.0)
+### Done (Forkspace 0.124.0): the app, v2
 
-- [x] Relay (`relay/`): rooms, one Mac per room, up to 8 phones, rate limits, health check, Dockerfile, `fly.toml`.
-- [x] Mac side (`server/remote.ts`): keys, pairing, a reconnecting relay client, sealed messages, the command set, batched live updates (agent list, plus the open agent's page).
-- [x] Settings → Phone: relay address, on/off switch, pairing QR code (`client/qr.ts`, no new packages), paired phones with Remove.
-- [x] iPhone app: pairing by QR scan, pasted link or `forkspace://pair` link; agents grouped by state; the agent page (messages, tool lines, live progress, approval card, composer, Stop, Mark done); new agent; Face ID lock; Unpair; a demo mode with sample agents.
-- [x] Tested end to end on this Mac, with the relay, a test Forkspace and the app in the iOS simulator: pairing, live updates, an approval answered from the phone, a reply, a repeated command, tampered and expired messages, an unknown device. Each check passed.
+- [x] Bottom tabs: **Inbox** (needs you first, with Allow and Deny right in the list), **Agents** (search, project filter, live and history, swipe actions), **Projects** (agents, to-dos, settings), **Settings**.
+- [x] Sidebar (swipe in from the left or tap the sidebar button): your Mac, what's running now, projects, and a live activity feed.
+- [x] Agent page: Chat (markdown, code blocks, tool output, edits, sub-agents, thinking), Plan, Changes (diff viewer by file, by step), Team (brief, approve, rounds, findings), PR (checks, comments, Fix it). Approvals with Always, Run it myself and Skip; questions with options. Queued messages. The + menu: challenge, team next, commit, folder, open PR, mark done.
+- [x] New agent sheet with Solo or Team.
+- [x] In-app banners when an agent needs you or finishes, haptics, the app badge.
+- [x] Push notifications end to end (`ForkspaceNotify` extension, relay → APNs). They start working once the relay has an APNs key, below.
+- [x] Tested against a test Forkspace and a local relay: snapshot, detail, diff, to-do edits, refused fields, Show code off, replay and tamper checks.
 
-### Next: notifications (phase 2)
+### Turn on notifications
 
-The app only hears from the Mac while it's open. Notifications for "needs you" and "done" with the app closed need Apple's push service (APNs), and the APNs key has to live on a server. The relay is that server, and it can stay blind:
+1. developer.apple.com → Certificates, IDs & Profiles → Keys → **+** → name it, tick **Apple Push Notifications service (APNs)** → Continue → Register → **Download** the .p8 (once only). Note the Key ID.
+2. Give it to the relay:
 
-1. The phone sends its APNs device token to the Mac inside a sealed message.
-2. When an agent needs you or finishes, the Mac asks the relay for a push. The request holds the token and a sealed payload.
-3. The relay sends APNs a generic alert ("Forkspace") with `mutable-content` and the sealed payload.
-4. A Notification Service Extension on the phone opens the payload with the link key (shared with the app through an App Group Keychain) and rewrites the text: "Needs you · storefront: Allow npm install?" Tapping it opens `forkspace://agent?id=…`. That link already works.
-5. The relay rate-limits pushes per room.
+```sh
+cd relay
+fly secrets set APNS_KEY_ID=<key id> APNS_TEAM_ID=T42QZMX8D9 APNS_KEY="$(cat ~/Downloads/AuthKey_<key id>.p8)"
+```
 
-Needs: an APNs key (.p8) from your Apple Developer account, set on the relay as secrets.
+The relay logs `(push on)` when it starts with a key. Without one, pushes are dropped and everything else works.
 
 ### Next: App Store (phase 3)
 
@@ -101,6 +104,14 @@ xcrun simctl launch booted com.nikhils4.forkspace -open "<pairing link from Copy
 
 `-open` works only in Debug builds. It follows a `forkspace://` link without the system prompt, which helps in scripted tests.
 
+## Upload to TestFlight
+
+```sh
+ios/upload.sh <API key id> <issuer id>
+```
+
+It archives, signs for the App Store in the cloud with your API key, and uploads. Build numbers go up on their own.
+
 ## Protocol
 
 Phone to relay: `wss://<relay>/phone?room=<room>`. Mac to relay: `wss://<relay>/mac?s=<room secret>`.
@@ -109,12 +120,19 @@ An envelope is `{v: 1, dev, n, c}`: the device id, then base64url nonce and ciph
 
 | op (phone → Mac) | does |
 |---|---|
-| `hello` | answered with the Mac's name, projects and agents |
+| `hello` | answered with a snapshot: Mac name, `showCode`, projects, live agents, history. Carries the phone's name, APNs token and notification choices |
 | `watch` / `unwatch` | open or close an agent's page; the Mac then sends `detail` on every change |
-| `send` | reply to an agent (its latest step) |
-| `new` | start an agent in a project |
-| `stop`, `done` | stop it, or mark it done |
-| `answer` | allow or deny a pending request (`step`, `requestId`, `decision`) |
+| `send`, `challenge`, `askPr` | reply to an agent (its latest step), ask the adversary to break the work, ask it to open a PR |
+| `new` | start an agent in a project (`team` true or false) |
+| `stop`, `done`, `reopen`, `discard`, `rename`, `memo` | the agent's own controls |
+| `answer` | a pending request: `step`, `requestId`, `decision` (allow, always, deny, skip, self), `answers` for questions |
+| `keep` | commit (`mode: commit`, message in `text`) or put in your folder |
+| `unqueue`, `sendQueued` | queued messages |
+| `team` | `action`: approve (with `parallel`), stop, resume, on, off |
+| `pr` | `action`: refresh, fix |
+| `diff` | the whole task, or one `step`. Refused when Show code is off |
+| `project` | patch a project: permissionMode, model, effort, team, autoFix, todos, protectedBranches |
+| `models` | the models this Mac can use |
 | `bye` | this phone unpairs itself |
 
-The Mac answers every command with `ack` (`re`, `ok`, `note` or `error`) and pushes `agents` (changed and gone) and `detail` as things happen.
+The Mac answers every command with `ack` (`re`, `ok`, `note` or `error`, `data`) and pushes `agents` (changed and gone, plus `projects` when they change), `detail`, `alert` (needs you, done, failed) and `reload` as things happen. Pushes for a closed app go Mac → relay as `{t: 'push', tok, env, kind, d}`, where `d` is sealed for the phone.

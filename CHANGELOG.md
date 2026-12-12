@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.124.0
+
+- **A new iPhone app.** Bottom tabs for Inbox, Agents, Projects and Settings. The Inbox puts what needs you first, with Allow and Deny right in the list. Swipe in from the left for a sidebar with what's running and a live feed of what just happened
+- **Everything the desktop does with an agent, from your phone.** Plan, changes with a diff viewer, team mode (approve the brief, follow the rounds, see findings), pull requests (checks, comments, Fix it), challenge the work, commit, put in your folder, open a PR, queued messages, notes, rename, reopen, discard. Every approval answer, and questions with options
+- **Solo or team** when you start an agent from the phone
+- **Projects on the phone.** To-dos, how much agents ask, model, effort, team by default, PR auto fix
+- **Notifications.** When an agent needs you or finishes, sealed on your Mac and opened on your phone. Apple and the relay only see that something happened. They switch on once the relay has an Apple push key
+- **Show code on your phone** (Settings → Phone). On: command output, edits and diffs show on the phone, sealed end to end. Off: they stay on your Mac
+
 ## 0.123.0
 
 - **Forkspace for iPhone (coming to the App Store).** A native app to run your agents from your phone: see what each one is doing, reply, start new ones, stop them, and allow or deny what they ask. It's in the ios folder of the repo; build it with Xcode for now

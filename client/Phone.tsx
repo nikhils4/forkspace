@@ -18,6 +18,7 @@ interface PhoneStatus {
   devices: PhoneDevice[];
   pairing: { link: string; until: number } | null;
   awake: { supported: boolean; ready: boolean; active: boolean; want: boolean; note: string };
+  showCode: boolean;
 }
 
 const ago = (t?: number) => {
@@ -117,6 +118,15 @@ export function PhoneSection() {
           <Switch on={st.on} onChange={(on) => act({ action: on ? 'on' : 'off' })} />
         </div>
         {st.on && st.awake.supported && <StayAwake st={st} act={act} />}
+        {st.on && (
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Show code on your phone</b>
+              <span>Command output, edits and diffs. Sealed end to end either way. Off: the phone sees only what agents say.</span>
+            </div>
+            <Switch on={st.showCode} onChange={(on) => act({ action: on ? 'showCodeOn' : 'showCodeOff' })} />
+          </div>
+        )}
       </section>
 
       {st.on && (

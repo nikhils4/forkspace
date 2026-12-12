@@ -3,6 +3,7 @@
 // random room ids. Run it anywhere: `node relay.mjs` (PORT, default 8787).
 import crypto from 'node:crypto';
 import http from 'node:http';
+import http2 from 'node:http2';
 import { WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.PORT || 8787);
@@ -10,6 +11,86 @@ const MAX_PHONES = 8;
 const MAX_MSG = 2 * 1024 * 1024;
 /** Per connection: a burst of 200, then 40 a second. */
 const RATE = { burst: 200, perSec: 40 };
+
+// ---- notifications ----
+// When a phone's app is closed the Mac asks us to wake it. Apple gets a plain alert ("An agent needs
+// you") and a sealed blob that only the phone can open; the app's notification extension shows the
+// real text. Needs the APNs key as Fly secrets: APNS_KEY (the .p8 text), APNS_KEY_ID, APNS_TEAM_ID,
+// APNS_TOPIC (the app's bundle id). Without them pushes are dropped and everything else still works.
+const APNS = {
+  key: (process.env.APNS_KEY || '').replace(/\\n/g, '\n'),
+  keyId: process.env.APNS_KEY_ID || '',
+  team: process.env.APNS_TEAM_ID || '',
+  topic: process.env.APNS_TOPIC || 'com.nikhils4.forkspace',
+};
+const pushOn = !!(APNS.key && APNS.keyId && APNS.team);
+/** Per room: 120 pushes an hour. */
+const PUSH_PER_HOUR = 120;
+const GENERIC = { needs: 'An agent needs you', done: 'An agent finished', failed: 'An agent stopped with an error' };
+
+let jwt = { tok: '', at: 0 };
+function apnsJwt() {
+  if (jwt.tok && Date.now() - jwt.at < 40 * 60_000) return jwt.tok;
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const head = enc({ alg: 'ES256', kid: APNS.keyId });
+  const body = enc({ iss: APNS.team, iat: Math.floor(Date.now() / 1000) });
+  const sig = crypto.sign('sha256', Buffer.from(`${head}.${body}`), { key: APNS.key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  jwt = { tok: `${head}.${body}.${sig}`, at: Date.now() };
+  return jwt.tok;
+}
+
+const sessions = {};
+function apnsSession(env) {
+  const host = env === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
+  let s = sessions[env];
+  if (!s || s.closed || s.destroyed) {
+    s = sessions[env] = http2.connect(host);
+    s.on('error', () => s.destroy());
+    s.setTimeout(10 * 60_000, () => s.close());
+  }
+  return s;
+}
+
+function push(r, m) {
+  if (!pushOn) return;
+  if (typeof m.tok !== 'string' || !/^[0-9a-f]{32,200}$/i.test(m.tok)) return;
+  if (typeof m.d !== 'string' || m.d.length > 3000) return;
+  const now = Date.now();
+  r.pushes = (r.pushes ?? []).filter((t) => now - t < 3600_000);
+  if (r.pushes.length >= PUSH_PER_HOUR) return;
+  r.pushes.push(now);
+  const kind = GENERIC[m.kind] ? m.kind : 'done';
+  const payload = JSON.stringify({
+    aps: { alert: { title: 'Forkspace', body: GENERIC[kind] }, sound: 'default', 'mutable-content': 1, 'thread-id': typeof m.thread === 'string' ? m.thread.slice(0, 64) : 'forkspace', 'interruption-level': kind === 'needs' ? 'time-sensitive' : 'active' },
+    f: m.d,
+  });
+  try {
+    const req = apnsSession(m.env === 'sandbox' ? 'sandbox' : 'production').request({
+      ':method': 'POST',
+      ':path': `/3/device/${m.tok}`,
+      authorization: `bearer ${apnsJwt()}`,
+      'apns-topic': APNS.topic,
+      'apns-push-type': 'alert',
+      'apns-priority': '10',
+      'apns-expiration': String(Math.floor(now / 1000) + 3600),
+    });
+    let out = '';
+    req.setEncoding('utf8');
+    req.on('response', (h) => {
+      const status = h[':status'];
+      req.on('data', (c) => (out += c));
+      req.on('end', () => {
+        if (status !== 200) console.log(`push ${status} ${out.slice(0, 200)}`);
+        // A dead token: tell the Mac so it stops sending to it.
+        if (status === 410 || (status === 400 && out.includes('BadDeviceToken'))) send(r.mac, { t: 'pushGone', tok: m.tok });
+      });
+    });
+    req.on('error', () => {});
+    req.end(payload);
+  } catch (err) {
+    console.log(`push failed: ${err?.message ?? err}`);
+  }
+}
 
 const roomOf = (secret) => crypto.createHash('sha256').update(`forkspace-room:${secret}`).digest('base64url').slice(0, 32);
 
@@ -72,6 +153,7 @@ wss.on('connection', (ws, req) => {
       } catch {
         return;
       }
+      if (m?.t === 'push') return push(r, m);
       const ph = r.phones.get(m?.p);
       if (!ph) return;
       if (m.t === 'kick') return ph.close(4001, 'removed');
@@ -120,4 +202,4 @@ setInterval(() => {
   }
 }, 30_000).unref();
 
-server.listen(PORT, () => console.log(`Forkspace relay on :${PORT}`));
+server.listen(PORT, () => console.log(`Forkspace relay on :${PORT}${pushOn ? ' (push on)' : ''}`));

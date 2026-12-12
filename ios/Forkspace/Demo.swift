@@ -3,86 +3,155 @@ import Foundation
 /// Sample agents for trying the app without a Mac (and for App Review). Nothing leaves the phone.
 @MainActor
 enum Demo {
-    static let now = Date().timeIntervalSince1970 * 1000
+    private static var now: Double { Date().timeIntervalSince1970 * 1000 }
+    private static func ago(_ min: Double) -> Double { now - min * 60_000 }
 
-    static func make() -> (projects: [Project], agents: [Agent]) {
-        let projects = [Project(id: "web", name: "storefront"), Project(id: "api", name: "orders-api")]
-        let agents = [
-            Agent(id: "a1", project: "api", title: "Add rate limiting to the checkout endpoint", stage: "needs", at: now - 60_000, last: "I need to install a package for this."),
-            Agent(id: "a2", project: "web", title: "Fix the cart badge count on mobile", stage: "working", at: now - 120_000, last: "Reading the cart store to see where the count comes from."),
-            Agent(id: "a3", project: "web", title: "Write tests for the coupon form", stage: "ready", at: now - 3_600_000, last: "All 14 tests pass. The form now rejects expired codes."),
-            Agent(id: "a4", project: "api", title: "Upgrade the Postgres driver", stage: "failed", at: now - 7_200_000, last: "The migration test fails on the new driver."),
+    static let projects: [Project] = [
+        Project(id: "p1", name: "web-app", path: "~/code/web-app", git: true, permissionMode: "default", model: "", effort: "", team: false, autoFix: true, protectedBranches: nil,
+                todos: [
+                    Todo(id: "t1", text: "Dark mode for settings", status: "doing", priority: 2, at: ago(300)),
+                    Todo(id: "t2", text: "Speed up the search page", status: "todo", priority: 1, at: ago(600)),
+                    Todo(id: "t3", text: "Upgrade the test runner", status: "backlog", priority: nil, at: ago(900)),
+                ]),
+        Project(id: "p2", name: "api", path: "~/code/api", git: true, permissionMode: "acceptEdits", model: "", effort: "high", team: true, autoFix: false, protectedBranches: nil, todos: []),
+    ]
+
+    static func snapshot() -> Snapshot {
+        Snapshot(mac: "Demo Mac", showCode: true, projects: projects, agents: agents(), history: [
+            Agent(id: "h1", project: "p1", title: "Add a footer with links", stage: "done", at: ago(1440), last: "Committed in 3 files.", cost: 0.21, files: 3, add: 48, del: 4, kept: Kept(mode: "commit", commit: "a1b2c3d", files: 3)),
+        ])
+    }
+
+    static func agents() -> [Agent] {
+        [
+            Agent(id: "a1", tip: "s1b", project: "p1", title: "Fix the flaky login test", stage: "needs", at: ago(1), startedAt: ago(9), steps: 2, last: "Wants to use Bash: npm test -- login", cost: 0.12, files: 1, add: 6, del: 2, gitBranch: "fix-login",
+                  ask: Ask(step: "s1b", requestId: "r1", tool: "Bash", what: "npm test -- login", canAlways: true, question: false)),
+            Agent(id: "a2", project: "p2", title: "Rate limit the public endpoints", stage: "needs", at: ago(3), startedAt: ago(20), steps: 1, last: "Has a question for you", cost: 0.08,
+                  ask: Ask(step: "s2", requestId: "r2", tool: "AskUserQuestion", what: "", canAlways: false, question: true)),
+            Agent(id: "a3", project: "p2", title: "Move sessions to Redis", stage: "working", at: ago(0.5), startedAt: ago(30), steps: 3, last: "Running the checks from the brief", cost: 0.64, files: 7, add: 212, del: 90, gitBranch: "redis-sessions", team: "challenging"),
+            Agent(id: "a4", project: "p1", title: "Make the pricing page responsive", stage: "ready", at: ago(12), startedAt: ago(50), steps: 2, last: "Done. The cards stack under 640px and the table scrolls.", cost: 0.31, files: 2, add: 54, del: 18, gitBranch: "pricing-mobile",
+                  pr: PrSummary(number: 128, url: "https://github.com", state: "OPEN", draft: false, failing: 1, pending: 0, passing: 6, comments: 2, conflicts: false, changes: false)),
+            Agent(id: "a5", project: "p1", title: "Update the README badges", stage: "failed", at: ago(40), startedAt: ago(45), steps: 1, last: "The network was down. Try again.", cost: 0.02),
         ]
-        return (projects, agents)
     }
 
-    static func detail(_ id: String, agents: [Agent]) -> Detail? {
-        guard let a = agents.first(where: { $0.id == id }) else { return nil }
-        var items: [Item] = [Item(k: "you", text: a.title)]
-        switch a.id {
+    static func activity() -> [Activity] {
+        let d = Date()
+        return [
+            Activity(agent: "a1", title: "Fix the flaky login test", project: "p1", stage: "needs", text: "Needs your OK", at: d.addingTimeInterval(-60)),
+            Activity(agent: "a2", title: "Rate limit the public endpoints", project: "p2", stage: "needs", text: "Has a question", at: d.addingTimeInterval(-180)),
+            Activity(agent: "a4", title: "Make the pricing page responsive", project: "p1", stage: "ready", text: "Finished", at: d.addingTimeInterval(-720)),
+            Activity(agent: "a5", title: "Update the README badges", project: "p1", stage: "failed", text: "Stopped with an error", at: d.addingTimeInterval(-2400)),
+        ]
+    }
+
+    static func detail(_ id: String, link: Link) -> Detail? {
+        guard let a = link.agent(id) else { return nil }
+        switch id {
         case "a1":
-            items += [
-                Item(k: "said", text: "I'll add a limiter in front of `POST /checkout`. Let me look at how the routes are set up."),
-                Item(k: "tool", name: "Read", what: "src/routes/checkout.ts"),
-                Item(k: "tool", name: "Grep", what: "rateLimit"),
-                Item(k: "said", text: "There's no limiter yet. I'll use a small token bucket keyed by customer id. I need to install a package for this."),
-            ]
-            return Detail(agent: a, items: items, pending: Pending(step: "s1", requestId: "r1", tool: "Bash", what: "npm install rate-limiter-flexible", why: nil, risk: nil), queued: 0)
+            return Detail(agent: a, earlier: 0, steps: [
+                Step(id: "s1", prompt: "The login test fails about one run in five. Find out why and fix it.", status: "done", at: ago(9), ms: 84000, cost: 0.07, diff: DiffStat(files: 1, add: 6, del: 2), items: [
+                    Item(k: "tool", name: "Grep", what: "waitFor.*login"),
+                    Item(k: "tool", name: "Read", what: "tests/login.test.ts", out: "test('logs in', async () => {\n  await page.click('#login')\n  expect(await page.title()).toBe('Home')\n})"),
+                    Item(k: "said", text: "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\nI changed it to wait for the URL first:"),
+                    Item(k: "tool", name: "Edit", what: "tests/login.test.ts", edit: Edit(old: "  expect(await page.title()).toBe('Home')", new: "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
+                ]),
+                Step(id: "s1b", prompt: "Run it a few times to be sure.", status: "waiting", at: ago(1), items: [
+                    Item(k: "said", text: "I'll run the login tests now."),
+                ]),
+            ], pending: Pending(step: "s1b", requestId: "r1", tool: "Bash", what: "npm test -- login --repeat 5", does: "Runs the login tests five times.", risk: nil, canAlways: true), queued: [], plan: [
+                PlanItem(text: "Find why the login test flakes", status: "completed"),
+                PlanItem(text: "Wait for the redirect", status: "completed"),
+                PlanItem(text: "Run it five times", status: "in_progress"),
+            ], team: nil, prItems: [], canKeep: true)
         case "a2":
-            items += [
-                Item(k: "said", text: "Looking at why the badge shows the wrong number on small screens."),
-                Item(k: "tool", name: "Read", what: "src/cart/store.ts"),
-                Item(k: "tool", name: "Bash", what: "npm test -- cart", open: true),
-            ]
+            return Detail(agent: a, steps: [
+                Step(id: "s2", prompt: "Add rate limiting to the public endpoints.", status: "waiting", at: ago(20), items: [
+                    Item(k: "tool", name: "Glob", what: "src/routes/public/**"),
+                    Item(k: "said", text: "There are 6 public routes. Before I pick limits:"),
+                ]),
+            ], pending: Pending(step: "s2", requestId: "r2", tool: "AskUserQuestion", what: "", canAlways: false, questions: [
+                Question(question: "Where should the limits live?", header: "Storage", multi: false, options: [
+                    QOption(label: "In memory", description: "Simple. Resets on deploy."),
+                    QOption(label: "Redis", description: "Shared across servers."),
+                ]),
+                Question(question: "Which routes?", header: "Routes", multi: true, options: [
+                    QOption(label: "Login", description: nil), QOption(label: "Sign up", description: nil), QOption(label: "Search", description: nil),
+                ]),
+            ]), queued: [], plan: [], team: nil, prItems: [])
         case "a3":
-            items += [
-                Item(k: "tool", name: "Write", what: "src/coupon/form.test.tsx"),
-                Item(k: "tool", name: "Bash", what: "npm test -- coupon"),
-                Item(k: "said", text: "All 14 tests pass. The form now rejects expired codes and trims spaces before checking."),
-                Item(k: "changed", files: 2, add: 118, del: 6),
-            ]
+            return Detail(agent: a, steps: [
+                Step(id: "s3", prompt: "Move sessions from memory to Redis.", status: "done", at: ago(30), ms: 120000, cost: 0.2, role: "brief", items: [Item(k: "said", text: "Brief ready for you to approve.")]),
+                Step(id: "s3b", prompt: "", status: "done", at: ago(22), ms: 600000, cost: 0.4, diff: DiffStat(files: 7, add: 212, del: 90), role: "build", items: [
+                    Item(k: "tool", name: "Task", what: "Write the Redis store", sub: SubAgent(state: "completed", task: "Write src/session/redis.ts", tools: 14, report: "Wrote the store with TTL and a fallback for local runs.", ms: 210000)),
+                    Item(k: "said", text: "Built. Handing it to the adversary."),
+                ]),
+            ], pending: nil, queued: [Queued(id: "q1", text: "Also add a health check for Redis")], plan: [], team: Team(stage: "challenging", note: nil, maxRounds: 3, brief: Brief(goal: "Sessions survive a restart and work across two servers.", approach: ["Store sessions in Redis with a 7 day TTL", "Keep the memory store for tests"], checks: [BriefCheck(id: "c1", text: "Log in, restart, still logged in"), BriefCheck(id: "c2", text: "npm test passes")], outOfScope: ["Moving carts"], questions: [], parts: nil), rounds: [
+                Round(n: 1, verdict: "fix", summary: "One real issue.", busy: nil, error: nil, checks: [TeamCheckLine(cmd: "npm test", ok: true)], findings: [Finding(what: "Logout doesn't delete the Redis key, so the old cookie still works.", where: "src/session/redis.ts:41", severity: "high", sure: "certain", inScope: true)]),
+                Round(n: 2, verdict: nil, summary: nil, busy: "adversary", error: nil, checks: [TeamCheckLine(cmd: "npm test", ok: true)], findings: []),
+            ], evidence: [Evidence(id: "c2", status: "pass", proof: "84 passed")]), prItems: [])
+        case "a4":
+            return Detail(agent: a, steps: [
+                Step(id: "s4", prompt: "Make the pricing page work on phones.", status: "done", at: ago(50), ms: 300000, cost: 0.31, diff: DiffStat(files: 2, add: 54, del: 18), items: [
+                    Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
+                ]),
+            ], pending: nil, queued: [], plan: [], team: nil, prItems: [
+                PrItem(kind: "check", title: "e2e / pricing.spec.ts failed", body: "Expected 3 cards in a row, got 1.", path: nil, line: nil, who: nil, url: nil),
+                PrItem(kind: "comment", title: "Use the shared breakpoint", body: "We have $bp-sm for this.", path: "src/pricing.css", line: 12, who: "reviewer", url: nil),
+            ], canKeep: true)
         default:
-            items += [
-                Item(k: "tool", name: "Edit", what: "package.json"),
-                Item(k: "tool", name: "Bash", what: "npm run test:db", err: true),
-                Item(k: "said", text: "The migration test fails on the new driver: it returns dates as strings. Want me to convert them in the data layer, or pin the old driver?"),
-            ]
+            return Detail(agent: a, steps: [
+                Step(id: "s5", prompt: "Update the README badges.", status: "error", at: ago(45), error: "The network was down. Try again.", items: []),
+            ], pending: nil, queued: [], plan: [], team: nil, prItems: [])
         }
-        return Detail(agent: a, items: items, pending: nil, queued: 0)
     }
 
-    static func act(_ body: [String: Any], link: Link) -> String {
+    static func act(_ body: [String: Any], link: Link) -> Reply {
         let op = body["op"] as? String ?? ""
         let id = body["agent"] as? String ?? ""
-        var agents = link.agents
+        func done(_ note: String, data: Data? = nil) -> Reply { Reply(ok: true, note: note, error: nil, data: data) }
         func set(_ stage: String, last: String) {
-            if let i = agents.firstIndex(where: { $0.id == id }) {
-                let a = agents[i]
-                agents[i] = Agent(id: a.id, project: a.project, title: a.title, stage: stage, at: Date().timeIntervalSince1970 * 1000, last: last)
-            }
+            guard let a = link.agent(id) else { return }
+            let b = Agent(id: a.id, tip: a.tip, project: a.project, title: a.title, stage: stage, at: now, startedAt: a.startedAt, steps: a.steps, last: last, cost: a.cost, files: a.files, add: a.add, del: a.del, gitBranch: a.gitBranch, team: a.team, pr: a.pr, kept: a.kept, discarded: a.discarded, memo: a.memo, ask: nil)
+            var d = link.detail
+            if d?.agent.id == id, let old = d { d = Detail(agent: b, earlier: old.earlier, steps: old.steps, pending: nil, queued: old.queued, plan: old.plan, team: old.team, prItems: old.prItems, canKeep: old.canKeep) }
+            link.demoSet([b], detail: d)
         }
         switch op {
         case "answer":
-            let allow = body["decision"] as? String == "allow"
-            set("working", last: allow ? "Installing rate-limiter-flexible." : "Skipping the install, writing a small limiter by hand.")
-        case "send":
-            set("working", last: "Reading your message.")
-        case "stop":
-            set("ready", last: "Stopped.")
-        case "done":
-            agents.removeAll { $0.id == id }
+            set("working", last: "Carrying on…")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { set("ready", last: "All 5 runs passed.") }
+            return done(body["decision"] as? String == "deny" ? "Denied. (Demo)" : "Answered. (Demo)")
+        case "send", "challenge", "askPr":
+            set("working", last: op == "challenge" ? "The adversary is looking for problems" : "Working on it")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { set("ready", last: "Done. (Demo)") }
+            return done("Sent. (Demo)")
+        case "stop": set("ready", last: "Stopped."); return done("Stopped. (Demo)")
+        case "done": set("done", last: "Marked done."); return done("Marked done. (Demo)")
+        case "reopen": set("ready", last: "Reopened."); return done("Reopened. (Demo)")
+        case "discard": set("done", last: "Discarded."); return done("Discarded. (Demo)")
+        case "diff":
+            let diff = "diff --git a/tests/login.test.ts b/tests/login.test.ts\n--- a/tests/login.test.ts\n+++ b/tests/login.test.ts\n@@ -1,4 +1,5 @@\n test('logs in', async () => {\n   await page.click('#login')\n+  await page.waitForURL('/home')\n   expect(await page.title()).toBe('Home')\n })"
+            return done("", data: try? JSONSerialization.data(withJSONObject: ["diff": diff]))
+        case "models":
+            return done("", data: try? JSONEncoder().encode([ModelChoice(value: "opus", name: "Opus"), ModelChoice(value: "sonnet", name: "Sonnet"), ModelChoice(value: "haiku", name: "Haiku")]))
         case "new":
-            let text = body["text"] as? String ?? ""
-            agents.append(Agent(id: UUID().uuidString, project: body["project"] as? String ?? "web", title: text, stage: "working", at: Date().timeIntervalSince1970 * 1000, last: "Starting."))
+            let a = Agent(id: "n\(Int(now))", project: body["project"] as? String ?? "p1", title: String((body["text"] as? String ?? "").prefix(60)), stage: "working", at: now, startedAt: now, steps: 1, last: "Starting…", team: body["team"] as? Bool == true ? "understanding" : nil)
+            link.demoSet([a], detail: nil)
+            return done("Started. (Demo)", data: try? JSONSerialization.data(withJSONObject: ["agent": a.id]))
+        case "project":
+            if var p = link.projects.first(where: { $0.id == body["project"] as? String }), let patch = body["patch"] as? [String: Any] {
+                if let m = patch["permissionMode"] as? String { p.permissionMode = m }
+                if let t = patch["team"] as? Bool { p.team = t }
+                if let t = patch["autoFix"] as? Bool { p.autoFix = t }
+                if let m = patch["model"] as? String { p.model = m }
+                if let e = patch["effort"] as? String { p.effort = e }
+                if let raw = patch["todos"], let d = try? JSONSerialization.data(withJSONObject: raw), let t = try? JSONDecoder().decode([Todo].self, from: d) { p.todos = t }
+                link.demoProjects(link.projects.map { $0.id == p.id ? p : $0 })
+            }
+            return done("Saved.")
         default:
-            break
+            return done("Done. (Demo)")
         }
-        var d = id.isEmpty ? nil : detail(id, agents: agents)
-        if let base = d {
-            let sent = op == "send" ? (body["text"] as? String).map { [Item(k: "you", text: $0)] } ?? [] : []
-            d = Detail(agent: base.agent, items: base.items + sent, pending: nil, queued: 0)
-        }
-        link.demoSet(agents: agents, detail: d)
-        return "Demo: nothing was sent."
     }
 }

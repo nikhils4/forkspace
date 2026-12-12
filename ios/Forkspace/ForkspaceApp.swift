@@ -1,8 +1,10 @@
 import LocalAuthentication
 import SwiftUI
+import UserNotifications
 
 @main
 struct ForkspaceApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var link = Link()
     @Environment(\.scenePhase) private var phase
     @AppStorage("lock") private var lockOn = false
@@ -13,21 +15,26 @@ struct ForkspaceApp: App {
         WindowGroup {
             ZStack {
                 Group {
-                    if link.paired { AgentsView() } else { PairView(offer: $offer) }
+                    if link.paired { RootView() } else { PairView(offer: $offer) }
                 }
                 .environment(link)
                 if locked { LockView { unlock() } }
             }
-            .overlay(alignment: .top) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0 })) }
+            .overlay(alignment: .bottom) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0 })) }
             .onOpenURL(perform: open)
             .onAppear {
+                Push.link = link
                 #if DEBUG
                 // Tests: `simctl launch <device> com.nikhils4.forkspace -open <link>` follows a link without the system prompt.
-                if let i = CommandLine.arguments.firstIndex(of: "-open"), i + 1 < CommandLine.arguments.count, let u = URL(string: CommandLine.arguments[i + 1]) { open(u) }
+                let args = CommandLine.arguments
+                if let i = args.firstIndex(of: "-open"), i + 1 < args.count, let u = URL(string: args[i + 1]) { open(u) }
+                if args.contains("-demo") { link.startDemo() }
                 #endif
                 if lockOn { locked = true; unlock() }
                 if !locked { link.connect() }
+                if link.paired { Push.register() }
             }
+            .onChange(of: link.paired) { _, p in if p && !link.demo { Push.ask {} } }
             .onChange(of: phase) { _, p in
                 switch p {
                 case .active:
@@ -66,6 +73,54 @@ struct ForkspaceApp: App {
     }
 }
 
+/// Notifications: ask once, register with Apple, hand the token to the Mac.
+@MainActor
+enum Push {
+    static weak var link: Link?
+
+    static func ask(_ done: @escaping () -> Void) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+            Task { @MainActor in
+                if ok { UIApplication.shared.registerForRemoteNotifications() }
+                done()
+            }
+        }
+    }
+
+    static func register() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else { return }
+            Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        let hex = token.map { String(format: "%02x", $0) }.joined()
+        Task { @MainActor in Push.link?.pushToken = hex }
+    }
+
+    func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError _: Error) {}
+
+    /// With the app open, the in-app banner covers it.
+    func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions { [] }
+
+    /// Tapping a notification opens that agent.
+    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        var agent = info["agent"] as? String
+        if agent == nil, let blob = info["f"] as? String { agent = NoteOpener.open(blob)?.agent }
+        guard let agent else { return }
+        await MainActor.run { Push.link?.openAgent = agent }
+    }
+}
+
 struct LockView: View {
     let unlock: () -> Void
     var body: some View {
@@ -97,15 +152,18 @@ struct Toast: View {
             if let text {
                 Text(text)
                     .font(.subheadline.weight(.medium))
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
                     .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 96)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: text) {
                         try? await Task.sleep(for: .seconds(2.4))
                         withAnimation { self.text = nil }
                     }
+                    .allowsHitTesting(false)
             }
         }
         .animation(.spring(duration: 0.35), value: text)

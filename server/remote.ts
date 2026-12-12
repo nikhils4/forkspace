@@ -7,7 +7,7 @@ import { WebSocket } from 'ws';
 import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { answer, queueMessage, sayTo, startTurn, stop } from './runner.ts';
-import { getBoard, getTurn, HOME, save, state } from './store.ts';
+import { getBoard, getBranch, getTurn, HOME, state } from './store.ts';
 
 // The phone link. Forkspace never opens a port for it: it dials out to a relay, and the relay only
 // passes sealed messages between this Mac and the phones you paired. Each phone shares a key with
@@ -33,6 +33,11 @@ export interface PhoneDevice {
   name: string;
   addedAt: number;
   lastSeen?: number;
+  /** Where Apple delivers this phone's notifications (its APNs device token). */
+  apns?: string;
+  apnsEnv?: 'sandbox' | 'production';
+  /** Which notifications it wants when the app is closed. */
+  notify?: { needs: boolean; done: boolean };
 }
 
 interface Saved {
@@ -46,6 +51,8 @@ interface Saved {
   devices: PhoneDevice[];
   /** Keep the Mac awake (lid closed too) while the link is on and a phone is paired. */
   stayAwake?: boolean;
+  /** Send code (command output, edits, diffs) to the phone. Off: the phone sees only what the agents say. */
+  showCode?: boolean;
 }
 
 const b64 = (b: Buffer) => b.toString('base64url');
@@ -128,6 +135,7 @@ export function phoneStatus() {
     devices: cfg.devices.map(({ id, name, addedAt, lastSeen }) => ({ id, name, addedAt, lastSeen, online: [...peers.values()].some((p) => p.dev === id) })),
     pairing: pairing && pairing.until > Date.now() ? { link: pairLink(), until: pairing.until } : null,
     awake: { ...awakeStatus(), want: !!cfg.stayAwake },
+    showCode: cfg.showCode !== false,
   };
 }
 
@@ -152,8 +160,15 @@ const macName = () => {
 const wantAwake = () => cfg.on && !!cfg.stayAwake && cfg.devices.length > 0;
 setInterval(() => applyAwake(wantAwake()), 60_000).unref();
 
-export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove'; relay?: string; id?: string }) {
+export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff'; relay?: string; id?: string }) {
   switch (a.action) {
+    case 'showCodeOn':
+    case 'showCodeOff':
+      cfg.showCode = a.action === 'showCodeOn';
+      persist();
+      changed();
+      for (const [peer, p] of peers) if (p.keys) tell(peer, { op: 'reload' });
+      return phoneStatus();
     case 'awakeSetup':
       await setupAwake();
       cfg.stayAwake = true;
@@ -255,6 +270,10 @@ function connect() {
     if (m?.t === 'join' && typeof m.p === 'string') peers.set(m.p, {});
     else if (m?.t === 'leave') peers.delete(m.p), changed();
     else if (m?.t === 'msg' && typeof m.p === 'string' && typeof m.d === 'string') onPeer(m.p, m.d);
+    else if (m?.t === 'pushGone' && typeof m.tok === 'string') {
+      for (const d of cfg.devices) if (d.apns === m.tok) delete d.apns;
+      persist();
+    }
   });
   sock.on('close', () => {
     if (pinger) clearInterval(pinger);
@@ -342,7 +361,7 @@ function onPeer(peer: string, d: string) {
   run(peer, p, m).then(
     (out) => {
       const reply = { op: 'ack', re: m.id, ok: true, ...(out ?? {}) };
-      if (m.op !== 'hello' && m.op !== 'watch') remember(m.id, reply);
+      if (!['hello', 'watch', 'diff', 'models'].includes(m.op)) remember(m.id, reply);
       tell(peer, reply);
     },
     (err) => {
@@ -354,16 +373,19 @@ function onPeer(peer: string, d: string) {
 }
 
 // ---- what the phone sees ----
-// Titles, states, what Claude said and one line per tool. Never file contents or diffs.
+// The same things the desktop shows, shaped for a phone. With "Show code on your phone" off,
+// command output, file contents and diffs stay on the Mac.
 
-type Stage = 'needs' | 'working' | 'failed' | 'ready';
+type Stage = 'needs' | 'working' | 'failed' | 'ready' | 'done';
 
-const roots = () => state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId && !n.completed && !n.discarded);
-
-/** Every step under an agent's first step. */
-function stepsOf(root: TurnNode): TurnNode[] {
+const kidsIndex = () => {
   const kids = new Map<string, TurnNode[]>();
   for (const n of state.nodes) if (n.kind === 'turn' && n.parentId) (kids.get(n.parentId) ?? kids.set(n.parentId, []).get(n.parentId)!).push(n);
+  return kids;
+};
+
+/** Every step under an agent's first step. */
+function stepsOf(root: TurnNode, kids = kidsIndex()): TurnNode[] {
   const out: TurnNode[] = [];
   const walk = (n: TurnNode) => {
     out.push(n);
@@ -376,7 +398,8 @@ function stepsOf(root: TurnNode): TurnNode[] {
 /** The step a new message continues from: the one that ran last. */
 const tipOf = (steps: TurnNode[]) => steps.reduce((a, b) => (b.createdAt >= a.createdAt ? b : a));
 
-function stageOf(steps: TurnNode[]): Stage {
+function stageOf(root: TurnNode, steps: TurnNode[]): Stage {
+  if (root.completed || root.discarded) return 'done';
   if (steps.some((s) => s.status === 'waiting' || s.pending)) return 'needs';
   if (steps.some((s) => s.status === 'running')) return 'working';
   return tipOf(steps).status === 'error' ? 'failed' : 'ready';
@@ -386,6 +409,7 @@ const oneLine = (s: string, max: number) => {
   const t = s.replace(/\s+/g, ' ').trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
+const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n…` : s);
 
 /** Markdown marks out, for a one-line preview. */
 const plain = (s: string) =>
@@ -396,124 +420,281 @@ const plain = (s: string) =>
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s?)/gm, '');
 
-function agentRow(root: TurnNode) {
-  const steps = stepsOf(root);
+const home = os.homedir();
+const tilde = (p: string) => (p.startsWith(home) ? `~${p.slice(home.length)}` : p);
+
+function agentRow(root: TurnNode, kids = kidsIndex()) {
+  const steps = stepsOf(root, kids);
   const tip = tipOf(steps);
-  const last = [...tip.events].reverse().find((e) => e.t === 'text') as { text: string } | undefined;
+  const branch = getBranch(tip.branchId);
+  const asking = steps.find((s) => s.pending);
+  const ask = asking?.pending;
+  const said = [...tip.events].reverse().find((e) => e.t === 'text') as { text: string } | undefined;
+  const files = steps.reduce((n, s) => n + (s.diffStat?.files ?? 0), 0);
+  const pr = branch?.pr;
   return {
     id: root.id,
+    tip: tip.id,
     project: root.boardId,
-    title: oneLine(root.title || root.prompt, 90),
-    stage: stageOf(steps),
+    title: oneLine(root.title || root.prompt, 100),
+    stage: stageOf(root, steps),
     at: tip.finishedAt ?? tip.createdAt,
-    last: (() => {
-      const ask = steps.find((s) => s.pending)?.pending;
-      if (ask) return oneLine(`Wants to use ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}`, 160);
-      return oneLine(plain(last ? last.text : tip.prompt), 160);
-    })(),
+    startedAt: root.createdAt,
+    steps: steps.length,
+    last: ask
+      ? oneLine(ask.toolName === 'AskUserQuestion' ? 'Has a question for you' : `Wants to use ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}`, 160)
+      : oneLine(plain(said ? said.text : tip.prompt), 160),
+    cost: Math.round(steps.reduce((c, s) => c + (s.costUsd ?? 0), 0) * 100) / 100,
+    files: files || undefined,
+    add: steps.reduce((n, s) => n + (s.diffStat?.insertions ?? 0), 0) || undefined,
+    del: steps.reduce((n, s) => n + (s.diffStat?.deletions ?? 0), 0) || undefined,
+    gitBranch: branch?.gitBranch,
+    team: branch?.team ? branch.team.stage : branch?.teamNext ? 'next' : undefined,
+    pr: pr
+      ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, failing: pr.checks?.failing ?? 0, pending: pr.checks?.pending ?? 0, passing: pr.checks?.passing ?? 0, comments: pr.comments ?? 0, conflicts: !!pr.conflicts, changes: !!pr.changesRequested }
+      : undefined,
+    kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
+    discarded: root.discarded ? true : undefined,
+    memo: root.memo || undefined,
+    ask:
+      asking && ask
+        ? { step: asking.id, requestId: ask.requestId, tool: ask.toolName, what: oneLine(String(ask.input.command ?? ask.input.file_path ?? ask.input.url ?? ''), 300), canAlways: ask.canAlways, question: ask.toolName === 'AskUserQuestion' }
+        : undefined,
   };
 }
 
-const projects = () => state.boards.map((b: Board) => ({ id: b.id, name: b.name }));
+function projectRow(b: Board) {
+  return {
+    id: b.id,
+    name: b.name,
+    path: tilde(b.cwd),
+    git: !!b.repoRoot,
+    permissionMode: b.permissionMode,
+    model: b.model ?? '',
+    effort: b.effort ?? '',
+    team: !!b.team,
+    autoFix: !!b.autoFix,
+    protectedBranches: b.protectedBranches,
+    todos: (b.todos ?? []).map((t) => ({ id: t.id, text: t.text, status: t.status ?? (t.done ? 'done' : 'todo'), priority: t.priority ?? 0, at: t.at })),
+  };
+}
 
-function shortTool(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string) {
+function snapshot() {
+  const kids = kidsIndex();
+  const firsts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId);
+  const live = firsts.filter((r) => !r.completed && !r.discarded);
+  const old = firsts
+    .filter((r) => r.completed || r.discarded)
+    .sort((a, b) => (b.kept?.at ?? b.discarded ?? b.createdAt) - (a.kept?.at ?? a.discarded ?? a.createdAt))
+    .slice(0, 60);
+  return {
+    mac: macName(),
+    showCode: cfg.showCode !== false,
+    projects: state.boards.map(projectRow),
+    agents: live.map((r) => agentRow(r, kids)),
+    history: old.map((r) => agentRow(r, kids)),
+  };
+}
+
+function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boolean): Record<string, unknown> {
   const i = (e.input ?? {}) as Record<string, any>;
-  const rel = (p: unknown) => (typeof p === 'string' ? (p.startsWith(cwd) ? p.slice(cwd.length).replace(/^\//, '') : path.basename(p)) : '');
+  const rel = (p: unknown) => (typeof p === 'string' ? (p.startsWith(cwd) ? p.slice(cwd.length).replace(/^\//, '') : tilde(p)) : '');
   const what =
     e.name === 'Bash'
-      ? oneLine(String(i.command ?? ''), 200)
+      ? String(i.command ?? '')
       : ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(e.name)
         ? rel(i.file_path ?? i.notebook_path)
         : e.name === 'Grep' || e.name === 'Glob'
-          ? oneLine(String(i.pattern ?? ''), 120)
+          ? String(i.pattern ?? '')
           : e.name === 'Task' || e.name === 'Agent'
-            ? oneLine(String(i.description ?? ''), 120)
+            ? String(i.description ?? '')
             : e.name === 'WebFetch' || e.name === 'WebSearch'
-              ? oneLine(String(i.url ?? i.query ?? ''), 160)
-              : '';
-  return { k: 'tool', name: e.name, what, err: e.isError ? true : undefined, open: e.result === undefined ? true : undefined };
+              ? String(i.url ?? i.query ?? '')
+              : e.name === 'TodoWrite'
+                ? 'Updated the plan'
+                : '';
+  const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
+  if (full && typeof e.result === 'string' && e.name !== 'TodoWrite' && e.name !== 'Task' && e.name !== 'Agent') item.out = clip(e.result.length > 3000 ? `…${e.result.slice(-3000)}` : e.result, 3200);
+  if (full && e.name === 'Edit' && typeof i.old_string === 'string') item.edit = { old: clip(i.old_string, 1500), new: clip(String(i.new_string ?? ''), 1500) };
+  if (full && e.name === 'Write' && typeof i.content === 'string') item.edit = { old: '', new: clip(i.content, 2000) };
+  if (e.sub || e.subState) {
+    item.sub = {
+      state: e.subState ?? (e.result === undefined ? 'running' : 'completed'),
+      task: e.subTask ? oneLine(e.subTask, 200) : undefined,
+      now: e.subNow ? oneLine(e.subNow, 160) : undefined,
+      tools: e.subTools ?? e.sub?.filter((x) => x.t === 'tool').length ?? 0,
+      report: e.subReport || (e.result && e.subState !== 'running' ? e.result : undefined),
+      ms: e.subStart && e.subEnd ? e.subEnd - e.subStart : undefined,
+    };
+    if (typeof (item.sub as any).report === 'string') (item.sub as any).report = clip((item.sub as any).report, 4000);
+  }
+  return item;
 }
 
-/** Up to the last 120 things on an agent's current path, newest last. */
+function planOf(steps: TurnNode[]) {
+  for (const s of [...steps].reverse()) {
+    const t = [...s.events].reverse().find((e): e is Extract<TurnEvent, { t: 'tool' }> => e.t === 'tool' && e.name === 'TodoWrite');
+    const todos = (t?.input as any)?.todos;
+    if (Array.isArray(todos)) return todos.map((x: any) => ({ text: String(x.content ?? x.activeForm ?? ''), status: String(x.status ?? 'pending') }));
+  }
+  return [];
+}
+
+function teamOf(branchId: string) {
+  const t = getBranch(branchId)?.team;
+  if (!t) return null;
+  return {
+    stage: t.stage,
+    note: t.note,
+    maxRounds: t.maxRounds,
+    brief: t.brief
+      ? { goal: t.brief.goal, approach: t.brief.approach, checks: t.brief.checks.map((c) => ({ id: c.id, text: c.text })), outOfScope: t.brief.outOfScope, questions: t.brief.questions, parts: t.brief.parts?.map((p) => ({ id: p.id, title: p.title })) }
+      : null,
+    rounds: t.rounds.map((r) => ({
+      n: r.n,
+      verdict: r.verdict,
+      summary: r.summary,
+      busy: r.busy,
+      error: r.error,
+      checks: r.checks.map((c) => ({ cmd: c.cmd, ok: c.ok, skipped: c.skipped })),
+      findings: r.findings.map((f) => ({ what: f.what, where: f.where, severity: f.severity, sure: f.sure, inScope: f.inScope })),
+    })),
+    evidence: t.evidence?.map((e) => ({ id: e.id, status: e.status, proof: oneLine(e.proof, 300) })),
+  };
+}
+
+/** One agent's page: its path from the first step to the latest, newest last. */
 function detail(rootId: string) {
   const root = getTurn(rootId);
   if (!root || root.parentId) return null;
-  const steps = stepsOf(root);
+  const kids = kidsIndex();
+  const steps = stepsOf(root, kids);
   const tip = tipOf(steps);
+  const full = cfg.showCode !== false;
   const pathNodes: TurnNode[] = [];
   for (let n: TurnNode | undefined = tip; n; n = n.parentId ? getTurn(n.parentId) : undefined) pathNodes.unshift(n);
-  const cwd = getBoard(root.boardId)?.cwd ?? '';
-  const items: Record<string, unknown>[] = [];
-  for (const s of pathNodes) {
-    items.push({ k: 'you', text: oneLine(s.prompt, 4000), step: s.id });
+  const cwd = getBranch(tip.branchId)?.cwd ?? getBoard(root.boardId)?.cwd ?? '';
+  const shown = pathNodes.slice(-10);
+  const out = shown.map((s) => {
+    const items: Record<string, unknown>[] = [];
     for (const e of s.events) {
       if (e.t === 'text') {
         const prev = items[items.length - 1];
         if (prev?.k === 'said') prev.text = `${prev.text}${e.text}`;
         else items.push({ k: 'said', text: e.text });
-      } else if (e.t === 'you') items.push({ k: 'you', text: oneLine(e.text, 4000) });
-      else if (e.t === 'tool') items.push(shortTool(e, cwd));
+      } else if (e.t === 'you') items.push({ k: 'you', text: clip(e.text, 4000) });
+      else if (e.t === 'thinking' && e.text.trim()) items.push({ k: 'think', text: clip(e.text, 1500) });
+      else if (e.t === 'tool') items.push(toolItem(e, cwd, full));
     }
-    if (s.status === 'error' && s.error) items.push({ k: 'error', text: oneLine(s.error, 600) });
-    if (s.diffStat?.files) items.push({ k: 'changed', files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions });
-  }
-  for (const it of items) if (typeof it.text === 'string' && it.text.length > 6000) it.text = `${it.text.slice(0, 6000)}…`;
+    for (const it of items) if (it.k === 'said' && typeof it.text === 'string') it.text = clip(it.text, 12000);
+    return {
+      id: s.id,
+      prompt: clip(s.prompt, 6000),
+      status: s.status,
+      at: s.createdAt,
+      ms: s.durationMs,
+      cost: s.costUsd,
+      error: s.error ? oneLine(s.error, 600) : undefined,
+      diff: s.diffStat?.files ? { files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions } : undefined,
+      role: s.teamRole,
+      items: items.slice(-150),
+    };
+  });
   const waiting = steps.find((s) => s.pending);
   const p = waiting?.pending;
+  const qs = p?.toolName === 'AskUserQuestion' && Array.isArray((p.input as any).questions) ? ((p.input as any).questions as any[]) : null;
+  const branch = getBranch(tip.branchId);
   return {
-    agent: agentRow(root),
-    items: items.slice(-120),
+    agent: agentRow(root, kids),
+    earlier: pathNodes.length - shown.length,
+    steps: out,
     pending: p
       ? {
           step: waiting!.id,
           requestId: p.requestId,
           tool: p.toolName,
-          what: oneLine(String(p.input.command ?? p.input.file_path ?? p.input.url ?? JSON.stringify(p.input)), 600),
+          what: clip(String(p.input.command ?? p.input.file_path ?? p.input.url ?? (qs ? '' : JSON.stringify(p.input, null, 1))), 2000),
           why: p.safety,
+          does: p.explain?.does,
           risk: p.explain?.risk,
+          canAlways: p.canAlways,
+          questions: qs?.map((q) => ({ question: String(q.question ?? ''), header: q.header, multi: !!q.multiSelect, options: (q.options ?? []).map((o: any) => ({ label: String(o.label ?? ''), description: o.description })) })),
         }
       : null,
-    queued: tip.queued?.length ?? 0,
+    queued: (tip.queued ?? []).map((q) => ({ id: q.id, text: oneLine(q.prompt, 300) })),
+    plan: planOf(pathNodes),
+    team: teamOf(tip.branchId),
+    prItems: (branch?.pr?.items ?? []).slice(0, 40).map((i) => ({ kind: i.kind, title: oneLine(i.title, 200), body: i.body ? clip(i.body, 1500) : undefined, path: i.path, line: i.line, who: i.who, url: i.url })),
+    canKeep: !!getBoard(root.boardId)?.repoRoot && !!root.baseCommit,
   };
 }
 
 // ---- what the phone can ask for ----
+// Desktop actions run through the same handler as the desktop (set by index.ts), but only these,
+// and only with the fields listed. No terminal, no files, no settings beyond the project's own.
 
-async function run(peer: string, p: Peer, m: any): Promise<Record<string, unknown> | void> {
+let desk: ((msg: any) => Promise<unknown>) | null = null;
+export const setPhoneHandler = (fn: (msg: any) => Promise<unknown>) => (desk = fn);
+
+const BOARD_PATCH = new Set(['permissionMode', 'model', 'effort', 'team', 'autoFix', 'todos', 'protectedBranches']);
+
+const CHALLENGE =
+  "Review this work: have the adversary sub-agent try to break what changed in this thread and what you say works. Tell me what it finds, worst first, and what you would change. Don't change code yet.";
+const PR_PROMPT =
+  'Open a pull request for this work: make a new git branch, commit the changes with a clear message, push it, and open a PR with gh. Give it a short title and a description of what changed and why.';
+
+async function sendTo(root: TurnNode, text: string, team?: boolean): Promise<string> {
+  // Always the agent's latest step, whatever the phone last saw: a stale screen can't fork by accident.
+  const tip = tipOf(stepsOf(root));
+  if (tip.status === 'running' || tip.status === 'waiting') {
+    if (sayTo(tip, text, [])) return 'Sent. It reads it now.';
+    queueMessage(tip, text, { x: tip.position.x, y: tip.position.y + 300 });
+    return 'It is busy. Your message runs next.';
+  }
+  await startTurn(tip.boardId, tip.id, text, { x: tip.position.x, y: tip.position.y + 300 }, [], false, undefined, team);
+  return 'Sent.';
+}
+
+type Out = { note?: string; data?: unknown } | void;
+
+async function run(peer: string, p: Peer, m: any): Promise<Out> {
   const text = typeof m.text === 'string' ? m.text.trim().slice(0, 20_000) : '';
   const root = typeof m.agent === 'string' ? getTurn(m.agent) : undefined;
   const needRoot = () => {
     if (!root || root.parentId) throw new Error('That agent is gone from your Mac.');
     return root;
   };
+  const dev = cfg.devices.find((d) => d.id === p.dev);
   switch (m.op) {
     case 'hello':
-      return { mac: macName(), projects: projects(), agents: roots().map(agentRow) };
+      if (dev) {
+        if (typeof m.apns === 'string' && /^[0-9a-f]{32,200}$/i.test(m.apns)) dev.apns = m.apns;
+        if (m.apnsEnv === 'sandbox' || m.apnsEnv === 'production') dev.apnsEnv = m.apnsEnv;
+        if (m.notify && typeof m.notify === 'object') dev.notify = { needs: m.notify.needs !== false, done: m.notify.done !== false };
+        if (typeof m.name === 'string' && m.name.trim()) dev.name = m.name.trim().slice(0, 60);
+        persist();
+      }
+      return { data: snapshot() };
     case 'watch':
       p.watching = needRoot().id;
-      return { ...detail(p.watching) };
+      return { data: detail(p.watching) };
     case 'unwatch':
       p.watching = undefined;
       return;
-    case 'send': {
+    case 'send':
       if (!text) throw new Error('Type a message first.');
-      // Always the agent's latest step, whatever the phone last saw: a stale screen can't fork by accident.
-      const tip = tipOf(stepsOf(needRoot()));
-      if (tip.status === 'running' || tip.status === 'waiting') {
-        if (sayTo(tip, text, [])) return { note: 'Sent. It reads it now.' };
-        queueMessage(tip, text, { x: tip.position.x, y: tip.position.y + 300 });
-        return { note: 'It is busy. Your message runs next.' };
-      }
-      await startTurn(tip.boardId, tip.id, text, { x: tip.position.x, y: tip.position.y + 300 });
-      return { note: 'Sent.' };
-    }
+      return { note: await sendTo(needRoot(), text) };
+    case 'challenge':
+      return { note: await sendTo(needRoot(), text ? `${CHALLENGE}\nFocus on: ${text}` : CHALLENGE) };
+    case 'askPr':
+      return { note: await sendTo(needRoot(), PR_PROMPT) };
     case 'new': {
       if (!text) throw new Error('Say what to do first.');
       const board = getBoard(String(m.project));
       if (!board) throw new Error('That project is gone from your Mac.');
       const low = state.nodes.filter((n) => n.boardId === board.id).reduce((y, n) => Math.max(y, n.position.y), 0);
-      const node = await startTurn(board.id, null, text, { x: 0, y: low + 400 });
-      return { agent: node.id, note: 'Started.' };
+      const node = await startTurn(board.id, null, text, { x: 0, y: low + 400 }, [], false, undefined, typeof m.team === 'boolean' ? m.team : undefined);
+      return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: node.id } };
     }
     case 'stop': {
       const steps = stepsOf(needRoot()).filter((s) => s.status === 'running' || s.status === 'waiting');
@@ -524,17 +705,75 @@ async function run(peer: string, p: Peer, m: any): Promise<Record<string, unknow
     case 'answer': {
       const step = getTurn(String(m.step));
       if (!step || step.pending?.requestId !== m.requestId) return { note: 'Already answered on your Mac.' };
-      if (m.decision !== 'allow' && m.decision !== 'deny') throw new Error('Allow or deny only.');
-      answer(step.id, m.requestId, m.decision, undefined, m.decision === 'deny' && text ? text : undefined);
-      return { note: m.decision === 'allow' ? 'Allowed.' : 'Denied.' };
+      const decision = ['allow', 'always', 'deny', 'skip', 'self'].includes(m.decision) ? m.decision : null;
+      if (!decision) throw new Error('Unknown answer.');
+      const answers = m.answers && typeof m.answers === 'object' ? Object.fromEntries(Object.entries(m.answers).map(([k, v]) => [String(k), String(v)])) : undefined;
+      answer(step.id, m.requestId, decision, answers, decision === 'deny' && text ? text : undefined);
+      return { note: decision === 'allow' || decision === 'always' ? (answers ? 'Answered.' : 'Allowed.') : decision === 'self' ? 'Skipped. Run it yourself later.' : 'Denied.' };
     }
-    case 'done': {
+    case 'done':
+    case 'reopen':
+    case 'discard': {
       const r = needRoot();
-      r.completed = true;
-      save();
-      emitOut({ type: 'node', node: r });
-      return { note: 'Marked done.' };
+      if (m.op === 'discard') await desk?.({ type: 'setDiscarded', nodeId: r.id, discarded: true });
+      else await desk?.({ type: 'setCompleted', nodeId: r.id, completed: m.op === 'done' });
+      return { note: m.op === 'done' ? 'Marked done.' : m.op === 'reopen' ? 'Reopened.' : 'Discarded.' };
     }
+    case 'keep': {
+      const r = needRoot();
+      const tip = tipOf(stepsOf(r));
+      if (m.mode !== 'commit' && m.mode !== 'folder') throw new Error('Commit or folder only.');
+      const kept = (await desk?.({ type: 'keep', nodeId: tip.id, mode: m.mode, message: text || undefined })) as any;
+      return { note: m.mode === 'commit' ? `Committed${kept?.commit ? ` ${kept.commit}` : ''}.` : 'Put in your folder.' };
+    }
+    case 'rename':
+      if (!text) throw new Error('Type a name.');
+      await desk?.({ type: 'setTitle', nodeId: needRoot().id, title: text.slice(0, 120) });
+      return { note: 'Renamed.' };
+    case 'memo':
+      await desk?.({ type: 'setTaskMemo', nodeId: needRoot().id, memo: text });
+      return { note: 'Note saved.' };
+    case 'unqueue':
+    case 'sendQueued': {
+      const tip = tipOf(stepsOf(needRoot()));
+      await desk?.(m.op === 'unqueue' ? { type: 'unqueue', nodeId: tip.id, id: String(m.id) } : { type: 'sendQueued', nodeId: tip.id });
+      return { note: m.op === 'unqueue' ? 'Removed.' : 'Sending now.' };
+    }
+    case 'team': {
+      const tip = tipOf(stepsOf(needRoot()));
+      if (m.action === 'on' || m.action === 'off') {
+        await desk?.({ type: 'teamTab', branchId: tip.branchId, on: m.action === 'on' });
+        return { note: m.action === 'on' ? 'Team mode on for the next message.' : 'Team mode off.' };
+      }
+      if (!['approve', 'stop', 'resume'].includes(m.action)) throw new Error('Unknown team action.');
+      await desk?.({ type: 'team', branchId: tip.branchId, action: m.action, parallel: m.parallel === true });
+      return { note: m.action === 'approve' ? 'Brief approved. Building.' : m.action === 'stop' ? 'Team stopped.' : 'Team carries on.' };
+    }
+    case 'pr': {
+      const tip = tipOf(stepsOf(needRoot()));
+      if (m.action === 'refresh') await desk?.({ type: 'refreshPr', branchId: tip.branchId });
+      else if (m.action === 'fix') await desk?.({ type: 'prFix', branchId: tip.branchId });
+      else throw new Error('Unknown PR action.');
+      return { note: m.action === 'fix' ? 'Fixing the PR.' : 'Checking the PR.' };
+    }
+    case 'diff': {
+      if (cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      const tip = tipOf(stepsOf(needRoot()));
+      const step = typeof m.step === 'string' ? getTurn(m.step) : tip;
+      if (!step || step.boardId !== tip.boardId) throw new Error('Step not found.');
+      const d = String((await desk?.({ type: 'diff', nodeId: step.id, whole: !m.step })) ?? '');
+      return { data: { diff: d.length > 400_000 ? `${d.slice(0, 400_000)}\n… (cut: open it on your Mac for the rest)` : d } };
+    }
+    case 'project': {
+      const board = getBoard(String(m.project));
+      if (!board) throw new Error('That project is gone from your Mac.');
+      const patch = Object.fromEntries(Object.entries(m.patch ?? {}).filter(([k]) => BOARD_PATCH.has(k)));
+      if (!Object.keys(patch).length) throw new Error('Nothing to change.');
+      await desk?.({ type: 'updateBoard', id: board.id, patch });
+      return { note: 'Saved.' };
+    }
+    case 'models':
+      return { data: await desk?.({ type: 'listModels' }) };
     case 'bye': {
       cfg.devices = cfg.devices.filter((d) => d.id !== p.dev);
       persist();
@@ -551,37 +790,97 @@ async function run(peer: string, p: Peer, m: any): Promise<Record<string, unknow
 let emitOut: (m: ServerMsg) => void = () => {};
 const pendingRows = new Set<string>();
 const pendingGone = new Set<string>();
+let projectsChanged = false;
 let flushTimer: NodeJS.Timeout | null = null;
+
+const anyPhone = () => [...peers.values()].some((p) => p.keys);
 
 /** Called with everything the server broadcasts; phones get the parts that matter to them, batched. */
 export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
   emitOut = broadcast;
-  if (!relayUp || ![...peers.values()].some((p) => p.keys)) return;
+  if (!relayUp || !anyPhone()) return;
   if (msg.type === 'node' && msg.node.kind === 'turn') {
     let r: TurnNode | undefined = msg.node;
     while (r?.parentId) r = getTurn(r.parentId);
-    if (r) (r.completed || r.discarded ? pendingGone : pendingRows).add(r.id);
+    if (r) pendingRows.add(r.id);
+  } else if (msg.type === 'branch') {
+    const head = msg.branch.headNodeId ? getTurn(msg.branch.headNodeId) : undefined;
+    let r: TurnNode | undefined = head;
+    while (r?.parentId) r = getTurn(r.parentId);
+    if (r) pendingRows.add(r.id);
+    else for (const n of state.nodes) if (n.kind === 'turn' && n.branchId === msg.branch.id) {
+      let x: TurnNode | undefined = n;
+      while (x?.parentId) x = getTurn(x.parentId);
+      if (x) pendingRows.add(x.id);
+      break;
+    }
   } else if (msg.type === 'nodesDeleted') for (const id of msg.ids) pendingGone.add(id);
-  else if (msg.type === 'board' || msg.type === 'boardDeleted') pendingRows.add('*projects');
+  else if (msg.type === 'board' || msg.type === 'boardDeleted') projectsChanged = true;
   else return;
-  if (!flushTimer) flushTimer = setTimeout(flush, 350);
+  if (!flushTimer) flushTimer = setTimeout(flush, 300);
 }
 
 function flush() {
   flushTimer = null;
-  const agents = [...pendingRows]
+  const kids = kidsIndex();
+  const rows = [...pendingRows]
     .map((id) => getTurn(id))
-    .filter((r): r is TurnNode => !!r && !r.parentId && !r.completed && !r.discarded)
-    .map(agentRow);
-  const gone = [...pendingGone].filter((id) => !pendingRows.has(id) || !getTurn(id));
-  const withProjects = pendingRows.has('*projects');
+    .filter((r): r is TurnNode => !!r && !r.parentId)
+    .map((r) => agentRow(r, kids));
+  const gone = [...pendingGone].filter((id) => !getTurn(id));
+  const projects = projectsChanged ? state.boards.map(projectRow) : undefined;
   for (const [peer, p] of peers) {
     if (!p.keys) continue;
-    tell(peer, { op: 'agents', agents, gone, ...(withProjects ? { projects: projects() } : {}) });
-    if (p.watching && pendingRows.has(p.watching)) tell(peer, { op: 'detail', ...detail(p.watching) });
+    tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}) });
+    if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) tell(peer, { op: 'detail', data: detail(p.watching) });
   }
   pendingRows.clear();
   pendingGone.clear();
+  projectsChanged = false;
+}
+
+// ---- notifications ----
+// A phone with the app open hears it straight away. A closed app gets a push: the relay hands Apple
+// a plain "Forkspace" alert plus a sealed blob, and the app's notification extension opens the blob
+// on the phone to show the real text. Apple and the relay never see what it says.
+
+const lastPush = new Map<string, number>();
+
+export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
+  if (!cfg.on) return;
+  let root: TurnNode = node;
+  for (let up = root.parentId ? getTurn(root.parentId) : undefined; up; up = up.parentId ? getTurn(up.parentId) : undefined) root = up;
+  const board = getBoard(node.boardId);
+  const state_ = kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done';
+  const title = `${state_ === 'needs' ? 'Needs you' : state_ === 'failed' ? 'Failed' : 'Done'} · ${board?.name ?? 'Forkspace'}`;
+  const ask = node.pending;
+  const said = [...node.events].reverse().find((e) => e.t === 'text') as { text: string } | undefined;
+  const body = oneLine(
+    state_ === 'needs'
+      ? ask?.toolName === 'AskUserQuestion'
+        ? `${root.title || root.prompt}: has a question`
+        : `${ask ? `Allow ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : root.title || root.prompt}`
+      : `${root.title || root.prompt}${said ? ` · ${plain(said.text)}` : ''}`,
+    220,
+  );
+  const online = new Set<string>();
+  for (const [peer, p] of peers) {
+    if (!p.keys || !p.dev) continue;
+    online.add(p.dev);
+    tell(peer, { op: 'alert', kind: state_, title, body, agent: root.id });
+  }
+  for (const dev of cfg.devices) {
+    if (online.has(dev.id) || !dev.apns) continue;
+    if (state_ === 'needs' ? dev.notify?.needs === false : dev.notify?.done === false) continue;
+    // One push per agent per state every 20 s at most.
+    const key = `${dev.id}:${root.id}:${state_}`;
+    if (Date.now() - (lastPush.get(key) ?? 0) < 20_000) continue;
+    lastPush.set(key, Date.now());
+    const keys = linkKeys(dev.pk);
+    const sealed = seal(keys.out, { title, body, agent: root.id, kind: state_, at: Date.now() });
+    if (ws?.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: state_, d: `${sealed.n}.${sealed.c}`, thread: root.id }));
+  }
 }
 
 export function startPhoneLink(broadcast: (m: ServerMsg) => void) {

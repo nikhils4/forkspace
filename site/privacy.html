@@ -35,14 +35,15 @@
   <h2>What the iPhone app does</h2>
   <ul>
     <li>It talks only to the Mac you paired it with. Messages pass through a relay, sealed end to end with a key made when you paired. The relay can't read them or change them, and it keeps nothing.</li>
-    <li>It shows what your Mac sends: agent titles, what Claude said, and one line per command. Your code and its changes stay on your Mac.</li>
+    <li>It shows what your Mac sends: agents, what Claude said, the commands it ran, and, unless you turn it off, their output and the changes to your code. Turn off Show code on your phone in Forkspace on the Mac (Settings, Phone) and code stays on the Mac. Nothing is stored on the phone after you close the app.</li>
+    <li>Notifications are sealed on your Mac and opened on the phone. Apple and the relay only see that something happened ("An agent needs you"), never what.</li>
     <li>The pairing key is kept in the phone's Keychain, on that phone only. It's not in backups or iCloud.</li>
     <li>The camera is used only to scan the pairing code. Face ID, if you turn it on, is checked by iOS; the app never sees it.</li>
     <li>No accounts, no analytics, no ads, no tracking.</li>
   </ul>
 
   <h2>What the relay sees</h2>
-  <p>A random room id, the time a message passed, and encrypted bytes. Like any internet service, its host sees IP addresses to deliver messages. It doesn't store messages or logs of their content. You can run your own relay from the <a href="https://github.com/nikhils4/forkspace/tree/master/relay">relay folder</a> in the repo.</p>
+  <p>A random room id, the time a message passed, and encrypted bytes. For notifications, the phone's push token and whether an agent needs you or finished. Like any internet service, its host sees IP addresses to deliver messages. It doesn't store messages or logs of their content. You can run your own relay from the <a href="https://github.com/nikhils4/forkspace/tree/master/relay">relay folder</a> in the repo.</p>
 
   <h2>Your agents</h2>
   <p>Agents run on your Mac with your own Claude login or API key. What they send to Anthropic is covered by your agreement with Anthropic, not by Forkspace.</p>

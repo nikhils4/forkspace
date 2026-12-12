@@ -1,56 +1,89 @@
 import SwiftUI
+import UserNotifications
 
 struct SettingsView: View {
     @Environment(Link.self) private var link
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("lock") private var lockOn = false
+    @AppStorage("notifyNeeds") private var notifyNeeds = true
+    @AppStorage("notifyDone") private var notifyDone = true
     @State private var confirmUnpair = false
+    @State private var notifyStatus: UNAuthorizationStatus = .notDetermined
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Mac") {
-                    LabeledContent("Name", value: link.demo ? "Demo" : link.pairing?.macName ?? "")
-                    LabeledContent("Status", value: statusText)
-                    if let r = link.pairing?.relay, let host = URL(string: r)?.host() {
-                        LabeledContent("Relay", value: host)
+        Form {
+            Section("Mac") {
+                LabeledContent("Name", value: link.demo ? "Demo" : link.macName)
+                LabeledContent("Status") {
+                    HStack(spacing: 6) {
+                        Circle().fill(link.status == .online ? .green : link.status == .connecting ? .yellow : .gray).frame(width: 8, height: 8)
+                        Text(statusText)
                     }
                 }
-                Section {
-                    Toggle("Require Face ID", isOn: $lockOn)
-                } footer: {
-                    Text("Asks when you open the app and before you allow anything on your Mac.")
+                if let r = link.pairing?.relay, let host = URL(string: r)?.host() {
+                    LabeledContent("Relay", value: host)
                 }
-                Section {
-                    DisclosureGroup("How this is kept private") {
-                        Text("""
-                        Your Mac runs every agent and keeps every file. This phone only sends what you ask for and shows what your Mac reports: titles, what Claude said, and one line per command. Never file contents or diffs.
-
-                        The phone and the Mac share a key made when you paired. Every message is sealed with it, so the relay that passes them along can't read or change them. The key never leaves this phone, not even in backups.
-
-                        Remove this phone on your Mac (Settings, Phone) and it can't reach your Mac again.
-                        """)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                Section {
-                    Button(link.demo ? "Leave the demo" : "Unpair this phone", role: .destructive) {
-                        if link.demo { link.unpair(); dismiss() } else { confirmUnpair = true }
-                    }
-                }
+                LabeledContent("Code on this phone", value: link.showCode ? "Shown" : "Stays on the Mac")
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .confirmationDialog("Unpair from \(link.pairing?.macName ?? "this Mac")?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-                Button("Unpair", role: .destructive) {
-                    link.unpair()
-                    dismiss()
+
+            Section {
+                if notifyStatus == .denied {
+                    Button("Turn on notifications in Settings") {
+                        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+                    }
+                } else if notifyStatus == .notDetermined {
+                    Button("Turn on notifications") { Push.ask { refresh() } }
                 }
-            } message: {
-                Text("Your agents keep running on the Mac. Pair again any time.")
+                Toggle("When an agent needs you", isOn: $notifyNeeds)
+                Toggle("When an agent finishes", isOn: $notifyDone)
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("Sealed on your Mac and opened on this phone. Apple and the relay only see that something happened.")
             }
+            .onChange(of: notifyNeeds) { _, _ in link.refreshPrefs() }
+            .onChange(of: notifyDone) { _, _ in link.refreshPrefs() }
+
+            Section {
+                Toggle("Require Face ID", isOn: $lockOn)
+            } footer: {
+                Text("Asks when you open the app, and before you allow something or let agents run without asking.")
+            }
+
+            Section {
+                DisclosureGroup("How this is kept private") {
+                    Text("""
+                    Your Mac runs every agent and keeps every file. This phone sends what you ask for and shows what your Mac reports.
+
+                    The phone and the Mac share a key made when you paired. Every message is sealed with it, so the relay that passes them along can't read or change them. The key never leaves this phone, not even in backups.
+
+                    Remove this phone on your Mac (Settings, Phone) and it can't reach your Mac again. Turn off Show code on your phone there to keep code on the Mac.
+                    """)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                SwiftUI.Link("Privacy policy", destination: URL(string: "https://forkspace-app.netlify.app/privacy")!)
+            }
+
+            Section {
+                Button(link.demo ? "Leave the demo" : "Unpair this phone", role: .destructive) {
+                    if link.demo { link.unpair() } else { confirmUnpair = true }
+                }
+            } footer: {
+                Text("Forkspace \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+            }
+        }
+        .navigationTitle("Settings")
+        .task { refresh() }
+        .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button("Unpair", role: .destructive) { link.unpair() }
+        } message: {
+            Text("Your agents keep running on the Mac. Pair again any time.")
+        }
+    }
+
+    private func refresh() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            Task { @MainActor in notifyStatus = s.authorizationStatus }
         }
     }
 

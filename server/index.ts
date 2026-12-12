@@ -12,7 +12,7 @@ import { importSessions, listImportable } from './importer.ts';
 import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
-import { phoneAction, phoneHear, phoneStatus, setPhoneStatusHook, startPhoneLink } from './remote.ts';
+import { phoneAction, phoneHear, phoneNotify, phoneStatus, setPhoneHandler, setPhoneStatusHook, startPhoneLink } from './remote.ts';
 import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './macapp.ts';
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
@@ -357,6 +357,8 @@ function broadcast(msg: ServerMsg) {
 setEmitter(broadcast);
 setPhoneStatusHook(() => broadcast({ type: 'phoneStatus' }));
 startPhoneLink(broadcast);
+// The phone's desktop actions run through the same handler as the desktop's (remote.ts picks which).
+setPhoneHandler((msg) => handle(msg, null as unknown as WebSocket));
 setAppEmit((board) => broadcast({ type: 'board', board }));
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
@@ -389,6 +391,7 @@ setNotifier((node, kind) => {
       : { title: `${node.status === 'error' ? 'Failed' : 'Done'} · ${board?.name ?? 'Forkspace'}`, body: short, tag: node.id, url };
   const ev = `data: ${JSON.stringify({ ...note, id: node.id, kind: kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done' })}\n\n`;
   for (const r of macListeners) r.write(ev);
+  phoneNotify(node, kind);
 });
 
 wss.on('connection', (ws) => {

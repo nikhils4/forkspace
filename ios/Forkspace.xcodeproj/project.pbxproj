@@ -6,17 +6,58 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		F0A000000000000000000092 /* ForkspaceNotify.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F0A000000000000000000003 /* ForkspaceNotify.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F0A000000000000000000091 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F0A000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F0A000000000000000000041;
+			remoteInfo = ForkspaceNotify;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		F0A000000000000000000054 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F0A000000000000000000092 /* ForkspaceNotify.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		F0A000000000000000000003 /* ForkspaceNotify.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ForkspaceNotify.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0A000000000000000000004 /* Forkspace.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Forkspace.entitlements; sourceTree = "<group>"; };
+		F0A000000000000000000005 /* ForkspaceNotify.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ForkspaceNotify.entitlements; sourceTree = "<group>"; };
+		F0A000000000000000000006 /* ForkspaceNotify-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "ForkspaceNotify-Info.plist"; sourceTree = "<group>"; };
 		F0A000000000000000000001 /* Forkspace.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Forkspace.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F0A000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		F0A000000000000000000010 /* Forkspace */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Forkspace; sourceTree = "<group>"; };
+		F0A000000000000000000011 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		F0A000000000000000000012 /* ForkspaceNotify */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ForkspaceNotify; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		F0A000000000000000000020 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0A000000000000000000021 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -30,7 +71,12 @@
 			isa = PBXGroup;
 			children = (
 				F0A000000000000000000010 /* Forkspace */,
+				F0A000000000000000000011 /* Shared */,
+				F0A000000000000000000012 /* ForkspaceNotify */,
 				F0A000000000000000000002 /* Info.plist */,
+				F0A000000000000000000004 /* Forkspace.entitlements */,
+				F0A000000000000000000005 /* ForkspaceNotify.entitlements */,
+				F0A000000000000000000006 /* ForkspaceNotify-Info.plist */,
 				F0A000000000000000000031 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -39,6 +85,7 @@
 			isa = PBXGroup;
 			children = (
 				F0A000000000000000000001 /* Forkspace.app */,
+				F0A000000000000000000003 /* ForkspaceNotify.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -53,18 +100,42 @@
 				F0A000000000000000000050 /* Sources */,
 				F0A000000000000000000020 /* Frameworks */,
 				F0A000000000000000000051 /* Resources */,
+				F0A000000000000000000054 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F0A000000000000000000090 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F0A000000000000000000010 /* Forkspace */,
+				F0A000000000000000000011 /* Shared */,
+			);
+			name = Forkspace;
+			productName = Forkspace;
+			productReference = F0A000000000000000000001 /* Forkspace.app */;
+			productType = "com.apple.product-type.application";
+		};
+		F0A000000000000000000041 /* ForkspaceNotify */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F0A000000000000000000062 /* Build configuration list for PBXNativeTarget "ForkspaceNotify" */;
+			buildPhases = (
+				F0A000000000000000000052 /* Sources */,
+				F0A000000000000000000021 /* Frameworks */,
+				F0A000000000000000000053 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				F0A000000000000000000010 /* Forkspace */,
+				F0A000000000000000000012 /* ForkspaceNotify */,
+				F0A000000000000000000011 /* Shared */,
 			);
-			name = Forkspace;
-			productName = Forkspace;
-			productReference = F0A000000000000000000001 /* Forkspace.app */;
-			productType = "com.apple.product-type.application";
+			name = ForkspaceNotify;
+			productName = ForkspaceNotify;
+			productReference = F0A000000000000000000003 /* ForkspaceNotify.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -77,6 +148,9 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					F0A000000000000000000040 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					F0A000000000000000000041 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -96,12 +170,20 @@
 			projectRoot = "";
 			targets = (
 				F0A000000000000000000040 /* Forkspace */,
+				F0A000000000000000000041 /* ForkspaceNotify */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		F0A000000000000000000051 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0A000000000000000000053 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -118,7 +200,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F0A000000000000000000052 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F0A000000000000000000090 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F0A000000000000000000041 /* ForkspaceNotify */;
+			targetProxy = F0A000000000000000000091 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		F0A000000000000000000080 /* Debug */ = {
@@ -168,6 +265,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Forkspace.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = T42QZMX8D9;
@@ -200,6 +298,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Forkspace.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = T42QZMX8D9;
@@ -227,6 +326,58 @@
 			};
 			name = Release;
 		};
+		F0A000000000000000000084 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ForkspaceNotify.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = T42QZMX8D9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "ForkspaceNotify-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Forkspace;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nikhils4.forkspace.notify;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F0A000000000000000000085 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ForkspaceNotify.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = T42QZMX8D9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "ForkspaceNotify-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Forkspace;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nikhils4.forkspace.notify;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -244,6 +395,15 @@
 			buildConfigurations = (
 				F0A000000000000000000080 /* Debug */,
 				F0A000000000000000000081 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F0A000000000000000000062 /* Build configuration list for PBXNativeTarget "ForkspaceNotify" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F0A000000000000000000084 /* Debug */,
+				F0A000000000000000000085 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
