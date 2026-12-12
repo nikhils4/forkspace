@@ -144,7 +144,8 @@ fun RootView() {
             Scaffold(
                 containerColor = C.page,
                 contentWindowInsets = WindowInsets(0),
-                bottomBar = { TabBar(router, link) },
+                // Like the iPhone, an agent's page hides the tab bar: its reply box sits at the bottom instead.
+                bottomBar = { if (router.stack()?.lastOrNull() !is Route.Agent) TabBar(router, link) },
             ) { pad ->
                 Box(Modifier.fillMaxSize().padding(pad)) {
                     AnimatedContent(router.tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
