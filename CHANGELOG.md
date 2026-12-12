@@ -9,6 +9,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 - **Links in replies work on Android.** A plain web address, like a GitHub review thread, is now a link you can tap. The iPhone already did this. On the Mac, an address in angle brackets now shows without them
 - **Lists read right on the phones.** A list item's second line stays with its item instead of dropping out of the list
 - **Review comments are formatted.** In a pull request's What needs attention, comments show their code and links, as on GitHub
+- **Fewer unlock prompts.** With the lock on, one Face ID or fingerprint check covers the next 5 minutes, so a run of Allows or commands asks once. Leaving the app ends it. iPhone and Android
 - **Scanning the pairing code no longer crashes.** Fixed on Android and iPhone. The iPhone camera now starts only after you allow it
 
 ## 0.134.0
