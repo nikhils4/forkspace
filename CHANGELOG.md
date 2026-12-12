@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.128.0
+
+- **Team mode's stages sit at the top of the thread.** Understand, Approve, Build, Check, Challenge and Done stay pinned above the steps, with the buttons and what it is doing now, so the agent's latest work is always at the end. Details opens the brief and every round, and opens by itself when there is a brief to approve or it needs you
+- **Your Mac app stays yours, really.** The 0.127.1 guard missed an app whose settings file had line breaks, so a test copy could still take it over
+
 ## 0.127.2
 
 - **The iPhone app shows what an agent changed, even with a Mac on 0.123.** That Mac sends the counts inside each step, not on the agent, so Changes said "No file changes yet" for every agent. The phone now adds them up itself, and shows each step's change in the chat

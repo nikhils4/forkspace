@@ -939,6 +939,7 @@ export function AgentPane({
             <TaskMemo key={root.id} root={root} />
           </div>
         )}
+        {branches[tip.branchId]?.team && <TeamCard key={tip.branchId} branch={branches[tip.branchId]!} />}
         <div className="px-scroll" ref={scroller} onScroll={onScroll}>
           {(() => {
             const t = pin && path.find((x) => x.id === pin.id);
@@ -987,7 +988,6 @@ export function AgentPane({
               />
               </Fragment>
             ))}
-            {branches[tip.branchId]?.team && <TeamCard branch={branches[tip.branchId]!} />}
           </div>
           <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p, atts) => onAsk(nodeId, p, true, atts)} />
         </div>

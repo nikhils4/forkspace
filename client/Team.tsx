@@ -6,8 +6,9 @@ import { send, useSelect } from './store.ts';
 import { Segmented, Switch, timeAgo } from './ui.tsx';
 import './team.css';
 
-// The team card at the bottom of a Team mode thread: where the task stands, the brief you
-// approve, every round of checks and adversary findings, and the proof for each check.
+// The team bar pinned above a Team mode thread: where the task stands and what to press.
+// The brief, every round of checks and adversary findings fold open under it, so the
+// agent's own work always stays at the end of the thread.
 
 const STEPS = ['Understand', 'Approve', 'Build', 'Check', 'Challenge', 'Done'] as const;
 
@@ -52,6 +53,11 @@ export function TeamCard({ branch }: { branch: Branch }) {
   const done = t.stage === 'done';
   const [briefOpen, setBriefOpen] = useState<boolean | null>(null);
   const showBrief = briefOpen ?? (t.stage === 'brief' || done);
+  // Details open on their own when you have something to read or decide, and close once it builds.
+  const wants = t.stage === 'brief' || t.stage === 'stuck';
+  const [more, setMore] = useState(wants);
+  useEffect(() => setMore(wants), [wants]);
+  const hasMore = !!t.brief || t.rounds.length > 0;
 
   return (
     <section className={`tm tm-${t.stage}`} aria-label="Team">
@@ -94,6 +100,12 @@ export function TeamCard({ branch }: { branch: Branch }) {
             Stop team
           </button>
         )}
+        {hasMore && (
+          <button className="tm-ghost tm-more-btn" onClick={() => setMore(!more)} aria-expanded={more} title={more ? 'Hide the brief and rounds' : 'Show the brief, checks and every round'}>
+            <Icon name={more ? 'chevronUp' : 'chevronDown'} size={12} />
+            Details
+          </button>
+        )}
       </div>
       {t.note && <p className="tm-note">{t.note}</p>}
       {t.partOf && (
@@ -106,6 +118,9 @@ export function TeamCard({ branch }: { branch: Branch }) {
           )}
         </p>
       )}
+      {done && <p className="tm-note ok">{doneLine(t)}</p>}
+      {more && hasMore && (
+      <div className="tm-more">
       {t.brief?.parts?.some((p) => p.branchId) && (
         <ul className="tm-parts">
           {t.brief.parts.map((p) => {
@@ -126,7 +141,6 @@ export function TeamCard({ branch }: { branch: Branch }) {
           })}
         </ul>
       )}
-      {done && <p className="tm-note ok">{doneLine(t)}</p>}
 
       {t.brief && (
         <div className="tm-bf">
@@ -235,6 +249,8 @@ export function TeamCard({ branch }: { branch: Branch }) {
       {t.rounds.map((r) => (
         <Round key={r.n} r={r} last={r === last} />
       ))}
+      </div>
+      )}
     </section>
   );
 }
