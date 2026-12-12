@@ -35,8 +35,43 @@ struct ChatList: View {
     }
 }
 
+/// What you can do with a finished step, set by the agent page.
+struct StepActions {
+    var branch: (Step, Bool) -> Void
+    var todos: ([String]) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var stepActions: StepActions? = nil
+}
+
+/// The items of a reply's lists (and the first cell of its table rows), for turning into to-dos.
+enum ListItems {
+    static func of(_ text: String) -> [String] {
+        var out: [String] = []
+        var fence = false
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let rule = #"^\|?\s*:?-{3,}"#
+        for (i, line) in lines.enumerated() {
+            if line.hasPrefix("```") { fence.toggle(); continue }
+            if fence || line.isEmpty { continue }
+            if let r = line.range(of: #"^([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?"#, options: .regularExpression) {
+                let t = String(line[r.upperBound...]).replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+                if !t.isEmpty { out.append(t) }
+            } else if line.hasPrefix("|"), line.range(of: rule, options: .regularExpression) == nil {
+                // The header is the row just above the |---| rule.
+                if i + 1 < lines.count, lines[i + 1].range(of: rule, options: .regularExpression) != nil { continue }
+                let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "**", with: "") }.filter { !$0.isEmpty }
+                if let first = cells.first { out.append(cells.count > 1 ? "\(first): \(cells[1])" : first) }
+            }
+        }
+        return Array(out.prefix(30))
+    }
+}
+
 struct StepView: View {
     @Environment(Router.self) private var router
+    @Environment(\.stepActions) private var stepActions
     let agent: String
     let step: Step
     var onAsk: ((AskTarget) -> Void)?
@@ -98,11 +133,17 @@ struct StepView: View {
         .padding(.bottom, 6)
     }
 
+    private var listItems: [String] {
+        ListItems.of(step.items.filter { $0.k == "said" }.compactMap(\.text).joined(separator: "\n\n"))
+    }
+
     @ViewBuilder
     private var footer: some View {
-        if step.status != "running" && (step.ms != nil || step.diff != nil) {
+        let finished = step.status != "running" && step.status != "waiting"
+        if finished && (step.ms != nil || step.diff != nil || stepActions != nil) {
             HStack(spacing: 10) {
                 if let t = Fmt.dur(step.ms) { Text("Worked for \(t)").font(.fs(.caption)).foregroundStyle(Color.fsDim.opacity(0.8)) }
+                if let a = stepActions { more(a) }
                 Spacer()
                 if let d = step.diff {
                     Button { router.open(.changes(agent: agent, step: step.id)) } label: {
@@ -115,6 +156,32 @@ struct StepView: View {
                 }
             }
         }
+    }
+
+    private func more(_ a: StepActions) -> some View {
+        let items = listItems
+        return Menu {
+            Button { a.branch(step, false) } label: { Label("Branch from here", systemImage: "arrow.triangle.branch") }
+            if step.id != agent, !step.prompt.isEmpty, step.role == nil {
+                Button { a.branch(step, true) } label: { Label("Run this step again as a branch", systemImage: "arrow.clockwise") }
+            }
+            if !items.isEmpty {
+                Button { a.todos(items) } label: { Label("Add its list to to-dos (\(items.count))", systemImage: "checklist") }
+            }
+            let said = step.items.filter { $0.k == "said" }.compactMap(\.text).joined(separator: "\n\n")
+            if !said.isEmpty {
+                Button { UIPasteboard.general.string = said } label: { Label("Copy what it said", systemImage: "doc.on.doc") }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.fsDim)
+                .frame(width: 32, height: 22)
+                .background(Color.fsPanel, in: Capsule())
+                .overlay(Capsule().stroke(Color.fsLine))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Step actions")
     }
 }
 

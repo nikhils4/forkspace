@@ -434,6 +434,7 @@ final class Link {
     func watch(_ agent: String?) {
         guard agent != watching else { return }
         watching = agent
+        onBranch = nil
         detail = nil
         if let agent { Seen.shared.clear(agent) }
         if demo {
@@ -443,14 +444,58 @@ final class Link {
         if let agent { watchNow(agent) } else { send(["op": "unwatch"]) { _ in } }
     }
 
+    /// The branch picked on this agent's page. Unset: the one that ran last, like the desktop's tab.
+    private(set) var onBranch: String?
+
+    /// Show another line of the open agent. Messages then go to that line.
+    func switchBranch(_ branch: String) {
+        guard let agent = watching else { return }
+        onBranch = branch
+        if demo { return }
+        watchNow(agent)
+    }
+
     private func watchNow(_ agent: String) {
-        send(["op": "watch", "agent": agent]) { [weak self] r in
+        var body: [String: Any] = ["op": "watch", "agent": agent]
+        if let onBranch { body["branch"] = onBranch }
+        send(body) { [weak self] r in
             guard let self, self.watching == agent else { return }
             if let d = r.decode(Detail.self) { self.detail = d } else if !r.ok { self.toast = r.error }
         }
     }
 
-    func reply(_ agent: String, _ text: String) { act(["op": "send", "agent": agent, "text": text]) }
+    func reply(_ agent: String, _ text: String, files: [Attachment] = []) {
+        act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)])
+    }
+    /// Start a new line from an earlier step. The phone moves onto it.
+    func branch(_ agent: String, from step: String, text: String, redo: Bool = false, files: [Attachment] = []) {
+        act(["op": "branch", "agent": agent, "step": step, "text": text, "redo": redo, "attachments": files.map(\.dict)]) { [weak self] r in
+            let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            if let b = o?["branch"] as? String { self?.onBranch = b }
+        }
+    }
+    /// Send a photo or file up to the Mac. It comes back as an attachment to put on a message.
+    func attach(_ data: Data, name: String, done: @escaping (Attachment?, String?) -> Void) {
+        if demo { done(Attachment(id: UUID().uuidString, name: name, kind: "image", size: data.count), nil); return }
+        send(["op": "attach", "name": name, "data": data.base64EncodedString()]) { r in
+            done(r.decode(Attachment.self), r.ok ? nil : (r.error ?? "That didn't upload."))
+        }
+    }
+    /// Plain words on where an agent stands, what a change does, or what one file's change does.
+    func explain(_ agent: String, scope: String, file: String? = nil, step: String? = nil, fresh: Bool = false, done: @escaping (Explained?, String?) -> Void) {
+        if demo { done(Demo.explained(scope), nil); return }
+        var b: [String: Any] = ["op": "explain", "agent": agent, "scope": scope, "fresh": fresh]
+        if let file { b["file"] = file }
+        if let step { b["step"] = step }
+        send(b) { r in done(r.decode(Explained.self), r.ok ? nil : (r.error ?? "Couldn't explain it.")) }
+    }
+    func teamTab(_ agent: String, on: Bool) { act(["op": "team", "agent": agent, "action": on ? "on" : "off"]) }
+    func reviewer(_ agent: String, _ who: String) { act(["op": "team", "agent": agent, "action": "reviewer", "reviewer": who]) }
+    func macUpdate(check: Bool, done: @escaping (MacUpdate?, String?) -> Void) {
+        if demo { done(MacUpdate(channel: "git", version: "0.130.0", releases: []), nil); return }
+        send(["op": "update", "action": check ? "check" : "info"]) { r in done(r.decode(MacUpdate.self), r.ok ? nil : r.error) }
+    }
+    func applyMacUpdate() { act(["op": "update", "action": "apply"]) }
     func challenge(_ agent: String, focus: String = "") { act(["op": "challenge", "agent": agent, "text": focus]) }
     func openPr(_ agent: String) { act(["op": "askPr", "agent": agent]) }
     func stop(_ agent: String) { act(["op": "stop", "agent": agent]) }
@@ -472,8 +517,8 @@ final class Link {
         act(b)
     }
 
-    func start(project: String, text: String, team: Bool, opened: @escaping (String) -> Void) {
-        act(["op": "new", "project": project, "text": text, "team": team]) { r in
+    func start(project: String, text: String, team: Bool, files: [Attachment] = [], opened: @escaping (String) -> Void) {
+        act(["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]) { r in
             if let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }), let a = o["agent"] as? String { opened(a) }
         }
     }

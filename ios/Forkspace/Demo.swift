@@ -53,6 +53,11 @@ enum Demo {
         if id == "a4", !d.steps.isEmpty {
             d.steps[0].asides = [SideQ(id: "q0", quote: "work on phones", question: "Which breakpoint did you use?", answer: "The shared **$bp-sm** (640px), so it matches the rest of the site.", at: ago(5))]
         }
+        if id == "a1" {
+            d.branch = link.onBranch ?? "b1"
+            d.branches = [Detail.BranchLine(id: "b1", label: "Main", at: ago(1), busy: true), Detail.BranchLine(id: "b2", label: "Retry instead of waiting", from: "The login test fails about one run in five", at: ago(30))]
+        }
+        d.teamTab = Detail.TeamTab(on: d.team != nil, reviewer: "sonnet")
         return d
     }
 
@@ -116,6 +121,17 @@ enum Demo {
             return Detail(agent: a, steps: [
                 Step(id: "s5", prompt: "Update the README badges.", status: "error", at: ago(45), error: "The network was down. Try again.", items: []),
             ], pending: nil, queued: [], plan: [], team: nil, prItems: [])
+        }
+    }
+
+    static func explained(_ scope: String) -> Explained {
+        switch scope {
+        case "thread":
+            return Explained(scope: scope, asked: "Find out why the login test fails one run in five, and fix it.", done: ["Found the test checks the title before the redirect finishes", "Made it wait for the URL first", "Ran the test 20 times: all passed"], now: "Waiting for you to allow one more test run.", needs: "Allow npm test so it can confirm the fix.")
+        case "file":
+            return Explained(scope: scope, summary: "The test now waits for the page to land before it reads the title.", points: ["Waits for /dashboard before checking", "Same 5 second limit as the other tests"], look: nil)
+        default:
+            return Explained(scope: scope, summary: "One test change. The login test no longer races the redirect.", parts: [Explained.Part(title: "Wait for the redirect", what: "The test waits for the URL before reading the title.", files: ["tests/login.test.ts"])], look: nil)
         }
     }
 

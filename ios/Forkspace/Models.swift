@@ -298,8 +298,16 @@ struct Detail: Codable {
     var team: Team?
     var prItems: [PrItem]
     var canKeep: Bool?
+    /// The line you're on, and every line this agent has when it has more than one.
+    var branch: String?
+    var branches: [BranchLine]?
+    /// Team mode for this tab: on (now or for the next message), and who reviews.
+    var teamTab: TeamTab?
 
-    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items }
+    struct BranchLine: Codable, Hashable, Identifiable { let id: String; let label: String; var from: String?; var at: Double?; var busy: Bool? }
+    struct TeamTab: Codable, Hashable { var on: Bool?; var reviewer: String? }
+
+    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab }
     init(agent: Agent, earlier: Int? = nil, steps: [Step], pending: Pending?, queued: [Queued], plan: [PlanItem], team: Team?, prItems: [PrItem], canKeep: Bool? = nil) {
         self.agent = agent; self.earlier = earlier; self.steps = steps; self.pending = pending; self.queued = queued
         self.plan = plan; self.team = team; self.prItems = prItems; self.canKeep = canKeep
@@ -329,6 +337,7 @@ struct Detail: Codable {
         team = c.maybe(.team)
         prItems = c.list(.prItems)
         canKeep = c.maybe(.canKeep)
+        branch = c.maybe(.branch); branches = c.maybe(.branches); teamTab = c.maybe(.teamTab)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -412,4 +421,49 @@ final class Seen: @unchecked Sendable {
 extension Agent {
     var startedDate: Date { Date(timeIntervalSince1970: (startedAt ?? at) / 1000) }
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
+}
+
+/// A photo or file sent up to the Mac before the message that uses it.
+struct Attachment: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let kind: String
+    let size: Int
+    var dict: [String: Any] { ["id": id, "name": name, "kind": kind, "size": size] }
+}
+
+/// What Explain wrote: where an agent stands, or what a change or a file does.
+struct Explained: Codable, Hashable {
+    var scope: String
+    var asked: String?
+    var done: [String]?
+    var now: String?
+    var needs: String?
+    var summary: String?
+    var parts: [Part]?
+    var points: [String]?
+    var look: [LookAt]?
+    struct Part: Codable, Hashable { let title: String; let what: String; var files: [String]? }
+    /// A file to look at: an object for a whole change, plain text for one file.
+    struct LookAt: Codable, Hashable {
+        var file: String?
+        var note: String
+        init(from d: Decoder) throws {
+            if let s = try? d.singleValueContainer().decode(String.self) { note = s; file = nil; return }
+            let c = try d.container(keyedBy: K.self)
+            file = try? c.decode(String.self, forKey: .file)
+            note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        }
+        enum K: String, CodingKey { case file, note }
+    }
+}
+
+struct MacUpdate: Codable, Hashable {
+    var channel: String?
+    var version: String
+    var releases: [Release]?
+    var restartPending: Bool?
+    var conflicts: [String]?
+    var error: String?
+    struct Release: Codable, Hashable { let version: String; var when: String?; var notes: [String]? }
 }

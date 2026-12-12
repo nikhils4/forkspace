@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.131.0
+
+- **Photos and files from your phone.** The paperclip in any reply, new agent or branch sends a screenshot or a file to the agent, up to 1 MB each. Big photos are made smaller first
+- **Comment on a change from your phone.** Tap a line in a file's diff, or use ⋯ for the whole file. Comments wait on the phone until you send them to the agent as one message
+- **Explain on the phone.** Where an agent stands from ⋯, what a whole change does from Changes, and what one file's change does from that file
+- **Branches on the phone.** ⋯ under a finished step branches from there or runs it again. The branch pill at the top switches between them, and your messages go to the one you're on
+- **To-dos from a reply.** ⋯ under a step adds its list or table to your to-dos
+- **Edit and sort to-dos on the phone.** Tap an item to edit it, Edit to drag items within a priority, and pick a priority before you add one
+- **Team mode per task on the phone.** ⋯ → Team mode turns it on or off for this task and picks the reviewer, the same as the desktop's tab chip
+- **Update your Mac from the phone.** Settings shows the Mac's Forkspace version, and Update when a newer one is out
+
 ## 0.130.0
 
 - **Team mode waits when it hands you something.** When the builder needs you to run a command, push or deploy, it stops and says so. The card shows the steps with Run and Copy, and the task reads Needs you, not Working. Reply in the thread or press Carry on when you're done, and the checks run then

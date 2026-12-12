@@ -36,6 +36,7 @@ struct SettingsView: View {
                     LabeledContent("Relay", value: host)
                 }
                 LabeledContent("Code on this phone", value: link.showCode ? "Shown" : "Stays on the Mac")
+                if link.status == .online || link.demo { MacUpdateRow() }
             }
 
             Section {
@@ -110,6 +111,60 @@ struct SettingsView: View {
         case .connecting: "Connecting"
         case .macAway: "Mac is away"
         case .offline: "Offline"
+        }
+    }
+}
+
+/// The Mac's Forkspace version, and Update when a newer one is out: the desktop's Settings → Updates.
+struct MacUpdateRow: View {
+    @Environment(Link.self) private var link
+    @State private var info: MacUpdate?
+    @State private var checking = false
+    @State private var confirm = false
+    @State private var gone = false
+
+    private var next: MacUpdate.Release? { info?.releases?.first }
+
+    var body: some View {
+        if !gone {
+            Group {
+                LabeledContent("Forkspace") {
+                    HStack(spacing: 8) {
+                        if checking { ProgressView().controlSize(.mini) }
+                        Text(info.map { "\($0.version)" } ?? "…").monospacedDigit()
+                    }
+                }
+                if let next {
+                    Button { confirm = true } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Update your Mac to \(next.version)").fontWeight(.semibold)
+                            if let n = next.notes?.first { Text(n.replacingOccurrences(of: "**", with: "")).font(.fs(.caption)).foregroundStyle(Color.fsDim).lineLimit(2) }
+                        }
+                    }
+                } else if info?.restartPending == true {
+                    Text("Newer code is on the Mac. Restart Forkspace there to finish.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                } else if info?.channel == "none" {
+                    Text("This Mac updates through npm, not from here.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                } else if info != nil {
+                    Button("Check for updates") { load(force: true) }.disabled(checking)
+                }
+            }
+            .task { load(force: false) }
+            .confirmationDialog("Update your Mac to \(next?.version ?? "")?", isPresented: $confirm, titleVisibility: .visible) {
+                Button("Update now") { link.applyMacUpdate() }
+            } message: {
+                Text("Forkspace on your Mac restarts, and this phone reconnects in a minute. It won't update while an agent is working.")
+            }
+        }
+    }
+
+    private func load(force: Bool) {
+        checking = true
+        link.macUpdate(check: force) { u, err in
+            checking = false
+            if let u { info = u; if force && (u.releases ?? []).isEmpty { link.toast = "Your Mac is up to date." } }
+            // A Mac older than 0.131 can't answer this: leave the row out.
+            else if err != nil && info == nil { gone = true }
         }
     }
 }

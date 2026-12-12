@@ -29,6 +29,9 @@ struct DiffFile: Hashable, Identifiable {
 /// One load of a diff: every file in it, so a file page can step to the next one.
 struct DiffSet: Hashable {
     let files: [DiffFile]
+    /// Whose change this is, and which step (none: everything it changed).
+    var agent = ""
+    var step: String?
 
     static func parse(_ text: String) -> [DiffFile] {
         var out: [DiffFile] = []
@@ -80,6 +83,7 @@ struct ChangesPage: View {
     @State var step: String?
     @State private var files: [DiffFile]?
     @State private var error: String?
+    @State private var explaining: ExplainTarget?
 
     private var detail: Detail? { link.detail?.agent.id == agent ? link.detail : nil }
     private var steps: [Step] { (detail?.steps ?? []).filter { $0.diff != nil } }
@@ -93,6 +97,15 @@ struct ChangesPage: View {
                         .card(padding: 14)
                 }
                 summary
+                if let files, !files.isEmpty {
+                    Button { explaining = ExplainTarget(scope: "changes", step: step) } label: {
+                        Label("Explain this change", systemImage: "text.bubble")
+                            .font(.fs(.subheadline).weight(.medium))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
                 if let error {
                     EmptyNote(icon: "exclamationmark.triangle", title: "Couldn't load", text: error)
                 } else if let files {
@@ -112,6 +125,8 @@ struct ChangesPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if steps.count > 1 { ToolbarItem(placement: .topBarTrailing) { scope } } }
         .fsBars()
+        .safeAreaInset(edge: .bottom) { RemarksBar(agent: agent) }
+        .sheet(item: $explaining) { ExplainSheet(agent: agent, target: $0) }
         .task(id: step) { load() }
     }
 
@@ -149,7 +164,7 @@ struct ChangesPage: View {
         VStack(spacing: 0) {
             ForEach(Array(files.enumerated()), id: \.element.id) { i, f in
                 if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 46) }
-                Button { router.open(.file(DiffSet(files: files), i)) } label: { FileRow(file: f) }
+                Button { router.open(.file(DiffSet(files: files, agent: agent, step: step), i)) } label: { FileRow(file: f) }
                     .buttonStyle(.plain)
             }
         }
@@ -181,7 +196,7 @@ struct ChangesPage: View {
                 #if DEBUG
                 let args = CommandLine.arguments
                 if let i = args.firstIndex(of: "-openfile"), i + 1 < args.count, let n = Int(args[i + 1]), let f = files, n < f.count {
-                    router.open(.file(DiffSet(files: f), n))
+                    router.open(.file(DiffSet(files: f, agent: agent, step: step), n))
                 }
                 #endif
             case let .failure(e): error = e.localizedDescription
@@ -264,6 +279,11 @@ struct FileDiffPage: View {
     let diff: DiffSet
     @State var index: Int
     @AppStorage("diff.wrap") private var wrap = true
+    @State private var explaining: ExplainTarget?
+    /// The line you're writing a comment on, or the whole file (line nil).
+    @State private var commenting: Remark?
+    @State private var remark = ""
+    private var remarks: Remarks { .shared }
 
     private var file: DiffFile { diff.files[index] }
 
@@ -299,12 +319,33 @@ struct FileDiffPage: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { wrap.toggle() } label: { Image(systemName: wrap ? "text.alignleft" : "arrow.left.and.right.text.vertical") }
-                    .accessibilityLabel(wrap ? "Don't wrap lines" : "Wrap lines")
+                Menu {
+                    if !diff.agent.isEmpty {
+                        Button { explaining = ExplainTarget(scope: "file", file: file.path, step: diff.step) } label: { Label("Explain this file", systemImage: "text.bubble") }
+                        Button { remark = ""; commenting = Remark(file: file.path, line: nil, code: nil, text: "") } label: { Label("Comment on the file", systemImage: "text.bubble.fill") }
+                    }
+                    Button { wrap.toggle() } label: { Label(wrap ? "Don't wrap lines" : "Wrap lines", systemImage: wrap ? "arrow.left.and.right.text.vertical" : "text.alignleft") }
+                } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).frame(width: 30, height: 30) }
+                .accessibilityLabel("File actions")
             }
         }
         .navigationBarTitleDisplayMode(.inline)
         .fsBars()
+        .safeAreaInset(edge: .bottom) { if !diff.agent.isEmpty { RemarksBar(agent: diff.agent) } }
+        .sheet(item: $explaining) { ExplainSheet(agent: diff.agent, target: $0) }
+        .alert(commenting?.line.map { "Line \($0)" } ?? "This file", isPresented: Binding(get: { commenting != nil }, set: { if !$0 { commenting = nil } })) {
+            TextField("What should change?", text: $remark, axis: .vertical)
+            Button("Add") {
+                if var c = commenting, !remark.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    c.text = remark.trimmingCharacters(in: .whitespacesAndNewlines)
+                    remarks.add(c, for: diff.agent)
+                }
+                commenting = nil
+            }
+            Button("Cancel", role: .cancel) { commenting = nil }
+        } message: {
+            Text("Comments wait here. Send them to the agent together when you're done.")
+        }
     }
 
     private var width: Int { max(2, String(file.lines.compactMap { max($0.old ?? 0, $0.new ?? 0) }.max() ?? 0).count) }
@@ -316,7 +357,25 @@ struct FileDiffPage: View {
                     .font(.fsMono(.caption2)).foregroundStyle(Color.fsDim)
                     .padding(.horizontal, 14).padding(.bottom, 8)
             }
-            ForEach(Array(file.lines.enumerated()), id: \.offset) { _, l in row(l) }
+            if !diff.agent.isEmpty, !file.lines.isEmpty {
+                Text("Tap a line to comment on it.").font(.fs(.caption2)).foregroundStyle(Color.fsDim).padding(.horizontal, 14).padding(.bottom, 6)
+            }
+            ForEach(Array(file.lines.enumerated()), id: \.offset) { _, l in
+                row(l)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard !diff.agent.isEmpty, l.kind != "@" else { return }
+                        remark = ""
+                        commenting = Remark(file: file.path, line: l.kind == "-" ? l.old : l.new, removed: l.kind == "-", code: l.text, text: "")
+                    }
+                ForEach(remarks.on(diff.agent, file: file.path, line: l.kind == "-" ? l.old : l.new, removed: l.kind == "-", kind: l.kind)) { r in
+                    RemarkCard(remark: r) { remarks.remove(r.id, for: diff.agent) }
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                }
+            }
+            ForEach(remarks.list(diff.agent).filter { $0.file == file.path && $0.line == nil }) { r in
+                RemarkCard(remark: r) { remarks.remove(r.id, for: diff.agent) }.padding(.horizontal, 12).padding(.vertical, 4)
+            }
         }
     }
 

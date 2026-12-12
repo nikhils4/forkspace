@@ -151,6 +151,10 @@ struct TodosView: View {
     let project: String
     @State private var draft = ""
     @FocusState private var adding: Bool
+    /// The priority a new item gets; 0 is none.
+    @State private var newPriority = 0
+    @State private var editing: Todo?
+    @State private var editText = ""
 
     private var todos: [Todo] { link.project(project)?.todos ?? [] }
     /// Most urgent first; unsorted after Low; done last.
@@ -159,8 +163,16 @@ struct TodosView: View {
     var body: some View {
         List { Group {
             Section {
-                HStack {
-                    TextField("Add a to-do", text: $draft).focused($adding).onSubmit(add)
+                HStack(spacing: 10) {
+                    TextField(newPriority == 0 ? "Add a to-do" : "Add to \(Priority.label[newPriority])", text: $draft).focused($adding).onSubmit(add)
+                    Menu {
+                        Picker("Priority", selection: $newPriority) {
+                            ForEach(groups, id: \.self) { p in Label(Priority.label[p], systemImage: Priority.symbol[p]).tag(p) }
+                        }
+                    } label: {
+                        PriorityIcon(p: newPriority, faint: true).frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Priority for the new to-do: \(Priority.label[newPriority])")
                     Button(action: add) { Image(systemName: "plus.circle.fill").font(.fs(.title3)) }.disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -169,6 +181,7 @@ struct TodosView: View {
                 if !list.isEmpty {
                     Section {
                         ForEach(list) { t in row(t) }
+                            .onMove { from, to in move(list, from, to) }
                     } header: {
                         HStack(spacing: 6) {
                             PriorityIcon(p: p)
@@ -196,6 +209,28 @@ struct TodosView: View {
         }.fsRow() }
         .listStyle(.insetGrouped)
         .fsList()
+        .toolbar { if !todos.isEmpty { ToolbarItem(placement: .topBarTrailing) { EditButton().font(.fs(.body)) } } }
+        .alert("Edit to-do", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            TextField("To-do", text: $editText, axis: .vertical)
+            Button("Save") {
+                let text = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let t = editing, !text.isEmpty {
+                    save(todos.map { $0.id == t.id ? Todo(id: t.id, text: text, status: t.status, priority: t.priority, at: t.at) : $0 })
+                }
+                editing = nil
+            }
+            Button("Cancel", role: .cancel) { editing = nil }
+        }
+    }
+
+    /// Reorder inside one priority group: the group's items swap places in the whole list.
+    private func move(_ group: [Todo], _ from: IndexSet, _ to: Int) {
+        var g = group
+        g.move(fromOffsets: from, toOffset: to)
+        let slots = todos.enumerated().filter { _, t in group.contains { $0.id == t.id } }.map(\.offset)
+        var all = todos
+        for (slot, t) in zip(slots, g) { all[slot] = t }
+        save(all)
     }
 
     private func row(_ t: Todo) -> some View {
@@ -206,7 +241,9 @@ struct TodosView: View {
             }
             .buttonStyle(.plain)
             Text(t.text).font(.fs(.body)).strikethrough(done).foregroundStyle(done ? Color.fsDim : Color.fsText)
-            Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { editText = t.text; editing = t }
             if !done {
                 Menu {
                     priorityPicker(t)
@@ -221,6 +258,7 @@ struct TodosView: View {
             Button { router.compose = ComposeRequest(project: project); ComposeDraft.text = t.text } label: { Label("Start", systemImage: "play.fill") }.tint(.accentColor)
         }
         .contextMenu {
+            Button { editText = t.text; editing = t } label: { Label("Edit", systemImage: "pencil") }
             Section("Priority") { priorityPicker(t) }
             Button { router.compose = ComposeRequest(project: project); ComposeDraft.text = t.text } label: { Label("Start an agent on it", systemImage: "play.fill") }
             Button(role: .destructive) { save(todos.filter { $0.id != t.id }) } label: { Label("Delete", systemImage: "trash") }
@@ -240,7 +278,7 @@ struct TodosView: View {
     private func add() {
         let text = draft.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
-        save([Todo(id: UUID().uuidString.lowercased().prefix(8).description, text: text, status: "todo", priority: nil, at: Date().timeIntervalSince1970 * 1000)] + todos)
+        save([Todo(id: UUID().uuidString.lowercased().prefix(8).description, text: text, status: "todo", priority: newPriority == 0 ? nil : newPriority, at: Date().timeIntervalSince1970 * 1000)] + todos)
         draft = ""
     }
 
@@ -248,15 +286,7 @@ struct TodosView: View {
         save(todos.map { $0.id == t.id ? Todo(id: t.id, text: t.text, status: status, priority: t.priority, at: t.at) : $0 })
     }
 
-    private func save(_ list: [Todo]) {
-        let raw = list.map { t -> [String: Any] in
-            var o: [String: Any] = ["id": t.id, "text": t.text, "status": t.status, "at": t.at ?? Date().timeIntervalSince1970 * 1000]
-            if t.status == "done" { o["done"] = true }
-            if let p = t.priority, p > 0 { o["priority"] = p }
-            return o
-        }
-        link.updateProject(project, ["todos": raw])
-    }
+    private func save(_ list: [Todo]) { link.saveTodos(project, list) }
 }
 
 struct ProjectSettings: View {
@@ -316,5 +346,30 @@ struct ProjectSettings: View {
         }.fsRow() }
         .fsList()
         .task { link.models { models = $0 } }
+    }
+}
+
+extension Link {
+    /// The whole to-do list for a project, in the desktop's shape (no priority means none).
+    func saveTodos(_ project: String, _ list: [Todo]) {
+        let raw = list.map { t -> [String: Any] in
+            var o: [String: Any] = ["id": t.id, "text": t.text, "status": t.status, "at": t.at ?? Date().timeIntervalSince1970 * 1000]
+            if t.status == "done" { o["done"] = true }
+            if let p = t.priority, p > 0 { o["priority"] = p }
+            return o
+        }
+        updateProject(project, ["todos": raw])
+    }
+
+    /// New to-dos at the top, unsorted, like the desktop's To-do button on a reply.
+    func addTodos(_ project: String, _ texts: [String]) {
+        let now = Date().timeIntervalSince1970 * 1000
+        let have = Set((self.project(project)?.todos ?? []).filter { $0.status != "done" }.map(\.text))
+        let fresh = texts.filter { !have.contains($0) }.enumerated().map { i, t in
+            Todo(id: UUID().uuidString.lowercased().prefix(8).description, text: t, status: "todo", priority: nil, at: now - Double(i))
+        }
+        guard !fresh.isEmpty else { toast = "Already in your to-dos."; return }
+        saveTodos(project, fresh + (self.project(project)?.todos ?? []))
+        toast = "Added \(fresh.count) to-do\(fresh.count == 1 ? "" : "s")."
     }
 }

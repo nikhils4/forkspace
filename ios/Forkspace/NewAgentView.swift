@@ -11,6 +11,7 @@ struct NewAgentView: View {
     @State private var project = ""
     @State private var team = false
     @State private var text = ""
+    @State private var tray = Tray()
     @FocusState private var focused: Bool
 
     private var p: Project? { link.project(project) }
@@ -55,6 +56,11 @@ struct NewAgentView: View {
                             .focused($focused)
                             .padding(12)
                             .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        HStack(spacing: 6) {
+                            AttachButton(tray: tray)
+                            if tray.isEmpty { Text("Add a screenshot or a file").font(.fs(.footnote)).foregroundStyle(Color.fsDim) }
+                            TrayRow(tray: tray)
+                        }
                     }
                 }
                 .padding(16)
@@ -67,11 +73,11 @@ struct NewAgentView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start") {
                         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        link.start(project: project, text: t, team: team) { id in router.open(.agent(id)) }
+                        link.start(project: project, text: t, team: team, files: tray.ready) { id in router.open(.agent(id)) }
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .disabled(project.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(project.isEmpty || tray.uploading || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty))
                 }
             }
             .onAppear {

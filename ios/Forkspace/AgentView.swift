@@ -26,6 +26,9 @@ struct AgentView: View {
     @State private var asking: AskTarget?
     @State private var running: RunTarget?
     @State private var sheet: AgentSheet?
+    @State private var tray = Tray()
+    @State private var branching: BranchTarget?
+    @State private var explaining: ExplainTarget?
 
     private var d: Detail? { link.detail?.agent.id == id ? link.detail : nil }
     private var agent: Agent? { d?.agent ?? link.agent(id) }
@@ -41,12 +44,18 @@ struct AgentView: View {
             // Ask needs Forkspace 0.126 on the Mac (the one that also reports allowRun).
             ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
                 .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
+                .environment(\.stepActions, agent?.open != false ? StepActions(
+                    branch: { step, redo in branching = BranchTarget(step: step, redo: redo) },
+                    todos: { items in if let p = agent?.project { link.addTodos(p, items) } }
+                ) : nil)
                 .frame(maxHeight: .infinity)
         }
         .background(Color.fsPage)
         .safeAreaInset(edge: .bottom) { bottom }
         .sheet(item: $asking) { AskSheet(target: $0).environment(\.selectionActions, nil).fsLook() }
         .sheet(item: $running) { RunSheet(agent: id, target: $0).fsLook() }
+        .sheet(item: $branching) { BranchSheet(agent: id, target: $0) }
+        .sheet(item: $explaining) { ExplainSheet(agent: id, target: $0) }
         .sheet(item: $sheet) { s in
             NavigationStack {
                 Group {
@@ -87,6 +96,12 @@ struct AgentView: View {
             if let i = args.firstIndex(of: "-askstep"), i + 1 < args.count {
                 let step = args[i + 1]
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { asking = AskTarget(step: step, quote: "await page.waitForURL('/home')") }
+            }
+            if let i = args.firstIndex(of: "-explain"), i + 1 < args.count { explaining = ExplainTarget(scope: args[i + 1]) }
+            if args.contains("-branchsheet"), let st = d?.steps.first { branching = BranchTarget(step: st, redo: false) }
+            if args.contains("-remark") {
+                Remarks.shared.clear(id)
+                Remarks.shared.add(Remark(file: "tests/login.test.ts", line: 7, code: "await page.waitForURL('/home')", text: "Use the shared waitForApp helper here"), for: id)
             }
             if let i = args.firstIndex(of: "-run"), i + 1 < args.count {
                 let c = args[i + 1]
@@ -139,9 +154,10 @@ struct AgentView: View {
             Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
             Spacer(minLength: 4)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { planPill; prPill; changesPill(a) }
-                HStack(spacing: 6) { prPill; changesPill(a) }
-                changesPill(a)
+                HStack(spacing: 6) { branchPill; planPill; prPill; changesPill(a) }
+                HStack(spacing: 6) { branchPill; prPill; changesPill(a) }
+                HStack(spacing: 6) { branchPill; changesPill(a) }
+                branchPill
             }
         }
         .padding(.horizontal, 16)
@@ -158,6 +174,10 @@ struct AgentView: View {
             }
             .accessibilityLabel("Changes: \(f) files")
         }
+    }
+
+    @ViewBuilder private var branchPill: some View {
+        if let lines = d?.branches, lines.count > 1 { BranchPill(current: d?.branch, lines: lines) }
     }
 
     @ViewBuilder private var prPill: some View {
@@ -226,12 +246,9 @@ struct AgentView: View {
                     }
                 }
                 Section {
+                    Button { explaining = ExplainTarget(scope: "thread") } label: { Label("Explain where it stands", systemImage: "text.bubble") }
                     Button { challenging = true } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
-                    if !teamOn {
-                        Button { link.team(id, agent?.team == "next" ? "off" : "on") } label: {
-                            Label(agent?.team == "next" ? "Next message: solo" : "Next message: team", systemImage: "person.3")
-                        }
-                    }
+                    teamMenu
                     if link.allowRun == true {
                         Button { running = RunTarget(cmd: "") } label: { Label("Run a command on the Mac", systemImage: "terminal") }
                     }
@@ -262,6 +279,25 @@ struct AgentView: View {
                 .frame(width: 30, height: 30)
         }
         .accessibilityLabel("Actions")
+    }
+
+    /// Team mode for this task only, and who reviews it. The project's default stays as it is.
+    @ViewBuilder private var teamMenu: some View {
+        let on = d?.teamTab?.on ?? (teamOn || agent?.team == "next")
+        Menu {
+            Button { link.teamTab(id, on: !on) } label: {
+                if on { Label(teamOn ? "Turn Team mode off" : "Next message: solo", systemImage: "person") }
+                else { Label("Next message: team", systemImage: "person.3") }
+            }
+            if on {
+                Picker("Reviewer", selection: Binding(get: { d?.teamTab?.reviewer ?? "sonnet" }, set: { link.reviewer(id, $0) })) {
+                    Text("Sonnet, cheaper").tag("sonnet")
+                    Text("Its own model, most thorough").tag("builder")
+                }
+            }
+        } label: {
+            Label(on ? (teamOn ? "Team mode: on" : "Team mode: next message") : "Team mode: off", systemImage: "person.3")
+        }
     }
 
     // MARK: bottom: approvals, queued messages, composer
@@ -317,10 +353,13 @@ struct AgentView: View {
         typing = true
     }
 
-    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+        TrayRow(tray: tray)
+        HStack(alignment: .bottom, spacing: 4) {
+            AttachButton(tray: tray).padding(.bottom, 5)
             TextField(agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…", text: $text, axis: .vertical)
                 .font(.fs(.body))
                 .lineLimit(1...6)
@@ -330,10 +369,11 @@ struct AgentView: View {
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
                 .overlay(alignment: .bottomTrailing) { send.padding(5) }
         }
+        }
     }
 
     @ViewBuilder private var send: some View {
-        if empty && busy {
+        if empty && busy && tray.isEmpty {
             Button { link.stop(id) } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -345,9 +385,10 @@ struct AgentView: View {
         } else {
             Button {
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !t.isEmpty else { return }
-                link.reply(id, t)
+                guard !t.isEmpty || !tray.ready.isEmpty, !tray.uploading else { return }
+                link.reply(id, t, files: tray.ready)
                 text = ""
+                tray.clear()
             } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
@@ -355,7 +396,7 @@ struct AgentView: View {
                     .frame(width: 34, height: 34)
                     .background(empty ? Color.fsRaised : Color.fsAccent, in: Circle())
             }
-            .disabled(empty)
+            .disabled(empty || tray.uploading)
             .accessibilityLabel("Send")
         }
     }

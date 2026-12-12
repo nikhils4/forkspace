@@ -7,7 +7,8 @@ import { WebSocket } from 'ws';
 import { finishedStage, lineStage, worst } from '../shared/stage.ts';
 import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
-import { answer, queueMessage, sayTo, startTurn, stop } from './runner.ts';
+import { saveAttachment } from './attachments.ts';
+import { answer, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, HOME, state } from './store.ts';
 import { peekTerminal, writeTerminal } from './terminal.ts';
 
@@ -248,6 +249,8 @@ interface Peer {
   watching?: string;
   /** The last page sent, so an unchanged one isn't sent again. */
   lastDetail?: string;
+  /** The branch of that agent the phone is on. Unset: the one that ran last. */
+  branch?: string;
 }
 const peers = new Map<string, Peer>();
 
@@ -411,6 +414,39 @@ function stepsOf(root: TurnNode, kids = kidsIndex()): TurnNode[] {
 
 /** The step a new message continues from: the one that ran last. */
 const tipOf = (steps: TurnNode[]) => steps.reduce((a, b) => (b.createdAt >= a.createdAt ? b : a));
+
+/** The latest step on the branch the phone picked, if it's still one of this agent's; else the one that ran last. */
+function headOf(root: TurnNode, branchId?: string, steps = stepsOf(root)): TurnNode {
+  if (branchId) {
+    const head = getBranch(branchId)?.headNodeId;
+    const on = head ? steps.find((s) => s.id === head) : undefined;
+    if (on) return on;
+    const last = steps.filter((s) => s.branchId === branchId);
+    if (last.length) return tipOf(last);
+  }
+  return tipOf(steps);
+}
+
+/** Every line this agent has: Main first, then each branch, newest last. */
+function branchesOf(root: TurnNode, steps: TurnNode[]) {
+  const seen = new Map<string, TurnNode[]>();
+  for (const s of steps) seen.set(s.branchId, [...(seen.get(s.branchId) ?? []), s]);
+  let n = 0;
+  return [...seen.entries()]
+    .map(([id, list]) => ({ id, first: list.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b)), last: tipOf(list) }))
+    .sort((a, b) => (a.id === root.branchId ? -1 : b.id === root.branchId ? 1 : a.first.createdAt - b.first.createdAt))
+    .map(({ id, first, last }) => {
+      const b = getBranch(id);
+      const from = first.parentId ? getTurn(first.parentId) : undefined;
+      return {
+        id,
+        label: id === root.branchId ? 'Main' : b?.purpose || `Branch ${++n}`,
+        from: from ? oneLine(from.title || from.prompt, 80) : undefined,
+        at: last.createdAt,
+        busy: last.status === 'running' || last.status === 'waiting',
+      };
+    });
+}
 
 /** The desktop's stage for a whole task: each line's (its agent, its team, its PR), most urgent first. */
 function taskStage(root: TurnNode, steps: TurnNode[]) {
@@ -634,15 +670,16 @@ function fit(page: ReturnType<typeof buildDetail>) {
   return page;
 }
 
-const detail = (rootId: string) => fit(buildDetail(rootId));
+const detail = (rootId: string, branchId?: string) => fit(buildDetail(rootId, branchId));
 
 /** One agent's page: its path from the first step to the latest, newest last. */
-function buildDetail(rootId: string) {
+function buildDetail(rootId: string, branchId?: string) {
   const root = getTurn(rootId);
   if (!root || root.parentId) return null;
   const kids = kidsIndex();
   const steps = stepsOf(root, kids);
-  const tip = tipOf(steps);
+  const tip = headOf(root, branchId, steps);
+  const branches = branchesOf(root, steps);
   const full = cfg.showCode !== false;
   const pathNodes: TurnNode[] = [];
   for (let n: TurnNode | undefined = tip; n; n = n.parentId ? getTurn(n.parentId) : undefined) pathNodes.unshift(n);
@@ -713,6 +750,9 @@ function buildDetail(rootId: string) {
     team: teamOf(tip.branchId),
     prItems: (branch?.pr?.items ?? []).slice(0, 40).map((i) => ({ kind: i.kind, title: oneLine(i.title, 200), body: i.body ? clip(i.body, 1500) : undefined, path: i.path, line: i.line, who: i.who, url: i.url })),
     canKeep: !!getBoard(root.boardId)?.repoRoot && !!root.baseCommit,
+    branch: tip.branchId,
+    branches: branches.length > 1 ? branches : undefined,
+    teamTab: { on: !!branch?.team || !!branch?.teamNext, reviewer: branch?.reviewer ?? 'sonnet' },
   };
 }
 
@@ -730,17 +770,15 @@ const CHALLENGE =
 const PR_PROMPT =
   'Open a pull request for this work: make a new git branch, commit the changes with a clear message, push it, and open a PR with gh. Give it a short title and a description of what changed and why.';
 
-async function sendTo(root: TurnNode, text: string, team?: boolean): Promise<string> {
-  // Always the agent's latest step, whatever the phone last saw: a stale screen can't fork by accident.
-  const tip = tipOf(stepsOf(root));
-  if (tip.status === 'running' || tip.status === 'waiting') {
-    if (sayTo(tip, text, [])) return 'Sent. It reads it now.';
-    queueMessage(tip, text, { x: tip.position.x, y: tip.position.y + 300 });
-    return 'It is busy. Your message runs next.';
-  }
-  await startTurn(tip.boardId, tip.id, text, { x: tip.position.x, y: tip.position.y + 300 }, [], false, undefined, team);
-  return 'Sent.';
+async function sendTo(root: TurnNode, text: string, branchId?: string, attachments: unknown[] = []): Promise<string> {
+  // The latest step on the phone's branch, whatever the phone last saw: a stale screen can't fork by accident.
+  const tip = headOf(root, branchId);
+  const r = (await desk?.({ type: 'send', boardId: tip.boardId, parentId: tip.id, prompt: text, position: { x: tip.position.x, y: tip.position.y + 300 }, attachments })) as { sent?: boolean; queued?: boolean } | undefined;
+  return r?.sent ? 'Sent. It reads it now.' : r?.queued ? 'It is busy. Your message runs next.' : 'Sent.';
 }
+
+/** Files the phone sent up first, by what saveAttachment handed back. */
+const attachList = (v: unknown) => (Array.isArray(v) ? v.slice(0, 10) : []);
 
 type Out = { note?: string; data?: unknown } | void;
 
@@ -763,27 +801,68 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       }
       return { data: snapshot() };
     case 'watch':
+      if (p.watching !== needRoot().id || typeof m.branch === 'string') p.branch = typeof m.branch === 'string' ? m.branch : undefined;
       p.watching = needRoot().id;
-      const page = detail(p.watching);
+      const page = detail(p.watching, p.branch);
       p.lastDetail = JSON.stringify(page);
       return { data: page };
     case 'unwatch':
       p.watching = undefined;
       return;
     case 'send':
-      if (!text) throw new Error('Type a message first.');
-      return { note: await sendTo(needRoot(), text) };
+      if (!text && !attachList(m.attachments).length) throw new Error('Type a message first.');
+      return { note: await sendTo(needRoot(), text, p.branch, attachList(m.attachments)) };
     case 'challenge':
-      return { note: await sendTo(needRoot(), text ? `${CHALLENGE}\nFocus on: ${text}` : CHALLENGE) };
+      return { note: await sendTo(needRoot(), text ? `${CHALLENGE}\nFocus on: ${text}` : CHALLENGE, p.branch) };
     case 'askPr':
-      return { note: await sendTo(needRoot(), PR_PROMPT) };
+      return { note: await sendTo(needRoot(), PR_PROMPT, p.branch) };
+    case 'attach': {
+      // One photo or file at a time, before the message that uses it. The relay caps a message at 2 MB,
+      // and the file is base64 twice over by then, so the phone keeps each one under 1 MB.
+      const data = typeof m.data === 'string' ? Buffer.from(m.data, 'base64') : null;
+      if (!data?.length) throw new Error('That file was empty.');
+      if (data.length > 1_000_000) throw new Error('That file is too big to send from the phone.');
+      return { data: saveAttachment(data, String(m.name ?? 'photo.jpg').slice(0, 120)) };
+    }
+    case 'branch': {
+      // A new line from an earlier step. The original stays as it is.
+      const r = needRoot();
+      const picked = getTurn(String(m.step));
+      if (!picked || !stepsOf(r).some((s) => s.id === picked.id)) throw new Error('That step is gone from your Mac.');
+      // Run this step again as a new branch: from the step before it, with its prompt unless you changed it.
+      const from = m.redo ? (picked.parentId ? getTurn(picked.parentId) : undefined) : picked;
+      if (!from) throw new Error("The first step can't run again here. Start a new agent with it instead.");
+      const prompt = text || (m.redo ? picked.prompt : '');
+      if (!prompt && !attachList(m.attachments).length) throw new Error('Say what to try instead.');
+      const made = (await desk?.({ type: 'send', boardId: from.boardId, parentId: from.id, prompt, position: { x: from.position.x + 520, y: from.position.y + 300 }, attachments: attachList(m.attachments), fork: true })) as { id?: string } | undefined;
+      const node = made?.id ? getTurn(made.id) : undefined;
+      if (node) p.branch = node.branchId;
+      p.lastDetail = undefined;
+      return { note: 'Branched. The first line stays as it was.', data: { branch: node?.branchId } };
+    }
+    case 'explain': {
+      const r = needRoot();
+      const scope = ['thread', 'changes', 'file'].includes(m.scope) ? m.scope : null;
+      if (!scope) throw new Error('Unknown kind of explanation.');
+      if (scope !== 'thread' && cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, p.branch);
+      if (!step || step.boardId !== r.boardId) throw new Error('Step not found.');
+      return { data: await desk?.({ type: 'explain', nodeId: step.id, scope, file: typeof m.file === 'string' ? m.file : undefined, fresh: m.fresh === true }) };
+    }
+    case 'update': {
+      if (m.action === 'apply') {
+        await desk?.({ type: 'applyUpdate', setAside: false });
+        return { note: 'Updating your Mac. It reconnects in a minute.' };
+      }
+      return { data: await desk?.({ type: 'updateInfo', force: m.action === 'check' }) };
+    }
     case 'new': {
-      if (!text) throw new Error('Say what to do first.');
+      if (!text && !attachList(m.attachments).length) throw new Error('Say what to do first.');
       const board = getBoard(String(m.project));
       if (!board) throw new Error('That project is gone from your Mac.');
       const low = state.nodes.filter((n) => n.boardId === board.id).reduce((y, n) => Math.max(y, n.position.y), 0);
-      const node = await startTurn(board.id, null, text, { x: 0, y: low + 400 }, [], false, undefined, typeof m.team === 'boolean' ? m.team : undefined);
-      return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: node.id } };
+      const made = (await desk?.({ type: 'send', boardId: board.id, parentId: null, prompt: text, position: { x: 0, y: low + 400 }, attachments: attachList(m.attachments), team: typeof m.team === 'boolean' ? m.team : undefined })) as { id?: string } | undefined;
+      return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: made?.id } };
     }
     case 'stop': {
       const steps = stepsOf(needRoot()).filter((s) => s.status === 'running' || s.status === 'waiting');
@@ -810,7 +889,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'keep': {
       const r = needRoot();
-      const tip = tipOf(stepsOf(r));
+      const tip = headOf(r, p.branch);
       if (m.mode !== 'commit' && m.mode !== 'folder') throw new Error('Commit or folder only.');
       const kept = (await desk?.({ type: 'keep', nodeId: tip.id, mode: m.mode, message: text || undefined })) as any;
       return { note: m.mode === 'commit' ? `Committed${kept?.commit ? ` ${kept.commit}` : ''}.` : 'Put in your folder.' };
@@ -828,7 +907,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!cmd.trim()) throw new Error('Type a command.');
       if (cmd.length > 8000) throw new Error('That command is too long.');
       const root = needRoot();
-      const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: tipOf(stepsOf(root)).branchId, cmd })) as { id: string; finished?: number } | undefined;
+      const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: headOf(root, p.branch).branchId, cmd })) as { id: string; finished?: number } | undefined;
       return { note: 'Running on your Mac.', data: { term: t?.id, base: t?.finished ?? 0 } };
     }
     case 'peek': {
@@ -845,14 +924,16 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: 'Stopped.' };
     case 'unqueue':
     case 'sendQueued': {
-      const tip = tipOf(stepsOf(needRoot()));
+      const tip = headOf(needRoot(), p.branch);
       await desk?.(m.op === 'unqueue' ? { type: 'unqueue', nodeId: tip.id, id: String(m.id) } : { type: 'sendQueued', nodeId: tip.id });
       return { note: m.op === 'unqueue' ? 'Removed.' : 'Sending now.' };
     }
     case 'team': {
-      const tip = tipOf(stepsOf(needRoot()));
-      if (m.action === 'on' || m.action === 'off') {
-        await desk?.({ type: 'teamTab', branchId: tip.branchId, on: m.action === 'on' });
+      const tip = headOf(needRoot(), p.branch);
+      if (m.action === 'on' || m.action === 'off' || m.action === 'reviewer') {
+        const reviewer = m.reviewer === 'sonnet' || m.reviewer === 'builder' ? m.reviewer : undefined;
+        await desk?.({ type: 'teamTab', branchId: tip.branchId, on: m.action === 'reviewer' ? undefined : m.action === 'on', reviewer });
+        if (m.action === 'reviewer') return { note: reviewer === 'sonnet' ? 'Sonnet reviews this one.' : 'Its own model reviews this one.' };
         return { note: m.action === 'on' ? 'Team mode on for the next message.' : 'Team mode off.' };
       }
       if (!['approve', 'stop', 'resume'].includes(m.action)) throw new Error('Unknown team action.');
@@ -860,7 +941,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: m.action === 'approve' ? 'Brief approved. Building.' : m.action === 'stop' ? 'Team stopped.' : 'Team carries on.' };
     }
     case 'pr': {
-      const tip = tipOf(stepsOf(needRoot()));
+      const tip = headOf(needRoot(), p.branch);
       if (m.action === 'refresh') await desk?.({ type: 'refreshPr', branchId: tip.branchId });
       else if (m.action === 'fix') await desk?.({ type: 'prFix', branchId: tip.branchId });
       else throw new Error('Unknown PR action.');
@@ -868,7 +949,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'diff': {
       if (cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
-      const tip = tipOf(stepsOf(needRoot()));
+      const tip = headOf(needRoot(), p.branch);
       const step = typeof m.step === 'string' ? getTurn(m.step) : tip;
       if (!step || step.boardId !== tip.boardId) throw new Error('Step not found.');
       const d = String((await desk?.({ type: 'diff', nodeId: step.id, whole: !m.step })) ?? '');
@@ -960,7 +1041,7 @@ function flush() {
     if (!p.keys) continue;
     tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}) });
     if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) {
-      const page = JSON.stringify(detail(p.watching));
+      const page = JSON.stringify(detail(p.watching, p.branch));
       if (page !== p.lastDetail) {
         p.lastDetail = page;
         tell(peer, { op: 'detail', data: JSON.parse(page) });
