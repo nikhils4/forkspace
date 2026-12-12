@@ -106,18 +106,22 @@ function checkBash(line: string, go = false, cwd?: string): Verdict {
       const sub = rest.slice(0, 2).join(' ');
       // Talking on a pull request (a comment, a review reply) is the user's to allow each time.
       // Changing GitHub itself (merging, closing, releases, repo settings) stays refused.
-      if (go && /^pr (create|ready|edit|comment|review)/.test(sub)) continue;
-      if (go && /^(pr (merge|close|reopen)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
+      if (go && /^(pr (create|ready|edit|comment|review|reopen)|run (rerun|cancel))/.test(sub)) continue;
+      if (go && /^(pr (merge|close)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|secret|variable)/.test(sub))
         return { decision: 'ask', reason: 'Go mode: this changes GitHub in a way that can reach production. Allow it?' };
       // gh api: a write is any -X POST/PUT/PATCH/DELETE, or fields given with no method (gh then POSTs).
       const method = cmd.match(/(?:-x|--method)[=\s]+(\w+)/)?.[1] ?? (/(^|\s)(-f|-F|--field|--raw-field|--input)(\s|=|$)/i.test([p, ...words.slice(1)].join(' ')) ? 'post' : 'get');
-      const write = rest[0] === 'api' && method !== 'get';
       const endpoint = (rest.slice(1).find((w) => !w.startsWith('-') && /^\/?(repos\/|graphql$)/.test(w)) ?? '').replace(/^\//, '');
-      // Go mode: opening a pull request and talking on one go ahead. Every other write to GitHub
-      // (merging, closing, moving refs, GraphQL mutations) pauses.
+      // GraphQL always POSTs; it only writes when the query is a mutation.
+      const write = rest[0] === 'api' && method !== 'get' && (endpoint !== 'graphql' || /\bmutation\b|query=@/.test(text));
+      // Go mode: working on a pull request goes ahead (opening it, editing it, replying, resolving
+      // threads, reviewers, labels). Merging, closing, deleting and moving refs pause.
       if (go && write) {
-        if (method === 'post' && /^repos\/[^/]+\/[^/]+\/(pulls|issues\/\d+\/comments|pulls\/\d+\/(comments|reviews)|pulls\/comments\/\d+\/replies)$/.test(endpoint)) continue;
-        return { decision: 'ask', reason: 'Go mode: this changes GitHub beyond posting on a pull request. Allow it?' };
+        if (endpoint === 'graphql') {
+          const names = [...text.matchAll(/\b(\w+)\s*\(\s*input\s*:/g)].map((m) => m[1]);
+          if (names.length && names.every((n) => PR_MUTATIONS.has(n))) continue;
+        } else if ((method === 'post' || method === 'patch') && PR_REST.test(endpoint) && !/\bstate=/.test(text)) continue;
+        return { decision: 'ask', reason: 'Go mode: this changes GitHub beyond working on a pull request (merging, closing, deleting). Allow it?' };
       }
       if (/^pr (comment|review)/.test(sub)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
       if (/^(pr (create|merge|ready|close|reopen|edit)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
@@ -144,6 +148,13 @@ function checkBash(line: string, go = false, cwd?: string): Verdict {
   if (remoteUrl(text)) return { decision: 'ask', reason: 'Safety rule: this connects to a database that isn’t on this machine. Allow it this time?' };
   return null;
 }
+
+// Go mode: pull request work that can't merge, close, delete or deploy anything. Lowercase: the
+// command line is lowercased before checks.
+const PR_MUTATIONS = new Set(
+  ['createPullRequest', 'updatePullRequest', 'markPullRequestReadyForReview', 'convertPullRequestToDraft', 'addComment', 'updateIssueComment', 'addPullRequestReview', 'submitPullRequestReview', 'addPullRequestReviewComment', 'addPullRequestReviewThread', 'addPullRequestReviewThreadReply', 'updatePullRequestReviewComment', 'resolveReviewThread', 'unresolveReviewThread', 'requestReviews', 'addLabelsToLabelable', 'removeLabelsFromLabelable', 'addAssigneesToAssignable', 'addReaction'].map((n) => n.toLowerCase()),
+);
+const PR_REST = /^repos\/[^/]+\/[^/]+\/(pulls|pulls\/\d+|pulls\/\d+\/(comments|reviews|requested_reviewers)|pulls\/\d+\/comments\/\d+\/replies|pulls\/\d+\/reviews\/\d+\/events|pulls\/comments\/\d+|issues\/\d+\/(comments|labels|assignees)|issues\/comments\/\d+)$/;
 
 // Branches a push to which can deploy: these always pause, even in Go mode.
 const PROTECTED = /^(main|master|trunk|prod|production|live|release|stable|deploy|gh-pages)$|^(release|hotfix|prod|production)[/-]/i;

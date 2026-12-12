@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.122.0
+
+- **Go mode stops asking during pull request work.** Reading review threads, replying to a review comment, resolving a thread, editing the PR description, adding reviewers or labels, reopening a PR and re-running CI all go ahead now. Merging, closing, deleting branches, running workflows and pushing to main still pause for your yes
+- **Reading GitHub never asks, in any mode.** A GitHub query (gh api graphql) was treated as a write because it is sent as a POST. Only real changes count now
+
 ## 0.121.0
 
 - **Pull requests in repos with number names load again.** A repo named with digits only (like 42) made the PR panel say "Variable $r of type String! was provided invalid value". The repo name is now always sent to GitHub as text
