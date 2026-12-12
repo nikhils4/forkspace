@@ -28,7 +28,7 @@ enum Demo {
                   ask: Ask(step: "s1b", requestId: "r1", tool: "Bash", what: "npm test -- login", canAlways: true, question: false)),
             Agent(id: "a2", project: "p2", title: "Rate limit the public endpoints", stage: "needs", at: ago(3), startedAt: ago(20), steps: 1, last: "Has a question for you", cost: 0.08,
                   ask: Ask(step: "s2", requestId: "r2", tool: "AskUserQuestion", what: "", canAlways: false, question: true)),
-            Agent(id: "a3", project: "p2", title: "Move sessions to Redis", stage: "working", at: ago(0.5), startedAt: ago(30), steps: 3, last: "Running the checks from the brief", cost: 0.64, files: 7, add: 212, del: 90, gitBranch: "redis-sessions", team: "challenging"),
+            Agent(id: "a3", project: "p2", title: "Move sessions to Redis", stage: "working", at: ago(0.5), startedAt: ago(30), steps: 3, last: "Running the checks from the brief", cost: 0.64, files: 7, add: 212, del: 90, gitBranch: "redis-sessions", team: "challenging", subs: [SubRun(what: "Adversary", tools: 12, start: nil)]),
             Agent(id: "a4", project: "p1", title: "Make the pricing page responsive", stage: "ready", at: ago(12), startedAt: ago(50), steps: 2, last: "Done. The cards stack under 640px and the table scrolls.", cost: 0.31, files: 2, add: 54, del: 18, gitBranch: "pricing-mobile",
                   pr: PrSummary(number: 128, url: "https://github.com", state: "OPEN", draft: false, failing: 1, pending: 0, passing: 6, comments: 2, conflicts: false, changes: false)),
             Agent(id: "a5", project: "p1", title: "Update the README badges", stage: "failed", at: ago(40), startedAt: ago(45), steps: 1, last: "The network was down. Try again.", cost: 0.02),

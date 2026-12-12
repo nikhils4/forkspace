@@ -26,7 +26,12 @@ struct Reply {
     let note: String?
     let error: String?
     let data: Data?
-    func decode<T: Decodable>(_: T.Type) -> T? { data.flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    /// The whole reply. A Mac on Forkspace 0.123 puts its answer here instead of in `data`.
+    var raw: Data? = nil
+    func decode<T: Decodable>(_: T.Type) -> T? {
+        if let d = data, let v = try? JSONDecoder().decode(T.self, from: d) { return v }
+        return raw.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
 }
 
 /// A banner for something that happened while you were elsewhere in the app.
@@ -53,6 +58,10 @@ final class Link {
     private(set) var activity: [Activity] = []
     /// True once the first snapshot arrived, so lists can tell "empty" from "loading".
     private(set) var loaded = false
+    /// What the Mac speaks: 1 is Forkspace 0.123, which knows only the basics.
+    private(set) var proto = 2
+    /// The Mac's answer is late: say so instead of an empty screen.
+    private(set) var slow = false
     var toast: String?
     var alert: Alert?
     /// An agent to open (from a link or a notification).
@@ -242,14 +251,14 @@ final class Link {
         case "ack":
             guard let re = o["re"] as? String, let i = outbox.firstIndex(where: { $0.id == re }) else { return }
             let item = outbox.remove(at: i)
-            item.done(Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: Self.sub(o, "data")))
+            item.done(Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: Self.sub(o, "data"), raw: body))
         case "agents":
-            let rows = Self.sub(o, "agents").flatMap { try? JSONDecoder().decode([Agent].self, from: $0) } ?? []
+            let rows = Self.sub(o, "agents").flatMap { try? JSONDecoder().decode(Lossy<Agent>.self, from: $0) }?.items ?? []
             let gone = o["gone"] as? [String] ?? []
-            if let p = Self.sub(o, "projects").flatMap({ try? JSONDecoder().decode([Project].self, from: $0) }) { projects = p }
+            if let p = Self.sub(o, "projects").flatMap({ try? JSONDecoder().decode(Lossy<Project>.self, from: $0) })?.items { mergeProjects(p) }
             merge(rows, gone: gone)
         case "detail":
-            if let d = Self.sub(o, "data").flatMap({ try? JSONDecoder().decode(Detail.self, from: $0) }), d.agent.id == watching { detail = d }
+            if let d = (Self.sub(o, "data") ?? body).flatMap({ try? JSONDecoder().decode(Detail.self, from: $0) }), d.agent.id == watching { detail = d }
         case "alert":
             let a = Alert(kind: o["kind"] as? String ?? "done", title: o["title"] as? String ?? "", body: o["body"] as? String ?? "", agent: o["agent"] as? String ?? "")
             if a.agent != watching { alert = a }
@@ -299,13 +308,25 @@ final class Link {
         if activity.count > 80 { activity.removeLast(activity.count - 80) }
     }
 
+    /// An older Mac sends projects with only a name: keep what we knew.
+    private func mergeProjects(_ p: [Project]) {
+        projects = p.map { n in
+            guard n.permissionMode == nil, let old = projects.first(where: { $0.id == n.id }) else { return n }
+            var m = old
+            m = Project(id: n.id, name: n.name, path: m.path, git: m.git, permissionMode: m.permissionMode, model: m.model, effort: m.effort, team: m.team, autoFix: m.autoFix, protectedBranches: m.protectedBranches, todos: m.todos)
+            return m
+        }
+    }
+
     private func apply(_ s: Snapshot) {
+        proto = s.proto ?? 1
         macName = s.mac
         showCode = s.showCode ?? true
         projects = s.projects
         agents = s.agents.sorted(by: Self.order)
         history = (s.history ?? []).sorted { $0.at > $1.at }
         loaded = true
+        slow = false
         if activity.isEmpty {
             // Seed the sidebar with what's happening now.
             activity = agents.prefix(12).map { Activity(agent: $0.id, title: $0.title, project: $0.project, stage: $0.stage, text: $0.last, at: $0.date) }
@@ -324,7 +345,7 @@ final class Link {
     }
 
     static func order(_ a: Agent, _ b: Agent) -> Bool {
-        let rank = ["needs": 0, "failed": 1, "working": 2, "ready": 3]
+        let rank = ["needs": 0, "failed": 1, "ready": 2, "working": 3]
         let ra = rank[a.stage] ?? 4, rb = rank[b.stage] ?? 4
         return ra != rb ? ra < rb : a.at > b.at
     }
@@ -340,8 +361,13 @@ final class Link {
             h["apnsEnv"] = "production"
             #endif
         }
+        slow = false
         send(h) { [weak self] r in
-            if let s = r.decode(Snapshot.self) { self?.apply(s) }
+            if let s = r.decode(Snapshot.self) { self?.apply(s) } else { self?.toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, !self.loaded, self.status == .online else { return }
+            self.slow = true
         }
         if let w = watching { watchNow(w) }
         // Anything still unconfirmed from before goes again, with the same id.

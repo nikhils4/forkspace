@@ -234,6 +234,8 @@ interface Peer {
   keys?: Keys;
   /** The agent whose page is open on the phone. */
   watching?: string;
+  /** The last page sent, so an unchanged one isn't sent again. */
+  lastDetail?: string;
 }
 const peers = new Map<string, Peer>();
 
@@ -456,6 +458,13 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
     discarded: root.discarded ? true : undefined,
     memo: root.memo || undefined,
+    /** Sub-agents running right now, shown under the agent like the desktop's sidebar. */
+    subs: steps
+      .filter((s) => s.status === 'running' || s.status === 'waiting')
+      .flatMap((s) => s.events)
+      .filter((e): e is Extract<TurnEvent, { t: 'tool' }> => e.t === 'tool' && (e.name === 'Task' || e.name === 'Agent') && e.result === undefined)
+      .slice(0, 6)
+      .map((e) => ({ what: oneLine(String((e.input as any)?.description ?? e.subTask ?? 'Sub-agent'), 80), tools: e.subTools ?? 0, start: e.subStart })),
     ask:
       asking && ask
         ? { step: asking.id, requestId: ask.requestId, tool: ask.toolName, what: oneLine(String(ask.input.command ?? ask.input.file_path ?? ask.input.url ?? ''), 300), canAlways: ask.canAlways, question: ask.toolName === 'AskUserQuestion' }
@@ -488,6 +497,8 @@ function snapshot() {
     .sort((a, b) => (b.kept?.at ?? b.discarded ?? b.createdAt) - (a.kept?.at ?? a.discarded ?? a.createdAt))
     .slice(0, 60);
   return {
+    /** What this Mac speaks. The app tells you to update the Mac when it's older than the app expects. */
+    proto: 2,
     mac: macName(),
     showCode: cfg.showCode !== false,
     projects: state.boards.map(projectRow),
@@ -514,7 +525,7 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
                 ? 'Updated the plan'
                 : '';
   const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
-  if (full && typeof e.result === 'string' && e.name !== 'TodoWrite' && e.name !== 'Task' && e.name !== 'Agent') item.out = clip(e.result.length > 3000 ? `…${e.result.slice(-3000)}` : e.result, 3200);
+  if (full && typeof e.result === 'string' && e.name !== 'TodoWrite' && e.name !== 'Task' && e.name !== 'Agent') item.out = clip(e.result.length > 2000 ? `…${e.result.slice(-2000)}` : e.result, 2200);
   if (full && e.name === 'Edit' && typeof i.old_string === 'string') item.edit = { old: clip(i.old_string, 1500), new: clip(String(i.new_string ?? ''), 1500) };
   if (full && e.name === 'Write' && typeof i.content === 'string') item.edit = { old: '', new: clip(i.content, 2000) };
   if (e.sub || e.subState) {
@@ -563,8 +574,41 @@ function teamOf(branchId: string) {
   };
 }
 
+/** The relay drops anything over 2 MB, and a phone on a slow network waits for every byte. */
+const PAGE_MAX = 350_000;
+
+/** Shrinks a page until it fits: older output first, then all output, then older steps. */
+function fit(page: ReturnType<typeof buildDetail>) {
+  if (!page) return page;
+  const size = () => JSON.stringify(page).length;
+  if (size() <= PAGE_MAX / 2) return page;
+  const strip = (from: number, to: number) => {
+    for (const s of page.steps.slice(from, to))
+      for (const it of s.items) {
+        if (it.out) it.out = '(long output: open it on your Mac)';
+        delete it.edit;
+        if (it.k === 'think') it.text = '';
+      }
+  };
+  // Older steps keep only the end of each output; the latest step keeps all of it.
+  for (const s of page.steps.slice(0, -1))
+    for (const it of s.items) if (typeof it.out === 'string' && it.out.length > 600) it.out = `…${it.out.slice(-600)}`;
+  if (size() <= PAGE_MAX) return page;
+  strip(0, Math.max(0, page.steps.length - 2));
+  if (size() <= PAGE_MAX) return page;
+  strip(0, page.steps.length);
+  while (size() > PAGE_MAX && page.steps.length > 1) {
+    page.steps.shift();
+    page.earlier += 1;
+  }
+  for (const s of page.steps) if (size() > PAGE_MAX) s.items = s.items.slice(-40);
+  return page;
+}
+
+const detail = (rootId: string) => fit(buildDetail(rootId));
+
 /** One agent's page: its path from the first step to the latest, newest last. */
-function detail(rootId: string) {
+function buildDetail(rootId: string) {
   const root = getTurn(rootId);
   if (!root || root.parentId) return null;
   const kids = kidsIndex();
@@ -576,7 +620,7 @@ function detail(rootId: string) {
   const cwd = getBranch(tip.branchId)?.cwd ?? getBoard(root.boardId)?.cwd ?? '';
   const shown = pathNodes.slice(-10);
   const out = shown.map((s) => {
-    const items: Record<string, unknown>[] = [];
+    const items: (Record<string, unknown> & { k?: string; out?: string; edit?: unknown; text?: string })[] = [];
     for (const e of s.events) {
       if (e.t === 'text') {
         const prev = items[items.length - 1];
@@ -677,7 +721,9 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { data: snapshot() };
     case 'watch':
       p.watching = needRoot().id;
-      return { data: detail(p.watching) };
+      const page = detail(p.watching);
+      p.lastDetail = JSON.stringify(page);
+      return { data: page };
     case 'unwatch':
       p.watching = undefined;
       return;
@@ -832,7 +878,13 @@ function flush() {
   for (const [peer, p] of peers) {
     if (!p.keys) continue;
     tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}) });
-    if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) tell(peer, { op: 'detail', data: detail(p.watching) });
+    if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) {
+      const page = JSON.stringify(detail(p.watching));
+      if (page !== p.lastDetail) {
+        p.lastDetail = page;
+        tell(peer, { op: 'detail', data: JSON.parse(page) });
+      }
+    }
   }
   pendingRows.clear();
   pendingGone.clear();

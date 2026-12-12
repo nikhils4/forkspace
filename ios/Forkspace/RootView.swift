@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum Tab: Hashable { case inbox, agents, projects, settings }
+enum Tab: Hashable { case agents, history, todo, settings }
 
 enum Route: Hashable {
     case agent(String)
@@ -12,10 +12,10 @@ enum Route: Hashable {
 /// goes through here.
 @MainActor @Observable
 final class Router {
-    var tab: Tab = .inbox
-    var inbox: [Route] = []
+    var tab: Tab = .agents
     var agents: [Route] = []
-    var projects: [Route] = []
+    var history: [Route] = []
+    var todo: [Route] = []
     var drawer = false
     /// Set to show the new agent sheet; the value picks a project.
     var compose: ComposeRequest?
@@ -23,21 +23,12 @@ final class Router {
     func open(_ r: Route) {
         drawer = false
         switch tab {
-        case .inbox: inbox.append(r)
-        case .agents: agents.append(r)
-        case .projects: projects.append(r)
-        case .settings:
+        case .history: history.append(r)
+        case .todo: todo.append(r)
+        default:
             tab = .agents
-            agents.append(r)
-        }
-    }
-
-    var atRoot: Bool {
-        switch tab {
-        case .inbox: inbox.isEmpty
-        case .agents: agents.isEmpty
-        case .projects: projects.isEmpty
-        case .settings: true
+            // From the sidebar drawer: swap the open agent instead of stacking pages.
+            if case .agent = r, case .agent = agents.last { agents[agents.count - 1] = r } else { agents.append(r) }
         }
     }
 }
@@ -57,41 +48,30 @@ struct RootView: View {
         @Bindable var router = router
         ZStack(alignment: .leading) {
             TabView(selection: $router.tab) {
-                NavigationStack(path: $router.inbox) {
-                    InboxView().destinations()
-                }
-                .tabItem { Label("Inbox", systemImage: "tray.full") }
-                .badge(link.needsCount)
-                .tag(Tab.inbox)
-
                 NavigationStack(path: $router.agents) {
-                    AgentsView().destinations()
+                    SidebarHome().destinations()
                 }
-                .tabItem { Label("Agents", systemImage: "sparkles.rectangle.stack") }
+                .tabItem { Label("Agents", systemImage: "sidebar.left") }
+                .badge(link.needsCount)
                 .tag(Tab.agents)
 
-                NavigationStack(path: $router.projects) {
-                    ProjectsView().destinations()
+                NavigationStack(path: $router.history) {
+                    HistoryView().destinations()
                 }
-                .tabItem { Label("Projects", systemImage: "folder") }
-                .tag(Tab.projects)
+                .tabItem { Label("History", systemImage: "clock") }
+                .tag(Tab.history)
+
+                NavigationStack(path: $router.todo) {
+                    AllTodosView().destinations()
+                }
+                .tabItem { Label("To-do", systemImage: "checklist") }
+                .tag(Tab.todo)
 
                 NavigationStack {
                     SettingsView()
                 }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
-            }
-            // Swipe in from the left edge for the sidebar, on a list (not over a back swipe).
-            if router.atRoot && !router.drawer {
-                Color.clear
-                    .frame(width: 18)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 12).onEnded { v in
-                        if v.translation.width > 50 { withAnimation(.snappy) { router.drawer = true } }
-                    })
-                    .padding(.top, 120)
-                    .padding(.bottom, 100)
             }
             Drawer()
         }
@@ -105,12 +85,12 @@ struct RootView: View {
             let args = CommandLine.arguments
             func arg(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
             switch arg("-tab") {
-            case "agents": router.tab = .agents
-            case "projects": router.tab = .projects
+            case "history": router.tab = .history
+            case "todo": router.tab = .todo
             case "settings": router.tab = .settings
             default: break
             }
-            if let p = arg("-project") { router.tab = .projects; router.projects = [.project(p)] }
+            if let p = arg("-project") { router.agents = [.project(p)] }
             if let a = arg("-agent") { router.open(.agent(a)) }
             if let a = arg("-diff") { router.open(.diff(agent: a, step: nil, title: "All changes")) }
             if args.contains("-drawer") { router.drawer = true }
@@ -131,7 +111,7 @@ extension View {
     func destinations() -> some View {
         navigationDestination(for: Route.self) { r in
             switch r {
-            case let .agent(id): AgentView(id: id)
+            case let .agent(id): AgentView(id: id).id(id)
             case let .project(id): ProjectView(id: id)
             case let .diff(agent, step, title): DiffView(agent: agent, step: step, title: title)
             }
@@ -141,14 +121,6 @@ extension View {
     /// The sidebar button and the new agent button every top level list shares.
     func rootToolbar(_ router: Router) -> some View {
         toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    withAnimation(.snappy) { router.drawer = true }
-                } label: {
-                    Image(systemName: "sidebar.left")
-                }
-                .accessibilityLabel("Activity")
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     router.compose = ComposeRequest()

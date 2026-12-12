@@ -34,8 +34,6 @@ struct Drawer: View {
 
     private func close() { withAnimation(.snappy) { router.drawer = false } }
 
-    private var running: [Agent] { link.agents.filter { $0.stage == "working" || $0.stage == "needs" } }
-
     private var panel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -52,43 +50,7 @@ struct Drawer: View {
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 12))
 
-                section("Running now", count: running.count) {
-                    if running.isEmpty {
-                        Text("Nothing running.").font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4)
-                    }
-                    ForEach(running) { a in
-                        row(a.id) {
-                            HStack(alignment: .top, spacing: 10) {
-                                StageDot(stage: a.stage, size: 8).padding(.top, 6)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(a.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                    Text(a.last).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                section("Projects", count: nil) {
-                    ForEach(link.projects) { p in
-                        let n = link.agents.filter { $0.project == p.id }.count
-                        Button {
-                            router.drawer = false
-                            router.tab = .projects
-                            router.projects = [.project(p.id)]
-                        } label: {
-                            HStack {
-                                Image(systemName: "folder").foregroundStyle(.secondary).frame(width: 20)
-                                Text(p.name).font(.subheadline).lineLimit(1)
-                                Spacer()
-                                if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                            }
-                            .padding(.vertical, 7)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                SidebarContent(compact: true)
 
                 section("Activity", count: nil) {
                     if link.activity.isEmpty {

@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.125.0
+
+- **The iPhone app works like the desktop.** Its home is the desktop's sidebar: Projects with their status, then Agents grouped by project (Needs you, Failed, Ready, Working) with running sub-agents under them. The bottom bar matches the sidebar's footer: Agents, History, To-do, Settings
+- **On an agent:** tabs for the project's other agents across the top, and the desktop's buttons under the title: Changes, Team, Adversarial review, Keep, PR, Done. The sidebar is one tap away to jump anywhere
+- **Loads with any Mac.** A Mac still on 0.123 now shows its agents and messages on the phone, with a note to update for the rest. Before, the phone stayed empty
+- **Faster on a slow network.** Agent pages are smaller (older output is trimmed, the latest step is whole), and a page is only sent again when it changed
+
 ## 0.124.0
 
 - **A new iPhone app.** Bottom tabs for Inbox, Agents, Projects and Settings. The Inbox puts what needs you first, with Allow and Deny right in the list. Swipe in from the left for a sidebar with what's running and a live feed of what just happened

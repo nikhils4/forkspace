@@ -1,7 +1,24 @@
 import Foundation
 
 // What the Mac sends. Everything past the ids is optional: an older Mac sends less, and the app
-// shows what it has.
+// shows what it has. Lists decode item by item, so one odd item is skipped, not the whole list.
+
+/// A list that keeps the items it can read and skips the rest.
+struct Lossy<T: Decodable>: Decodable {
+    var items: [T] = []
+    private struct Skip: Decodable { init(from _: Decoder) {} }
+    init(from d: Decoder) throws {
+        var c = try d.unkeyedContainer()
+        while !c.isAtEnd {
+            if let v = try? c.decode(T.self) { items.append(v) } else { _ = try? c.decode(Skip.self) }
+        }
+    }
+}
+
+extension KeyedDecodingContainer {
+    func list<T: Decodable>(_ key: Key) -> [T] { ((try? decodeIfPresent(Lossy<T>.self, forKey: key)) ?? nil)?.items ?? [] }
+    func maybe<T: Decodable>(_ key: Key) -> T? { (try? decodeIfPresent(T.self, forKey: key)) ?? nil }
+}
 
 struct Todo: Codable, Identifiable, Hashable {
     let id: String
@@ -24,6 +41,20 @@ struct Project: Codable, Identifiable, Hashable {
     var autoFix: Bool?
     var protectedBranches: [String]?
     var todos: [Todo]?
+
+    enum CodingKeys: String, CodingKey { case id, name, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos }
+    init(id: String, name: String, path: String? = nil, git: Bool? = nil, permissionMode: String? = nil, model: String? = nil, effort: String? = nil, team: Bool? = nil, autoFix: Bool? = nil, protectedBranches: [String]? = nil, todos: [Todo]? = nil) {
+        self.id = id; self.name = name; self.path = path; self.git = git; self.permissionMode = permissionMode; self.model = model
+        self.effort = effort; self.team = team; self.autoFix = autoFix; self.protectedBranches = protectedBranches; self.todos = todos
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = c.maybe(.name) ?? "Project"
+        path = c.maybe(.path); git = c.maybe(.git); permissionMode = c.maybe(.permissionMode); model = c.maybe(.model)
+        effort = c.maybe(.effort); team = c.maybe(.team); autoFix = c.maybe(.autoFix); protectedBranches = c.maybe(.protectedBranches)
+        todos = c.list(.todos)
+    }
 }
 
 struct PrSummary: Codable, Hashable {
@@ -87,8 +118,11 @@ struct Agent: Codable, Identifiable, Hashable {
     var kept: Kept?
     var discarded: Bool?
     var memo: String?
+    var subs: [SubRun]?
     var ask: Ask?
 }
+
+struct SubRun: Codable, Hashable { let what: String; var tools: Int?; var start: Double? }
 
 struct Edit: Codable, Hashable { let old: String; let new: String }
 
@@ -127,7 +161,22 @@ struct Step: Codable, Identifiable, Hashable {
     var error: String?
     var diff: DiffStat?
     var role: String?
-    let items: [Item]
+    var items: [Item]
+
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, diff, role, items }
+    init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
+        self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
+        self.error = error; self.diff = diff; self.role = role; self.items = items
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        prompt = c.maybe(.prompt) ?? ""
+        status = c.maybe(.status) ?? "done"
+        at = c.maybe(.at) ?? 0
+        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); diff = c.maybe(.diff); role = c.maybe(.role)
+        items = c.list(.items)
+    }
 }
 
 struct QOption: Codable, Hashable { let label: String; var description: String? }
@@ -186,8 +235,19 @@ struct Team: Codable, Hashable {
     var note: String?
     var maxRounds: Int?
     var brief: Brief?
-    let rounds: [Round]
+    var rounds: [Round]
     var evidence: [Evidence]?
+
+    enum CodingKeys: String, CodingKey { case stage, note, maxRounds, brief, rounds, evidence }
+    init(stage: String, note: String? = nil, maxRounds: Int? = nil, brief: Brief? = nil, rounds: [Round], evidence: [Evidence]? = nil) {
+        self.stage = stage; self.note = note; self.maxRounds = maxRounds; self.brief = brief; self.rounds = rounds; self.evidence = evidence
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        stage = c.maybe(.stage) ?? "building"
+        note = c.maybe(.note); maxRounds = c.maybe(.maxRounds); brief = c.maybe(.brief)
+        rounds = c.list(.rounds); evidence = c.list(.evidence)
+    }
 }
 
 struct PrItem: Codable, Hashable {
@@ -203,21 +263,62 @@ struct PrItem: Codable, Hashable {
 struct Detail: Codable {
     let agent: Agent
     var earlier: Int?
-    let steps: [Step]
-    let pending: Pending?
-    let queued: [Queued]
-    let plan: [PlanItem]
-    let team: Team?
-    let prItems: [PrItem]
+    var steps: [Step]
+    var pending: Pending?
+    var queued: [Queued]
+    var plan: [PlanItem]
+    var team: Team?
+    var prItems: [PrItem]
     var canKeep: Bool?
+
+    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items }
+    init(agent: Agent, earlier: Int? = nil, steps: [Step], pending: Pending?, queued: [Queued], plan: [PlanItem], team: Team?, prItems: [PrItem], canKeep: Bool? = nil) {
+        self.agent = agent; self.earlier = earlier; self.steps = steps; self.pending = pending; self.queued = queued
+        self.plan = plan; self.team = team; self.prItems = prItems; self.canKeep = canKeep
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        agent = try c.decode(Agent.self, forKey: .agent)
+        earlier = c.maybe(.earlier)
+        steps = c.list(.steps)
+        // A Mac on Forkspace 0.123 sends one flat list of items.
+        if steps.isEmpty, c.contains(.items) {
+            steps = [Step(id: agent.id, prompt: "", status: agent.stage == "working" ? "running" : "done", at: agent.at, items: c.list(.items))]
+        }
+        pending = c.maybe(.pending)
+        queued = c.list(.queued)
+        plan = c.list(.plan)
+        team = c.maybe(.team)
+        prItems = c.list(.prItems)
+        canKeep = c.maybe(.canKeep)
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(agent, forKey: .agent); try c.encode(steps, forKey: .steps); try c.encodeIfPresent(pending, forKey: .pending)
+    }
 }
 
 struct Snapshot: Codable {
+    var proto: Int?
     let mac: String
     var showCode: Bool?
-    let projects: [Project]
-    let agents: [Agent]
+    var projects: [Project]
+    var agents: [Agent]
     var history: [Agent]?
+
+    enum CodingKeys: String, CodingKey { case proto, mac, showCode, projects, agents, history }
+    init(proto: Int? = 2, mac: String, showCode: Bool?, projects: [Project], agents: [Agent], history: [Agent]?) {
+        self.proto = proto; self.mac = mac; self.showCode = showCode; self.projects = projects; self.agents = agents; self.history = history
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        mac = try c.decode(String.self, forKey: .mac)
+        proto = c.maybe(.proto) ?? 1
+        showCode = c.maybe(.showCode)
+        projects = c.list(.projects)
+        agents = c.list(.agents)
+        history = c.list(.history)
+    }
 }
 
 struct ModelChoice: Codable, Hashable, Identifiable {

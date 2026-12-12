@@ -37,6 +37,7 @@ struct AgentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            siblings
             if let agent { header(agent) }
             if tabs.count > 1 {
                 Picker("Section", selection: $tab) {
@@ -62,7 +63,13 @@ struct AgentView: View {
         .safeAreaInset(edge: .bottom) { bottom }
         .navigationTitle(agent?.title ?? "Agent")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { menu }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { withAnimation(.snappy) { router.drawer = true } } label: { Image(systemName: "sidebar.left") }
+                    .accessibilityLabel("Sidebar")
+            }
+        }
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
             link.watch(id)
@@ -139,9 +146,78 @@ struct AgentView: View {
             if let m = a.memo, !m.isEmpty {
                 Label(m, systemImage: "note.text").font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
+            if a.live { actions(a) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    /// The desktop pane's header buttons, in the same order.
+    private func actions(_ a: Agent) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                action("Changes", "plusminus", tint: .primary) { tab = .changes }
+                if a.team != nil && a.team != "next" {
+                    action("Team", "person.3.fill", tint: .purple) { tab = .team }
+                } else {
+                    action(a.team == "next" ? "Team next" : "Team", "person.3", tint: a.team == "next" ? .purple : .primary) { link.team(id, a.team == "next" ? "off" : "on") }
+                }
+                action("Adversarial review", "shield.lefthalf.filled", tint: .primary) { challenging = true }
+                if d?.canKeep != false {
+                    Menu {
+                        Button { keepMessage = a.title; keeping = true } label: { Label("Commit", systemImage: "checkmark.seal") }
+                        Button { keeping = false } label: { Label("Put in my folder", systemImage: "folder.badge.plus") }
+                    } label: { chip("Keep", "checkmark.seal", tint: .primary) }
+                }
+                if let pr = a.pr {
+                    action("PR #\(pr.number)", "arrow.triangle.pull", tint: .blue) { tab = .pr }
+                } else {
+                    action("Open PR", "arrow.triangle.pull", tint: .primary) { link.openPr(id) }
+                }
+                action("Done", "checkmark.circle", tint: .green) { link.markDone(id) }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func action(_ title: String, _ icon: String, tint: Color, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { chip(title, icon, tint: tint) }.buttonStyle(.plain)
+    }
+
+    private func chip(_ title: String, _ icon: String, tint: Color) -> some View {
+        Label(title, systemImage: icon)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .overlay(Capsule().stroke(Color(.separator).opacity(0.5)))
+    }
+
+    /// The other agents in this project, like the desktop's tabs.
+    @ViewBuilder
+    private var siblings: some View {
+        let list = link.agents.filter { $0.project == agent?.project }
+        if list.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(list) { s in
+                        Button { router.open(.agent(s.id)) } label: {
+                            HStack(spacing: 6) {
+                                if s.stage == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: s.stage, size: 7) }
+                                Text(s.title).lineLimit(1).frame(maxWidth: 150, alignment: .leading)
+                            }
+                            .font(.caption.weight(s.id == id ? .semibold : .regular))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(s.id == id ? Color.accentColor.opacity(0.15) : Color(.tertiarySystemFill), in: Capsule())
+                            .foregroundStyle(s.id == id ? Color.accentColor : .primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.top, 6)
+        }
     }
 
     // MARK: bottom: approvals, queued messages, composer

@@ -51,6 +51,10 @@ Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to
 - [x] Push notifications end to end (`ForkspaceNotify` extension, relay → APNs). They start working once the relay has an APNs key, below.
 - [x] Tested against a test Forkspace and a local relay: snapshot, detail, diff, to-do edits, refused fields, Show code off, replay and tamper checks.
 
+### 0.125.0: the desktop's layout
+
+Home is the desktop sidebar (Projects, then Agents by project with sub-agents). Bottom bar: Agents, History, To-do, Settings. An agent page has the project's other agents as tabs and the desktop's header buttons. A Mac on 0.123 still loads (the app reads its older replies and asks you to update).
+
 ### Turn on notifications
 
 1. developer.apple.com → Certificates, IDs & Profiles → Keys → **+** → name it, tick **Apple Push Notifications service (APNs)** → Continue → Register → **Download** the .p8 (once only). Note the Key ID.
