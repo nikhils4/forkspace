@@ -304,7 +304,7 @@ fun AppRoot(link: Link, locked: Boolean, offer: PairOffer?, setOffer: (PairOffer
     androidx.compose.runtime.CompositionLocalProvider(LocalLink provides link) {
         FsLook {
             Box(Modifier.fillMaxSize().background(C.page)) {
-                if (link.paired) RootView() else PairView(offer, setOffer)
+                if (link.paired) RootView() else PairView(offer, setOffer, locked)
                 if (locked) LockView(unlock)
                 Toast(link.toast, link.toastError, { link.toast = null; link.toastError = false }, Modifier.align(Alignment.BottomCenter))
             }

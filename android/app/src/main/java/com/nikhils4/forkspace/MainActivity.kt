@@ -83,12 +83,16 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun open(url: String) {
-        PairOffer.parse(url)?.let { o ->
+        PairOffer.parse(url, fromLink = true)?.let { o ->
             // Debug runs with -autopair pair straight away, for tests against a local Mac server.
             if (BuildConfig.DEBUG && DebugArgs.has("-autopair")) {
                 lifecycleScope.launch {
                     runCatching { link.pair(o, link.phoneName) }.onFailure { android.util.Log.w("Forkspace", "pair failed", it); link.toast = it.message }
                 }
+            } else if (link.pairing != null) {
+                // Already paired: a link can't queue up a new Mac for later.
+                link.toastError = true
+                link.toast = "This phone is already paired. Remove it in Settings to pair with another Mac."
             } else offer = o
             return
         }

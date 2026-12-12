@@ -10,13 +10,18 @@ import UserNotifications
 /// A pairing code from the Mac (forkspace://pair?...).
 struct PairOffer {
     let relay: String, room: String, macKey: String, secret: String, macName: String
+    /// Opened by a link from outside the app, which anyone can make. It pairs only after you agree.
+    var fromLink = false
+    /// Where the link would send this phone, shown before you agree to pair.
+    var relayHost: String { URL(string: relay)?.host ?? String(relay.prefix(60)) }
     init?(_ url: URL) {
         guard url.scheme == "forkspace", url.host == "pair",
               let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func v(_ k: String) -> String? { q.first { $0.name == k }?.value }
         guard v("v") == "1", let r = v("r"), let room = v("room"), let k = v("k"), let p = v("p"),
               r.hasPrefix("wss://") || r.hasPrefix("ws://") else { return nil }
-        relay = r; self.room = room; macKey = k; secret = p; macName = v("n") ?? "Mac"
+        let name = String((v("n") ?? "Mac").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        relay = r; self.room = room; macKey = k; secret = p; macName = name.isEmpty ? "Mac" : name
     }
 }
 
@@ -85,6 +90,8 @@ final class Link {
     /// Things you did that haven't reached the Mac yet (they go when it's back).
     var waiting: Int { outbox.filter { !["hello", "watch", "unwatch", "peek", "diff", "models", "explain"].contains($0.body["op"] as? String ?? "") }.count }
     private var retry = 0
+    /// Said once that the Mac doesn't know this phone, not on every reconnect.
+    private var toldUnknown = false
     private var wantOnline = false
 
     init() {
@@ -187,6 +194,7 @@ final class Link {
         outbox = []
         keys = nil
         loaded = false
+        toldUnknown = false
     }
 
     // MARK: connection
@@ -257,13 +265,11 @@ final class Link {
             return
         }
         if let err = obj["err"] as? String {
-            if err == "unknown-device" {
-                toast = "This Mac removed this phone. Pair again."
-                Keychain.save(nil)
-                pairing = nil
-                task?.cancel(with: .normalClosure, reason: nil)
-                task = nil
-                reset()
+            // The relay can write this line itself, so it never unpairs the phone. Only the Mac's sealed "removed" does.
+            if err == "unknown-device", !toldUnknown {
+                toldUnknown = true
+                toastError = true
+                toast = "Your Mac doesn't know this phone. If you removed it there, remove it here in Settings and pair again."
             }
             return
         }
@@ -287,6 +293,13 @@ final class Link {
             if a.kind == "needs" { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         case "reload":
             hello()
+        case "removed":
+            toast = "This Mac removed this phone. Pair again."
+            Keychain.save(nil)
+            pairing = nil
+            task?.cancel(with: .normalClosure, reason: nil)
+            task = nil
+            reset()
         default:
             break
         }

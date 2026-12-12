@@ -4,6 +4,9 @@ import SwiftUI
 struct PairView: View {
     @Environment(Link.self) private var link
     @Binding var offer: PairOffer?
+    var locked = false
+    /// A link from outside the app asked to pair: nothing happens until you agree.
+    @State private var asking: PairOffer?
     @State private var scanning = false
     @State private var pasting = false
     @State private var pasted = ""
@@ -78,14 +81,27 @@ struct PairView: View {
             } message: {
                 Text("On your Mac, tap Copy link under the code.")
             }
+            .alert("Pair with \(asking?.macName ?? "Mac")?", isPresented: Binding(get: { asking != nil && !locked && !busy }, set: { if !$0 { asking = nil } }), presenting: asking) { o in
+                Button("Pair") { start(o) }
+                Button("Cancel", role: .cancel) {}
+            } message: { o in
+                Text("A link asked to pair this phone through \(o.relayHost). Only pair if you just made this code on your own Mac.")
+            }
             .onChange(of: offer?.secret) { _, _ in go() }
+            .onChange(of: locked) { _, _ in go() }
             .onAppear { go() }
         }
     }
 
+    /// A code you scanned or pasted here pairs at once. A forkspace:// link asks first, and never behind the lock.
     private func go() {
-        guard let o = offer, !busy else { return }
+        guard let o = offer, !busy, !locked else { return }
         offer = nil
+        if o.fromLink { asking = o } else { start(o) }
+    }
+
+    private func start(_ o: PairOffer) {
+        guard !busy else { return }
         busy = true
         error = nil
         job = Task {

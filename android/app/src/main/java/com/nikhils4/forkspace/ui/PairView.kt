@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
 @Composable
-fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit) {
+fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean = false) {
     val link = LocalLink.current
     var scanning by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
@@ -72,12 +72,12 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    /** A link from outside the app asked to pair: nothing happens until you agree. */
+    var asking by remember { mutableStateOf<PairOffer?>(null) }
     val scope = rememberCoroutineScope()
 
-    fun go() {
-        val o = offer ?: return
+    fun go(o: PairOffer) {
         if (busy) return
-        setOffer(null)
         busy = true
         error = null
         job = scope.launch {
@@ -92,8 +92,13 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit) {
             job = null
         }
     }
-    // A forkspace:// link, a scanned code or a pasted link: start pairing.
-    LaunchedEffect(offer?.secret) { go() }
+    // A code you scanned or pasted here pairs at once. A forkspace:// link asks first, and never behind the lock.
+    LaunchedEffect(offer?.secret, locked) {
+        val o = offer ?: return@LaunchedEffect
+        if (locked) return@LaunchedEffect
+        setOffer(null)
+        if (o.fromLink) asking = o else go(o)
+    }
 
     Column(Modifier.fillMaxSize().background(C.page).systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
@@ -154,6 +159,15 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit) {
             if (o != null) setOffer(o) else error = "That isn't a Forkspace pairing code."
         }
     }
+
+    val ask = asking
+    Confirm(
+        show = ask != null && !locked && !busy,
+        title = "Pair with ${ask?.macName ?: "Mac"}?",
+        message = "A link asked to pair this phone through ${ask?.relayHost ?: ""}. Only pair if you just made this code on your own Mac.",
+        buttons = listOf(DialogButton("Pair") { ask?.let { go(it) } }),
+        onDismiss = { asking = null },
+    )
 
     val typed = pasted
     Confirm(

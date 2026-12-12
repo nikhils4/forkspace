@@ -40,15 +40,18 @@ import kotlin.random.Random
 // this app sends intents ("reply to this agent", "allow that") and shows what the Mac reports back.
 
 /** A pairing code from the Mac (forkspace://pair?...). */
-class PairOffer(val relay: String, val room: String, val macKey: String, val secret: String, val macName: String) {
+class PairOffer(val relay: String, val room: String, val macKey: String, val secret: String, val macName: String, val fromLink: Boolean = false) {
+    /** Where the link would send this phone, shown before you agree to pair. */
+    val relayHost: String get() = runCatching { Uri.parse(relay).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: relay.take(60)
     companion object {
-        fun parse(s: String): PairOffer? {
+        /** `fromLink`: opened by a link from outside the app, which anyone can make. It pairs only after you agree. */
+        fun parse(s: String, fromLink: Boolean = false): PairOffer? {
             val u = runCatching { Uri.parse(s.trim()) }.getOrNull() ?: return null
             if (u.scheme != "forkspace" || u.host != "pair") return null
             fun v(k: String) = u.getQueryParameter(k)
             val r = v("r") ?: return null
             if (v("v") != "1" || !(r.startsWith("wss://") || r.startsWith("ws://"))) return null
-            return PairOffer(r, v("room") ?: return null, v("k") ?: return null, v("p") ?: return null, v("n") ?: "Mac")
+            return PairOffer(r, v("room") ?: return null, v("k") ?: return null, v("p") ?: return null, (v("n") ?: "Mac").trim().take(40).ifBlank { "Mac" }, fromLink)
         }
     }
 }
@@ -146,6 +149,8 @@ class Link(private val ctx: Context) {
     val waiting: Int get() = outbox.count { (it.body["op"] as? String ?: "") !in listOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain") }
     private var retry = 0
     private var wantOnline = false
+    /** Said once that the Mac doesn't know this phone, not on every reconnect. */
+    private var toldUnknown = false
 
     init {
         pairing = Vault.load(ctx)
@@ -249,6 +254,7 @@ class Link(private val ctx: Context) {
         outbox.clear()
         keys = null
         loaded = false
+        toldUnknown = false
     }
 
     // MARK: connection
@@ -295,13 +301,11 @@ class Link(private val ctx: Context) {
             return
         }
         obj.s("err")?.let { err ->
-            if (err == "unknown-device") {
-                toast = "This Mac removed this phone. Pair again."
-                Vault.save(ctx, null)
-                pairing = null
-                task?.close(1000, null)
-                task = null
-                reset()
+            // The relay can write this line itself, so it never unpairs the phone. Only the Mac's sealed "removed" does.
+            if (err == "unknown-device" && !toldUnknown) {
+                toldUnknown = true
+                toastError = true
+                toast = "Your Mac doesn't know this phone. If you removed it there, remove it here in Settings and pair again."
             }
             return
         }
@@ -333,6 +337,14 @@ class Link(private val ctx: Context) {
                 if (a.kind == "needs") Haptics.warning(ctx)
             }
             "reload" -> hello()
+            "removed" -> {
+                toast = "This Mac removed this phone. Pair again."
+                Vault.save(ctx, null)
+                pairing = null
+                task?.close(1000, null)
+                task = null
+                reset()
+            }
         }
     }
 

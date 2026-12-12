@@ -55,6 +55,8 @@ interface Saved {
   sk: string;
   pk: string;
   devices: PhoneDevice[];
+  /** Phones removed here, kept so each can be told in a sealed message the relay can't fake. */
+  removed?: { id: string; pk: string }[];
   /** Keep the Mac awake (lid closed too) while the link is on and a phone is paired. */
   stayAwake?: boolean;
   /** Send code (command output, edits, diffs) to the phone. Off: the phone sees only what the agents say. */
@@ -222,8 +224,10 @@ export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' |
       pairing = null;
       break;
     case 'remove': {
+      const gone = cfg.devices.find((d) => d.id === a.id);
+      if (gone) cfg.removed = [...(cfg.removed ?? []).filter((x) => x.id !== gone.id), { id: gone.id, pk: gone.pk }].slice(-20);
       cfg.devices = cfg.devices.filter((d) => d.id !== a.id);
-      for (const [peer, p] of peers) if (p.dev === a.id) sendRaw(peer, null), peers.delete(peer);
+      for (const [peer, p] of peers) if (p.dev === a.id) tell(peer, { op: 'removed' }), sendRaw(peer, null), peers.delete(peer);
       break;
     }
   }
@@ -366,7 +370,17 @@ function onPeer(peer: string, d: string) {
   }
 
   const dev = cfg.devices.find((x) => x.id === env.dev);
-  if (!dev) return sendRaw(peer, JSON.stringify({ v: PROTO, err: 'unknown-device' }));
+  if (!dev) {
+    // A phone removed here is told so under its own key: only this Mac can make that message.
+    // The plain error after it is for older phone apps. Newer ones no longer unpair on it.
+    const gone = typeof env.dev === 'string' ? cfg.removed?.find((x) => x.id === env.dev) : undefined;
+    if (gone) {
+      try {
+        sendRaw(peer, JSON.stringify({ v: PROTO, ...seal(linkKeys(gone.pk).out, { op: 'removed', at: Date.now() }) }));
+      } catch {}
+    }
+    return sendRaw(peer, JSON.stringify({ v: PROTO, err: 'unknown-device' }));
+  }
   const keys = p.dev === dev.id && p.keys ? p.keys : linkKeys(dev.pk);
   let m: any;
   try {

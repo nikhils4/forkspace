@@ -19,7 +19,7 @@ struct ForkspaceApp: App {
         WindowGroup {
             ZStack {
                 Group {
-                    if link.paired { RootView() } else { PairView(offer: $offer) }
+                    if link.paired { RootView() } else { PairView(offer: $offer, locked: locked) }
                 }
                 .environment(link)
                 if locked { LockView { unlock() } }
@@ -32,7 +32,9 @@ struct ForkspaceApp: App {
                 #if DEBUG
                 // Tests: `simctl launch <device> com.nikhils4.forkspace -open <link>` follows a link without the system prompt.
                 let args = CommandLine.arguments
-                if let i = args.firstIndex(of: "-open"), i + 1 < args.count, let u = URL(string: args[i + 1]) { open(u) }
+                if let i = args.firstIndex(of: "-open"), i + 1 < args.count, let u = URL(string: args[i + 1]) {
+                    if let o = PairOffer(u) { offer = o } else { open(u) }
+                }
                 if args.contains("-demo") { link.startDemo() }
                 if let i = args.firstIndex(of: "-theme"), i + 1 < args.count { Look.shared.theme = args[i + 1] }
                 if let i = args.firstIndex(of: "-font"), i + 1 < args.count, let f = TextFont(rawValue: args[i + 1]) { Look.shared.text = f }
@@ -60,7 +62,16 @@ struct ForkspaceApp: App {
     }
 
     private func open(_ url: URL) {
-        if let o = PairOffer(url) { offer = o }
+        if var o = PairOffer(url) {
+            // Already paired: a link can't queue up a new Mac for later.
+            if link.pairing != nil {
+                link.toastError = true
+                link.toast = "This phone is already paired. Remove it in Settings to pair with another Mac."
+            } else {
+                o.fromLink = true
+                offer = o
+            }
+        }
         else if url.host == "agent", let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value { link.openAgent = id }
     }
 
