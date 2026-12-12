@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.121.0
+
+- **Pull requests in repos with number names load again.** A repo named with digits only (like 42) made the PR panel say "Variable $r of type String! was provided invalid value". The repo name is now always sent to GitHub as text
+- **Agents know your other projects.** Every agent now gets a short list of your other Forkspace projects and their folders, so it reads a related repo (an API, a shared library) on its own instead of saying it can't see it. It still only changes files in its own project unless you ask
+- **Agents don't sit waiting on CI.** Watching checks (`gh run watch`, `gh pr checks --watch`) is turned down, because while a command runs you can't reach the agent. It checks once, tells you where things stand and stops. Forkspace keeps watching the PR checks for you
+
 ## 0.120.0
 
 - **Each Run button is its own.** Buttons were matched by their text, so the same command shown three times (say, npm install in three folders) all showed Running when you ran one. Now each knows its own place: the tool call it belongs to, or its code block in a message. Only the one you ran shows Running, then Ran

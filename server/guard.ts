@@ -82,6 +82,10 @@ function checkBash(line: string, go = false, cwd?: string): Verdict {
     }
     // Follow "cd dir && git push" so the branch check looks at the right repo.
     if (p === 'cd' && cwd && words[1]) cwd = path.resolve(cwd, words[1].replace(/^["']|["']$/g, '').replace(/^~(?=$|\/)/, process.env.HOME ?? '~'));
+    // Watching CI ties the agent up for minutes and holds back the person's messages. Forkspace
+    // watches a PR's checks itself, so the agent checks once and moves on.
+    if (p === 'gh' && (rest.includes('--watch') || (rest[0] === 'run' && rest[1] === 'watch')))
+      return { decision: 'deny', reason: 'Forkspace rule: don’t wait on CI, it blocks the person’s messages. Forkspace watches the PR checks and shows them. Check once with `gh pr checks <number>` (no --watch), say where things stand, and stop.' };
     if (p === 'git') {
       // Skip git's own options (-C dir, -c key=val, --git-dir=...) to find the subcommand.
       let i = 0;

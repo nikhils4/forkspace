@@ -74,7 +74,7 @@ const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)
 export async function readPr(url: string, cwd: string): Promise<PrInfo> {
   const ref = parsePrUrl(url);
   if (!ref) throw new Error('That is not a GitHub pull request link.');
-  const raw = await gh(cwd, 'api', 'graphql', '-f', `query=${QUERY}`, '-F', `o=${ref.owner}`, '-F', `r=${ref.repo}`, '-F', `n=${ref.number}`);
+  const raw = await gh(cwd, 'api', 'graphql', '-f', `query=${QUERY}`, '-f', `o=${ref.owner}`, '-f', `r=${ref.repo}`, '-F', `n=${ref.number}`);
   const pr = JSON.parse(raw)?.data?.repository?.pullRequest;
   if (!pr) throw new Error('GitHub did not return that pull request.');
 

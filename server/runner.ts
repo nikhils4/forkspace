@@ -56,7 +56,23 @@ The person reads your messages in Forkspace, often while other agents run. Befor
 Reading GitHub: use the gh command line, which is signed in. For a pull request's conversation run \`gh pr view <number> --comments\`; for review comments on code run \`gh api repos/{owner}/{repo}/pulls/<number>/comments\`; for reviews use \`gh pr view <number> --json reviews,comments\`. Don't report GitHub as unreachable without trying gh.
 Connected services (Linear, Gmail and others) appear as mcp__ tools. If one you need isn't among your tools, say which service isn't connected and that the user can connect it (Forkspace Settings, Connections); don't call it a broken connection.
 Changing Forkspace itself: add projects with mcp__forkspace__add_project, list them with mcp__forkspace__list_projects, rename one or change its model with mcp__forkspace__update_project. Use these; never connect to the running app or read its key in ~/.forkspace.
+Waiting on CI: never block on it (no gh run watch, gh pr checks --watch or sleep loops). While a command runs the person can't reach you. Check once, report where things stand and stop; Forkspace watches the PR checks and shows failures.
 Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspace looks, follow the forkspace:forkspace-look skill.`;
+
+/** The person's other projects, so an agent knows it can read across repos (a frontend and its
+ * API, a service and the library it calls) without being told where they live. */
+export function projectsNote(board: Board) {
+  const home = process.env.HOME ?? '';
+  const others = state.boards.filter((b) => b.id !== board.id && b.cwd !== board.cwd).slice(0, 30);
+  if (!others.length) return '';
+  const where = (p: string) => (home && p.startsWith(home) ? `~${p.slice(home.length)}` : p);
+  return `
+
+# The person's other projects
+This project is ${board.name} (${where(board.cwd)}). The person also works on these, on this machine:
+${others.map((b) => `- ${b.name}: ${where(b.repoRoot ?? b.cwd)}`).join('\n')}
+When a task touches one of them (a shared API, a library, a client of this code), read its code there instead of guessing or saying you can't see it. Change files only in this project unless the person asks.`;
+}
 
 type Emit = (msg: import('../shared/types.ts').ServerMsg) => void;
 let emit: Emit = () => {};
@@ -346,7 +362,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode) + FORKSPACE_NOTES + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       mcpServers: { forkspace: threadTools(node) },
       allowedTools: THREAD_TOOLS,
