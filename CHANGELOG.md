@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.134.0
+
+- **Pairing links ask first.** A pairing link opened from a web page or another app now shows the Mac's name and the relay, and pairs only when you tap Pair. A link can't pair a phone that is already paired, and nothing pairs behind the lock. Scanned and pasted codes work as before. iPhone and Android
+- **Only your Mac can unpair your phone.** A phone you remove on the Mac is told in a sealed message. A plain "unknown phone" answer from the relay no longer wipes the pairing. The phone says so and you remove it in Settings. Update the Mac and the phone together
+- **Android notifications, built.** The Mac seals each alert and the phone opens it, the same as on iPhone. They stay off until the app and the relay are set up with Google's push service
+
 ## 0.133.0
 
 - **Android app, built.** Same screens, features and look as the iPhone app, pairing with your Mac the same way. It goes on Google Play next
