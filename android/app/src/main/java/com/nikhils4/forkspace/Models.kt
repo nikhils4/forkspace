@@ -1,0 +1,443 @@
+package com.nikhils4.forkspace
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import java.util.UUID
+
+// What the Mac sends, the same as the iPhone's Models.swift. Everything past the ids is optional:
+// an older Mac sends less, and the app shows what it has. Lists decode item by item, so one odd
+// item is skipped, not the whole list.
+
+val Wire = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false; isLenient = true; encodeDefaults = true }
+
+/** A list that keeps the items it can read and skips the rest. */
+open class Lossy<T>(private val item: KSerializer<T>) : KSerializer<List<T>> {
+    private val list = ListSerializer(item)
+    override val descriptor: SerialDescriptor = list.descriptor
+    override fun serialize(encoder: Encoder, value: List<T>) = list.serialize(encoder, value)
+    override fun deserialize(decoder: Decoder): List<T> {
+        val d = decoder as? JsonDecoder ?: return list.deserialize(decoder)
+        val arr = d.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { runCatching { d.json.decodeFromJsonElement(item, it) }.getOrNull() }
+    }
+}
+
+object LossyTodos : Lossy<Todo>(Todo.serializer())
+object LossyItems : Lossy<Item>(Item.serializer())
+object LossySideQs : Lossy<SideQ>(SideQ.serializer())
+object LossySteps : Lossy<Step>(Step.serializer())
+object LossyQueued : Lossy<Queued>(Queued.serializer())
+object LossyPlan : Lossy<PlanItem>(PlanItem.serializer())
+object LossyPrItems : Lossy<PrItem>(PrItem.serializer())
+object LossyProjects : Lossy<Project>(Project.serializer())
+object LossyAgents : Lossy<Agent>(Agent.serializer())
+object LossyRounds : Lossy<Round>(Round.serializer())
+object LossyEvidence : Lossy<Evidence>(Evidence.serializer())
+
+@Serializable
+data class Todo(
+    val id: String,
+    val text: String = "",
+    /** doing, todo, backlog or done */
+    val status: String = "todo",
+    val priority: Int? = null,
+    val at: Double? = null,
+)
+
+@Serializable
+data class Project(
+    val id: String,
+    val name: String = "Project",
+    val path: String? = null,
+    val git: Boolean? = null,
+    val permissionMode: String? = null,
+    val model: String? = null,
+    val effort: String? = null,
+    val team: Boolean? = null,
+    val autoFix: Boolean? = null,
+    val protectedBranches: List<String>? = null,
+    @Serializable(with = LossyTodos::class) val todos: List<Todo>? = null,
+)
+
+@Serializable
+data class PrSummary(
+    val number: Int,
+    val url: String,
+    val state: String? = null,
+    val draft: Boolean? = null,
+    val failing: Int? = null,
+    val pending: Int? = null,
+    val passing: Int? = null,
+    val comments: Int? = null,
+    val conflicts: Boolean? = null,
+    val changes: Boolean? = null,
+) {
+    val label: String
+        get() = when {
+            state == "MERGED" -> "Merged"
+            state == "CLOSED" -> "Closed"
+            conflicts == true -> "Conflicts"
+            (failing ?: 0) > 0 -> "${failing ?: 0} failing"
+            (pending ?: 0) > 0 -> "Checks running"
+            changes == true -> "Changes asked"
+            draft == true -> "Draft"
+            else -> "Open"
+        }
+}
+
+@Serializable data class Kept(val mode: String, val commit: String? = null, val files: Int? = null)
+
+/** A quick look at what an agent is asking, so you can answer from a list. */
+@Serializable
+data class Ask(
+    val step: String,
+    val requestId: String,
+    val tool: String,
+    val what: String? = null,
+    val canAlways: Boolean? = null,
+    val question: Boolean? = null,
+)
+
+@Serializable data class SubRun(val what: String, val tools: Int? = null, val start: Double? = null)
+
+@Serializable
+data class Agent(
+    val id: String,
+    val tip: String? = null,
+    val project: String,
+    val title: String,
+    /** needs, working, failed, ready or done */
+    val stage: String,
+    val at: Double,
+    val startedAt: Double? = null,
+    val steps: Int? = null,
+    val last: String = "",
+    val cost: Double? = null,
+    val files: Int? = null,
+    val add: Int? = null,
+    val del: Int? = null,
+    val gitBranch: String? = null,
+    /** The team's stage when it runs as a team; "next" when the next message starts one. */
+    val team: String? = null,
+    val pr: PrSummary? = null,
+    val kept: Kept? = null,
+    val discarded: Boolean? = null,
+    /** Finished because its pull request was merged or closed, not marked done. You can still reply. */
+    val closedBy: String? = null,
+    val memo: String? = null,
+    val subs: List<SubRun>? = null,
+    val ask: Ask? = null,
+) {
+    val live: Boolean get() = stage != "done"
+    /** Can you still send it a message? Marked done or discarded, no; merged or closed PR, yes. */
+    val open: Boolean get() = live || closedBy != null
+    /** What to show, like the desktop: Ready only until you open it after it finished, then Idle. */
+    val state: String get() = if (stage == "ready" && id !in Seen.unseen) "idle" else stage
+    val startedMs: Long get() = (startedAt ?: at).toLong()
+    val atMs: Long get() = at.toLong()
+}
+
+@Serializable data class Edit(val old: String, val new: String)
+
+@Serializable
+data class SubAgent(
+    val state: String? = null,
+    val task: String? = null,
+    val now: String? = null,
+    val tools: Int? = null,
+    val report: String? = null,
+    val ms: Double? = null,
+)
+
+@Serializable
+data class Item(
+    /** said, you, think or tool */
+    val k: String,
+    val id: String? = null,
+    val text: String? = null,
+    val name: String? = null,
+    val what: String? = null,
+    val err: Boolean? = null,
+    val open: Boolean? = null,
+    val out: String? = null,
+    val edit: Edit? = null,
+    val sub: SubAgent? = null,
+    /** A Mac on Forkspace 0.123 marks what a step changed with a "changed" item. */
+    val files: Int? = null,
+    val add: Int? = null,
+    val del: Int? = null,
+)
+
+@Serializable data class DiffStat(val files: Int, val add: Int, val del: Int)
+
+@Serializable
+data class Step(
+    val id: String,
+    val prompt: String = "",
+    val status: String = "done",
+    val at: Double = 0.0,
+    val ms: Double? = null,
+    val cost: Double? = null,
+    val error: String? = null,
+    val diff: DiffStat? = null,
+    val role: String? = null,
+    @Serializable(with = LossyItems::class) val items: List<Item> = emptyList(),
+    /** Side questions about this step's answer. */
+    @Serializable(with = LossySideQs::class) val asides: List<SideQ> = emptyList(),
+)
+
+@Serializable data class SideAsk(val requestId: String, val tool: String, val what: String? = null, val canAlways: Boolean? = null)
+
+/** A side question about part of a step's answer, and its answer. Never part of the thread. */
+@Serializable
+data class SideQ(
+    val id: String,
+    val quote: String = "",
+    val root: String? = null,
+    val question: String = "",
+    val answer: String = "",
+    val at: Double? = null,
+    val busy: Boolean? = null,
+    val doing: String? = null,
+    val error: String? = null,
+    val pending: SideAsk? = null,
+)
+
+@Serializable data class QOption(val label: String, val description: String? = null)
+@Serializable data class Question(val question: String, val header: String? = null, val multi: Boolean? = null, val options: List<QOption> = emptyList())
+
+@Serializable
+data class Pending(
+    val step: String,
+    val requestId: String,
+    val tool: String,
+    val what: String = "",
+    val why: String? = null,
+    val does: String? = null,
+    val risk: String? = null,
+    val canAlways: Boolean? = null,
+    val edit: Edit? = null,
+    val questions: List<Question>? = null,
+)
+
+@Serializable data class Queued(val id: String, val text: String)
+@Serializable data class PlanItem(val text: String, val status: String)
+
+@Serializable data class TeamCheckLine(val cmd: String, val ok: Boolean, val skipped: String? = null)
+@Serializable
+data class Finding(val what: String, val where: String? = null, val severity: String = "minor", val sure: String = "", val inScope: Boolean = true)
+@Serializable
+data class Round(
+    val n: Int,
+    val verdict: String? = null,
+    val summary: String? = null,
+    val busy: String? = null,
+    val error: String? = null,
+    val checks: List<TeamCheckLine> = emptyList(),
+    val findings: List<Finding> = emptyList(),
+)
+@Serializable data class BriefCheck(val id: String, val text: String)
+@Serializable data class BriefPart(val id: String, val title: String)
+@Serializable
+data class Brief(
+    val goal: String = "",
+    val approach: List<String> = emptyList(),
+    val checks: List<BriefCheck> = emptyList(),
+    val outOfScope: List<String> = emptyList(),
+    val questions: List<String> = emptyList(),
+    val parts: List<BriefPart>? = null,
+)
+@Serializable data class Evidence(val id: String, val status: String, val proof: String = "")
+@Serializable
+data class Team(
+    val stage: String = "building",
+    val note: String? = null,
+    val maxRounds: Int? = null,
+    val brief: Brief? = null,
+    @Serializable(with = LossyRounds::class) val rounds: List<Round> = emptyList(),
+    @Serializable(with = LossyEvidence::class) val evidence: List<Evidence>? = null,
+    /** Steps only you can do; the team waits until you reply or carry on. */
+    val handoff: Handoff? = null,
+) {
+    @Serializable data class Handoff(val why: String? = null, val `do`: List<String>? = null)
+}
+
+@Serializable
+data class PrItem(
+    val kind: String,
+    val title: String,
+    val body: String? = null,
+    val path: String? = null,
+    val line: Int? = null,
+    val who: String? = null,
+    val url: String? = null,
+)
+
+/** One command that ran in an agent's shells (the desktop's run log). */
+@Serializable data class RunLog(val cmd: String, val at: Double, val state: String, val code: Int? = null)
+
+@Serializable
+data class Detail(
+    val agent: Agent,
+    val earlier: Int? = null,
+    @Serializable(with = LossySteps::class) val steps: List<Step> = emptyList(),
+    val pending: Pending? = null,
+    @Serializable(with = LossyQueued::class) val queued: List<Queued> = emptyList(),
+    @Serializable(with = LossyPlan::class) val plan: List<PlanItem> = emptyList(),
+    val team: Team? = null,
+    @Serializable(with = LossyPrItems::class) val prItems: List<PrItem> = emptyList(),
+    val canKeep: Boolean? = null,
+    /** The line you're on, and every line this agent has when it has more than one. */
+    val branch: String? = null,
+    val branches: List<BranchLine>? = null,
+    /** Team mode for this tab: on (now or for the next message), and who reviews. */
+    val teamTab: TeamTab? = null,
+    /** What ran in this agent's shells, from anywhere. */
+    val runs: List<RunLog>? = null,
+) {
+    @Serializable data class BranchLine(val id: String, val label: String, val from: String? = null, val at: Double? = null, val busy: Boolean? = null)
+    @Serializable data class TeamTab(val on: Boolean? = null, val reviewer: String? = null)
+
+    companion object {
+        /** Reads a detail, including the flat item list a Mac on Forkspace 0.123 sends. */
+        fun parse(el: JsonElement): Detail? {
+            val d = runCatching { Wire.decodeFromJsonElement(serializer(), el) }.getOrNull() ?: return null
+            if (d.steps.isNotEmpty()) return d
+            val items = (el as? JsonObject)?.get("items") ?: return d
+            val list = runCatching { Wire.decodeFromJsonElement(LossyItems, items) }.getOrDefault(emptyList())
+            val step = Step(id = d.agent.id, status = if (d.agent.stage == "working") "running" else "done", at = d.agent.at, items = list)
+            var agent = d.agent
+            if (agent.files == null) {
+                val changed = list.filter { it.k == "changed" }
+                val files = changed.sumOf { it.files ?: 0 }
+                if (files > 0) agent = agent.copy(files = files, add = changed.sumOf { it.add ?: 0 }, del = changed.sumOf { it.del ?: 0 })
+            }
+            return d.copy(agent = agent, steps = listOf(step))
+        }
+    }
+}
+
+@Serializable
+data class Snapshot(
+    val proto: Int = 1,
+    val mac: String,
+    val showCode: Boolean? = null,
+    val allowRun: Boolean? = null,
+    @Serializable(with = LossyProjects::class) val projects: List<Project> = emptyList(),
+    @Serializable(with = LossyAgents::class) val agents: List<Agent> = emptyList(),
+    @Serializable(with = LossyAgents::class) val history: List<Agent>? = null,
+)
+
+/** A command's terminal on the Mac, as the phone last saw it. */
+@Serializable
+data class RunPeek(
+    val gone: Boolean? = null,
+    val busy: Boolean? = null,
+    val running: String? = null,
+    val exited: Int? = null,
+    val finished: Int? = null,
+    val lastExit: Int? = null,
+    val out: String? = null,
+)
+
+@Serializable
+data class ModelChoice(val value: String, val name: String, val description: String? = null, val efforts: List<String>? = null) {
+    val id: String get() = value
+}
+
+/** Something that happened, for the activity sidebar. */
+data class Activity(
+    val agent: String,
+    val title: String,
+    val project: String,
+    val stage: String,
+    val text: String,
+    val at: Long,
+    val id: String = UUID.randomUUID().toString(),
+)
+
+/** Agents that finished since you last opened them, the desktop's Ready. Kept on this phone. */
+object Seen {
+    private var prefs: android.content.SharedPreferences? = null
+    var unseen: Set<String> by mutableStateOf(emptySet())
+        private set
+
+    fun init(ctx: Context) {
+        prefs = ctx.getSharedPreferences("seen", Context.MODE_PRIVATE)
+        unseen = prefs?.getStringSet("unseen", emptySet())?.toSet() ?: emptySet()
+    }
+    fun mark(id: String) { if (id !in unseen) { unseen = unseen + id; save() } }
+    fun clear(id: String) { if (id in unseen) { unseen = unseen - id; save() } }
+    private fun save() { prefs?.edit()?.putStringSet("unseen", unseen)?.apply() }
+}
+
+/** A photo or file sent up to the Mac before the message that uses it. */
+@Serializable
+data class Attachment(val id: String, val name: String, val kind: String, val size: Int) {
+    val dict: Map<String, Any?> get() = mapOf("id" to id, "name" to name, "kind" to kind, "size" to size)
+}
+
+/** What Explain wrote: where an agent stands, or what a change or a file does. */
+@Serializable
+data class Explained(
+    val scope: String = "",
+    val asked: String? = null,
+    val done: List<String>? = null,
+    val now: String? = null,
+    val needs: String? = null,
+    val summary: String? = null,
+    val parts: List<Part>? = null,
+    val points: List<String>? = null,
+    @Serializable(with = LookAtList::class) val look: List<LookAt>? = null,
+) {
+    @Serializable data class Part(val title: String, val what: String, val files: List<String>? = null)
+    /** A file to look at: an object for a whole change, plain text for one file. */
+    @Serializable data class LookAt(val file: String? = null, val note: String = "")
+}
+
+object LookAtList : KSerializer<List<Explained.LookAt>> {
+    private val list = ListSerializer(Explained.LookAt.serializer())
+    override val descriptor: SerialDescriptor = list.descriptor
+    override fun serialize(encoder: Encoder, value: List<Explained.LookAt>) = list.serialize(encoder, value)
+    override fun deserialize(decoder: Decoder): List<Explained.LookAt> {
+        val arr = (decoder as JsonDecoder).decodeJsonElement() as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { e ->
+            when (e) {
+                is JsonPrimitive -> e.contentOrNull?.let { Explained.LookAt(null, it) }
+                is JsonObject -> Explained.LookAt((e["file"] as? JsonPrimitive)?.contentOrNull, (e["note"] as? JsonPrimitive)?.contentOrNull ?: "")
+                else -> null
+            }
+        }
+    }
+}
+
+@Serializable
+data class MacUpdate(
+    val channel: String? = null,
+    val version: String = "",
+    val releases: List<Release>? = null,
+    val restartPending: Boolean? = null,
+    val conflicts: List<String>? = null,
+    val error: String? = null,
+) {
+    @Serializable data class Release(val version: String, val `when`: String? = null, val notes: List<String>? = null)
+}
+
+fun JsonElement.objOrNull(): JsonObject? = runCatching { jsonObject }.getOrNull()

@@ -1,0 +1,6 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class com.nikhils4.forkspace.**$$serializer { *; }
+-keepclassmembers class com.nikhils4.forkspace.** { *** Companion; }
+-keepclasseswithmembers class com.nikhils4.forkspace.** { kotlinx.serialization.KSerializer serializer(...); }
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**

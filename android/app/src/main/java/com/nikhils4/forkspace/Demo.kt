@@ -1,0 +1,237 @@
+package com.nikhils4.forkspace
+
+import android.os.Handler
+import android.os.Looper
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+
+/** Sample agents for trying the app without a Mac (and for Play review). Nothing leaves the phone.
+ *  The same agents as the iPhone's Demo.swift. */
+object Demo {
+    private val now: Double get() = System.currentTimeMillis().toDouble()
+    private fun ago(min: Double) = now - min * 60_000
+    private val main = Handler(Looper.getMainLooper())
+    private fun later(s: Double, f: () -> Unit) { main.postDelayed(f, (s * 1000).toLong()) }
+
+    val projects: List<Project>
+        get() = listOf(
+            Project("p1", "web-app", "~/code/web-app", true, "default", "", "", false, true, null, listOf(
+                Todo("t1", "Dark mode for settings", "doing", 2, ago(300.0)),
+                Todo("t2", "Speed up the search page", "todo", 1, ago(600.0)),
+                Todo("t3", "Upgrade the test runner", "backlog", null, ago(900.0)),
+            )),
+            Project("p2", "api", "~/code/api", true, "acceptEdits", "", "high", true, false, null, emptyList()),
+        )
+
+    fun snapshot() = Snapshot(
+        proto = 2, mac = "Demo Mac", showCode = true, allowRun = true, projects = projects, agents = agents(),
+        history = listOf(
+            Agent(id = "h1", project = "p1", title = "Add a footer with links", stage = "done", at = ago(1440.0), last = "Committed in 3 files.", cost = 0.21, files = 3, add = 48, del = 4, kept = Kept("commit", "a1b2c3d", 3)),
+        ),
+    )
+
+    fun agents() = listOf(
+        Agent(id = "a1", tip = "s1b", project = "p1", title = "Fix the flaky login test", stage = "needs", at = ago(1.0), startedAt = ago(9.0), steps = 2, last = "Wants to use Bash: npm test -- login", cost = 0.12, files = 3, add = 9, del = 5, gitBranch = "fix-login",
+            ask = Ask("s1b", "r1", "Bash", "npm test -- login", true, false)),
+        Agent(id = "a2", project = "p2", title = "Rate limit the public endpoints", stage = "needs", at = ago(3.0), startedAt = ago(20.0), steps = 1, last = "Has a question for you", cost = 0.08,
+            ask = Ask("s2", "r2", "AskUserQuestion", "", false, true)),
+        Agent(id = "a3", project = "p2", title = "Move sessions to Redis", stage = "working", at = ago(0.5), startedAt = ago(30.0), steps = 3, last = "Running the checks from the brief", cost = 0.64, files = 7, add = 212, del = 90, gitBranch = "redis-sessions", team = "challenging", subs = listOf(SubRun("Adversary", 12, ago(2.0)))),
+        Agent(id = "a4", project = "p1", title = "Make the pricing page responsive", stage = "ready", at = ago(12.0), startedAt = ago(50.0), steps = 2, last = "Done. The cards stack under 640px and the table scrolls.", cost = 0.31, files = 2, add = 54, del = 18, gitBranch = "pricing-mobile",
+            pr = PrSummary(128, "https://github.com", "OPEN", false, 1, 0, 6, 2, false, false)),
+        Agent(id = "a5", project = "p1", title = "Update the README badges", stage = "failed", at = ago(40.0), startedAt = ago(45.0), steps = 1, last = "The network was down. Try again.", cost = 0.02),
+    )
+
+    fun activity(): List<Activity> {
+        val d = System.currentTimeMillis()
+        return listOf(
+            Activity("a1", "Fix the flaky login test", "p1", "needs", "Needs your OK", d - 60_000),
+            Activity("a2", "Rate limit the public endpoints", "p2", "needs", "Has a question", d - 180_000),
+            Activity("a4", "Make the pricing page responsive", "p1", "ready", "Finished", d - 720_000),
+            Activity("a5", "Update the README badges", "p1", "failed", "Stopped with an error", d - 2_400_000),
+        )
+    }
+
+    fun detail(id: String, link: Link): Detail? {
+        var d = baseDetail(id, link) ?: return null
+        // A side question already asked about the fix, so the marker under the step shows.
+        if (id == "a4" && d.steps.isNotEmpty()) {
+            val s0 = d.steps[0].copy(asides = listOf(SideQ("q0", "work on phones", null, "Which breakpoint did you use?", "The shared **\$bp-sm** (640px), so it matches the rest of the site.", ago(5.0))))
+            d = d.copy(steps = listOf(s0) + d.steps.drop(1))
+        }
+        if (id == "a1") {
+            d = d.copy(
+                branch = link.onBranch ?: "b1",
+                runs = listOf(RunLog("npm test -- login", ago(4.0), "done", 0)),
+                branches = listOf(Detail.BranchLine("b1", "Main", null, ago(1.0), true), Detail.BranchLine("b2", "Retry instead of waiting", "The login test fails about one run in five", ago(30.0))),
+            )
+        }
+        return d.copy(teamTab = Detail.TeamTab(on = d.team != null, reviewer = "sonnet"))
+    }
+
+    private fun baseDetail(id: String, link: Link): Detail? {
+        val a = link.agent(id) ?: return null
+        return when (id) {
+            "a1" -> Detail(agent = a, earlier = 0, steps = listOf(
+                Step("s1", "The login test fails about one run in five. Find out why and fix it.", "done", ago(9.0), 84000.0, 0.07, diff = DiffStat(3, 9, 5), items = listOf(
+                    Item(k = "tool", name = "Grep", what = "waitFor.*login"),
+                    Item(k = "tool", name = "Read", what = "tests/login.test.ts", out = "test('logs in', async () => {\n  await page.click('#login')\n  expect(await page.title()).toBe('Home')\n})"),
+                    Item(k = "tool", name = "Read", what = "src/auth/redirect.ts"),
+                    Item(k = "tool", name = "Bash", what = "npm test -- login --repeat 20"),
+                    Item(k = "said", text = "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\n| Run | Redirect | Result |\n|---|---:|---|\n| Before the fix | 40 to 900 ms | 4 of 20 failed |\n| After the fix | 40 to 900 ms | 20 of 20 passed |\n\nI changed it to wait for the URL first, in `tests/login.test.ts`. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
+                    Item(k = "tool", name = "Edit", what = "tests/login.test.ts", edit = Edit("  expect(await page.title()).toBe('Home')", "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
+                )),
+                Step("s1b", "Run it a few times to be sure.", "waiting", ago(1.0), items = listOf(Item(k = "said", text = "I'll run the login tests now."))),
+            ), pending = Pending("s1b", "r1", "Bash", "npm test -- login --repeat 5", does = "Runs the login tests five times.", canAlways = true), plan = listOf(
+                PlanItem("Find why the login test flakes", "completed"),
+                PlanItem("Wait for the redirect", "completed"),
+                PlanItem("Run it five times", "in_progress"),
+            ), canKeep = true)
+            "a2" -> Detail(agent = a, steps = listOf(
+                Step("s2", "Add rate limiting to the public endpoints.", "waiting", ago(20.0), items = listOf(
+                    Item(k = "tool", name = "Glob", what = "src/routes/public/**"),
+                    Item(k = "said", text = "There are 6 public routes. Before I pick limits:"),
+                )),
+            ), pending = Pending("s2", "r2", "AskUserQuestion", "", canAlways = false, questions = listOf(
+                Question("Where should the limits live?", "Storage", false, listOf(QOption("In memory", "Simple. Resets on deploy."), QOption("Redis", "Shared across servers."))),
+                Question("Which routes?", "Routes", true, listOf(QOption("Login"), QOption("Sign up"), QOption("Search"))),
+            )))
+            "a3" -> Detail(agent = a, steps = listOf(
+                Step("s3", "Move sessions from memory to Redis.", "done", ago(30.0), 120000.0, 0.2, role = "brief", items = listOf(Item(k = "said", text = "Brief ready for you to approve."))),
+                Step("s3b", "", "done", ago(22.0), 600000.0, 0.4, diff = DiffStat(7, 212, 90), role = "build", items = listOf(
+                    Item(k = "tool", name = "Task", what = "Write the Redis store", sub = SubAgent("completed", "Write src/session/redis.ts", null, 14, "Wrote the store with TTL and a fallback for local runs.", 210000.0)),
+                    Item(k = "said", text = "Built. Handing it to the adversary."),
+                )),
+            ), queued = listOf(Queued("q1", "Also add a health check for Redis")), team = Team("challenging", null, 3,
+                Brief("Sessions survive a restart and work across two servers.", listOf("Store sessions in Redis with a 7 day TTL", "Keep the memory store for tests"), listOf(BriefCheck("c1", "Log in, restart, still logged in"), BriefCheck("c2", "npm test passes")), listOf("Moving carts"), emptyList()),
+                listOf(
+                    Round(1, "fix", "One real issue.", checks = listOf(TeamCheckLine("npm test", true)), findings = listOf(Finding("Logout doesn't delete the Redis key, so the old cookie still works.", "src/session/redis.ts:41", "high", "certain", true))),
+                    Round(2, busy = "adversary", checks = listOf(TeamCheckLine("npm test", true))),
+                ), listOf(Evidence("c2", "pass", "84 passed"))))
+            "a4" -> Detail(agent = a, steps = listOf(
+                Step("s4", "Make the pricing page work on phones.", "done", ago(50.0), 300000.0, 0.31, diff = DiffStat(2, 54, 18), items = listOf(
+                    Item(k = "said", text = "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| Small phone | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| Tablet | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
+                )),
+            ), prItems = listOf(
+                PrItem("check", "e2e / pricing.spec.ts failed", "Expected 3 cards in a row, got 1."),
+                PrItem("comment", "Use the shared breakpoint", "We have \$bp-sm for this.", "src/pricing.css", 12, "reviewer"),
+            ), canKeep = true)
+            else -> Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "The network was down. Try again.")))
+        }
+    }
+
+    fun explained(scope: String): Explained = when (scope) {
+        "thread" -> Explained(scope, asked = "Find out why the login test fails one run in five, and fix it.", done = listOf("Found the test checks the title before the redirect finishes", "Made it wait for the URL first", "Ran the test 20 times: all passed"), now = "Waiting for you to allow one more test run.", needs = "Allow npm test so it can confirm the fix.")
+        "file" -> Explained(scope, summary = "The test now waits for the page to land before it reads the title.", points = listOf("Waits for /dashboard before checking", "Same 5 second limit as the other tests"))
+        else -> Explained(scope, summary = "One test change. The login test no longer races the redirect.", parts = listOf(Explained.Part("Wait for the redirect", "The test waits for the URL before reading the title.", listOf("tests/login.test.ts"))))
+    }
+
+    private var runStart = 0L
+
+    private val diff = """
+diff --git a/tests/login.test.ts b/tests/login.test.ts
+index 1a2b3c4..5d6e7f8 100644
+--- a/tests/login.test.ts
++++ b/tests/login.test.ts
+@@ -1,9 +1,10 @@ import { test, expect } from '@playwright/test'
+ import { test, expect } from '@playwright/test'
+
+ test('logs in', async ({ page }) => {
+   await page.goto('/login')
+   await page.fill('#email', 'demo@example.com')
+-  await page.click('#login')
+-  expect(await page.title()).toBe('Home')
++  await page.click('#login')
++  await page.waitForURL('/home', { timeout: 10_000 }) // the redirect can take up to a second on CI
++  expect(await page.title()).toBe('Home')
+ })
+diff --git a/tests/helpers/wait.ts b/tests/helpers/wait.ts
+new file mode 100644
+--- /dev/null
++++ b/tests/helpers/wait.ts
+@@ -0,0 +1,6 @@
++import type { Page } from '@playwright/test'
++
++/** Waits for the app to land on a page after a redirect. */
++export async function landed(page: Page, path: string) {
++  await page.waitForURL(path, { timeout: 10_000 })
++}
+diff --git a/tests/old-login.spec.ts b/tests/old-login.spec.ts
+deleted file mode 100644
+--- a/tests/old-login.spec.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-// Replaced by login.test.ts
+-import './login.test'
+-export {}
+""".trimStart('\n')
+
+    fun act(body: Map<String, Any?>, link: Link): Reply {
+        val op = body["op"] as? String ?: ""
+        val id = body["agent"] as? String ?: ""
+        fun done(note: String, data: JsonElement? = null) = Reply(true, note, null, data)
+        fun set(stage: String, last: String) {
+            val a = link.agent(id) ?: return
+            val b = a.copy(stage = stage, at = now, last = last, ask = null)
+            val old = link.detail
+            val d = if (old?.agent?.id == id) old.copy(agent = b, pending = null) else old
+            link.demoSet(listOf(b), d)
+        }
+        return when (op) {
+            "answer" -> {
+                set("working", "Carrying on…")
+                later(2.5) { set("ready", "All 5 runs passed.") }
+                done(if (body["decision"] == "deny") "Denied. (Demo)" else "Answered. (Demo)")
+            }
+            "send", "challenge", "askPr" -> {
+                set("working", if (op == "challenge") "The adversary is looking for problems" else "Working on it")
+                later(3.0) { set("ready", "Done. (Demo)") }
+                done("Sent. (Demo)")
+            }
+            "stop" -> { set("ready", "Stopped."); done("Stopped. (Demo)") }
+            "done" -> { set("done", "Marked done."); done("Marked done. (Demo)") }
+            "reopen" -> { set("ready", "Reopened."); done("Reopened. (Demo)") }
+            "discard" -> { set("done", "Discarded."); done("Discarded. (Demo)") }
+            "diff" -> done("", json(mapOf("diff" to diff)))
+            "aside" -> {
+                val d = link.detail ?: return done("Asked.")
+                val i = d.steps.indexOfFirst { it.id == body["step"] }
+                if (i < 0) return done("Asked.")
+                val qid = "q${System.currentTimeMillis()}"
+                val q = SideQ(qid, body["quote"] as? String ?: "", body["root"] as? String, body["text"] as? String ?: "", "", now, busy = true, doing = "Reading the step")
+                link.demoSet(emptyList(), d.copy(steps = d.steps.mapIndexed { k, s -> if (k == i) s.copy(asides = s.asides + q) else s }))
+                later(1.6) {
+                    val d2 = link.detail ?: return@later
+                    link.demoSet(emptyList(), d2.copy(steps = d2.steps.map { s ->
+                        s.copy(asides = s.asides.map { if (it.id == qid) it.copy(busy = false, answer = "It waits for the **redirect** to finish before checking the title. Without it the check ran on the login page, so it failed about one run in five.") else it })
+                    }))
+                }
+                done("Asked.", json(mapOf("id" to qid)))
+            }
+            "dropAside" -> {
+                link.detail?.let { d ->
+                    link.demoSet(emptyList(), d.copy(steps = d.steps.map { s -> s.copy(asides = s.asides.filterNot { it.id == body["id"] || it.root == body["id"] }) }))
+                }
+                done("Removed.")
+            }
+            "run" -> { runStart = System.currentTimeMillis(); done("Running on your Mac.", json(mapOf("term" to "t1", "base" to 0))) }
+            "peek" -> {
+                val t = (System.currentTimeMillis() - runStart) / 1000.0
+                val lines = listOf("nikhil@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "nikhil@mac forkspace % ")
+                val n = minOf(lines.size, 1 + (t * 4).toInt().coerceAtLeast(0))
+                val fin = n == lines.size
+                val peek = RunPeek(busy = !fin, running = if (fin) null else "node", finished = if (fin) 1 else 0, lastExit = if (fin) 0 else null, out = lines.take(n).joinToString("\n"))
+                done("", Wire.encodeToJsonElement(RunPeek.serializer(), peek))
+            }
+            "interrupt" -> { runStart = 0; done("Stopped.") }
+            "models" -> done("", Wire.encodeToJsonElement(ListSerializer(ModelChoice.serializer()), listOf(ModelChoice("opus", "Opus"), ModelChoice("sonnet", "Sonnet"), ModelChoice("haiku", "Haiku"))))
+            "new" -> {
+                val a = Agent(id = "n${now.toLong()}", project = body["project"] as? String ?: "p1", title = (body["text"] as? String ?: "").take(60), stage = "working", at = now, startedAt = now, steps = 1, last = "Starting…", team = if (body["team"] == true) "understanding" else null)
+                link.demoSet(listOf(a), null)
+                done("Started. (Demo)", json(mapOf("agent" to a.id)))
+            }
+            "project" -> done("Saved.") // Link.updateProject already showed the change.
+            "save" -> done("Saved to Notes on your Mac.")
+            else -> done("Done. (Demo)")
+        }
+    }
+}
