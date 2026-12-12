@@ -9,6 +9,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 - **Settings → Phone.** Pair a phone by scanning a code. See which phones are paired and online, and remove one at once
 - **Sealed end to end.** Your Mac and phone share a key made when you pair, and every message is sealed with it. They meet at a small relay that only passes the sealed bytes along. It can't read or change them. Nothing on your Mac is opened to the internet, and code and diffs never leave it
 - **No mix-ups between phone and desktop.** Your Mac stays the only copy. Two answers to one approval: the first wins. A message sent from an old screen goes to the agent's latest step. A command resent after a dropped connection runs once
+- **Stay awake for your phone.** Settings → Phone can keep your Mac awake while the link is on, even with the lid closed, so your phone can always reach it. It asks for your Mac password once. It sleeps again when you turn the link off, quit Forkspace, or the battery drops under 20% unplugged
 - **Run your own relay.** The relay folder has it, with a Dockerfile and a Fly config. The ios/README.md has the full plan, including notifications and App Store steps
 
 ## 0.122.0

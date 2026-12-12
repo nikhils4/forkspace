@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
+import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { answer, queueMessage, sayTo, startTurn, stop } from './runner.ts';
 import { getBoard, getTurn, HOME, save, state } from './store.ts';
 
@@ -41,6 +42,8 @@ interface Saved {
   sk: string;
   pk: string;
   devices: PhoneDevice[];
+  /** Keep the Mac awake (lid closed too) while the link is on and a phone is paired. */
+  stayAwake?: boolean;
 }
 
 const b64 = (b: Buffer) => b.toString('base64url');
@@ -122,6 +125,7 @@ export function phoneStatus() {
     connected: relayUp,
     devices: cfg.devices.map(({ id, name, addedAt, lastSeen }) => ({ id, name, addedAt, lastSeen, online: [...peers.values()].some((p) => p.dev === id) })),
     pairing: pairing && pairing.until > Date.now() ? { link: pairLink(), until: pairing.until } : null,
+    awake: { ...awakeStatus(), want: !!cfg.stayAwake },
   };
 }
 
@@ -143,8 +147,25 @@ const macName = () => {
   return nameCache;
 };
 
-export function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove'; relay?: string; id?: string }) {
+const wantAwake = () => cfg.on && !!cfg.stayAwake && cfg.devices.length > 0;
+setInterval(() => applyAwake(wantAwake()), 60_000).unref();
+
+export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove'; relay?: string; id?: string }) {
   switch (a.action) {
+    case 'awakeSetup':
+      await setupAwake();
+      cfg.stayAwake = true;
+      break;
+    case 'awakeRemove':
+      await removeAwake();
+      cfg.stayAwake = false;
+      break;
+    case 'awakeOn':
+      cfg.stayAwake = true;
+      break;
+    case 'awakeOff':
+      cfg.stayAwake = false;
+      break;
     case 'on':
       if (!cfg.relay) throw new Error('Add a relay address first.');
       cfg.on = true;
@@ -175,6 +196,7 @@ export function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'canc
   }
   persist();
   connect();
+  applyAwake(wantAwake());
   changed();
   return phoneStatus();
 }
@@ -292,6 +314,7 @@ function onPeer(peer: string, d: string) {
     p.dev = dev.id;
     p.keys = linkKeys(dev.pk);
     tell(peer, { op: 'paired', mac: macName(), device: dev.id });
+    applyAwake(wantAwake());
     changed();
     return;
   }
@@ -513,6 +536,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Record<string, unknow
     case 'bye': {
       cfg.devices = cfg.devices.filter((d) => d.id !== p.dev);
       persist();
+      applyAwake(wantAwake());
       changed();
       return;
     }
@@ -561,4 +585,5 @@ function flush() {
 export function startPhoneLink(broadcast: (m: ServerMsg) => void) {
   emitOut = broadcast;
   connect();
+  applyAwake(wantAwake());
 }

@@ -35,6 +35,7 @@ Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to
 - **Both answer the same approval.** The first answer wins. The second gets "Already answered on your Mac."
 - **The phone's screen is out of date.** Commands name the agent, not a step. The Mac works out the latest step when the command arrives, so an old screen can't fork a branch by accident.
 - **Weak signal.** Commands wait in an outbox and go again after a reconnect, with the same id. The Mac runs each id once and replays its first answer.
+- **The lid is closed.** Settings → Phone → Stay awake for your phone keeps the Mac awake while the link is on (`pmset disablesleep`). Setup asks for your password once and adds `/etc/sudoers.d/forkspace-awake`, which allows only `pmset -a disablesleep 1` and `0`. Forkspace turns it off when the link goes off, when Forkspace quits (or on its next start after a crash), and when the battery is under 20% unplugged. It never undoes a setting it didn't make. Remove the setup to delete the rule.
 - **The Mac is asleep or Forkspace is closed.** The relay tells the phone, the app says "Your Mac is away", and anything you send goes when it's back.
 
 ## Status

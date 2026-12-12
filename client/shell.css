@@ -5128,3 +5128,8 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
     flex-basis: 100%;
   }
 }
+
+.setting-text .link-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+}

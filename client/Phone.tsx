@@ -17,6 +17,7 @@ interface PhoneStatus {
   connected: boolean;
   devices: PhoneDevice[];
   pairing: { link: string; until: number } | null;
+  awake: { supported: boolean; ready: boolean; active: boolean; want: boolean; note: string };
 }
 
 const ago = (t?: number) => {
@@ -32,6 +33,37 @@ function Qr({ text }: { text: string }) {
       <rect width={size} height={size} fill="#fff" />
       <path d={d} fill="#000" />
     </svg>
+  );
+}
+
+/** Keep the Mac awake, lid closed too, while the phone link is on. */
+function StayAwake({ st, act }: { st: PhoneStatus; act: (a: Record<string, unknown>) => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const a = st.awake;
+  const run = (action: string) => (setBusy(true), act({ action }).finally(() => setBusy(false)));
+  const now = !a.ready
+    ? 'Asks for your Mac password once, so Forkspace can change this one setting.'
+    : a.note || (a.active ? 'Awake now. Closing the lid won\u2019t put it to sleep.' : a.want && !st.devices.length ? 'Starts once a phone is paired.' : a.want ? 'Turning on\u2026' : 'Off. The Mac sleeps as usual.');
+  return (
+    <div className="setting-row">
+      <div className="setting-text">
+        <b>Stay awake for your phone</b>
+        <span>Keeps this Mac awake while the link is on, even with the lid closed. It sleeps again when you turn the link off, quit Forkspace, or the battery drops under 20%. Don't pack it in a bag like this.</span>
+        <span className={a.active ? 'accent-text' : undefined}>{now}</span>
+        {a.ready && (
+          <button className="link-btn" disabled={busy} onClick={() => run('awakeRemove')}>
+            Remove the setup
+          </button>
+        )}
+      </div>
+      {a.ready ? (
+        <Switch on={a.want} onChange={(on) => run(on ? 'awakeOn' : 'awakeOff')} />
+      ) : (
+        <button className="btn sm" disabled={busy} onClick={() => run('awakeSetup')}>
+          {busy ? 'Waiting\u2026' : 'Set up'}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -84,6 +116,7 @@ export function PhoneSection() {
           </div>
           <Switch on={st.on} onChange={(on) => act({ action: on ? 'on' : 'off' })} />
         </div>
+        {st.on && st.awake.supported && <StayAwake st={st} act={act} />}
       </section>
 
       {st.on && (
