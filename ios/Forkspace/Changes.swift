@@ -108,6 +108,10 @@ struct ChangesPage: View {
                 }
                 if let error {
                     EmptyNote(icon: "exclamationmark.triangle", title: "Couldn't load", text: error)
+                    Button { load() } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .frame(maxWidth: .infinity)
                 } else if let files {
                     if files.isEmpty {
                         EmptyNote(icon: "doc", title: "No changes", text: step == nil ? "Nothing changed yet." : "This step changed nothing.")

@@ -151,6 +151,13 @@ struct PRView: View {
     let items: [PrItem]
     @State private var url = ""
     @State private var confirmUnlink = false
+    @State private var checking = false
+
+    private func check(quiet: Bool) {
+        guard !checking else { return }
+        checking = true
+        link.pr(agent, "refresh", quiet: quiet) { _ in checking = false }
+    }
 
     var body: some View {
         List { Group {
@@ -173,7 +180,13 @@ struct PRView: View {
                     if let u = URL(string: pr.url) {
                         SwiftUI.Link(destination: u) { Label("Open on GitHub", systemImage: "safari") }
                     }
-                    Button { link.pr(agent, "refresh") } label: { Label("Check again", systemImage: "arrow.clockwise") }
+                    Button { check(quiet: false) } label: {
+                        HStack {
+                            Label(checking ? "Checking GitHub…" : "Check again", systemImage: "arrow.clockwise")
+                            if checking { Spacer(); ProgressView().controlSize(.small) }
+                        }
+                    }
+                    .disabled(checking)
                     if pr.state != "MERGED" && pr.state != "CLOSED" && !items.isEmpty {
                         Button { link.pr(agent, "fix") } label: { Label("Fix what's wrong", systemImage: "wand.and.stars") }
                     }
@@ -191,6 +204,9 @@ struct PRView: View {
                                 if let p = i.path { Text(p + (i.line.map { ":\($0)" } ?? "")).font(.fsMono(.caption)).foregroundStyle(.secondary) }
                                 if let b = i.body { Text(b).font(.fs(.footnote)).foregroundStyle(.secondary).lineLimit(6) }
                                 if let w = i.who { Text(w).font(.fs(.caption)).foregroundStyle(.tertiary) }
+                                if let s = i.url, let u = URL(string: s) {
+                                    SwiftUI.Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }.font(.fs(.caption))
+                                }
                             }
                         }
                     }
@@ -223,6 +239,7 @@ struct PRView: View {
             Text("The pull request stays on GitHub. Forkspace stops watching it for this agent.")
         }
         .fsList()
+        .onAppear { if let pr, pr.state != "MERGED", pr.state != "CLOSED" { check(quiet: true) } }
     }
 
     private func count(_ n: Int?, _ label: String, _ color: Color) -> some View {

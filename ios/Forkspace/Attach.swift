@@ -18,6 +18,8 @@ import UniformTypeIdentifiers
     var isEmpty: Bool { items.isEmpty }
     func clear() { items = [] }
     func remove(_ id: UUID) { items.removeAll { $0.id == id } }
+    /// Put back files that already went up (a send the Mac turned down).
+    func restore(_ files: [Attachment]) { items += files.map { Item(name: $0.name, sent: $0) } }
 
     /// The relay takes 2 MB a message. The file is base64 inside a sealed message that is base64 again
     /// (about 1.78 times the size), so each file stays under 1 MB.

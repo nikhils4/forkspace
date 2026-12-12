@@ -24,6 +24,87 @@ enum Shell {
         guard !marked.isEmpty else { return lines.joined(separator: "\n") }
         return marked.map { $0.replacingOccurrences(of: #"^\s*\$ "#, with: "", options: .regularExpression) }.joined(separator: "\n")
     }
+
+    /// The same command however it was spaced or prompted. Same rule as the Mac's.
+    static func norm(_ c: String) -> String {
+        c.components(separatedBy: "\n")
+            .map { $0.replacingOccurrences(of: #"^\s*\$\s+"#, with: "", options: .regularExpression) }
+            .joined(separator: "\n")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// What ran in this agent's shells, from the Mac: Run buttons on the desktop or here, or typed.
+struct RunLog: Codable, Hashable { let cmd: String; let at: Double; let state: String; var code: Int? }
+
+extension EnvironmentValues {
+    /// Every run the Mac knows for the open agent.
+    @Entry var runLog: [RunLog] = []
+    /// When the step these buttons sit in started: earlier runs were for an earlier ask.
+    @Entry var runSince: Double = 0
+}
+
+/// Run, then Running, then a green Ran or a red Failed that stays, the same as the desktop's.
+/// Ran or Failed asks once more before running again.
+struct RunButton: View {
+    @Environment(\.runCommand) private var runCommand
+    @Environment(\.runLog) private var log
+    @Environment(\.runSince) private var since
+    let cmd: String
+    /// Tapped here: Running until the Mac's own entry shows up.
+    @State private var tapped: Double?
+    @State private var again = false
+
+    private var last: RunLog? {
+        let text = Shell.norm(cmd)
+        return log.filter { $0.at >= since && Shell.norm($0.cmd) == text }.max { $0.at < $1.at }
+    }
+    private var state: String {
+        if let t = tapped, (last?.at ?? 0) < t - 2000, Date().timeIntervalSince1970 * 1000 - t < 15000 { return "running" }
+        return last?.state ?? "idle"
+    }
+
+    var body: some View {
+        if let runCommand {
+            Button {
+                switch state {
+                case "running": return
+                case "done", "failed":
+                    if !again {
+                        again = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { again = false }
+                        return
+                    }
+                default: break
+                }
+                again = false
+                tapped = Date().timeIntervalSince1970 * 1000
+                runCommand(cmd)
+            } label: {
+                HStack(spacing: 4) {
+                    if again {
+                        Image(systemName: "play.fill"); Text("Run again?")
+                    } else {
+                        switch state {
+                        case "running": ProgressView().controlSize(.mini); Text("Running")
+                        case "done": Image(systemName: "checkmark"); Text("Ran")
+                        case "failed": Image(systemName: "xmark"); Text("Failed\(last?.code.map { " (\($0))" } ?? "")")
+                        default: Image(systemName: "play.fill"); Text("Run")
+                        }
+                    }
+                }
+                .font(.fs(.caption).weight(.semibold))
+                .foregroundStyle(again ? Color.fsAccent : state == "done" ? Color.fsAdd : state == "failed" ? Color.fsDel : state == "running" ? Color.fsDim : Color.fsAccent)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(state == "running")
+            .accessibilityLabel(state == "done" ? "Ran. Run again" : state == "failed" ? "Failed. Run again" : state == "running" ? "Running" : "Run this command")
+            .animation(.snappy, value: state)
+            .animation(.snappy, value: again)
+        }
+    }
 }
 
 private struct RunCommandKey: EnvironmentKey { static let defaultValue: ((String) -> Void)? = nil }

@@ -303,11 +303,13 @@ struct Detail: Codable {
     var branches: [BranchLine]?
     /// Team mode for this tab: on (now or for the next message), and who reviews.
     var teamTab: TeamTab?
+    /// What ran in this agent's shells, from anywhere.
+    var runs: [RunLog]?
 
     struct BranchLine: Codable, Hashable, Identifiable { let id: String; let label: String; var from: String?; var at: Double?; var busy: Bool? }
     struct TeamTab: Codable, Hashable { var on: Bool?; var reviewer: String? }
 
-    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab }
+    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab, runs }
     init(agent: Agent, earlier: Int? = nil, steps: [Step], pending: Pending?, queued: [Queued], plan: [PlanItem], team: Team?, prItems: [PrItem], canKeep: Bool? = nil) {
         self.agent = agent; self.earlier = earlier; self.steps = steps; self.pending = pending; self.queued = queued
         self.plan = plan; self.team = team; self.prItems = prItems; self.canKeep = canKeep
@@ -337,7 +339,7 @@ struct Detail: Codable {
         team = c.maybe(.team)
         prItems = c.list(.prItems)
         canKeep = c.maybe(.canKeep)
-        branch = c.maybe(.branch); branches = c.maybe(.branches); teamTab = c.maybe(.teamTab)
+        branch = c.maybe(.branch); branches = c.maybe(.branches); teamTab = c.maybe(.teamTab); runs = c.maybe(.runs)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)

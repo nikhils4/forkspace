@@ -16,6 +16,11 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 - **Link a pull request from the phone.** Paste a GitHub link in the pull request sheet, or Unlink one. Forkspace then watches its checks and comments
 - **Delete for good from the phone.** Swipe a task in History, or use ⋯ on a finished agent. Open tasks can't be deleted
 - **Search more from the phone.** The home search finds History, to-dos and projects too, not only open agents
+- **Run buttons know what ran.** Ran, Failed or Running now comes from your Mac, so the phone and desktop agree. A command you type in a terminal counts too (zsh). Tap Ran to run it again
+- **The chat stays where you are.** New lines only pull you down if you were at the bottom. Latest takes you there
+- **Small things on the phone.** Working shows how long. Sub-agents show their clock and open the agent. Your reply comes back if the Mac turns it down, and what you were typing waits per agent. New agent stays open until the Mac takes it. A failed tool shows its last line. Problems show longer, with a buzz
+- **Asks before the big ones.** Mark done or Discard on a working agent, and Team mode off mid-run, ask first and stop it properly. Discard from the list asks too
+- **Little fixes.** Tap a picked answer again to unpick it. I'll run it myself copies the command. The pull request sheet checks GitHub when it opens. Changes has Try again
 
 ## 0.130.0
 

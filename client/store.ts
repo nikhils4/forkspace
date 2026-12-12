@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, Lesson, ServerMsg, UpdateInfo } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, Lesson, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -89,6 +89,12 @@ export const dismissToast = (id: number) => set({ toasts: snap.toasts.filter((t)
 let ws: WebSocket | null = null;
 let build: string | null = null;
 const updateListeners = new Set<(i: UpdateInfo) => void>();
+const runListeners = new Set<(l: RunEntry[]) => void>();
+/** Every run the Mac knows, each time one starts or ends. */
+export function onRuns(f: (l: RunEntry[]) => void) {
+  runListeners.add(f);
+  return () => void runListeners.delete(f);
+}
 type TermMsg = Extract<ServerMsg, { type: 'termData' | 'termExit' | 'termList' }>;
 const termListeners = new Set<(m: TermMsg) => void>();
 /** Terminal output and changes, as they stream in. */
@@ -136,6 +142,10 @@ function onMessage(msg: ServerMsg) {
         nodes: Object.fromEntries(msg.state.nodes.map((n) => [n.id, n])),
         concepts: msg.state.concepts ?? [],
       });
+      // What ran from Run buttons, here or on the phone: kept on the Mac.
+      void request<RunEntry[]>({ type: 'runList' })
+        .then((l) => runListeners.forEach((f) => f(l)))
+        .catch(() => {});
       break;
     case 'concepts':
       set({ concepts: msg.concepts });
@@ -196,6 +206,9 @@ function onMessage(msg: ServerMsg) {
       break;
     case 'updateInfo':
       updateListeners.forEach((f) => f(msg.info));
+      break;
+    case 'runs':
+      runListeners.forEach((f) => f(msg.list));
       break;
     case 'mapProgress':
       mapListeners.forEach((f) => f(msg));

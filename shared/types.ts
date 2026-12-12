@@ -705,6 +705,9 @@ export type ClientMsg =
   | { type: 'labelThread'; reqId: string; rootId: string }
   | { type: 'termAttach'; reqId: string; id: string }
   | { type: 'termInput'; id: string; data: string }
+  /** Run a command in this terminal for a task's Run button: typed in and Enter, and logged as a run. */
+  | { type: 'runIn'; reqId: string; id: string; cmd: string; rootId: string; ident?: string }
+  | { type: 'runList'; reqId: string }
   /** Run a command in a task's own shell (the phone's Run). Opens the panel on that tab. */
   | { type: 'runTask'; reqId: string; nodeId: string; branchId: string; cmd: string }
   | { type: 'termResize'; id: string; cols: number; rows: number }
@@ -727,6 +730,8 @@ export type ServerMsg =
   | { type: 'updateProgress'; stage: string; done?: boolean; error?: string }
   /** Pushed when a check finds something new, so every screen knows without asking. */
   | { type: 'updateInfo'; info: UpdateInfo }
+  /** Every recent run changed (one started or ended). */
+  | { type: 'runs'; list: RunEntry[] }
   | { type: 'termData'; id: string; data: string }
   | { type: 'termExit'; id: string; code: number }
   /** Terminals on a board changed (one opened or closed). */
@@ -835,6 +840,24 @@ export interface ImportResult {
   name: string;
   ok: boolean;
   note: string;
+}
+
+/** A command that ran in a Forkspace terminal: from a Run button (desktop or phone) or typed. */
+export interface RunEntry {
+  id: string;
+  boardId: string;
+  /** The task whose shell it ran in, or whose Run button sent it. */
+  rootId?: string;
+  /** Which desktop Run button sent it (where it sits), so same-text buttons keep their own state. */
+  ident?: string;
+  cmd: string;
+  at: number;
+  ended?: number;
+  state: 'running' | 'done' | 'failed';
+  code?: number;
+  term?: string;
+  /** You typed it yourself rather than pressing Run. */
+  typed?: boolean;
 }
 
 export interface TerminalInfo {

@@ -317,7 +317,7 @@ export function ThreadReader({
 
   const title = taskName(root);
   return (
-    <TaskShell rootId={root.id} branchId={tip.branchId}>
+    <TaskShell rootId={root.id} branchId={tip.branchId} boardId={root.boardId}>
     <section className="rd">
       <header className="rd-head">
         <div className="rd-title-row">

@@ -376,21 +376,19 @@ struct CodeBlock: View {
             HStack(spacing: 14) {
                 Text(lang.isEmpty ? "code" : lang).font(.fsMono(.caption2)).foregroundStyle(Color.fsDim)
                 Spacer()
-                if let runCommand, Shell.runnable(code, lang: lang) {
-                    Button { runCommand(Shell.clean(code)) } label: {
-                        Label("Run", systemImage: "play.fill").font(.fs(.caption).weight(.semibold))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.fsAccent)
+                if runCommand != nil, Shell.runnable(code, lang: lang) {
+                    RunButton(cmd: Shell.clean(code))
                 }
                 Button {
                     UIPasteboard.general.string = code
-                    copied = true
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    withAnimation(.snappy) { copied = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(.snappy) { copied = false } }
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.fs(.caption))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.fsDim)
+                .foregroundStyle(copied ? Color.fsAdd : Color.fsDim)
                 .accessibilityLabel("Copy")
             }
             .padding(.horizontal, 12).padding(.vertical, 7)

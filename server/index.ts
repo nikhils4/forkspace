@@ -17,7 +17,8 @@ import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './ma
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
-import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runTagged, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
+import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runInTerminal, runTagged, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
+import { runList, setRunsEmit } from './runs.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint, world } from './runner.ts';
 import { stepDiff, threadFiles, threadView } from './changes.ts';
@@ -361,6 +362,7 @@ setPhoneStatusHook(() => broadcast({ type: 'phoneStatus' }));
 startPhoneLink(broadcast);
 // The phone's desktop actions run through the same handler as the desktop's (remote.ts picks which).
 setPhoneHandler((msg) => handle(msg, null as unknown as WebSocket));
+setRunsEmit((list) => broadcast({ type: 'runs', list }));
 setAppEmit((board) => broadcast({ type: 'board', board }));
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
@@ -847,6 +849,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       broadcast({ type: 'termShow', boardId: board.id, branchId: t.branchId, id: t.id });
       return t;
     }
+    case 'runIn': {
+      const root = getTurn(msg.rootId);
+      if (!root) throw new Error('That task is gone.');
+      return runInTerminal(msg.id, String(msg.cmd ?? ''), root.id, typeof msg.ident === 'string' ? msg.ident : undefined);
+    }
+    case 'runList':
+      return runList();
     case 'termOpen':
     case 'termList':
     case 'termAttach':

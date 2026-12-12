@@ -8,6 +8,8 @@ struct ChatList: View {
     /// Ask about picked text (a side question) or quote it in your reply.
     var onAsk: ((AskTarget) -> Void)?
     var onQuote: ((String) -> Void)?
+    /// Whether the end of the chat is on screen. New lines only pull you down when it is.
+    @State private var atEnd = true
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -19,6 +21,8 @@ struct ChatList: View {
                         }
                         ForEach(detail.steps) { s in StepView(agent: id, step: s, onAsk: onAsk, onQuote: onQuote) }
                         Color.clear.frame(height: 1).id("end")
+                            .onAppear { atEnd = true }
+                            .onDisappear { atEnd = false }
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
@@ -28,9 +32,32 @@ struct ChatList: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
-            .onChange(of: detail?.steps.last?.items.count) { _, _ in
+            .onChange(of: (detail?.steps.count ?? 0) * 10_000 + (detail?.steps.last?.items.count ?? 0)) { _, _ in
+                guard atEnd else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
             }
+            .overlay(alignment: .bottom) {
+                if !atEnd, detail != nil {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
+                            Text("Latest").font(.fs(.footnote).weight(.semibold))
+                        }
+                        .foregroundStyle(Color.fsText)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color.fsRaised, in: Capsule())
+                        .overlay(Capsule().stroke(Color.fsLine))
+                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+                    .accessibilityLabel("Jump to the latest")
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: atEnd)
         }
     }
 }
@@ -71,6 +98,7 @@ enum ListItems {
 
 struct StepView: View {
     @Environment(Router.self) private var router
+    @Environment(Link.self) private var link
     @Environment(\.stepActions) private var stepActions
     let agent: String
     let step: Step
@@ -120,7 +148,10 @@ struct StepView: View {
             if step.status == "running" && !(step.items.last.map { $0.open == true } ?? false) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Working…").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        let ms = max(0, ctx.date.timeIntervalSince1970 * 1000 - step.at)
+                        Text("Working… \(Fmt.dur(ms) ?? "")").font(.fs(.footnote)).foregroundStyle(Color.fsDim).monospacedDigit()
+                    }
                 }
             }
             if let e = step.error {
@@ -131,6 +162,7 @@ struct StepView: View {
             footer
         }
         .padding(.bottom, 6)
+        .environment(\.runSince, step.at)
     }
 
     private var listItems: [String] {
@@ -142,7 +174,7 @@ struct StepView: View {
         let finished = step.status != "running" && step.status != "waiting"
         if finished && (step.ms != nil || step.diff != nil || stepActions != nil) {
             HStack(spacing: 10) {
-                if let t = Fmt.dur(step.ms) { Text("Worked for \(t)").font(.fs(.caption)).foregroundStyle(Color.fsDim.opacity(0.8)) }
+                if let t = Fmt.dur(step.ms) { Text(step.status == "error" || step.status == "stopped" ? "Stopped after \(t)" : "Worked for \(t)").font(.fs(.caption)).foregroundStyle(Color.fsDim.opacity(0.8)) }
                 if let a = stepActions { more(a) }
                 Spacer()
                 if let d = step.diff {
@@ -170,7 +202,11 @@ struct StepView: View {
             }
             let said = step.items.filter { $0.k == "said" }.compactMap(\.text).joined(separator: "\n\n")
             if !said.isEmpty {
-                Button { UIPasteboard.general.string = said } label: { Label("Copy what it said", systemImage: "doc.on.doc") }
+                Button {
+                    UIPasteboard.general.string = said
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    link.toast = "Copied."
+                } label: { Label("Copy what it said", systemImage: "doc.on.doc") }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -315,6 +351,7 @@ struct ToolRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
             Button { if hasMore { withAnimation(.snappy) { open.toggle() } } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: Self.icon(item.name ?? ""))
@@ -330,11 +367,22 @@ struct ToolRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            if item.open != true, item.name == "Bash", let c = item.what, !c.isEmpty { RunButton(cmd: Shell.clean(c)) }
+            }
+            if !open, item.err == true, let why = Self.lastLine(item.out) {
+                Text(why).font(.fsMono(.caption2)).foregroundStyle(Color.fsDel.opacity(0.9)).lineLimit(2).padding(.leading, 26)
+            }
             if open {
                 if let e = item.edit { EditView(edit: e) }
                 if let o = item.out, !o.isEmpty { CodeBlock(code: o, lang: "output", maxHeight: 260) }
             }
         }
+    }
+
+    /// The last line of a failed tool's output: usually the reason.
+    static func lastLine(_ out: String?) -> String? {
+        out?.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
+            .map { $0.replacingOccurrences(of: #"</?tool_use_error>"#, with: "", options: .regularExpression) }
     }
 
     /// On its own, a tool sits in a quiet box like a group does.

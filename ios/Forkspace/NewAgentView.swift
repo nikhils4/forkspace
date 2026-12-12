@@ -3,6 +3,20 @@ import SwiftUI
 /// Text handed to the new agent sheet (from a to-do).
 @MainActor enum ComposeDraft { static var text = "" }
 
+/// What you were typing to each agent, kept until you send it (even if the app closes).
+@MainActor enum Drafts {
+    private static let key = "drafts"
+    private static var all: [String: String] = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    static func get(_ agent: String) -> String { all[agent] ?? "" }
+    static func set(_ agent: String, _ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        guard all[agent] != t else { return }
+        all[agent] = t
+        if all.count > 60 { all = Dictionary(uniqueKeysWithValues: Array(all).suffix(60)) }
+        UserDefaults.standard.set(all, forKey: key)
+    }
+}
+
 struct NewAgentView: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
@@ -12,6 +26,7 @@ struct NewAgentView: View {
     @State private var team = false
     @State private var text = ""
     @State private var tray = Tray()
+    @State private var starting = false
     @FocusState private var focused: Bool
 
     private var p: Project? { link.project(project) }
@@ -71,13 +86,25 @@ struct NewAgentView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Start") {
-                        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        link.start(project: project, text: t, team: team, files: tray.ready) { id in router.open(.agent(id)) }
-                        dismiss()
+                    if starting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Start") {
+                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            // Offline it waits in the outbox; online, stay open until the Mac takes it.
+                            guard link.status == .online else {
+                                link.start(project: project, text: t, team: team, files: tray.ready) { id in router.open(.agent(id)) }
+                                dismiss(); return
+                            }
+                            starting = true
+                            link.start(project: project, text: t, team: team, files: tray.ready, failed: { starting = false }) { id in
+                                dismiss()
+                                router.open(.agent(id))
+                            }
+                        }
+                        .fontWeight(.semibold)
+                        .disabled(project.isEmpty || tray.uploading || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty))
                     }
-                    .fontWeight(.semibold)
-                    .disabled(project.isEmpty || tray.uploading || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty))
                 }
             }
             .onAppear {

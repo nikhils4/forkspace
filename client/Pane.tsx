@@ -828,7 +828,7 @@ export function AgentPane({
   ];
 
   return (
-    <TaskShell rootId={root.id} branchId={tip.branchId}>
+    <TaskShell rootId={root.id} branchId={tip.branchId} boardId={root.boardId}>
       <section ref={box} className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">
           {/* Alone, the tab above already says its name: this line says where it works instead. */}

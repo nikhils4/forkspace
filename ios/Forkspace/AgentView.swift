@@ -22,6 +22,8 @@ struct AgentView: View {
     @State private var keepMessage = ""
     @State private var confirmDiscard = false
     @State private var confirmForget = false
+    @State private var confirmDone = false
+    @State private var confirmTeamOff = false
     @State private var challenging = false
     @State private var focus = ""
     @FocusState private var typing: Bool
@@ -46,6 +48,7 @@ struct AgentView: View {
             // Ask needs Forkspace 0.126 on the Mac (the one that also reports allowRun).
             ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
                 .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
+                .environment(\.runLog, d?.runs ?? [])
                 .environment(\.stepActions, agent?.open != false ? StepActions(
                     branch: { step, redo in branching = BranchTarget(step: step, redo: redo) },
                     todos: { items in if let p = agent?.project { link.addTodos(p, items) } }
@@ -82,8 +85,10 @@ struct AgentView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
         .toolbar(.hidden, for: .tabBar)
         .fsBars()
+        .onChange(of: text) { _, t in Drafts.set(id, t) }
         .onAppear {
             link.watch(id)
+            if text.isEmpty { text = Drafts.get(id) }
             #if DEBUG
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "-section"), i + 1 < args.count {
@@ -141,8 +146,18 @@ struct AgentView: View {
         } message: {
             Text("Its steps and its copy of the code are removed from your Mac. This can't be undone.")
         }
+        .confirmationDialog("It's still working. Mark it done?", isPresented: $confirmDone, titleVisibility: .visible) {
+            Button("Stop and mark done") { link.stop(id); link.markDone(id) }
+        } message: {
+            Text("It stops where it is.")
+        }
+        .confirmationDialog("Turn Team mode off now?", isPresented: $confirmTeamOff, titleVisibility: .visible) {
+            Button("Turn it off") { link.teamTab(id, on: false) }
+        } message: {
+            Text("The team stops where it is. Your next message runs solo.")
+        }
         .confirmationDialog("Discard this agent?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) { link.discard(id) }
+            Button("Discard", role: .destructive) { if busy { link.stop(id) }; link.discard(id) }
         } message: {
             Text("Its work is thrown away. It waits in History until you delete it on your Mac.")
         }
@@ -158,7 +173,9 @@ struct AgentView: View {
             Text(a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? s.label : (a.discarded == true ? "Discarded" : "Done"))
                 .font(.fs(.subheadline).weight(.semibold)).foregroundStyle(s.color)
                 .lineLimit(1).fixedSize()
-            Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+            TimelineView(.periodic(from: .now, by: 30)) { _ in
+                Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+            }
             Spacer(minLength: 4)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) { branchPill; planPill; prPill; changesPill(a) }
@@ -276,7 +293,7 @@ struct AgentView: View {
                 if agent?.live == false {
                     if agent?.discarded != true { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
                 } else {
-                    Button { link.markDone(id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
+                    Button { if busy { confirmDone = true } else { link.markDone(id) } } label: { Label("Mark done", systemImage: "checkmark.circle") }
                 }
                 if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }
                 if agent?.live == false {
@@ -297,7 +314,7 @@ struct AgentView: View {
     @ViewBuilder private var teamMenu: some View {
         let on = d?.teamTab?.on ?? (teamOn || agent?.team == "next")
         Menu {
-            Button { link.teamTab(id, on: !on) } label: {
+            Button { if on && teamOn && busy { confirmTeamOff = true } else { link.teamTab(id, on: !on) } } label: {
                 if on { Label(teamOn ? "Turn Team mode off" : "Next message: solo", systemImage: "person") }
                 else { Label("Next message: team", systemImage: "person.3") }
             }
@@ -398,8 +415,14 @@ struct AgentView: View {
             Button {
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !t.isEmpty || !tray.ready.isEmpty, !tray.uploading else { return }
-                link.reply(id, t, files: tray.ready)
+                let files = tray.ready
+                link.reply(id, t, files: files) { [tray] in
+                    // The Mac said no: put the words (and files) back.
+                    if text.isEmpty { text = t }
+                    if tray.isEmpty { tray.restore(files) }
+                }
                 text = ""
+                Drafts.set(id, "")
                 tray.clear()
             } label: {
                 Image(systemName: "arrow.up")
@@ -533,7 +556,12 @@ struct ApprovalCard: View {
                     if pending.canAlways == true {
                         Button { allow("always") } label: { Label("Always allow this", systemImage: "checkmark.seal") }
                     }
-                    Button { decide("self") } label: { Label("I'll run it myself", systemImage: "terminal") }
+                    if pending.tool == "Bash" {
+                        Button {
+                            UIPasteboard.general.string = pending.what
+                            decide("self")
+                        } label: { Label("I'll run it myself (copies it)", systemImage: "terminal") }
+                    }
                     Button { decide("skip") } label: { Label("Skip it", systemImage: "forward") }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 30, height: 22)
@@ -586,7 +614,7 @@ struct QuestionCard: View {
                                 let on = picked[q.question]?.contains(o.label) == true
                                 Button {
                                     var s = picked[q.question] ?? []
-                                    if q.multi == true { if on { s.remove(o.label) } else { s.insert(o.label) } } else { s = [o.label] }
+                                    if q.multi == true { if on { s.remove(o.label) } else { s.insert(o.label) } } else { s = on ? [] : [o.label]; if !on { other[q.question] = nil } }
                                     picked[q.question] = s
                                 } label: {
                                     HStack(alignment: .top, spacing: 10) {
@@ -603,7 +631,7 @@ struct QuestionCard: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            TextField("Something else…", text: Binding(get: { other[q.question] ?? "" }, set: { other[q.question] = $0 }))
+                            TextField("Something else…", text: Binding(get: { other[q.question] ?? "" }, set: { other[q.question] = $0; if q.multi != true, !$0.isEmpty { picked[q.question] = [] } }))
                                 .font(.fs(.subheadline))
                                 .padding(10)
                                 .background(Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))

@@ -273,6 +273,7 @@ struct SideAgentRow: View {
     var compact = false
     var pill = true
 
+    @State private var confirming: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { router.open(.agent(agent.id)) } label: {
@@ -311,14 +312,23 @@ struct SideAgentRow: View {
             }
             .buttonStyle(.plain)
             ForEach(Array((agent.subs ?? []).enumerated()), id: \.offset) { _, s in
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.turn.down.right").font(.fs(.caption2)).foregroundStyle(.tertiary)
-                    Text(s.what).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    if let n = s.tools, n > 0 { Text("\(n)").font(.fs(.caption2).monospacedDigit()).foregroundStyle(.tertiary) }
-                    ProgressView().controlSize(.mini)
+                Button { router.open(.agent(agent.id)) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.turn.down.right").font(.fs(.caption2)).foregroundStyle(.tertiary)
+                        Text(s.what).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        if let n = s.tools, n > 0 { Text("\(n) tool\(n == 1 ? "" : "s")").font(.fs(.caption2).monospacedDigit()).foregroundStyle(.tertiary) }
+                        if let st = s.start, st > 0 {
+                            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                                Text(Fmt.dur(max(1000, ctx.date.timeIntervalSince1970 * 1000 - st)) ?? "").font(.fs(.caption2).monospacedDigit()).foregroundStyle(.tertiary)
+                            }
+                        }
+                        ProgressView().controlSize(.mini)
+                    }
+                    .padding(.leading, 40).padding(.trailing, 14).padding(.bottom, 6)
+                    .contentShape(Rectangle())
                 }
-                .padding(.leading, 40).padding(.trailing, 14).padding(.bottom, 6)
+                .buttonStyle(.plain)
             }
             if !compact, agent.state == "needs", let ask = agent.ask { QuickAnswer(agent: agent, ask: ask) }
         }
@@ -326,8 +336,22 @@ struct SideAgentRow: View {
             Button { router.open(.agent(agent.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
             Button { link.challenge(agent.id) } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
             if agent.state == "working" || agent.state == "needs" { Button(role: .destructive) { link.stop(agent.id) } label: { Label("Stop", systemImage: "stop.fill") } }
-            Button { link.markDone(agent.id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
-            Button(role: .destructive) { link.discard(agent.id) } label: { Label("Discard", systemImage: "trash") }
+            Button {
+                if agent.state == "working" || agent.state == "needs" { confirming = "done" } else { link.markDone(agent.id) }
+            } label: { Label("Mark done", systemImage: "checkmark.circle") }
+            Button(role: .destructive) { confirming = "discard" } label: { Label("Discard", systemImage: "trash") }
+        }
+        .confirmationDialog(confirming == "done" ? "It's still working. Mark it done?" : "Discard “\(agent.title)”?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            if confirming == "done" {
+                Button("Stop and mark done") { link.stop(agent.id); link.markDone(agent.id) }
+            } else {
+                Button("Discard", role: .destructive) {
+                    if agent.state == "working" || agent.state == "needs" { link.stop(agent.id) }
+                    link.discard(agent.id)
+                }
+            }
+        } message: {
+            Text(confirming == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on your Mac.")
         }
     }
 

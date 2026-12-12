@@ -22,7 +22,7 @@ struct ForkspaceApp: App {
                 .environment(link)
                 if locked { LockView { unlock() } }
             }
-            .overlay(alignment: .bottom) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0 })) }
+            .overlay(alignment: .bottom) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0; if $0 == nil { link.toastError = false } }), error: link.toastError) }
             .fsLook()
             .onOpenURL(perform: open)
             .onAppear {
@@ -154,10 +154,14 @@ func confirmOwner(_ reason: String, always: Bool = false) async -> Bool {
 
 struct Toast: View {
     @Binding var text: String?
+    var error = false
     var body: some View {
         Group {
             if let text {
-                Text(text)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    if error { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.fsDel) }
+                    Text(text)
+                }
                     .font(.fs(.subheadline).weight(.medium))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -167,10 +171,10 @@ struct Toast: View {
                     .padding(.bottom, 96)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: text) {
-                        try? await Task.sleep(for: .seconds(2.4))
+                        try? await Task.sleep(for: .seconds(error ? 4.5 : 2.4))
                         withAnimation { self.text = nil }
                     }
-                    .allowsHitTesting(false)
+                    .onTapGesture { withAnimation { self.text = nil } }
             }
         }
         .animation(.spring(duration: 0.35), value: text)

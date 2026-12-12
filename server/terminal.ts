@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { nanoid } from 'nanoid';
 import type { TerminalInfo } from '../shared/types.ts';
 import { HOME } from './store.ts';
+import { commandEnded, commandStarted, setRunsPeek, startRun, terminalGone } from './runs.ts';
 
 // Real terminals in the app, on this machine, through node-pty (the same library VS Code uses).
 // Terminals belong to a board and keep their recent output, so closing the panel or a reconnect
@@ -25,30 +26,38 @@ interface Term extends TerminalInfo {
   buffer: string;
   /** The end of the last chunk when it stopped inside an OSC 133 mark. */
   oscTail?: string;
+  /** The command zsh said it's about to run, until it starts. */
+  nextCmd?: string;
 }
 
 // Read the shell's own marks (OSC 133) to know when each command starts and how it ended, so a
 // Run button can say Ran or Failed from the real exit code instead of guessing.
-const OSC133 = /\x1b\]133;([ACD])(?:;(-?\d+))?(?:\x07|\x1b\\)/g;
+// zsh also says which command it's about to run (633;E, base64), so commands you type count as runs.
+const OSC133 = /\x1b\](?:133;([ACD])(?:;(-?\d+))?|633;E;([A-Za-z0-9+/=]*))(?:\x07|\x1b\\)/g;
 function readMarks(t: Term, d: string) {
   const s = (t.oscTail ?? '') + d;
   t.oscTail = undefined;
   let changed = false;
   for (const m of s.matchAll(OSC133)) {
-    if (m[1] === 'C') {
+    if (m[3] !== undefined) {
+      t.nextCmd = Buffer.from(m[3], 'base64').toString('utf8').slice(0, 4000);
+    } else if (m[1] === 'C') {
       t.busy = true;
       changed = true;
+      commandStarted(info(t), t.nextCmd);
+      t.nextCmd = undefined;
     } else if (m[1] === 'D') {
       t.busy = false;
       t.finished = (t.finished ?? 0) + 1;
       t.lastExit = Number(m[2] ?? 0) || 0;
       changed = true;
+      commandEnded(info(t), t.lastExit);
     }
   }
   // A mark split across chunks: keep its start for the next one.
   const cut = s.lastIndexOf('\x1b');
   const rest = s.slice(cut);
-  if (cut >= 0 && rest.length < 24 && '\x1b]133;'.startsWith(rest.slice(0, 7)) && !/\x07/.test(rest)) t.oscTail = rest;
+  if (cut >= 0 && rest.length < 2048 && ('\x1b]133;'.startsWith(rest.slice(0, 7)) || '\x1b]633;'.startsWith(rest.slice(0, 7))) && !/\x07/.test(rest)) t.oscTail = rest;
   if (changed) emit({ type: 'termList', boardId: t.boardId });
 }
 
@@ -98,7 +107,7 @@ export const terminalSupported = () => !!loadPty();
 const SI_DIR = path.join(HOME, 'shell');
 const ZSH_HOOKS = `
 __fs_precmd() { local s=$?; [[ -n $__fs_ran ]] && printf '\\e]133;D;%s\\a' "$s"; __fs_ran=; printf '\\e]133;A\\a'; }
-__fs_preexec() { __fs_ran=1; printf '\\e]133;C\\a'; }
+__fs_preexec() { __fs_ran=1; printf '\\e]633;E;%s\\a' "$(print -rn -- "$1" | base64 | tr -d '\\n')"; printf '\\e]133;C\\a'; }
 autoload -Uz add-zsh-hook 2>/dev/null && { add-zsh-hook precmd __fs_precmd; add-zsh-hook preexec __fs_preexec; }
 `;
 // Each file runs yours with ZDOTDIR pointing at your folder, then points zsh back here for the next one.
@@ -196,6 +205,7 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
   });
   pty.onExit(({ exitCode }) => {
     t.exited = exitCode;
+    terminalGone(t.id);
     emit({ type: 'termExit', id: t.id, code: exitCode });
   });
   emit({ type: 'termList', boardId });
@@ -233,6 +243,7 @@ export function closeTerminal(id: string) {
   const t = terms.get(id);
   if (!t) return;
   terms.delete(id);
+  terminalGone(id);
   try {
     t.pty.kill();
   } catch {}
@@ -248,9 +259,26 @@ export function runTagged(boardId: string, cwd: string, branchId: string | undef
   let t = mine.filter((x) => !x.running && !x.busy).at(-1);
   if (!t) t = terms.get(openTerminal(boardId, cwd, branchId, 100, 30, tag).id)!;
   const before = info(t);
+  startRun({ boardId, rootId: tag.startsWith('run:') ? tag.slice(4) : undefined, cmd }, before);
+  sendCommand(t.id, cmd);
+  return before;
+}
+
+/** Type a command in and press Enter. Several lines go in as one paste so zsh takes them as one block. */
+export function sendCommand(id: string, cmd: string) {
+  const t = terms.get(id);
+  if (!t) return;
   const multi = cmd.includes('\n');
   writeTerminal(t.id, multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r`);
-  return before;
+}
+
+/** A desktop Run button's command, in the terminal it picked: logged as a run, then sent. */
+export function runInTerminal(id: string, cmd: string, rootId: string, ident?: string) {
+  const t = terms.get(id);
+  if (!t || t.exited !== undefined) throw new Error('That terminal has closed.');
+  const e = startRun({ boardId: t.boardId, rootId, ident, cmd }, info(t));
+  sendCommand(id, cmd);
+  return e;
 }
 
 /** The end of a terminal's output as plain text (colours and cursor moves taken out), and its state. */
@@ -283,3 +311,8 @@ for (const sig of ['exit', 'SIGINT', 'SIGTERM'] as const)
   });
 
 export const homeDir = os.homedir;
+
+setRunsPeek((id) => {
+  const t = terms.get(id);
+  return t ? info(t) : null;
+});

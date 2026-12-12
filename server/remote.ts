@@ -8,6 +8,7 @@ import { finishedStage, lineStage, worst } from '../shared/stage.ts';
 import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
+import { runsFor } from './runs.ts';
 import { answer, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, HOME, state } from './store.ts';
 import { peekTerminal, writeTerminal } from './terminal.ts';
@@ -752,6 +753,8 @@ function buildDetail(rootId: string, branchId?: string) {
     canKeep: !!getBoard(root.boardId)?.repoRoot && !!root.baseCommit,
     branch: tip.branchId,
     branches: branches.length > 1 ? branches : undefined,
+    // What ran from this task's Run buttons (desktop or phone) or was typed in its project's shells.
+    runs: full ? runsFor(root.id, root.boardId, root.createdAt).slice(-80).map((e) => ({ cmd: e.cmd, at: e.at, state: e.state, code: e.code })) : undefined,
     teamTab: { on: !!branch?.team || !!branch?.teamNext, reviewer: branch?.reviewer ?? 'sonnet' },
   };
 }
@@ -1037,6 +1040,10 @@ export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
     }
   } else if (msg.type === 'nodesDeleted') for (const id of msg.ids) pendingGone.add(id);
   else if (msg.type === 'board' || msg.type === 'boardDeleted') projectsChanged = true;
+  // A run started or ended: the open agent's Run buttons may read differently now.
+  else if (msg.type === 'runs') for (const p of peers.values()) {
+    if (p.watching) pendingRows.add(p.watching);
+  }
   else return;
   if (!flushTimer) flushTimer = setTimeout(flush, 300);
 }

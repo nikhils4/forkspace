@@ -65,6 +65,8 @@ final class Link {
     /// The Mac's answer is late: say so instead of an empty screen.
     private(set) var slow = false
     var toast: String?
+    /// The toast is a problem: it shows longer, marked, with a buzz.
+    var toastError = false
     var alert: Alert?
     /// An agent to open (from a link or a notification).
     var openAgent: String?
@@ -412,13 +414,14 @@ final class Link {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if demo {
             let r = Demo.act(body, link: self)
-            if !quiet || !r.ok { toast = r.note ?? r.error }
+            if !quiet || !r.ok { toastError = !r.ok; toast = r.note ?? r.error }
             then?(r)
             return
         }
         if status != .online { toast = "Sends when your Mac is back." }
         send(body) { [weak self] r in
-            if !quiet || !r.ok { self?.toast = r.ok ? (r.note ?? "Done.") : (r.error ?? "That didn't work.") }
+            if !r.ok { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+            if !quiet || !r.ok { self?.toastError = !r.ok; self?.toast = r.ok ? (r.note ?? "Done.") : (r.error ?? "That didn't work.") }
             then?(r)
         }
     }
@@ -464,8 +467,9 @@ final class Link {
         }
     }
 
-    func reply(_ agent: String, _ text: String, files: [Attachment] = []) {
-        act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)])
+    /// `failed` gets the words back when the Mac says no, so nothing typed is lost.
+    func reply(_ agent: String, _ text: String, files: [Attachment] = [], failed: (() -> Void)? = nil) {
+        act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)]) { r in if !r.ok { failed?() } }
     }
     /// Start a new line from an earlier step. The phone moves onto it.
     func branch(_ agent: String, from step: String, text: String, redo: Bool = false, files: [Attachment] = []) {
@@ -519,7 +523,7 @@ final class Link {
     func unqueue(_ agent: String, _ id: String) { act(["op": "unqueue", "agent": agent, "id": id]) }
     func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }
     func team(_ agent: String, _ action: String, parallel: Bool = false) { act(["op": "team", "agent": agent, "action": action, "parallel": parallel]) }
-    func pr(_ agent: String, _ action: String) { act(["op": "pr", "agent": agent, "action": action]) }
+    func pr(_ agent: String, _ action: String, quiet: Bool = false, then: ((Reply) -> Void)? = nil) { act(["op": "pr", "agent": agent, "action": action], quiet: quiet, then: then) }
     func updateProject(_ id: String, _ patch: [String: Any]) { act(["op": "project", "project": id, "patch": patch], quiet: true) }
 
     func answer(_ agent: String, step: String, requestId: String, decision: String, answers: [String: String]? = nil, note: String = "") {
@@ -528,8 +532,9 @@ final class Link {
         act(b)
     }
 
-    func start(project: String, text: String, team: Bool, files: [Attachment] = [], opened: @escaping (String) -> Void) {
+    func start(project: String, text: String, team: Bool, files: [Attachment] = [], failed: (() -> Void)? = nil, opened: @escaping (String) -> Void) {
         act(["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]) { r in
+            if !r.ok { failed?(); return }
             if let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }), let a = o["agent"] as? String { opened(a) }
         }
     }

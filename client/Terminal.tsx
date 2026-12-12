@@ -2,9 +2,9 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as XTerm, type IDecoration, type IDecorationOptions, type IMarker } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
-import type { Board, TerminalInfo } from '../shared/types.ts';
+import type { Board, RunEntry, TerminalInfo } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { markRefused, markRunning, settleTag } from './RunBox.tsx';
+import { markRefused, markRunning } from './RunBox.tsx';
 import { onTerminal, request, send, toast, useStore } from './store.ts';
 import { taskName } from './status.ts';
 import { copyOnSelect, writeClipboard } from './termCopy.ts';
@@ -244,17 +244,15 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     if (t) setActive(t.id);
     if (!t) t = await open(branchId, tag);
     if (!t) return markRefused(tag, ident);
-    // Several lines go in as one paste so zsh takes them as one block; otherwise line by line.
-    const multi = cmd.includes('\n');
-    send({ type: 'termInput', id: t.id, data: multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r` });
-
-    markRunning(board.id, t, tag, cmd, ident);
+    // The Mac types it in and logs it, so the phone and other windows see it run too.
+    request<RunEntry>({ type: 'runIn', id: t.id, cmd, rootId: tag.slice(4), ident })
+      .then((e) => markRunning(e.id))
+      .catch(() => markRefused(tag, ident));
   };
   // Fresh: close this shell and start a new one in the same folder, keeping its place (and tag).
   const fresh = async (t: TerminalInfo) => {
     send({ type: 'termClose', id: t.id });
     setList((l) => l.filter((x) => x.id !== t.id));
-    if (t.tag) settleTag(t.tag);
     await open(t.branchId, t.tag);
   };
 
