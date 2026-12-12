@@ -17,9 +17,10 @@ struct SidebarHome: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 28)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.fsPage)
         .searchable(text: $query, prompt: "Search agents and projects")
         .navigationTitle("Forkspace")
+        .fsBars()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { router.compose = ComposeRequest() } label: { Image(systemName: "plus") }
@@ -37,15 +38,15 @@ struct StatusNotes: View {
         VStack(spacing: 8) {
             ConnectionBar()
             if link.status == .online && link.proto < 2 {
-                note("arrow.down.circle.fill", "Update Forkspace on your Mac (Settings, Updates) to see history, projects, plans, changes and team mode here.", .orange)
+                note("arrow.down.circle.fill", "Update Forkspace on your Mac (Settings, Updates) to see history, projects, plans, changes and team mode here.", StageStyle.amber)
             }
             if link.status == .online && !link.loaded && !link.demo {
                 if link.slow {
-                    note("hourglass", "\(link.macName) is slow to answer. Is Forkspace open on it, and updated?", .orange)
+                    note("hourglass", "\(link.macName) is slow to answer. Is Forkspace open on it, and updated?", StageStyle.amber)
                 } else {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
-                        Text("Loading from \(link.macName)…").font(.footnote).foregroundStyle(.secondary)
+                        Text("Loading from \(link.macName)…").font(.fs(.footnote)).foregroundStyle(.secondary)
                         Spacer()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -57,7 +58,7 @@ struct StatusNotes: View {
     private func note(_ icon: String, _ text: String, _ color: Color) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).foregroundStyle(color)
-            Text(text).font(.footnote)
+            Text(text).font(.fs(.footnote))
             Spacer(minLength: 0)
         }
         .padding(12)
@@ -106,14 +107,14 @@ struct SidebarContent: View {
             header("Projects", trailing: nil)
             VStack(spacing: 0) {
                 if link.projects.isEmpty && link.loaded {
-                    Text("No projects. Add one in Forkspace on your Mac.").font(.footnote).foregroundStyle(.secondary).padding(14)
+                    Text("No projects. Add one in Forkspace on your Mac.").font(.fs(.footnote)).foregroundStyle(.secondary).padding(14)
                 }
                 ForEach(Array(link.projects.enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Divider().padding(.leading, 46) }
                     Button { router.open(.project(p.id)) } label: { ProjectRow(project: p) }.buttonStyle(.plain)
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -122,12 +123,12 @@ struct SidebarContent: View {
         let ready = link.agents.filter { $0.stage == "ready" }.count
         return VStack(alignment: .leading, spacing: 6) {
             header("Agents", trailing: AnyView(HStack(spacing: 6) {
-                if needs > 0 { Chip(text: "\(needs) need you", color: .orange) }
-                if ready > 0 { Chip(text: "\(ready) ready", color: .green) }
+                if needs > 0 { Chip(text: "\(needs) need you", color: StageStyle.amber) }
+                if ready > 0 { Chip(text: "\(ready) ready", color: .fsAdd) }
             }))
             if groups.isEmpty && link.loaded {
                 VStack(spacing: 10) {
-                    Text(query.isEmpty ? "No agents running." : "Nothing matches.").font(.subheadline).foregroundStyle(.secondary)
+                    Text(query.isEmpty ? "No agents running." : "Nothing matches.").font(.fs(.subheadline)).foregroundStyle(.secondary)
                     if query.isEmpty { Button("Start one") { router.compose = ComposeRequest() }.buttonStyle(.bordered) }
                 }
                 .frame(maxWidth: .infinity)
@@ -137,12 +138,12 @@ struct SidebarContent: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         ProjectMark(name: p.name, size: 20)
-                        Text(p.name).font(.footnote.weight(.semibold))
-                        Text("\(list.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(p.name).font(.fs(.footnote).weight(.semibold))
+                        Text("\(list.count)").font(.fs(.caption).monospacedDigit()).foregroundStyle(.secondary)
                         Spacer()
                         if p.id != "?" {
                             Button { router.compose = ComposeRequest(project: p.id, team: p.team == true) } label: {
-                                Image(systemName: "plus").font(.footnote.weight(.semibold))
+                                Image(systemName: "plus").font(.fs(.footnote).weight(.semibold))
                             }
                             .accessibilityLabel("New agent in \(p.name)")
                         }
@@ -153,14 +154,14 @@ struct SidebarContent: View {
                         SideAgentRow(agent: a, compact: compact)
                     }
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
 
     private func header(_ title: String, trailing: AnyView?) -> some View {
         HStack {
-            Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title.uppercased()).font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
             Spacer()
             trailing
         }
@@ -196,15 +197,15 @@ struct ProjectRow: View {
         HStack(spacing: 12) {
             ProjectMark(name: project.name)
             VStack(alignment: .leading, spacing: 1) {
-                Text(project.name).font(.body.weight(.medium)).lineLimit(1)
-                if let p = project.path { Text(p).font(.caption2.monospaced()).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head) }
+                Text(project.name).font(.fs(.body).weight(.medium)).lineLimit(1)
+                if let p = project.path { Text(p).font(.fsMono(.caption2)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head) }
             }
             Spacer()
-            if needs > 0 { Chip(text: "Needs you", color: .orange) }
-            else if ready > 0 { Chip(text: "\(ready) ready", color: .green) }
-            else if working > 0 { HStack(spacing: 5) { StageDot(stage: "working", size: 7); Text("\(working)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) } }
-            else { Circle().fill(Color(.tertiaryLabel)).frame(width: 7, height: 7) }
-            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+            if needs > 0 { Chip(text: "Needs you", color: StageStyle.amber) }
+            else if ready > 0 { Chip(text: "\(ready) ready", color: .fsAdd) }
+            else if working > 0 { HStack(spacing: 5) { StageDot(stage: "working", size: 7); Text("\(working)").font(.fs(.caption).monospacedDigit()).foregroundStyle(.secondary) } }
+            else { Circle().fill(Color.fsDim.opacity(0.6)).frame(width: 7, height: 7) }
+            Image(systemName: "chevron.right").font(.fs(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .contentShape(Rectangle())
@@ -228,21 +229,21 @@ struct SideAgentRow: View {
                     .frame(width: 16, height: 18)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(compact ? 1 : 2).multilineTextAlignment(.leading)
+                            Text(agent.title).font(.fs(.subheadline).weight(.medium)).lineLimit(compact ? 1 : 2).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
                             if agent.stage != "working" { pill }
                         }
                         if !compact {
                             if let ask = agent.ask, ask.question != true, let what = ask.what, !what.isEmpty {
-                                Text("\(ask.tool): \(what)").font(.caption.monospaced()).foregroundStyle(.orange).lineLimit(2)
+                                Text("\(ask.tool): \(what)").font(.fsMono(.caption)).foregroundStyle(StageStyle.amber).lineLimit(2)
                             } else {
-                                Text(agent.last).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(agent.last).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(2)
                             }
                             HStack(spacing: 6) {
-                                if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .purple) }
-                                if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: (pr.failing ?? 0) > 0 || pr.conflicts == true ? .red : .blue) }
+                                if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .fsAccent) }
+                                if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: (pr.failing ?? 0) > 0 || pr.conflicts == true ? .fsDel : .fsAccent) }
                                 Spacer(minLength: 0)
-                                Text(Fmt.ago(agent.at)).font(.caption2).foregroundStyle(.tertiary)
+                                Text(Fmt.ago(agent.at)).font(.fs(.caption2)).foregroundStyle(.tertiary)
                                 if let f = agent.files, f > 0 { DiffChip(add: agent.add ?? 0, del: agent.del ?? 0) }
                             }
                         }
@@ -254,10 +255,10 @@ struct SideAgentRow: View {
             .buttonStyle(.plain)
             ForEach(Array((agent.subs ?? []).enumerated()), id: \.offset) { _, s in
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.turn.down.right").font(.caption2).foregroundStyle(.tertiary)
-                    Text(s.what).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Image(systemName: "arrow.turn.down.right").font(.fs(.caption2)).foregroundStyle(.tertiary)
+                    Text(s.what).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
-                    if let n = s.tools, n > 0 { Text("\(n)").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary) }
+                    if let n = s.tools, n > 0 { Text("\(n)").font(.fs(.caption2).monospacedDigit()).foregroundStyle(.tertiary) }
                     ProgressView().controlSize(.mini)
                 }
                 .padding(.leading, 40).padding(.trailing, 14).padding(.bottom, 6)
@@ -275,7 +276,7 @@ struct SideAgentRow: View {
 
     private var pill: some View {
         let s = StageStyle.of(agent.stage)
-        return Text(s.label).font(.caption2.weight(.semibold)).foregroundStyle(s.color)
+        return Text(s.label).font(.fs(.caption2).weight(.semibold)).foregroundStyle(s.color)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(s.color.opacity(0.13), in: Capsule())
     }
@@ -300,25 +301,25 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        List {
+        List { Group {
             StatusNotes().listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             if days.isEmpty && link.loaded {
                 EmptyNote(icon: "clock", title: query.isEmpty ? "No history yet" : "Nothing matches", text: query.isEmpty ? "Agents you mark done, keep or discard land here." : nil).listRowBackground(Color.clear)
             }
             ForEach(days, id: \.0) { day, list in
-                Section(day) {
+                Section(header: Text(day).font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
                     ForEach(list) { a in
                         Button { router.open(.agent(a.id)) } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: a.discarded == true ? "trash" : a.kept?.mode == "commit" ? "checkmark.seal.fill" : a.kept != nil ? "folder.fill" : "checkmark.circle")
-                                    .foregroundStyle(a.discarded == true ? Color.secondary : Color.green)
+                                    .foregroundStyle(a.discarded == true ? Color.secondary : Color.fsAdd)
                                     .frame(width: 20)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(a.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                                    Text(a.title).font(.fs(.subheadline).weight(.medium)).lineLimit(2)
                                     HStack(spacing: 6) {
-                                        Text(link.project(a.project)?.name ?? "").font(.caption).foregroundStyle(.secondary)
-                                        if let k = a.kept { Text(k.mode == "commit" ? "Committed\(k.commit.map { " \($0.prefix(7))" } ?? "")" : "In your folder").font(.caption).foregroundStyle(.green) }
-                                        if a.discarded == true { Text("Discarded").font(.caption).foregroundStyle(.secondary) }
+                                        Text(link.project(a.project)?.name ?? "").font(.fs(.caption)).foregroundStyle(.secondary)
+                                        if let k = a.kept { Text(k.mode == "commit" ? "Committed\(k.commit.map { " \($0.prefix(7))" } ?? "")" : "In your folder").font(.fs(.caption)).foregroundStyle(.fsAdd) }
+                                        if a.discarded == true { Text("Discarded").font(.fs(.caption)).foregroundStyle(.secondary) }
                                     }
                                 }
                                 Spacer()
@@ -328,15 +329,17 @@ struct HistoryView: View {
                         }
                         .buttonStyle(.plain)
                         .swipeActions {
-                            if a.discarded != true { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") }.tint(.blue) }
+                            if a.discarded != true { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") }.tint(.fsAccent) }
                         }
                     }
                 }
             }
-        }
+        }.fsRow() }
         .listStyle(.insetGrouped)
+        .fsList()
         .searchable(text: $query, prompt: "Search history")
         .navigationTitle("History")
+        .fsBars()
     }
 }
 
@@ -360,10 +363,10 @@ struct AllTodosView: View {
                                     Text(p.name)
                                     if open > 0 { Text("\(open)").foregroundStyle(.secondary) }
                                 }
-                                .font(.subheadline.weight(project == p.id ? .semibold : .regular))
+                                .font(.fs(.subheadline).weight(project == p.id ? .semibold : .regular))
                                 .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(project == p.id ? Color.accentColor.opacity(0.16) : Color(.tertiarySystemFill), in: Capsule())
-                                .foregroundStyle(project == p.id ? Color.accentColor : .primary)
+                                .background(project == p.id ? Color.fsAccent.opacity(0.16) : Color.fsRaised, in: Capsule())
+                                .foregroundStyle(project == p.id ? Color.fsAccent : .primary)
                             }
                             .buttonStyle(.plain)
                         }
@@ -378,7 +381,8 @@ struct AllTodosView: View {
                 TodosView(project: project)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.fsPage)
         .navigationTitle("To-do")
+        .fsBars()
     }
 }

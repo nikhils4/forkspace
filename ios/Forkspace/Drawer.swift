@@ -17,7 +17,7 @@ struct Drawer: View {
                     .transition(.opacity)
                 panel
                     .frame(width: width)
-                    .background(Color(.systemGroupedBackground))
+                    .background(Color.fsPage)
                     .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 22, topTrailingRadius: 22, style: .continuous))
                     .shadow(color: .black.opacity(0.2), radius: 24, x: 6)
                     .offset(x: min(0, offset))
@@ -43,7 +43,7 @@ struct Drawer: View {
                     router.compose = ComposeRequest()
                 } label: {
                     Label("New agent", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.fs(.subheadline).weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
                 }
@@ -54,22 +54,22 @@ struct Drawer: View {
 
                 section("Activity", count: nil) {
                     if link.activity.isEmpty {
-                        Text("Things your agents do show up here.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Things your agents do show up here.").font(.fs(.footnote)).foregroundStyle(.secondary)
                     }
                     ForEach(link.activity.prefix(40)) { e in
                         row(e.agent) {
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: StageStyle.of(e.stage).icon)
-                                    .font(.caption)
+                                    .font(.fs(.caption))
                                     .foregroundStyle(StageStyle.of(e.stage).color)
                                     .frame(width: 16)
                                     .padding(.top, 2)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(e.title).font(.footnote.weight(.medium)).lineLimit(1)
-                                    Text(e.text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                    Text(e.title).font(.fs(.footnote).weight(.medium)).lineLimit(1)
+                                    Text(e.text).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
-                                Text(Fmt.ago(e.at)).font(.caption2).foregroundStyle(.tertiary)
+                                Text(Fmt.ago(e.at)).font(.fs(.caption2)).foregroundStyle(.tertiary)
                             }
                         }
                     }
@@ -89,18 +89,18 @@ struct Drawer: View {
             }
             .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(link.demo ? "Demo Mac" : link.macName).font(.headline).lineLimit(1)
+                Text(link.demo ? "Demo Mac" : link.macName).font(.fs(.headline)).lineLimit(1)
                 HStack(spacing: 5) {
                     Circle().fill(link.status == .online ? .green : link.status == .connecting ? .yellow : .gray).frame(width: 7, height: 7)
                     Text(link.status == .online ? "Connected" : link.status == .connecting ? "Connecting" : link.status == .macAway ? "Away" : "Offline")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fs(.caption)).foregroundStyle(.secondary)
                 }
             }
             Spacer()
             Button { close() } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.fs(.footnote).weight(.bold)).foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
-                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .background(Color.fsRaised, in: Circle())
             }
             .accessibilityLabel("Close")
         }
@@ -110,8 +110,8 @@ struct Drawer: View {
     private func section<C: View>(_ title: String, count: Int?, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                if let count, count > 0 { Text("\(count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.secondary) }
+                Text(title.uppercased()).font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
+                if let count, count > 0 { Text("\(count)").font(.fs(.caption).weight(.semibold).monospacedDigit()).foregroundStyle(.secondary) }
             }
             content()
         }

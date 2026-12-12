@@ -5,7 +5,8 @@ enum Tab: Hashable { case agents, history, todo, settings }
 enum Route: Hashable {
     case agent(String)
     case project(String)
-    case diff(agent: String, step: String?, title: String)
+    case changes(agent: String, step: String?)
+    case file(DiffSet, Int)
 }
 
 /// Where you are in the app. Opening an agent from anywhere (sidebar, banner, notification)
@@ -77,7 +78,7 @@ struct RootView: View {
         }
         .overlay(alignment: .top) { AlertBanner() }
         .sheet(item: $router.compose) { req in
-            NewAgentView(request: req)
+            NewAgentView(request: req).fsLook()
         }
         .onAppear {
             #if DEBUG
@@ -92,7 +93,7 @@ struct RootView: View {
             }
             if let p = arg("-project") { router.agents = [.project(p)] }
             if let a = arg("-agent") { router.open(.agent(a)) }
-            if let a = arg("-diff") { router.open(.diff(agent: a, step: nil, title: "All changes")) }
+            if let a = arg("-diff") { router.open(.changes(agent: a, step: nil)) }
             if args.contains("-drawer") { router.drawer = true }
             if args.contains("-compose") { router.compose = ComposeRequest() }
             #endif
@@ -113,7 +114,8 @@ extension View {
             switch r {
             case let .agent(id): AgentView(id: id).id(id)
             case let .project(id): ProjectView(id: id)
-            case let .diff(agent, step, title): DiffView(agent: agent, step: step, title: title)
+            case let .changes(agent, step): ChangesPage(agent: agent, step: step)
+            case let .file(set, i): FileDiffPage(diff: set, index: i)
             }
         }
     }
@@ -138,12 +140,12 @@ struct ConnectionBar: View {
     @Environment(Link.self) private var link
     var body: some View {
         if link.demo {
-            bar("play.circle.fill", "Demo with sample agents. Pair in Settings.", .purple)
+            bar("play.circle.fill", "Demo with sample agents. Pair in Settings.", .fsAccent)
         } else {
             switch link.status {
             case .online: EmptyView()
             case .connecting: bar("antenna.radiowaves.left.and.right", "Connecting to \(link.macName)…", .secondary, spin: true)
-            case .macAway: bar("moon.zzz.fill", "\(link.macName) is away. Open Forkspace on it, or wake it.", .orange)
+            case .macAway: bar("moon.zzz.fill", "\(link.macName) is away. Open Forkspace on it, or wake it.", StageStyle.amber)
             case .offline: bar("wifi.slash", "Offline. Your agents keep running on the Mac.", .secondary)
             }
         }
@@ -152,7 +154,7 @@ struct ConnectionBar: View {
     private func bar(_ icon: String, _ text: String, _ color: Color, spin: Bool = false) -> some View {
         HStack(spacing: 10) {
             if spin { ProgressView().controlSize(.small) } else { Image(systemName: icon).foregroundStyle(color) }
-            Text(text).font(.footnote).foregroundStyle(.secondary)
+            Text(text).font(.fs(.footnote)).foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -174,11 +176,11 @@ struct AlertBanner: View {
                     HStack(spacing: 12) {
                         StageDot(stage: a.kind == "needs" ? "needs" : a.kind == "failed" ? "failed" : "ready", size: 11)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(a.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(a.body).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                            Text(a.title).font(.fs(.subheadline).weight(.semibold)).lineLimit(1)
+                            Text(a.body).font(.fs(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.fs(.caption).weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .padding(14)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

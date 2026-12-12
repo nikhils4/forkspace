@@ -20,11 +20,12 @@ extension EnvironmentValues {
 /// Text you can select, with Ask and Reply with quote in the selection menu.
 struct SelectableText: UIViewRepresentable {
     let text: AttributedString
-    var style: UIFont.TextStyle = .body
+    var style: Font.TextStyle = .callout
     var bold = false
     var mono = false
-    var color: UIColor = .label
+    var dim = false
     @Environment(\.selectionActions) private var actions
+    @Environment(\.colorScheme) private var scheme
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -36,7 +37,6 @@ struct SelectableText: UIViewRepresentable {
         v.backgroundColor = .clear
         v.textContainerInset = .zero
         v.textContainer.lineFragmentPadding = 0
-        v.adjustsFontForContentSizeCategory = true
         v.delegate = context.coordinator
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return v
@@ -44,6 +44,7 @@ struct SelectableText: UIViewRepresentable {
 
     func updateUIView(_ v: UITextView, context: Context) {
         context.coordinator.actions = actions
+        v.tintColor = Look.shared.ui(\.accent)
         let out = render()
         if v.attributedText != out { v.attributedText = out }
     }
@@ -54,25 +55,28 @@ struct SelectableText: UIViewRepresentable {
         return CGSize(width: w, height: ceil(s.height))
     }
 
-    /// Markdown's inline marks (bold, italic, code, links) as UIKit fonts.
+    /// Markdown's inline marks (bold, italic, code, links) in the app's fonts and colours.
     private func render() -> NSAttributedString {
-        var base = UIFont.preferredFont(forTextStyle: style)
-        if mono { base = UIFont.monospacedSystemFont(ofSize: base.pointSize * 0.92, weight: .regular) }
-        if bold, let d = base.fontDescriptor.withSymbolicTraits(.traitBold) { base = UIFont(descriptor: d, size: 0) }
+        let look = Look.shared
+        let trait = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        let ink = look.ui(dim ? \.dim : \.text).resolvedColor(with: trait)
+        let base = look.uiFont(style, bold: bold, mono: mono)
+        let para = NSMutableParagraphStyle()
+        para.lineSpacing = 3
         let out = NSMutableAttributedString()
         for run in text.runs {
             let piece = String(text[run.range].characters)
             var font = base
-            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: color]
+            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: ink, .paragraphStyle: para]
             if let intent = run.inlinePresentationIntent {
                 if intent.contains(.code) {
-                    font = UIFont.monospacedSystemFont(ofSize: base.pointSize * 0.9, weight: .regular)
-                    attrs[.backgroundColor] = UIColor.tertiarySystemFill
+                    font = look.uiFont(Markdown.smaller(style), mono: true)
+                    attrs[.backgroundColor] = look.ui(\.raised).resolvedColor(with: trait)
                 }
                 var traits = font.fontDescriptor.symbolicTraits
                 if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
                 if intent.contains(.emphasized) { traits.insert(.traitItalic) }
-                if let d = font.fontDescriptor.withSymbolicTraits(traits) { font = UIFont(descriptor: d, size: 0) }
+                if let d = font.fontDescriptor.withSymbolicTraits(traits) { font = UIFont(descriptor: d, size: font.pointSize) }
                 if intent.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             }
             if let link = run.link { attrs[.link] = link }
@@ -132,14 +136,14 @@ struct AskSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(target.quote)
-                            .font(.subheadline)
+                            .font(.fs(.subheadline))
                             .foregroundStyle(.secondary)
                             .lineLimit(8)
                             .padding(.leading, 12)
-                            .overlay(alignment: .leading) { Capsule().fill(Color.accentColor.opacity(0.6)).frame(width: 3) }
+                            .overlay(alignment: .leading) { Capsule().fill(Color.fsAccent.opacity(0.6)).frame(width: 3) }
                         if thread.isEmpty && !sending {
                             Text("Ask anything about this. The answer stays here, beside the step, and isn't added to the thread.")
-                                .font(.footnote).foregroundStyle(.tertiary)
+                                .font(.fs(.footnote)).foregroundStyle(.tertiary)
                         }
                         ForEach(thread) { a in turn(a) }
                         if sending && thread.isEmpty { ProgressView().frame(maxWidth: .infinity) }
@@ -150,7 +154,7 @@ struct AskSheet: View {
                 .onChange(of: thread.last?.answer) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
             .safeAreaInset(edge: .bottom) { composer }
-            .background(Color(.systemGroupedBackground))
+            .background(Color.fsPage)
             .navigationTitle(root == nil ? "Ask" : "Side question")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -182,22 +186,22 @@ struct AskSheet: View {
             HStack {
                 Spacer(minLength: 40)
                 Text(a.question)
-                    .font(.subheadline)
+                    .font(.fs(.subheadline))
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Color.fsAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            if !a.answer.isEmpty { Markdown(text: a.answer).font(.subheadline) }
+            if !a.answer.isEmpty { Markdown(text: a.answer).font(.fs(.subheadline)) }
             if a.busy == true {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(a.doing ?? "Thinking…").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(a.doing ?? "Thinking…").font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            if let e = a.error { Label(e, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red) }
+            if let e = a.error { Label(e, systemImage: "exclamationmark.triangle").font(.fs(.footnote)).foregroundStyle(.fsDel) }
             if let p = a.pending {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Wants to use \(p.tool)", systemImage: "hand.raised.fill").font(.footnote.weight(.semibold)).foregroundStyle(.orange)
-                    if let w = p.what, !w.isEmpty { Text(w).font(.caption.monospaced()).lineLimit(4) }
+                    Label("Wants to use \(p.tool)", systemImage: "hand.raised.fill").font(.fs(.footnote).weight(.semibold)).foregroundStyle(StageStyle.amber)
+                    if let w = p.what, !w.isEmpty { Text(w).font(.fsMono(.caption)).lineLimit(4) }
                     HStack {
                         Button("Deny", role: .destructive) { link.answerAside(step: target.step, id: a.id, requestId: p.requestId, decision: "deny") }
                             .buttonStyle(.bordered)
@@ -207,12 +211,12 @@ struct AskSheet: View {
                                 link.answerAside(step: target.step, id: a.id, requestId: p.requestId, decision: "allow")
                             }
                         }
-                        .buttonStyle(.borderedProminent).tint(.green)
+                        .buttonStyle(.borderedProminent).tint(Color.fsAdd)
                     }
                     .controlSize(.small)
                 }
                 .padding(10)
-                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .background(StageStyle.amber.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
         }
     }
@@ -234,13 +238,13 @@ struct AskSheet: View {
                 .lineLimit(1...5)
                 .focused($focused)
                 .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 36, height: 36)
-                    .background(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray.opacity(0.4) : Color.accentColor, in: Circle())
+                    .background(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray.opacity(0.4) : Color.fsAccent, in: Circle())
             }
             .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -262,17 +266,17 @@ struct AsideMarks: View {
                     let replies = step.asides.filter { $0.root == a.id }.count
                     Button { open(AskTarget(step: step.id, quote: a.quote, root: a.id)) } label: {
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: a.busy == true ? "ellipsis.bubble" : "questionmark.bubble").foregroundStyle(Color.accentColor)
+                            Image(systemName: a.busy == true ? "ellipsis.bubble" : "questionmark.bubble").foregroundStyle(Color.fsAccent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(a.question).font(.footnote.weight(.medium)).lineLimit(1)
-                                Text(a.answer.isEmpty ? AttributedString("“\(a.quote)”") : Markdown.inline(a.answer)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(a.question).font(.fs(.footnote).weight(.medium)).lineLimit(1)
+                                Text(a.answer.isEmpty ? AttributedString("“\(a.quote)”") : Markdown.inline(a.answer)).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(2)
                             }
                             Spacer(minLength: 0)
-                            if replies > 0 { Text("+\(replies)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
-                            if a.pending != nil { Image(systemName: "hand.raised.fill").font(.caption).foregroundStyle(.orange) }
+                            if replies > 0 { Text("+\(replies)").font(.fs(.caption2).monospacedDigit()).foregroundStyle(.secondary) }
+                            if a.pending != nil { Image(systemName: "hand.raised.fill").font(.fs(.caption)).foregroundStyle(StageStyle.amber) }
                         }
                         .padding(10)
-                        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Color.fsAccent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }

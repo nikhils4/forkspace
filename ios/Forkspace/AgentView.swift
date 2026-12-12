@@ -1,15 +1,17 @@
 import SwiftUI
 
-enum AgentTab: String, CaseIterable, Identifiable {
-    case chat = "Chat", plan = "Plan", changes = "Changes", team = "Team", pr = "PR"
+/// What opens over the chat: the team, the plan or the pull request.
+enum AgentSheet: String, Identifiable {
+    case team, plan, pr
     var id: String { rawValue }
 }
 
+/// One agent: a calm header (what it's doing, what it changed), the chat, and a reply box.
+/// Everything you can do to it lives in one menu, top right.
 struct AgentView: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
     let id: String
-    @State private var tab: AgentTab = .chat
     @State private var text = ""
     @State private var renaming = false
     @State private var newTitle = ""
@@ -23,66 +25,65 @@ struct AgentView: View {
     @FocusState private var typing: Bool
     @State private var asking: AskTarget?
     @State private var running: RunTarget?
+    @State private var sheet: AgentSheet?
 
     private var d: Detail? { link.detail?.agent.id == id ? link.detail : nil }
     private var agent: Agent? { d?.agent ?? link.agent(id) }
     private var busy: Bool { agent?.stage == "working" || agent?.stage == "needs" }
-
-    private var tabs: [AgentTab] {
-        var t: [AgentTab] = [.chat]
-        if let d, !d.plan.isEmpty { t.append(.plan) }
-        t.append(.changes)
-        if d?.team != nil || agent?.team != nil { t.append(.team) }
-        if agent?.pr != nil { t.append(.pr) }
-        return t
-    }
+    private var team: Team? { d?.team }
+    private var teamOn: Bool { (team != nil || (agent?.team != nil && agent?.team != "next")) }
 
     var body: some View {
         VStack(spacing: 0) {
-            siblings
-            if let agent { header(agent) }
-            if tabs.count > 1 {
-                Picker("Section", selection: $tab) {
-                    ForEach(tabs) { t in Text(label(t)).tag(t) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-            }
-            Divider()
-            Group {
-                switch tab {
-                case .chat:
-                    // Ask needs Forkspace 0.126 on the Mac (the one that also reports allowRun).
-                    ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
-                        .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
-                case .plan: PlanView(items: d?.plan ?? [])
-                case .changes: ChangesView(agent: id, detail: d)
-                case .team: TeamView(agent: id, team: d?.team)
-                case .pr: PRView(agent: id, pr: agent?.pr, items: d?.prItems ?? [])
-                }
-            }
-            .frame(maxHeight: .infinity)
+            if let agent { status(agent) }
+            if teamOn { TeamBar(agent: id, team: team, stage: agent?.team) { sheet = .team }.padding(.horizontal, 12).padding(.bottom, 8) }
+            Rectangle().fill(Color.fsLine).frame(height: 1)
+            // Ask needs Forkspace 0.126 on the Mac (the one that also reports allowRun).
+            ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
+                .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
+                .frame(maxHeight: .infinity)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.fsPage)
         .safeAreaInset(edge: .bottom) { bottom }
-        .sheet(item: $asking) { AskSheet(target: $0).environment(\.selectionActions, nil) }
-        .sheet(item: $running) { RunSheet(agent: id, target: $0) }
+        .sheet(item: $asking) { AskSheet(target: $0).environment(\.selectionActions, nil).fsLook() }
+        .sheet(item: $running) { RunSheet(agent: id, target: $0).fsLook() }
+        .sheet(item: $sheet) { s in
+            NavigationStack {
+                Group {
+                    switch s {
+                    case .team: TeamView(agent: id, team: d?.team)
+                    case .plan: PlanView(items: d?.plan ?? [])
+                    case .pr: PRView(agent: id, pr: agent?.pr, items: d?.prItems ?? [])
+                    }
+                }
+                .navigationTitle(s == .team ? "Team" : s == .plan ? "Plan" : "Pull request")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { sheet = nil }.font(.fs(.body).weight(.semibold)) } }
+                .fsBars()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .fsLook()
+        }
         .navigationTitle(agent?.title ?? "Agent")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { menu }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { withAnimation(.snappy) { router.drawer = true } } label: { Image(systemName: "sidebar.left") }
-                    .accessibilityLabel("Sidebar")
-            }
-        }
+        .toolbarTitleMenu { titleMenu }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
         .toolbar(.hidden, for: .tabBar)
+        .fsBars()
         .onAppear {
             link.watch(id)
             #if DEBUG
             let args = CommandLine.arguments
-            if let i = args.firstIndex(of: "-section"), i + 1 < args.count, let t = AgentTab(rawValue: args[i + 1]) { tab = t }
+            if let i = args.firstIndex(of: "-section"), i + 1 < args.count {
+                switch args[i + 1] {
+                case "Team": sheet = .team
+                case "Plan": sheet = .plan
+                case "PR": sheet = .pr
+                case "Changes": router.open(.changes(agent: id, step: nil))
+                default: break
+                }
+            }
             if let i = args.firstIndex(of: "-askstep"), i + 1 < args.count {
                 let step = args[i + 1]
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { asking = AskTarget(step: step, quote: "await page.waitForURL('/home')") }
@@ -94,7 +95,6 @@ struct AgentView: View {
             #endif
         }
         .onDisappear { if link.watching == id { link.watch(nil) } }
-        .onChange(of: tabs) { _, t in if !t.contains(tab) { tab = .chat } }
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $newTitle)
             Button("Save") { link.rename(id, newTitle) }
@@ -112,12 +112,12 @@ struct AgentView: View {
         } message: {
             Text(keeping == true ? "Commits everything this agent changed on your branch, as you." : "Copies the changes into your folder, not committed.")
         }
-        .alert("Challenge this work", isPresented: $challenging) {
+        .alert("Adversarial review", isPresented: $challenging) {
             TextField("Focus on (optional)", text: $focus)
-            Button("Challenge") { link.challenge(id, focus: focus); focus = "" }
+            Button("Start") { link.challenge(id, focus: focus); focus = "" }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("An adversary sub-agent tries to break what changed and reports what it finds, worst first. No code changes yet.")
+            Text("A fresh agent tries to break what changed and reports what it finds, worst first. No code changes yet.")
         }
         .confirmationDialog("Discard this agent?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { link.discard(id) }
@@ -126,113 +126,142 @@ struct AgentView: View {
         }
     }
 
-    private func label(_ t: AgentTab) -> String {
-        switch t {
-        case .plan:
-            let p = d?.plan ?? []
-            return "Plan \(p.filter { $0.status == "completed" }.count)/\(p.count)"
-        case .changes:
-            if let f = agent?.files, f > 0 { return "Changes \(f)" }
-            return "Changes"
-        default: return t.rawValue
-        }
-    }
+    // MARK: header
 
-    private func header(_ a: Agent) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                StagePill(stage: a.stage)
-                if let t = a.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .purple) }
-                Spacer()
-                if let c = Fmt.cost(a.cost) { Text(c).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+    /// One line: how it's doing, then what it changed, its plan and its pull request, each a tap away.
+    private func status(_ a: Agent) -> some View {
+        HStack(spacing: 8) {
+            let s = StageStyle.of(a.stage)
+            if a.stage == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: a.stage, size: 8) }
+            Text(a.live ? s.label : (a.discarded == true ? "Discarded" : "Done"))
+                .font(.fs(.subheadline).weight(.semibold)).foregroundStyle(s.color)
+                .lineLimit(1).fixedSize()
+            Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+            Spacer(minLength: 4)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { planPill; prPill; changesPill(a) }
+                HStack(spacing: 6) { prPill; changesPill(a) }
+                changesPill(a)
             }
-            HStack(spacing: 6) {
-                if let p = link.project(a.project) {
-                    Label(p.name, systemImage: "folder").lineLimit(1)
-                }
-                if let b = a.gitBranch {
-                    Label(b, systemImage: "arrow.branch").lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if let add = a.add ?? (a.files != nil ? 0 : nil) { DiffChip(add: add, del: a.del ?? 0, files: a.files) }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            if let m = a.memo, !m.isEmpty {
-                Label(m, systemImage: "note.text").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            if a.live { actions(a) }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
     }
 
-    /// The desktop pane's header buttons, in the same order.
-    private func actions(_ a: Agent) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                action("Changes", "plusminus", tint: .primary) { tab = .changes }
-                if a.team != nil && a.team != "next" {
-                    action("Team", "person.3.fill", tint: .purple) { tab = .team }
-                } else {
-                    action(a.team == "next" ? "Team next" : "Team", "person.3", tint: a.team == "next" ? .purple : .primary) { link.team(id, a.team == "next" ? "off" : "on") }
-                }
-                action("Adversarial review", "shield.lefthalf.filled", tint: .primary) { challenging = true }
-                if d?.canKeep != false {
-                    Menu {
-                        Button { keepMessage = a.title; keeping = true } label: { Label("Commit", systemImage: "checkmark.seal") }
-                        Button { keeping = false } label: { Label("Put in my folder", systemImage: "folder.badge.plus") }
-                    } label: { chip("Keep", "checkmark.seal", tint: .primary) }
-                }
-                if let pr = a.pr {
-                    action("PR #\(pr.number)", "arrow.triangle.pull", tint: .blue) { tab = .pr }
-                } else {
-                    action("Open PR", "arrow.triangle.pull", tint: .primary) { link.openPr(id) }
-                }
-                action("Done", "checkmark.circle", tint: .green) { link.markDone(id) }
+    @ViewBuilder private func changesPill(_ a: Agent) -> some View {
+        if let f = a.files, f > 0 {
+            pill { router.open(.changes(agent: id, step: nil)) } label: {
+                Text("\(f) file\(f == 1 ? "" : "s")").foregroundStyle(Color.fsText)
+                Text("+\((a.add ?? 0).formatted())").foregroundStyle(Color.fsAdd)
+                Text("−\((a.del ?? 0).formatted())").foregroundStyle(Color.fsDel)
+            }
+            .accessibilityLabel("Changes: \(f) files")
+        }
+    }
+
+    @ViewBuilder private var prPill: some View {
+        if let pr = agent?.pr {
+            let bad = (pr.failing ?? 0) > 0 || pr.conflicts == true
+            pill { sheet = .pr } label: {
+                Image(systemName: "arrow.triangle.pull").foregroundStyle(bad ? Color.fsDel : Color.fsAccent)
+                Text("#\(pr.number)").foregroundStyle(Color.fsText)
             }
         }
-        .padding(.top, 2)
     }
 
-    private func action(_ title: String, _ icon: String, tint: Color, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { chip(title, icon, tint: tint) }.buttonStyle(.plain)
+    @ViewBuilder private var planPill: some View {
+        if let p = d?.plan, !p.isEmpty {
+            pill { sheet = .plan } label: {
+                Image(systemName: "checklist").foregroundStyle(Color.fsDim)
+                Text("\(p.filter { $0.status == "completed" }.count)/\(p.count)").foregroundStyle(Color.fsText)
+            }
+        }
     }
 
-    private func chip(_ title: String, _ icon: String, tint: Color) -> some View {
-        Label(title, systemImage: icon)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(tint)
+    private func pill<L: View>(_ run: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
+        Button(action: run) {
+            HStack(spacing: 5) {
+                label()
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.fsDim.opacity(0.7))
+            }
+            .font(.fs(.footnote).monospacedDigit().weight(.medium))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-            .overlay(Capsule().stroke(Color(.separator).opacity(0.5)))
+            .background(Color.fsPanel, in: Capsule())
+            .overlay(Capsule().stroke(Color.fsLine))
+        }
+        .buttonStyle(.plain)
     }
 
-    /// The other agents in this project, like the desktop's tabs.
-    @ViewBuilder
-    private var siblings: some View {
-        let list = link.agents.filter { $0.project == agent?.project }
-        if list.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(list) { s in
-                        Button { router.open(.agent(s.id)) } label: {
-                            HStack(spacing: 6) {
-                                if s.stage == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: s.stage, size: 7) }
-                                Text(s.title).lineLimit(1).frame(maxWidth: 150, alignment: .leading)
-                            }
-                            .font(.caption.weight(s.id == id ? .semibold : .regular))
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(s.id == id ? Color.accentColor.opacity(0.15) : Color(.tertiarySystemFill), in: Capsule())
-                            .foregroundStyle(s.id == id ? Color.accentColor : .primary)
-                        }
-                        .buttonStyle(.plain)
+    // MARK: menus
+
+    @ViewBuilder private var titleMenu: some View {
+        Button { newTitle = agent?.title ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+        Button { note = agent?.memo ?? ""; noting = true } label: { Label(agent?.memo?.isEmpty == false ? "Edit your note" : "Add a note", systemImage: "note.text") }
+        let others = link.agents.filter { $0.project == agent?.project && $0.id != id }
+        if !others.isEmpty {
+            Section(header: Text("Switch to").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
+                ForEach(others) { o in
+                    Button { router.open(.agent(o.id)) } label: { Label(o.title, systemImage: StageStyle.of(o.stage).icon) }
+                }
+            }
+        }
+        Button { withAnimation(.snappy) { router.drawer = true } } label: { Label("All agents", systemImage: "sidebar.left") }
+    }
+
+    private var menu: some View {
+        Menu {
+            if agent?.live != false {
+                Section {
+                    if d?.canKeep != false {
+                        Button { keepMessage = agent?.title ?? ""; keeping = true } label: { Label("Commit", systemImage: "checkmark.seal") }
+                        Button { keeping = false } label: { Label("Put in my folder", systemImage: "folder.badge.plus") }
+                    }
+                    if agent?.pr != nil {
+                        Button { sheet = .pr } label: { Label("Pull request #\(agent!.pr!.number)", systemImage: "arrow.triangle.pull") }
+                    } else {
+                        Button { link.openPr(id) } label: { Label("Open a pull request", systemImage: "arrow.triangle.pull") }
                     }
                 }
-                .padding(.horizontal, 16)
+                Section {
+                    Button { challenging = true } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
+                    if !teamOn {
+                        Button { link.team(id, agent?.team == "next" ? "off" : "on") } label: {
+                            Label(agent?.team == "next" ? "Next message: solo" : "Next message: team", systemImage: "person.3")
+                        }
+                    }
+                    if link.allowRun == true {
+                        Button { running = RunTarget(cmd: "") } label: { Label("Run a command on the Mac", systemImage: "terminal") }
+                    }
+                }
             }
-            .padding(.top, 6)
+            Section {
+                if let f = agent?.files, f > 0 {
+                    Button { router.open(.changes(agent: id, step: nil)) } label: { Label("Changes", systemImage: "plusminus") }
+                }
+                if teamOn { Button { sheet = .team } label: { Label("Team", systemImage: "person.3") } }
+                Button {
+                    UIPasteboard.general.string = "forkspace://agent?id=\(id)"
+                    link.toast = "Link copied."
+                } label: { Label("Copy link", systemImage: "link") }
+            }
+            Section {
+                if agent?.live == false {
+                    if agent?.discarded != true { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
+                } else {
+                    Button { link.markDone(id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
+                }
+                if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }
+                Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard", systemImage: "trash") }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 30, height: 30)
         }
+        .accessibilityLabel("Actions")
     }
 
     // MARK: bottom: approvals, queued messages, composer
@@ -249,15 +278,15 @@ struct AgentView: View {
             if let q = d?.queued, !q.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Label("Runs next", systemImage: "text.badge.plus").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("Runs next").font(.fs(.caption).weight(.semibold)).foregroundStyle(Color.fsDim)
                         Spacer()
-                        Button("Send now") { link.sendQueued(id) }.font(.caption.weight(.semibold))
+                        Button("Send now") { link.sendQueued(id) }.font(.fs(.caption).weight(.semibold))
                     }
                     ForEach(q) { m in
                         HStack(alignment: .top) {
-                            Text(m.text).font(.footnote).lineLimit(3)
+                            Text(m.text).font(.fs(.footnote)).lineLimit(3)
                             Spacer()
-                            Button { link.unqueue(id, m.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                            Button { link.unqueue(id, m.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.fsDim) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -269,12 +298,12 @@ struct AgentView: View {
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
-        .background(.bar)
+        .background(Color.fsPage)
     }
 
     private var reopenBar: some View {
         HStack {
-            Text(agent?.discarded == true ? "Discarded." : "Marked done.").font(.footnote).foregroundStyle(.secondary)
+            Text(agent?.discarded == true ? "Discarded." : "Marked done.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             Spacer()
             if agent?.discarded != true { Button("Reopen") { link.reopen(id) }.buttonStyle(.bordered) }
         }
@@ -288,97 +317,124 @@ struct AgentView: View {
         typing = true
     }
 
+    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            Menu {
-                Section("Review") {
-                    Button { challenging = true } label: { Label("Challenge this work", systemImage: "shield.lefthalf.filled") }
-                    if agent?.team == nil || agent?.team == "next" {
-                        Button { link.team(id, agent?.team == "next" ? "off" : "on") } label: {
-                            Label(agent?.team == "next" ? "Next message: solo" : "Next message: team", systemImage: "person.3")
-                        }
-                    }
-                }
-                Section("Ship") {
-                    if d?.canKeep != false {
-                        Button { keepMessage = agent?.title ?? ""; keeping = true } label: { Label("Commit", systemImage: "checkmark.seal") }
-                        Button { keeping = false } label: { Label("Put in my folder", systemImage: "folder.badge.plus") }
-                    }
-                    Button { link.openPr(id) } label: { Label("Open a pull request", systemImage: "arrow.triangle.pull") }
-                }
-                if link.allowRun == true {
-                    Section("Mac") {
-                        Button { running = RunTarget(cmd: "") } label: { Label("Run a command", systemImage: "terminal") }
-                    }
-                }
-                Section {
-                    Button { link.markDone(id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 36, height: 36)
-                    .background(Color(.tertiarySystemFill), in: Circle())
-            }
-            .accessibilityLabel("Actions")
-
-            TextField(busy ? "Tell it something now…" : "Reply…", text: $text, axis: .vertical)
+            TextField(agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…", text: $text, axis: .vertical)
+                .font(.fs(.body))
                 .lineLimit(1...6)
                 .focused($typing)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color(.separator).opacity(0.5)))
-
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && busy {
-                Button { link.stop(id) } label: {
-                    Image(systemName: "stop.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Color.red, in: Circle())
-                }
-                .accessibilityLabel("Stop")
-            } else {
-                Button {
-                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !t.isEmpty else { return }
-                    link.reply(id, t)
-                    text = ""
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray.opacity(0.4) : Color.accentColor, in: Circle())
-                }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel("Send")
-            }
+                .padding(.leading, 16).padding(.trailing, 44).padding(.vertical, 11)
+                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
+                .overlay(alignment: .bottomTrailing) { send.padding(5) }
         }
     }
 
-    private var menu: some View {
-        Menu {
-            Button { newTitle = agent?.title ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
-            Button { note = agent?.memo ?? ""; noting = true } label: { Label("Note", systemImage: "note.text") }
-            if let pr = agent?.pr, let u = URL(string: pr.url) {
-                SwiftUI.Link(destination: u) { Label("Open PR #\(pr.number)", systemImage: "safari") }
+    @ViewBuilder private var send: some View {
+        if empty && busy {
+            Button { link.stop(id) } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.fsText)
+                    .frame(width: 34, height: 34)
+                    .background(Color.fsRaised, in: Circle())
             }
+            .accessibilityLabel("Stop")
+        } else {
             Button {
-                UIPasteboard.general.string = "forkspace://agent?id=\(id)"
-                link.toast = "Link copied."
-            } label: { Label("Copy link", systemImage: "link") }
-            Divider()
-            if agent?.live == false {
-                Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") }
-            } else {
-                Button { link.markDone(id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
+                let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty else { return }
+                link.reply(id, t)
+                text = ""
+            } label: {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(empty ? Color.fsDim : Color.white)
+                    .frame(width: 34, height: 34)
+                    .background(empty ? Color.fsRaised : Color.fsAccent, in: Circle())
             }
-            if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }
-            Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard", systemImage: "trash") }
-        } label: {
-            Image(systemName: "ellipsis.circle")
+            .disabled(empty)
+            .accessibilityLabel("Send")
         }
+    }
+}
+
+/// Team mode, pinned above the chat: the six stages, what it's doing now, and the one button
+/// you need (approve the brief, or carry on). Tap it for the brief and every round.
+struct TeamBar: View {
+    @Environment(Link.self) private var link
+    let agent: String
+    let team: Team?
+    /// The agent row's team stage, for before the detail has loaded.
+    let stage: String?
+    var chevron = true
+    let open: () -> Void
+
+    static let steps = ["Understand", "Approve", "Build", "Check", "Challenge", "Done"]
+    static let at: [String: Int] = ["understanding": 0, "brief": 1, "building": 2, "fixing": 2, "proving": 3, "challenging": 4, "done": 5]
+    static let now: [String: String] = [
+        "understanding": "Reading the code, writing a brief",
+        "brief": "Brief ready for you",
+        "building": "Building the brief",
+        "fixing": "Fixing what the checks found",
+        "proving": "Running your checks",
+        "challenging": "A fresh adversary is reviewing",
+        "done": "Done",
+        "stuck": "Needs you",
+        "paused": "Paused",
+        "stopped": "Stopped",
+    ]
+
+    private var st: String { team?.stage ?? stage ?? "understanding" }
+    private var reached: Int {
+        if let i = Self.at[st] { return i }
+        guard let t = team, t.brief != nil else { return 0 }
+        guard let r = t.rounds.last else { return 2 }
+        return r.verdict != nil ? 4 : r.checks.isEmpty ? 2 : 3
+    }
+    private var held: Bool { ["stuck", "paused", "stopped"].contains(st) }
+    private var working: Bool { ["understanding", "building", "fixing", "proving", "challenging"].contains(st) }
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 4) {
+                    ForEach(0..<6, id: \.self) { i in
+                        Capsule()
+                            .fill(i < reached || (st == "done" && i == reached) ? Color.fsAdd : i == reached ? (held ? StageStyle.amber : Color.fsAccent) : Color.fsRaised)
+                            .frame(height: 4)
+                    }
+                }
+                HStack(spacing: 8) {
+                    if working { ProgressView().controlSize(.mini) }
+                    else { Image(systemName: st == "done" ? "checkmark.circle.fill" : st == "brief" ? "pencil.and.list.clipboard" : "pause.circle.fill").foregroundStyle(st == "done" ? Color.fsAdd : st == "brief" ? Color.fsAccent : StageStyle.amber) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Self.now[st] ?? st.capitalized).font(.fs(.subheadline).weight(.semibold)).lineLimit(1)
+                        Text("Team · \(Self.steps[min(5, reached)])\(team?.rounds.isEmpty == false ? " · round \(team!.rounds.count)" : "")")
+                            .font(.fs(.caption)).foregroundStyle(Color.fsDim).lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    if st == "brief" {
+                        Button("Approve") { link.team(agent, "approve") }
+                            .font(.fs(.subheadline).weight(.semibold))
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+                    } else if held {
+                        Button("Carry on") { link.team(agent, "resume") }
+                            .font(.fs(.subheadline).weight(.semibold))
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+                    }
+                    if chevron { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.fsDim.opacity(0.7)) }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.fsLine))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the brief and every round")
     }
 }
 
@@ -394,32 +450,32 @@ struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-                Text("Wants to use \(pending.tool)").font(.subheadline.weight(.semibold))
+                Image(systemName: "hand.raised.fill").foregroundStyle(StageStyle.amber)
+                Text("Wants to use \(pending.tool)").font(.fs(.subheadline).weight(.semibold))
                 Spacer()
             }
             if !pending.what.isEmpty {
                 ScrollView {
                     Text(pending.what)
-                        .font(.system(.footnote, design: .monospaced))
+                        .font(.fsMono(.footnote))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
                 .frame(maxHeight: 120)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(10)
-                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
             }
-            if let does = pending.does { Text(does).font(.footnote) }
+            if let does = pending.does { Text(does).font(.fs(.footnote)) }
             if let risk = pending.risk ?? pending.why {
-                Label(risk, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                Label(risk, systemImage: "exclamationmark.triangle").font(.fs(.footnote)).foregroundStyle(StageStyle.amber)
             }
             HStack(spacing: 8) {
                 Button(role: .destructive) { denying = true } label: { Text("Deny").frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered)
                 Button { allow("allow") } label: { Text("Allow").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .tint(Color.fsAdd)
                 Menu {
                     if pending.canAlways == true {
                         Button { allow("always") } label: { Label("Always allow this", systemImage: "checkmark.seal") }
@@ -434,7 +490,7 @@ struct ApprovalCard: View {
             .controlSize(.regular)
         }
         .card(padding: 14)
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.orange.opacity(0.4)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(StageStyle.amber.opacity(0.4)))
         .alert("Deny", isPresented: $denying) {
             TextField("Tell it why (optional)", text: $reason)
             Button("Deny", role: .destructive) { link.answer(agent, step: pending.step, requestId: pending.requestId, decision: "deny", note: reason) }
@@ -466,13 +522,13 @@ struct QuestionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("It has a question", systemImage: "questionmark.bubble.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
+            Label("It has a question", systemImage: "questionmark.bubble.fill").font(.fs(.subheadline).weight(.semibold)).foregroundStyle(.fsAccent)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(questions, id: \.question) { q in
                         VStack(alignment: .leading, spacing: 8) {
-                            if let h = q.header { Text(h.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
-                            Text(q.question).font(.subheadline.weight(.medium))
+                            if let h = q.header { Text(h.uppercased()).font(.fs(.caption2).weight(.semibold)).foregroundStyle(.secondary) }
+                            Text(q.question).font(.fs(.subheadline).weight(.medium))
                             ForEach(q.options, id: \.label) { o in
                                 let on = picked[q.question]?.contains(o.label) == true
                                 Button {
@@ -482,22 +538,22 @@ struct QuestionCard: View {
                                 } label: {
                                     HStack(alignment: .top, spacing: 10) {
                                         Image(systemName: on ? (q.multi == true ? "checkmark.square.fill" : "largecircle.fill.circle") : (q.multi == true ? "square" : "circle"))
-                                            .foregroundStyle(on ? Color.accentColor : .secondary)
+                                            .foregroundStyle(on ? Color.fsAccent : .secondary)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(o.label).font(.subheadline)
-                                            if let d = o.description { Text(d).font(.caption).foregroundStyle(.secondary) }
+                                            Text(o.label).font(.fs(.subheadline))
+                                            if let d = o.description { Text(d).font(.fs(.caption)).foregroundStyle(.secondary) }
                                         }
                                         Spacer(minLength: 0)
                                     }
                                     .padding(10)
-                                    .background(on ? Color.accentColor.opacity(0.1) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                                    .background(on ? Color.fsAccent.opacity(0.1) : Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
                                 }
                                 .buttonStyle(.plain)
                             }
                             TextField("Something else…", text: Binding(get: { other[q.question] ?? "" }, set: { other[q.question] = $0 }))
-                                .font(.subheadline)
+                                .font(.fs(.subheadline))
                                 .padding(10)
-                                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                                .background(Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 }
@@ -522,6 +578,6 @@ struct QuestionCard: View {
             }
         }
         .card(padding: 14)
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.blue.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.fsAccent.opacity(0.35)))
     }
 }

@@ -8,10 +8,23 @@ struct SettingsView: View {
     @AppStorage("notifyDone") private var notifyDone = true
     @State private var confirmUnpair = false
     @State private var notifyStatus: UNAuthorizationStatus = .notDetermined
+    @State private var showLook = CommandLine.arguments.contains("-appearance")
 
     var body: some View {
-        Form {
-            Section("Mac") {
+        Form { Group {
+            Section {
+                NavigationLink { AppearanceView() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "paintpalette").foregroundStyle(Color.fsAccent).frame(width: 22)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Appearance")
+                            Text("\(Look.shared.theme == "system" ? "Match iPhone" : Theme.of(Look.shared.theme).label) · \(Look.shared.text.label)").font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                        }
+                    }
+                }
+            }
+
+            Section(header: Text("Mac").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
                 LabeledContent("Name", value: link.demo ? "Demo" : link.macName)
                 LabeledContent("Status") {
                     HStack(spacing: 6) {
@@ -36,9 +49,9 @@ struct SettingsView: View {
                 Toggle("When an agent needs you", isOn: $notifyNeeds)
                 Toggle("When an agent finishes", isOn: $notifyDone)
             } header: {
-                Text("Notifications")
+                Text("Notifications").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             } footer: {
-                Text("Sealed on your Mac and opened on this phone. Apple and the relay only see that something happened.")
+                Text("Sealed on your Mac and opened on this phone. Apple and the relay only see that something happened.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             }
             .onChange(of: notifyNeeds) { _, _ in link.refreshPrefs() }
             .onChange(of: notifyDone) { _, _ in link.refreshPrefs() }
@@ -46,7 +59,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Require Face ID", isOn: $lockOn)
             } footer: {
-                Text("Asks when you open the app, and before you allow something or let agents run without asking.")
+                Text("Asks when you open the app, and before you allow something or let agents run without asking.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             }
 
             Section {
@@ -58,7 +71,7 @@ struct SettingsView: View {
 
                     Remove this phone on your Mac (Settings, Phone) and it can't reach your Mac again. Turn off Show code on your phone there to keep code on the Mac.
                     """)
-                    .font(.footnote)
+                    .font(.fs(.footnote))
                     .foregroundStyle(.secondary)
                 }
                 SwiftUI.Link("Privacy policy", destination: URL(string: "https://forkspace-app.netlify.app/privacy")!)
@@ -69,10 +82,14 @@ struct SettingsView: View {
                     if link.demo { link.unpair() } else { confirmUnpair = true }
                 }
             } footer: {
-                Text("Forkspace \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                Text("Forkspace \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             }
         }
+        .fsRow() }
+        .fsList()
+        .navigationDestination(isPresented: $showLook) { AppearanceView() }
         .navigationTitle("Settings")
+        .fsBars()
         .task { refresh() }
         .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { link.unpair() }

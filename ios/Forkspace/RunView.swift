@@ -73,7 +73,7 @@ struct RunSheet: View {
                 Divider()
                 output
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color.fsPage)
             .navigationTitle("Run on your Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -96,14 +96,14 @@ struct RunSheet: View {
     private var commandBox: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "terminal").font(.caption)
-                Text(project.isEmpty ? "This agent's terminal" : "\(project) · this agent's terminal").font(.caption)
+                Image(systemName: "terminal").font(.fs(.caption))
+                Text(project.isEmpty ? "This agent's terminal" : "\(project) · this agent's terminal").font(.fs(.caption))
                 Spacer()
                 status
             }
             .foregroundStyle(.secondary)
             TextField("npm test", text: $cmd, axis: .vertical)
-                .font(.system(.subheadline, design: .monospaced))
+                .font(.fsMono(.subheadline))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .lineLimit(1...6)
@@ -116,18 +116,18 @@ struct RunSheet: View {
 
     @ViewBuilder private var status: some View {
         if starting {
-            Text("Starting…").font(.caption)
+            Text("Starting…").font(.fs(.caption))
         } else if let p = peek {
             if p.gone == true {
-                Text("Terminal closed").font(.caption)
+                Text("Terminal closed").font(.fs(.caption))
             } else if busy {
-                HStack(spacing: 4) { ProgressView().controlSize(.mini); Text(p.running ?? "Running").font(.caption) }
+                HStack(spacing: 4) { ProgressView().controlSize(.mini); Text(p.running ?? "Running").font(.fs(.caption)) }
             } else if let e = exitCode {
                 Label(e == 0 ? "Ran" : "Failed (\(e))", systemImage: e == 0 ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(e == 0 ? .green : .red)
+                    .font(.fs(.caption).weight(.semibold))
+                    .foregroundStyle(e == 0 ? .fsAdd : .fsDel)
             } else {
-                Text("Done").font(.caption)
+                Text("Done").font(.fs(.caption))
             }
         }
     }
@@ -139,16 +139,16 @@ struct RunSheet: View {
                     if let out = peek?.out, !out.isEmpty {
                         HScroll {
                             Text(out)
-                                .font(.system(.caption, design: .monospaced))
+                                .font(.fsMono(.caption))
                                 .textSelection(.enabled)
                                 .padding(12)
                         }
                     } else if term != nil && !link.showCode {
                         Text("It's running in the terminal on your Mac. Output stays there while \"Show code on your phone\" is off.")
-                            .font(.footnote).foregroundStyle(.secondary).padding(16)
+                            .font(.fs(.footnote)).foregroundStyle(.secondary).padding(16)
                     } else if term == nil {
                         Text("Runs in this agent's own terminal on your Mac, in its folder. The Mac's terminal panel opens on it too.")
-                            .font(.footnote).foregroundStyle(.secondary).padding(16)
+                            .font(.fs(.footnote)).foregroundStyle(.secondary).padding(16)
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
@@ -163,7 +163,7 @@ struct RunSheet: View {
                 Button(role: .destructive) { link.interrupt(term) } label: {
                     Label("Stop", systemImage: "stop.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered).tint(.red)
+                .buttonStyle(.bordered).tint(.fsDel)
             } else {
                 Button(action: run) {
                     Label(term == nil ? "Run" : "Run again", systemImage: "play.fill").frame(maxWidth: .infinity)

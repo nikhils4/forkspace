@@ -53,7 +53,7 @@ Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to
 
 ### 0.125.0: the desktop's layout
 
-Home is the desktop sidebar (Projects, then Agents by project with sub-agents). Bottom bar: Agents, History, To-do, Settings. An agent page has the project's other agents as tabs and the desktop's header buttons. A Mac on 0.123 still loads (the app reads its older replies and asks you to update).
+Home is the desktop sidebar (Projects, then Agents by project with sub-agents). Bottom bar: Agents, History, To-do, Settings. An agent page is the chat under one status line (state, then Plan, PR and Changes as taps). Team mode pins a bar with the six stages above the chat. Every action is in the ⋯ menu; the title menu renames it or switches to another agent. Changes is a file list, then one file at a time with line numbers. Settings → Appearance has the desktop's 16 themes (or Match iPhone), Geist or system text, JetBrains Mono, SF Mono or Menlo for code, text size and accent. The fonts are the desktop's own files, loaded by Core Text. A Mac on 0.123 still loads (the app reads its older replies and asks you to update).
 
 ### Turn on notifications
 

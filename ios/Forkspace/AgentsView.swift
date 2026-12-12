@@ -24,7 +24,7 @@ struct QuickAnswer: View {
                     }
                 } label: { Text("Allow").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .tint(Color.fsAdd)
             }
         }
         .controlSize(.regular)
@@ -43,20 +43,20 @@ struct AgentRow: View {
             StageDot(stage: agent.stage).padding(.top, 6)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(agent.title).font(.body.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(agent.title).font(.fs(.body).weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
-                    Text(Fmt.ago(agent.at)).font(.caption).foregroundStyle(.tertiary)
+                    Text(Fmt.ago(agent.at)).font(.fs(.caption)).foregroundStyle(.tertiary)
                 }
                 if let ask = agent.ask, ask.question != true, let what = ask.what, !what.isEmpty {
                     HStack(spacing: 6) {
-                        Text(ask.tool).font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                        Text(what).font(.caption.monospaced()).lineLimit(2).foregroundStyle(.primary)
+                        Text(ask.tool).font(.fs(.caption).weight(.semibold)).foregroundStyle(StageStyle.amber)
+                        Text(what).font(.fsMono(.caption)).lineLimit(2).foregroundStyle(.primary)
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .background(StageStyle.amber.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                 } else {
-                    Text(agent.last).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(agent.last).font(.fs(.subheadline)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 meta
             }
@@ -68,11 +68,11 @@ struct AgentRow: View {
     private var meta: some View {
         HStack(spacing: 6) {
             if showProject, let p = link.project(agent.project) {
-                Label(p.name, systemImage: "folder").font(.caption).foregroundStyle(.secondary).lineLimit(1).labelStyle(.titleAndIcon)
+                Label(p.name, systemImage: "folder").font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1).labelStyle(.titleAndIcon)
             }
-            if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team · \(t)", icon: "person.3.fill", color: .purple) }
-            if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.state == "MERGED" ? .purple : (pr.failing ?? 0) > 0 || pr.conflicts == true ? .red : .blue) }
-            if let k = agent.kept { Chip(text: k.mode == "commit" ? "Committed" : "In folder", icon: "checkmark", color: .green) }
+            if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team · \(t)", icon: "person.3.fill", color: .fsAccent) }
+            if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.state == "MERGED" ? .purple : (pr.failing ?? 0) > 0 || pr.conflicts == true ? .fsDel : .fsAccent) }
+            if let k = agent.kept { Chip(text: k.mode == "commit" ? "Committed" : "In folder", icon: "checkmark", color: .fsAdd) }
             Spacer(minLength: 0)
             if let add = agent.add ?? (agent.files != nil ? 0 : nil), let del = agent.del ?? (agent.files != nil ? 0 : nil) { DiffChip(add: add, del: del) }
         }

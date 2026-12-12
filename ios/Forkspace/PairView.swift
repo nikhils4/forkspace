@@ -18,7 +18,7 @@ struct PairView: View {
                     Image(systemName: "point.3.connected.trianglepath.dotted")
                         .font(.system(size: 44, weight: .light))
                         .foregroundStyle(.tint)
-                    Text("Forkspace").font(.largeTitle.bold())
+                    Text("Forkspace").font(.fs(.largeTitle).bold())
                     Text("Run the agents on your Mac from here. Reply, start new ones, and allow or deny what they ask.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
@@ -46,15 +46,15 @@ struct PairView: View {
                             Button("Paste a link") { pasting = true }
                             Button("Try a demo") { link.startDemo() }
                         }
-                        .font(.subheadline)
+                        .font(.fs(.subheadline))
                     }
                     if let error {
-                        Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                        Text(error).font(.fs(.footnote)).foregroundStyle(.fsDel).multilineTextAlignment(.center)
                     }
                 }
                 .padding(.horizontal, 20)
                 Text("Messages between this phone and your Mac are sealed end to end. Code stays on your Mac.")
-                    .font(.caption)
+                    .font(.fs(.caption))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -99,8 +99,8 @@ struct PairView: View {
 
     private func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(n)").font(.footnote.monospacedDigit().bold()).frame(width: 22, height: 22).background(Circle().fill(.tint.opacity(0.15)))
-            Text(text).font(.callout)
+            Text("\(n)").font(.fs(.footnote).monospacedDigit().bold()).frame(width: 22, height: 22).background(Circle().fill(.tint.opacity(0.15)))
+            Text(text).font(.fs(.callout))
         }
     }
 }

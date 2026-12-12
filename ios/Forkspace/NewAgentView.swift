@@ -20,7 +20,7 @@ struct NewAgentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Project").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("Project").font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
                         Menu {
                             ForEach(link.projects) { p in
                                 Button { project = p.id; team = p.team == true } label: {
@@ -29,19 +29,19 @@ struct NewAgentView: View {
                             }
                         } label: {
                             HStack {
-                                Image(systemName: "folder.fill").foregroundStyle(Color.accentColor)
+                                Image(systemName: "folder.fill").foregroundStyle(Color.fsAccent)
                                 Text(p?.name ?? "Pick a project").foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.up.chevron.down").font(.fs(.caption)).foregroundStyle(.secondary)
                             }
                             .padding(12)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        if let p { Text("\(Modes.label(p.permissionMode)) · \(p.model?.isEmpty == false ? p.model! : "default model")").font(.caption).foregroundStyle(.secondary) }
+                        if let p { Text("\(Modes.label(p.permissionMode)) · \(p.model?.isEmpty == false ? p.model! : "default model")").font(.fs(.caption)).foregroundStyle(.secondary) }
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("How").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("How").font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
                             mode(false, "Solo", "person.fill", "One agent does it. Quick.")
                             mode(true, "Team", "person.3.fill", "Brief, build, then an adversary checks it.")
@@ -49,17 +49,17 @@ struct NewAgentView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("What should it do?").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("What should it do?").font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
                         TextField("Fix the flaky login test, then…", text: $text, axis: .vertical)
                             .lineLimit(6...16)
                             .focused($focused)
                             .padding(12)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color.fsPage)
             .navigationTitle("New agent")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -88,14 +88,14 @@ struct NewAgentView: View {
         let picked = team == on
         return Button { team = on } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: icon).font(.title3).foregroundStyle(picked ? Color.accentColor : .secondary)
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                Text(hint).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Image(systemName: icon).font(.fs(.title3)).foregroundStyle(picked ? Color.fsAccent : .secondary)
+                Text(title).font(.fs(.subheadline).weight(.semibold)).foregroundStyle(.primary)
+                Text(hint).font(.fs(.caption)).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked ? Color.accentColor : .clear, lineWidth: 2))
+            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked ? Color.fsAccent : .clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
     }

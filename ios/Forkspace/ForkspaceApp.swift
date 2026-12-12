@@ -11,6 +11,8 @@ struct ForkspaceApp: App {
     @State private var locked = false
     @State private var offer: PairOffer?
 
+    init() { Look.registerFonts() }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -21,6 +23,7 @@ struct ForkspaceApp: App {
                 if locked { LockView { unlock() } }
             }
             .overlay(alignment: .bottom) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0 })) }
+            .fsLook()
             .onOpenURL(perform: open)
             .onAppear {
                 Push.link = link
@@ -29,6 +32,8 @@ struct ForkspaceApp: App {
                 let args = CommandLine.arguments
                 if let i = args.firstIndex(of: "-open"), i + 1 < args.count, let u = URL(string: args[i + 1]) { open(u) }
                 if args.contains("-demo") { link.startDemo() }
+                if let i = args.firstIndex(of: "-theme"), i + 1 < args.count { Look.shared.theme = args[i + 1] }
+                if let i = args.firstIndex(of: "-font"), i + 1 < args.count, let f = TextFont(rawValue: args[i + 1]) { Look.shared.text = f }
                 #endif
                 if lockOn { locked = true; unlock() }
                 if !locked { link.connect() }
@@ -128,7 +133,7 @@ struct LockView: View {
             Rectangle().fill(.background).ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: "lock.fill").font(.system(size: 34)).foregroundStyle(.secondary)
-                Text("Forkspace is locked").font(.headline)
+                Text("Forkspace is locked").font(.fs(.headline))
                 Button("Unlock", action: unlock).buttonStyle(.borderedProminent)
             }
         }
@@ -152,7 +157,7 @@ struct Toast: View {
         Group {
             if let text {
                 Text(text)
-                    .font(.subheadline.weight(.medium))
+                    .font(.fs(.subheadline).weight(.medium))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())

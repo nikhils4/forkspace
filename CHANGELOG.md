@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.129.0
+
+- **A calmer iPhone app.** An agent is now the chat under one status line: how it's doing, then its plan, pull request and changes, each a tap away. Every action sits in the ⋯ menu. Tap the title to rename it or switch to another agent
+- **Team mode pinned on the phone too.** The six stages, what it's doing now and Approve or Carry on sit above the chat. Tap for the brief and every round
+- **Tables read as tables.** Replies with tables, task lists and nested lists show properly instead of pipes and dashes. Runs of tool calls fold into one line, like "Read 2 files, ran a command"
+- **Changes you can read on a phone.** A list of files with what each added and removed, then one file at a time with line numbers, wrapped to the screen, and the next file a tap away
+- **Your themes and fonts on the phone.** Settings → Appearance has all 16 desktop themes or Match iPhone, Geist or San Francisco, JetBrains Mono, SF Mono or Menlo for code, text size and accent
+
 ## 0.128.1
 
 - **Rename an agent from the sidebar.** Right-click it and pick Rename, or double-click it. The whole name fits there, even when the tabs at the top are too squeezed to use

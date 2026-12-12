@@ -18,7 +18,7 @@ struct ProjectsView: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        List {
+        List { Group {
             ConnectionBar().listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             if link.projects.isEmpty {
                 EmptyNote(icon: "folder", title: "No projects", text: "Add a project in Forkspace on your Mac.").listRowBackground(Color.clear)
@@ -30,20 +30,20 @@ struct ProjectsView: View {
                 Button { router.open(.project(p.id)) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: p.git == true ? "folder.fill.badge.gearshape" : "folder.fill")
-                            .font(.title3)
-                            .foregroundStyle(Color.accentColor)
+                            .font(.fs(.title3))
+                            .foregroundStyle(Color.fsAccent)
                             .frame(width: 34)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(p.name).font(.body.weight(.semibold))
+                            Text(p.name).font(.fs(.body).weight(.semibold))
                             HStack(spacing: 8) {
                                 Text("\(live.count) running")
                                 if todos > 0 { Text("· \(todos) to-do\(todos == 1 ? "" : "s")") }
                                 Text("· \(Modes.label(p.permissionMode))")
                             }
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.fs(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if needs > 0 { Text("\(needs)").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2).background(.orange, in: Capsule()) }
+                        if needs > 0 { Text("\(needs)").font(.fs(.caption).bold()).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2).background(StageStyle.amber, in: Capsule()) }
                     }
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
@@ -53,8 +53,9 @@ struct ProjectsView: View {
                     Button { router.compose = ComposeRequest(project: p.id) } label: { Label("New agent", systemImage: "plus") }.tint(.accentColor)
                 }
             }
-        }
+        }.fsRow() }
         .listStyle(.insetGrouped)
+        .fsList()
         .navigationTitle("Projects")
         .rootToolbar(router)
     }
@@ -84,7 +85,7 @@ struct ProjectView: View {
             case .settings: ProjectSettings(project: id)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.fsPage)
         .navigationTitle(project?.name ?? "Project")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -97,8 +98,8 @@ struct ProjectView: View {
     private var agents: some View {
         let live = link.agents.filter { $0.project == id }
         let old = link.history.filter { $0.project == id }
-        return List {
-            if let p = project?.path { Text(p).font(.caption.monospaced()).foregroundStyle(.secondary).listRowBackground(Color.clear) }
+        return List { Group {
+            if let p = project?.path { Text(p).font(.fsMono(.caption)).foregroundStyle(.secondary).listRowBackground(Color.clear) }
             if live.isEmpty { EmptyNote(icon: "sparkles", title: "Nothing running here").listRowBackground(Color.clear) }
             Section {
                 ForEach(live) { a in
@@ -106,14 +107,15 @@ struct ProjectView: View {
                 }
             }
             if !old.isEmpty {
-                Section("History") {
+                Section(header: Text("History").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
                     ForEach(old.prefix(30)) { a in
                         Button { router.open(.agent(a.id)) } label: { AgentRow(agent: a, showProject: false) }.buttonStyle(.plain).listRowInsets(EdgeInsets())
                     }
                 }
             }
-        }
+        }.fsRow() }
         .listStyle(.insetGrouped)
+        .fsList()
     }
 }
 
@@ -129,11 +131,11 @@ struct TodosView: View {
     private let names = ["doing": "Doing", "todo": "To do", "backlog": "Backlog", "done": "Done"]
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 HStack {
                     TextField("Add a to-do", text: $draft).focused($adding).onSubmit(add)
-                    Button(action: add) { Image(systemName: "plus.circle.fill").font(.title3) }.disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button(action: add) { Image(systemName: "plus.circle.fill").font(.fs(.title3)) }.disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             ForEach(order, id: \.self) { status in
@@ -144,19 +146,20 @@ struct TodosView: View {
                     }
                 }
             }
-        }
+        }.fsRow() }
         .listStyle(.insetGrouped)
+        .fsList()
     }
 
     private func row(_ t: Todo) -> some View {
         HStack(spacing: 12) {
             Button { set(t, status: t.status == "done" ? "todo" : "done") } label: {
-                Image(systemName: t.status == "done" ? "checkmark.circle.fill" : "circle").foregroundStyle(t.status == "done" ? .green : .secondary).font(.title3)
+                Image(systemName: t.status == "done" ? "checkmark.circle.fill" : "circle").foregroundStyle(t.status == "done" ? .fsAdd : .secondary).font(.fs(.title3))
             }
             .buttonStyle(.plain)
             Text(t.text).strikethrough(t.status == "done").foregroundStyle(t.status == "done" ? .secondary : .primary)
             Spacer()
-            if let p = t.priority, p > 0, p < 4 { Text("P\(p)").font(.caption.bold()).foregroundStyle(p == 1 ? .red : p == 2 ? .orange : .secondary) }
+            if let p = t.priority, p > 0, p < 4 { Text("P\(p)").font(.fs(.caption).bold()).foregroundStyle(p == 1 ? .fsDel : p == 2 ? StageStyle.amber : .secondary) }
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { save(todos.filter { $0.id != t.id }) } label: { Label("Delete", systemImage: "trash") }
@@ -199,7 +202,7 @@ struct ProjectSettings: View {
     private var p: Project? { link.project(project) }
 
     var body: some View {
-        Form {
+        Form { Group {
             if let p {
                 Section {
                     ForEach(Modes.all, id: \.value) { m in
@@ -214,17 +217,17 @@ struct ProjectSettings: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(m.label).foregroundStyle(.primary)
-                                    Text(m.hint).font(.caption).foregroundStyle(.secondary)
+                                    Text(m.hint).font(.fs(.caption)).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if (p.permissionMode ?? "default") == m.value { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                                if (p.permissionMode ?? "default") == m.value { Image(systemName: "checkmark").foregroundStyle(Color.fsAccent) }
                             }
                         }
                     }
                 } header: {
-                    Text("How much it asks")
+                    Text("How much it asks").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                 }
-                Section("Model") {
+                Section(header: Text("Model").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
                     Picker("Model", selection: Binding(get: { p.model ?? "" }, set: { link.updateProject(project, ["model": $0]) })) {
                         Text("Default").tag("")
                         ForEach(models) { m in Text(m.name).tag(m.value) }
@@ -239,13 +242,14 @@ struct ProjectSettings: View {
                     Toggle("Team mode by default", isOn: Binding(get: { p.team == true }, set: { link.updateProject(project, ["team": $0]) }))
                     Toggle("Fix pull requests on their own", isOn: Binding(get: { p.autoFix == true }, set: { link.updateProject(project, ["autoFix": $0]) }))
                 } footer: {
-                    Text("Team mode: a brief you approve, a build, then an adversary that tries to break it. Pull request fixes: failing checks and review comments get fixed without asking.")
+                    Text("Team mode: a brief you approve, a build, then an adversary that tries to break it. Pull request fixes: failing checks and review comments get fixed without asking.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                 }
                 if let path = p.path {
-                    Section("Folder") { Text(path).font(.footnote.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+                    Section(header: Text("Folder").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) { Text(path).font(.fsMono(.footnote)).foregroundStyle(.secondary).textSelection(.enabled) }
                 }
             }
-        }
+        }.fsRow() }
+        .fsList()
         .task { link.models { models = $0 } }
     }
 }

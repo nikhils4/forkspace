@@ -26,7 +26,7 @@ enum Demo {
 
     static func agents() -> [Agent] {
         [
-            Agent(id: "a1", tip: "s1b", project: "p1", title: "Fix the flaky login test", stage: "needs", at: ago(1), startedAt: ago(9), steps: 2, last: "Wants to use Bash: npm test -- login", cost: 0.12, files: 1, add: 6, del: 2, gitBranch: "fix-login",
+            Agent(id: "a1", tip: "s1b", project: "p1", title: "Fix the flaky login test", stage: "needs", at: ago(1), startedAt: ago(9), steps: 2, last: "Wants to use Bash: npm test -- login", cost: 0.12, files: 3, add: 9, del: 5, gitBranch: "fix-login",
                   ask: Ask(step: "s1b", requestId: "r1", tool: "Bash", what: "npm test -- login", canAlways: true, question: false)),
             Agent(id: "a2", project: "p2", title: "Rate limit the public endpoints", stage: "needs", at: ago(3), startedAt: ago(20), steps: 1, last: "Has a question for you", cost: 0.08,
                   ask: Ask(step: "s2", requestId: "r2", tool: "AskUserQuestion", what: "", canAlways: false, question: true)),
@@ -61,10 +61,12 @@ enum Demo {
         switch id {
         case "a1":
             return Detail(agent: a, earlier: 0, steps: [
-                Step(id: "s1", prompt: "The login test fails about one run in five. Find out why and fix it.", status: "done", at: ago(9), ms: 84000, cost: 0.07, diff: DiffStat(files: 1, add: 6, del: 2), items: [
+                Step(id: "s1", prompt: "The login test fails about one run in five. Find out why and fix it.", status: "done", at: ago(9), ms: 84000, cost: 0.07, diff: DiffStat(files: 3, add: 9, del: 5), items: [
                     Item(k: "tool", name: "Grep", what: "waitFor.*login"),
                     Item(k: "tool", name: "Read", what: "tests/login.test.ts", out: "test('logs in', async () => {\n  await page.click('#login')\n  expect(await page.title()).toBe('Home')\n})"),
-                    Item(k: "said", text: "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\nI changed it to wait for the URL first. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
+                    Item(k: "tool", name: "Read", what: "src/auth/redirect.ts"),
+                    Item(k: "tool", name: "Bash", what: "npm test -- login --repeat 20"),
+                    Item(k: "said", text: "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\n| Run | Redirect | Result |\n|---|---:|---|\n| Before the fix | 40 to 900 ms | 4 of 20 failed |\n| After the fix | 40 to 900 ms | 20 of 20 passed |\n\nI changed it to wait for the URL first, in `tests/login.test.ts`. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
                     Item(k: "tool", name: "Edit", what: "tests/login.test.ts", edit: Edit(old: "  expect(await page.title()).toBe('Home')", new: "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
                 ]),
                 Step(id: "s1b", prompt: "Run it a few times to be sure.", status: "waiting", at: ago(1), items: [
@@ -104,7 +106,7 @@ enum Demo {
         case "a4":
             return Detail(agent: a, steps: [
                 Step(id: "s4", prompt: "Make the pricing page work on phones.", status: "done", at: ago(50), ms: 300000, cost: 0.31, diff: DiffStat(files: 2, add: 54, del: 18), items: [
-                    Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
+                    Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| iPhone SE | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| iPad | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
                 ]),
             ], pending: nil, queued: [], plan: [], team: nil, prItems: [
                 PrItem(kind: "check", title: "e2e / pricing.spec.ts failed", body: "Expected 3 cards in a row, got 1.", path: nil, line: nil, who: nil, url: nil),
@@ -144,7 +146,43 @@ enum Demo {
         case "reopen": set("ready", last: "Reopened."); return done("Reopened. (Demo)")
         case "discard": set("done", last: "Discarded."); return done("Discarded. (Demo)")
         case "diff":
-            let diff = "diff --git a/tests/login.test.ts b/tests/login.test.ts\n--- a/tests/login.test.ts\n+++ b/tests/login.test.ts\n@@ -1,4 +1,5 @@\n test('logs in', async () => {\n   await page.click('#login')\n+  await page.waitForURL('/home')\n   expect(await page.title()).toBe('Home')\n })"
+            let diff = """
+            diff --git a/tests/login.test.ts b/tests/login.test.ts
+            index 1a2b3c4..5d6e7f8 100644
+            --- a/tests/login.test.ts
+            +++ b/tests/login.test.ts
+            @@ -1,9 +1,10 @@ import { test, expect } from '@playwright/test'
+             import { test, expect } from '@playwright/test'
+             
+             test('logs in', async ({ page }) => {
+               await page.goto('/login')
+               await page.fill('#email', 'demo@example.com')
+            -  await page.click('#login')
+            -  expect(await page.title()).toBe('Home')
+            +  await page.click('#login')
+            +  await page.waitForURL('/home', { timeout: 10_000 }) // the redirect can take up to a second on CI
+            +  expect(await page.title()).toBe('Home')
+             })
+            diff --git a/tests/helpers/wait.ts b/tests/helpers/wait.ts
+            new file mode 100644
+            --- /dev/null
+            +++ b/tests/helpers/wait.ts
+            @@ -0,0 +1,6 @@
+            +import type { Page } from '@playwright/test'
+            +
+            +/** Waits for the app to land on a page after a redirect. */
+            +export async function landed(page: Page, path: string) {
+            +  await page.waitForURL(path, { timeout: 10_000 })
+            +}
+            diff --git a/tests/old-login.spec.ts b/tests/old-login.spec.ts
+            deleted file mode 100644
+            --- a/tests/old-login.spec.ts
+            +++ /dev/null
+            @@ -1,3 +0,0 @@
+            -// Replaced by login.test.ts
+            -import './login.test'
+            -export {}
+            """
             return done("", data: try? JSONSerialization.data(withJSONObject: ["diff": diff]))
         case "aside":
             guard var d = link.detail, let i = d.steps.firstIndex(where: { $0.id == body["step"] as? String }) else { return done("Asked.") }

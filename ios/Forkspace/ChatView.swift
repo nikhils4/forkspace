@@ -12,10 +12,10 @@ struct ChatList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 18) {
                     if let detail {
                         if let n = detail.earlier, n > 0 {
-                            Text("\(n) earlier step\(n == 1 ? "" : "s") on your Mac").font(.caption).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
+                            Text("\(n) earlier step\(n == 1 ? "" : "s") on your Mac").font(.fs(.caption)).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
                         }
                         ForEach(detail.steps) { s in StepView(agent: id, step: s, onAsk: onAsk, onQuote: onQuote) }
                         Color.clear.frame(height: 1).id("end")
@@ -23,8 +23,8 @@ struct ChatList: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
@@ -48,55 +48,88 @@ struct StepView: View {
         return SelectionActions(ask: { onAsk(AskTarget(step: id, quote: $0)) }, quote: onQuote)
     }
 
+    /// Runs of tool calls fold into one line; what it said stays as it is.
+    private enum Part { case item(Item), tools([Item]) }
+    private var parts: [Part] {
+        var out: [Part] = []
+        for it in step.items {
+            let tool = !["said", "you", "think", "changed"].contains(it.k) && it.sub == nil
+            if tool, case let .tools(list)? = out.last { out[out.count - 1] = .tools(list + [it]) }
+            else if tool { out.append(.tools([it])) }
+            else { out.append(.item(it)) }
+        }
+        return out
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if !step.prompt.isEmpty && step.role != "fix" && step.role != "build" {
-                HStack {
-                    Spacer(minLength: 40)
-                    Text(Markdown.inline(step.prompt))
-                        .font(.subheadline)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
+                YouBubble(text: step.prompt)
             } else if let role = step.role {
-                Chip(text: role == "brief" ? "Team: writing the brief" : role == "build" ? "Team: building" : role == "fix" ? "Team: fixing findings" : "Team", icon: "person.3.fill", color: .purple)
+                HStack(spacing: 6) {
+                    Image(systemName: "person.3.fill").font(.system(size: 10))
+                    Text(role == "brief" ? "Team is writing the brief" : role == "build" ? "Team is building" : role == "fix" ? "Team is fixing what it found" : "Team")
+                }
+                .font(.fs(.caption).weight(.semibold))
+                .foregroundStyle(Color.fsDim)
+                .padding(.top, 4)
             }
-            ForEach(Array(step.items.enumerated()), id: \.offset) { _, it in ItemView(item: it) }
-                .environment(\.selectionActions, actions)
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
+                switch p {
+                case let .item(it): ItemView(item: it)
+                case let .tools(list): if list.count == 1 { ToolRow(item: list[0]).boxed() } else { ToolGroup(items: list) }
+                }
+            }
+            .environment(\.selectionActions, actions)
             if let onAsk { AsideMarks(step: step, open: onAsk) }
-            if step.status == "running" {
+            if step.status == "running" && !(step.items.last.map { $0.open == true } ?? false) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Working…").font(.footnote).foregroundStyle(.secondary)
+                    Text("Working…").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                 }
             }
             if let e = step.error {
-                Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red)
+                Label(e, systemImage: "exclamationmark.triangle.fill").font(.fs(.footnote)).foregroundStyle(Color.fsDel)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color.fsDel.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
             footer
         }
+        .padding(.bottom, 6)
     }
 
     @ViewBuilder
     private var footer: some View {
-        let bits = [Fmt.dur(step.ms), Fmt.cost(step.cost)].compactMap { $0 }
-        if step.status != "running" && (!bits.isEmpty || step.diff != nil) {
+        if step.status != "running" && (step.ms != nil || step.diff != nil) {
             HStack(spacing: 10) {
-                if !bits.isEmpty { Text(bits.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary) }
+                if let t = Fmt.dur(step.ms) { Text("Worked for \(t)").font(.fs(.caption)).foregroundStyle(Color.fsDim.opacity(0.8)) }
                 Spacer()
                 if let d = step.diff {
-                    Button { router.open(.diff(agent: agent, step: step.id, title: "This step")) } label: {
+                    Button { router.open(.changes(agent: agent, step: step.id)) } label: {
                         HStack(spacing: 4) {
                             DiffChip(add: d.add, del: d.del, files: d.files)
-                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.fsDim.opacity(0.7))
                         }
                     }
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+}
+
+/// What you asked: on the right, in the accent's soft tint.
+struct YouBubble: View {
+    let text: String
+    var body: some View {
+        HStack {
+            Spacer(minLength: 48)
+            Text(Markdown.inline(text, size: .callout))
+                .font(.fs(.callout))
+                .lineSpacing(2)
+                .textSelection(.enabled)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Color.fsAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 }
@@ -108,43 +141,124 @@ struct ItemView: View {
     var body: some View {
         switch item.k {
         case "said":
-            Markdown(text: item.text ?? "").font(.body)
+            Markdown(text: item.text ?? "")
         case "you":
-            HStack {
-                Spacer(minLength: 40)
-                Text(item.text ?? "").font(.subheadline)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
+            YouBubble(text: item.text ?? "")
         case "think":
-            DisclosureGroup(isExpanded: $open) {
-                Text(item.text ?? "").font(.footnote).foregroundStyle(.secondary).padding(.top, 4).textSelection(.enabled)
-            } label: {
-                Label("Thinking", systemImage: "brain").font(.footnote).foregroundStyle(.secondary)
+            Button { withAnimation(.snappy) { open.toggle() } } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkle").font(.system(size: 10))
+                        Text("Thought it through").font(.fs(.footnote))
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(Color.fsDim)
+                    if open { Text(item.text ?? "").font(.fs(.footnote)).foregroundStyle(Color.fsDim).lineSpacing(2).textSelection(.enabled) }
+                }
+                .contentShape(Rectangle())
             }
-            .tint(.secondary)
+            .buttonStyle(.plain)
         case "changed":
             DiffChip(add: item.add ?? 0, del: item.del ?? 0, files: item.files)
         default:
-            if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { tool }
+            if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { ToolRow(item: item).boxed() }
         }
     }
+}
 
+/// Several tool calls in a row, as one line: what kinds of things it did. Tap to see each.
+struct ToolGroup: View {
+    let items: [Item]
+    @State private var open = false
+
+    private var live: Item? { items.last { $0.open == true } }
+    private var errors: Int { items.filter { $0.err == true }.count }
+
+    private var summary: String {
+        var n: [String: Int] = [:]
+        var order: [String] = []
+        for it in items {
+            let k: String
+            switch it.name ?? "" {
+            case "Read": k = "read"
+            case "Edit", "MultiEdit", "Write", "NotebookEdit": k = "edit"
+            case "Bash": k = "bash"
+            case "Grep", "Glob": k = "search"
+            case "WebFetch", "WebSearch": k = "web"
+            case "TodoWrite": k = "plan"
+            default: k = "other"
+            }
+            if n[k] == nil { order.append(k) }
+            n[k, default: 0] += 1
+        }
+        func s(_ c: Int, _ one: String, _ many: String) -> String { c == 1 ? one : many.replacingOccurrences(of: "#", with: "\(c)") }
+        let bits = order.map { k -> String in
+            let c = n[k]!
+            switch k {
+            case "read": return s(c, "read a file", "read # files")
+            case "edit": return s(c, "edited a file", "made # edits")
+            case "bash": return s(c, "ran a command", "ran # commands")
+            case "search": return s(c, "searched", "searched # times")
+            case "web": return s(c, "looked something up", "looked up # pages")
+            case "plan": return "updated the plan"
+            default: return s(c, "used a tool", "used # tools")
+            }
+        }
+        let t = bits.joined(separator: ", ")
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(.snappy) { open.toggle() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "wrench.and.screwdriver").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.fsDim).frame(width: 18)
+                    Text(summary).font(.fs(.footnote)).foregroundStyle(Color.fsDim).lineLimit(1)
+                    if errors > 0 {
+                        Text("\(errors) failed").font(.fs(.caption2).weight(.semibold)).foregroundStyle(Color.fsDel)
+                    }
+                    Spacer(minLength: 4)
+                    if live != nil { ProgressView().controlSize(.mini) }
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.fsDim.opacity(0.7))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                    Rectangle().fill(Color.fsLine).frame(height: 1)
+                    ToolRow(item: it).padding(.horizontal, 12).padding(.vertical, 8)
+                }
+            } else if let l = live {
+                Rectangle().fill(Color.fsLine).frame(height: 1)
+                ToolRow(item: l).padding(.horizontal, 12).padding(.vertical, 8)
+            }
+        }
+        .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.fsLine))
+    }
+}
+
+/// One tool call: its name and what it touched. Tap for the edit or the output.
+struct ToolRow: View {
+    let item: Item
+    @State private var open = false
     private var hasMore: Bool { item.out != nil || item.edit != nil }
 
-    private var tool: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { if hasMore { withAnimation(.snappy) { open.toggle() } } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: Self.icon(item.name ?? ""))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(item.err == true ? .red : .secondary)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(item.err == true ? Color.fsDel : Color.fsDim)
                         .frame(width: 18)
-                    Text(item.name ?? "Tool").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(item.what ?? "").font(.caption.monospaced()).lineLimit(open ? nil : 1).foregroundStyle(.primary)
+                    Text(item.name ?? "Tool").font(.fs(.caption).weight(.semibold)).foregroundStyle(Color.fsDim)
+                    Text(item.what ?? "").font(.fsMono(.caption)).lineLimit(open ? nil : 1).truncationMode(.middle).foregroundStyle(Color.fsText)
                     Spacer(minLength: 0)
                     if item.open == true { ProgressView().controlSize(.mini) }
-                    if hasMore { Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2).foregroundStyle(.tertiary) }
+                    if hasMore { Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.fsDim.opacity(0.7)) }
                 }
                 .contentShape(Rectangle())
             }
@@ -154,8 +268,13 @@ struct ItemView: View {
                 if let o = item.out, !o.isEmpty { CodeBlock(code: o, lang: "output", maxHeight: 260) }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// On its own, a tool sits in a quiet box like a group does.
+    func boxed() -> some View {
+        self.padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.fsLine))
     }
 
     static func icon(_ name: String) -> String {
@@ -179,22 +298,22 @@ struct EditView: View {
         ScrollView(.vertical) { HScroll {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(edit.old.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, l in
-                    if !edit.old.isEmpty { line("-", String(l), .red) }
+                    if !edit.old.isEmpty { line("-", String(l), .fsDel) }
                 }
                 ForEach(Array(edit.new.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, l in
-                    line("+", String(l), .green)
+                    line("+", String(l), .fsAdd)
                 }
             }
             .padding(.vertical, 6)
         } }
         .frame(maxHeight: 260)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.fsRaised.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func line(_ mark: String, _ text: String, _ color: Color) -> some View {
         Text("\(mark) \(text)")
-            .font(.system(.caption, design: .monospaced))
+            .font(.fsMono(.caption))
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(color.opacity(0.1))
@@ -210,25 +329,26 @@ struct SubAgentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(.snappy) { open.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.purple)
+                    Image(systemName: "person.2.fill").font(.fs(.caption)).foregroundStyle(Color.fsAccent)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.what?.isEmpty == false ? item.what! : "Sub-agent").font(.footnote.weight(.semibold)).lineLimit(1)
-                        Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(item.what?.isEmpty == false ? item.what! : "Sub-agent").font(.fs(.footnote).weight(.semibold)).lineLimit(1)
+                        Text(status).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     if sub.state == "running" { ProgressView().controlSize(.mini) }
-                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2).foregroundStyle(.tertiary)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.fs(.caption2)).foregroundStyle(.tertiary)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if open {
-                if let t = sub.task { Text(t).font(.caption).foregroundStyle(.secondary) }
-                if let r = sub.report { Markdown(text: r).font(.footnote) }
+                if let t = sub.task { Text(t).font(.fs(.caption)).foregroundStyle(.secondary) }
+                if let r = sub.report { Markdown(text: r, size: .footnote) }
             }
         }
         .padding(10)
-        .background(Color.purple.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.fsLine))
     }
 
     private var status: String {
@@ -255,175 +375,18 @@ struct PlanView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, i in
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: i.status == "completed" ? "checkmark.circle.fill" : i.status == "in_progress" ? "circle.dotted.circle" : "circle")
-                        .foregroundStyle(i.status == "completed" ? .green : i.status == "in_progress" ? .blue : .secondary)
+                        .foregroundStyle(i.status == "completed" ? Color.fsAdd : i.status == "in_progress" ? Color.fsAccent : Color.fsDim)
                     Text(i.text)
-                        .strikethrough(i.status == "completed", color: .secondary)
-                        .foregroundStyle(i.status == "completed" ? .secondary : .primary)
+                        .font(.fs(.callout))
+                        .strikethrough(i.status == "completed", color: Color.fsDim)
+                        .foregroundStyle(i.status == "completed" ? Color.fsDim : Color.fsText)
                         .fontWeight(i.status == "in_progress" ? .semibold : .regular)
                 }
+                .fsRow()
             }
         }
         .listStyle(.insetGrouped)
+        .fsList()
     }
 }
 
-// MARK: - Changes
-
-struct ChangesView: View {
-    @Environment(Link.self) private var link
-    @Environment(Router.self) private var router
-    let agent: String
-    let detail: Detail?
-
-    var body: some View {
-        List {
-            if !link.showCode {
-                Section {
-                    Label("Code stays on your Mac. Turn on Show code on your phone in Forkspace on the Mac, under Settings, Phone.", systemImage: "lock.fill")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            if let a = detail?.agent ?? link.agent(agent) {
-                Section {
-                    Button { router.open(.diff(agent: agent, step: nil, title: "All changes")) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Everything it changed").font(.body.weight(.semibold))
-                                if let f = a.files { DiffChip(add: a.add ?? 0, del: a.del ?? 0, files: f) } else { Text("No file changes yet").font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!link.showCode)
-                }
-            }
-            let steps = (detail?.steps ?? []).filter { $0.diff != nil }
-            if !steps.isEmpty {
-                Section("By step") {
-                    ForEach(steps) { s in
-                        Button { router.open(.diff(agent: agent, step: s.id, title: "Step")) } label: {
-                            HStack {
-                                Text(s.prompt.isEmpty ? (s.role ?? "Step") : s.prompt).lineLimit(2).font(.subheadline)
-                                Spacer()
-                                if let d = s.diff { DiffChip(add: d.add, del: d.del) }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!link.showCode)
-                    }
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-    }
-}
-
-/// A unified diff, one file per section.
-struct DiffView: View {
-    @Environment(Link.self) private var link
-    let agent: String
-    let step: String?
-    let title: String
-    @State private var files: [DiffFile]?
-    @State private var error: String?
-    @State private var folded: Set<String> = []
-
-    struct DiffFile: Identifiable {
-        let id: String
-        var lines: [String]
-        var add = 0
-        var del = 0
-    }
-
-    var body: some View {
-        Group {
-            if let error {
-                EmptyNote(icon: "exclamationmark.triangle", title: "Couldn't load", text: error)
-            } else if let files {
-                if files.isEmpty {
-                    EmptyNote(icon: "doc", title: "No changes")
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12, pinnedViews: .sectionHeaders) {
-                            ForEach(files) { f in
-                                Section {
-                                    if !folded.contains(f.id) { body(f) }
-                                } header: { header(f) }
-                            }
-                        }
-                        .padding(12)
-                    }
-                }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { load() }
-    }
-
-    private func header(_ f: DiffFile) -> some View {
-        Button {
-            if folded.contains(f.id) { folded.remove(f.id) } else { folded.insert(f.id) }
-        } label: {
-            HStack {
-                Image(systemName: folded.contains(f.id) ? "chevron.right" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                Text(f.id).font(.footnote.monospaced().weight(.semibold)).lineLimit(1).truncationMode(.head)
-                Spacer()
-                DiffChip(add: f.add, del: f.del)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func body(_ f: DiffFile) -> some View {
-        HScroll {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(f.lines.enumerated()), id: \.offset) { _, l in
-                    let c: Color? = l.hasPrefix("+") ? .green : l.hasPrefix("-") ? .red : l.hasPrefix("@@") ? .blue : nil
-                    Text(l.isEmpty ? " " : l)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(l.hasPrefix("@@") ? Color.blue : Color.primary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(c.map { $0.opacity(l.hasPrefix("@@") ? 0.06 : 0.12) } ?? .clear)
-                }
-            }
-            .padding(.vertical, 6)
-        }
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func load() {
-        link.diff(agent, step: step) { r in
-            switch r {
-            case let .success(text): files = Self.parse(text)
-            case let .failure(e): error = e.localizedDescription
-            }
-        }
-    }
-
-    static func parse(_ text: String) -> [DiffFile] {
-        var out: [DiffFile] = []
-        for raw in text.components(separatedBy: "\n") {
-            if raw.hasPrefix("diff --git ") {
-                let name = raw.components(separatedBy: " b/").last ?? raw
-                out.append(DiffFile(id: name, lines: []))
-                continue
-            }
-            guard !out.isEmpty else { continue }
-            if raw.hasPrefix("index ") || raw.hasPrefix("--- ") || raw.hasPrefix("+++ ") || raw.hasPrefix("new file mode") || raw.hasPrefix("deleted file mode") || raw.hasPrefix("similarity") || raw.hasPrefix("rename ") { continue }
-            out[out.count - 1].lines.append(raw)
-            if raw.hasPrefix("+") { out[out.count - 1].add += 1 }
-            if raw.hasPrefix("-") { out[out.count - 1].del += 1 }
-        }
-        return out
-    }
-}
