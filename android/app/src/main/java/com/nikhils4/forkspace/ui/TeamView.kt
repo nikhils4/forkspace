@@ -267,7 +267,8 @@ fun PRView(agent: String, pr: PrSummary?, items: List<PrItem>) {
                                         Text(i.title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                     i.path?.let { p -> Text(p + (i.line?.let { ":$it" } ?: ""), style = fsMono(Fs.caption), color = C.secondary) }
-                                    i.body?.let { Text(it, style = fs(Fs.footnote), color = C.secondary, maxLines = 6, overflow = TextOverflow.Ellipsis) }
+                                    // Review comments are markdown: code, lists and links read as they do on GitHub.
+                                    i.body?.let { Markdown(it, Fs.footnote) }
                                     i.who?.let { Text(it, style = fs(Fs.caption), color = C.tertiary) }
                                     i.url?.let { s ->
                                         Row(

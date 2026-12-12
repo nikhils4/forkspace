@@ -34,7 +34,7 @@ function Code({ text }: { text: string }) {
 export function inline(s: string, keyBase = 0): ReactNode[] {
   const out: ReactNode[] = [];
   let k = keyBase;
-  const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(~~[^~\n]+~~)|(\[[^\]\n]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|((?<![\w*])\*[^*\s][^*\n]*?\*(?![\w*]))/g;
+  const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(~~[^~\n]+~~)|(\[[^\]\n]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|((?<![\w*])\*[^*\s][^*\n]*?\*(?![\w*]))|(<https?:\/\/[^>\s]+>)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
@@ -61,6 +61,13 @@ export function inline(s: string, keyBase = 0): ReactNode[] {
         </a>,
       );
     else if (m[6]) out.push(<i key={k++}>{inline(t.slice(1, -1), k * 100)}</i>);
+    // <https://…>: the address, without its brackets.
+    else if (m[7])
+      out.push(
+        <a key={k++} href={t.slice(1, -1)} target="_blank" rel="noreferrer noopener">
+          {t.slice(1, -1)}
+        </a>,
+      );
     last = m.index + t.length;
   }
   if (last < s.length) out.push(s.slice(last));

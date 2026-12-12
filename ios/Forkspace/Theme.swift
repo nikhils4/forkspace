@@ -160,8 +160,11 @@ struct Markdown: View {
                 table = []
             }
         }
+        var prevBlank = false
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
+            let wasBlank = prevBlank
+            prevBlank = line.isEmpty
             if line.hasPrefix("```") || line.hasPrefix("~~~") {
                 if let c = code {
                     out.append(.code(c.joined(separator: "\n"), lang))
@@ -204,6 +207,11 @@ struct Markdown: View {
             } else if let r = line.range(of: #"^\d+[.)]\s"#, options: .regularExpression) {
                 flush()
                 out.append(.bullet(String(line[r]).trimmingCharacters(in: .whitespaces), String(line[r.upperBound...]), depth))
+            } else if para.isEmpty, raw.prefix(while: { $0 == " " || $0 == "\t" }).count >= 2 || !wasBlank, let last = out.last, case let .bullet(mark, s, d) = last {
+                // A list item's next lines (indented, or straight after it) stay in that item.
+                out[out.count - 1] = .bullet(mark, s + "\n" + line, d)
+            } else if para.isEmpty, raw.prefix(while: { $0 == " " || $0 == "\t" }).count >= 2 || !wasBlank, let last = out.last, case let .check(done, s, d) = last {
+                out[out.count - 1] = .check(done, s + "\n" + line, d)
             } else {
                 para.append(line)
             }

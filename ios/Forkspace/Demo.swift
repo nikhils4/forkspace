@@ -114,9 +114,12 @@ enum Demo {
                 Step(id: "s4", prompt: "Make the pricing page work on phones.", status: "done", at: ago(50), ms: 300000, cost: 0.31, diff: DiffStat(files: 2, add: 54, del: 18), items: [
                     Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| Small phone | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| Tablet | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
                 ]),
+                Step(id: "s4b", prompt: "Answer the review threads and fix what they ask.", status: "done", at: ago(14), ms: 120000, cost: 0.12, diff: DiffStat(files: 2, add: 9, del: 3), items: [
+                    Item(k: "said", text: "I answered both review threads and pushed the fixes.\n\n1. **Use the shared breakpoint**: https://github.com/acme/shop/pull/128#discussion_r1931204\n   Swapped `640px` for `$bp-sm` in `src/pricing.css`.\n2. **Test the middle size**: <https://github.com/acme/shop/pull/128#discussion_r1931377>\n   Added a tablet case to [pricing.spec.ts](https://github.com/acme/shop/blob/pricing-mobile/e2e/pricing.spec.ts).\n\nChecks are running: https://github.com/acme/shop/pull/128/checks."),
+                ]),
             ], pending: nil, queued: [], plan: [], team: nil, prItems: [
                 PrItem(kind: "check", title: "e2e / pricing.spec.ts failed", body: "Expected 3 cards in a row, got 1.", path: nil, line: nil, who: nil, url: nil),
-                PrItem(kind: "comment", title: "Use the shared breakpoint", body: "We have $bp-sm for this.", path: "src/pricing.css", line: 12, who: "reviewer", url: nil),
+                PrItem(kind: "comment", title: "Use the shared breakpoint", body: "We have `$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", path: "src/pricing.css", line: 12, who: "reviewer", url: "https://github.com/acme/shop/pull/128#discussion_r1931204"),
             ], canKeep: true)
         default:
             return Detail(agent: a, steps: [

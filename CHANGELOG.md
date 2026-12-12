@@ -6,6 +6,9 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 ## 0.135.0
 
 - **PR numbers open the pull request.** "#128" or "PR #128" in an agent's reply links to its pull request, on the Mac, iPhone and Android. On the phones, the #128 pill opens it too. Checks and comments are under ⋯
+- **Links in replies work on Android.** A plain web address, like a GitHub review thread, is now a link you can tap. The iPhone already did this. On the Mac, an address in angle brackets now shows without them
+- **Lists read right on the phones.** A list item's second line stays with its item instead of dropping out of the list
+- **Review comments are formatted.** In a pull request's What needs attention, comments show their code and links, as on GitHub
 - **Scanning the pairing code no longer crashes.** Fixed on Android and iPhone. The iPhone camera now starts only after you allow it
 
 ## 0.134.0

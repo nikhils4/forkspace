@@ -108,8 +108,11 @@ object Markdown {
                 table = mutableListOf()
             }
         }
+        var prevBlank = false
         for (raw in text.split("\n")) {
             val line = raw.trimWs()
+            val wasBlank = prevBlank
+            prevBlank = line.isEmpty()
             if (line.startsWith("```") || line.startsWith("~~~")) {
                 val c = code
                 if (c != null) {
@@ -156,7 +159,16 @@ object Markdown {
                 flush()
                 out.add(Block.Bullet(num.value.trimWs(), line.substring(num.range.last + 1), depth))
             } else {
-                para.add(line)
+                // A list item's next lines (indented, or straight after it) stay in that item.
+                val last = out.lastOrNull()
+                val indented = raw.takeWhile { it == ' ' || it == '\t' }.length >= 2
+                if (para.isEmpty() && (indented || !wasBlank) && (last is Block.Bullet || last is Block.Check)) {
+                    out[out.lastIndex] = when (last) {
+                        is Block.Bullet -> last.copy(text = last.text + "\n" + line)
+                        is Block.Check -> last.copy(text = last.text + "\n" + line)
+                        else -> last
+                    }
+                } else para.add(line)
             }
         }
         code?.let { out.add(Block.Code(it.joinToString("\n"), lang)) }
@@ -226,6 +238,14 @@ private class InlineParser(val code: SpanStyle, val accent: Color) {
                     i = close + run
                 } else { append(s.substring(i, i + run)); i += run }
                 continue
+            }
+            if (c == 'h' && (i == 0 || !s[i - 1].isLetterOrDigit())) {
+                val m = BARE.matchAt(s, i)
+                if (m != null) {
+                    withLink(LinkAnnotation.Url(m.value, TextLinkStyles(SpanStyle(color = accent)))) { append(m.value) }
+                    i = m.range.last + 1
+                    continue
+                }
             }
             if ((s.startsWith("**", i) || s.startsWith("__", i) || s.startsWith("~~", i)) && i + 2 < n && !s[i + 2].isWhitespace()) {
                 val d = s.substring(i, i + 2)
@@ -317,6 +337,8 @@ private class InlineParser(val code: SpanStyle, val accent: Color) {
     companion object {
         const val PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
         val AUTO = Regex("<((?:https?|mailto):[^>\\s]+)>")
+        /** A bare web address, like the iPhone and the Mac link: trailing punctuation stays outside. */
+        val BARE = Regex("https?://[^\\s<>()\\[\\]`]*[^\\s<>()\\[\\]`.,;:!?'\"*_]")
     }
 }
 

@@ -111,9 +111,12 @@ object Demo {
                 Step("s4", "Make the pricing page work on phones.", "done", ago(50.0), 300000.0, 0.31, diff = DiffStat(2, 54, 18), items = listOf(
                     Item(k = "said", text = "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| Small phone | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| Tablet | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
                 )),
+                Step("s4b", "Answer the review threads and fix what they ask.", "done", ago(14.0), 120000.0, 0.12, diff = DiffStat(2, 9, 3), items = listOf(
+                    Item(k = "said", text = "I answered both review threads and pushed the fixes.\n\n1. **Use the shared breakpoint**: https://github.com/acme/shop/pull/128#discussion_r1931204\n   Swapped `640px` for `\$bp-sm` in `src/pricing.css`.\n2. **Test the middle size**: <https://github.com/acme/shop/pull/128#discussion_r1931377>\n   Added a tablet case to [pricing.spec.ts](https://github.com/acme/shop/blob/pricing-mobile/e2e/pricing.spec.ts).\n\nChecks are running: https://github.com/acme/shop/pull/128/checks."),
+                )),
             ), prItems = listOf(
                 PrItem("check", "e2e / pricing.spec.ts failed", "Expected 3 cards in a row, got 1."),
-                PrItem("comment", "Use the shared breakpoint", "We have \$bp-sm for this.", "src/pricing.css", 12, "reviewer"),
+                PrItem("comment", "Use the shared breakpoint", "We have `\$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", "src/pricing.css", 12, "reviewer", "https://github.com/acme/shop/pull/128#discussion_r1931204"),
             ), canKeep = true)
             else -> Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "The network was down. Try again.")))
         }

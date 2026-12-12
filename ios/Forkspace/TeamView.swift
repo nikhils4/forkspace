@@ -167,7 +167,7 @@ struct PRView: View {
                         HStack {
                             Image(systemName: "arrow.triangle.pull").foregroundStyle(.fsAccent)
                             if let u = URL(string: pr.url) {
-                                SwiftUI.Link("#\(pr.number)", destination: u).font(.fs(.headline))
+                                SwiftUI.Link("#\(pr.number)", destination: u).font(.fs(.headline)).foregroundStyle(Color.fsAccent)
                             } else {
                                 Text("#\(pr.number)").font(.fs(.headline))
                             }
@@ -206,7 +206,8 @@ struct PRView: View {
                                     Text(i.title).font(.fs(.subheadline).weight(.medium)).lineLimit(2)
                                 }
                                 if let p = i.path { Text(p + (i.line.map { ":\($0)" } ?? "")).font(.fsMono(.caption)).foregroundStyle(.secondary) }
-                                if let b = i.body { Text(b).font(.fs(.footnote)).foregroundStyle(.secondary).lineLimit(6) }
+                                // Review comments are markdown: code, lists and links read as they do on GitHub.
+                                if let b = i.body { Markdown(text: b, size: .footnote) }
                                 if let w = i.who { Text(w).font(.fs(.caption)).foregroundStyle(.tertiary) }
                                 if let s = i.url, let u = URL(string: s) {
                                     SwiftUI.Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }.font(.fs(.caption))
