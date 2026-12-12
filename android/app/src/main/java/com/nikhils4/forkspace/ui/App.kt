@@ -201,7 +201,8 @@ private fun TabStack(stack: SnapshotStateList<Route>, root: @Composable () -> Un
         Box(Modifier.fillMaxSize().background(C.page)) {
             when (r) {
                 null -> root()
-                is Route.Agent -> androidx.compose.runtime.key(r.id) { AgentView(r.id) }
+                // No tab bar here, so the page keeps clear of the gesture bar itself.
+                is Route.Agent -> androidx.compose.runtime.key(r.id) { Box(Modifier.navigationBarsPadding()) { AgentView(r.id) } }
                 is Route.Project -> ProjectView(r.id)
                 is Route.Changes -> ChangesPage(r.agent, r.step)
                 is Route.File -> FileDiffPage(r.set, r.index)

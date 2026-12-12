@@ -32,6 +32,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // The release build, shrunk the same way, with the test hooks on and the debug key.
+        // Check it against a test server before every Play upload: ./gradlew :app:installQa
+        create("qa") {
+            initWith(getByName("release"))
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
 }

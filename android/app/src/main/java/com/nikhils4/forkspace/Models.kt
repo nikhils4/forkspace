@@ -318,7 +318,8 @@ data class Detail(
     companion object {
         /** Reads a detail, including the flat item list a Mac on Forkspace 0.123 sends. */
         fun parse(el: JsonElement): Detail? {
-            val d = runCatching { Wire.decodeFromJsonElement(serializer(), el) }.getOrNull() ?: return null
+            val d = runCatching { Wire.decodeFromJsonElement(serializer(), el) }
+                .onFailure { android.util.Log.w("Forkspace", "Couldn't read an agent's page", it) }.getOrNull() ?: return null
             if (d.steps.isNotEmpty()) return d
             val items = (el as? JsonObject)?.get("items") ?: return d
             val list = runCatching { Wire.decodeFromJsonElement(LossyItems, items) }.getOrDefault(emptyList())

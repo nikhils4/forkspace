@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.confirmOwner
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.biometric.BiometricManager
@@ -129,27 +130,3 @@ private fun Meta(agent: Agent, showProject: Boolean, link: Link) {
 /** iOS .purple, for a merged pull request. */
 private val MERGED = Color(0xFFAF52DE)
 
-/**
- * The owner check before something risky, like the iPhone's confirmOwner: only when the app lock
- * is on (or `always`), and only when the phone has a fingerprint, face or screen lock set.
- */
-private suspend fun confirmOwner(ctx: Context, reason: String, always: Boolean = false): Boolean {
-    if (!always && !Prefs.lockOn) return true
-    val act = ctx.findActivity() ?: return true
-    val kinds = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    if (BiometricManager.from(act).canAuthenticate(kinds) != BiometricManager.BIOMETRIC_SUCCESS) return true
-    return suspendCancellableCoroutine { c ->
-        val prompt = BiometricPrompt(act, ContextCompat.getMainExecutor(act), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { if (c.isActive) c.resume(true) }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { if (c.isActive) c.resume(false) }
-        })
-        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(reason).setAllowedAuthenticators(kinds).build())
-        c.invokeOnCancellation { prompt.cancelAuthentication() }
-    }
-}
-
-private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}

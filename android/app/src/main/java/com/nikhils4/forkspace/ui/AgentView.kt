@@ -1,5 +1,8 @@
 package com.nikhils4.forkspace.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.nikhils4.forkspace.confirmOwner
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Handler
@@ -736,8 +739,9 @@ fun ApprovalCard(agent: String, pending: Pending) {
     var reason by remember { mutableStateOf("") }
 
     fun decide(decision: String) = link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
-    fun allow(decision: String) = ownerConfirm(ctx, "Allow ${pending.tool} on your Mac") {
-        link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
+    val scope = rememberCoroutineScope()
+    fun allow(decision: String) = scope.launch {
+        if (confirmOwner(ctx, "Allow ${pending.tool} on your Mac")) link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
     }
 
     Column(
@@ -973,21 +977,4 @@ private fun Modifier.aboveKeyboard(): Modifier {
     return this
         .onGloballyPositioned { c -> below = (view.rootView.height - c.boundsInWindow().bottom).toInt().coerceAtLeast(0) }
         .padding(bottom = with(density) { pad.toDp() })
-}
-
-private fun Context.activity(): FragmentActivity? {
-    var c: Context? = this
-    while (c is ContextWrapper) { if (c is FragmentActivity) return c; c = c.baseContext }
-    return null
-}
-
-/** confirmOwner from ForkspaceApp.swift: with the lock on, ask for the fingerprint, face or screen lock first. */
-private fun ownerConfirm(ctx: Context, reason: String, ok: () -> Unit) {
-    if (!Prefs.lockOn) { ok(); return }
-    val act = ctx.activity() ?: run { ok(); return }
-    val kinds = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    if (BiometricManager.from(act).canAuthenticate(kinds) != BiometricManager.BIOMETRIC_SUCCESS) { ok(); return }
-    BiometricPrompt(act, ContextCompat.getMainExecutor(act), object : BiometricPrompt.AuthenticationCallback() {
-        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { ok() }
-    }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(reason).setAllowedAuthenticators(kinds).build())
 }

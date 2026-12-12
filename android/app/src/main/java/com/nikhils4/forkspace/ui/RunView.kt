@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.confirmOwner
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.biometric.BiometricManager
@@ -211,7 +212,7 @@ fun RunSheet(agent: String, target: RunTarget, onDismiss: () -> Unit) {
         if (c.isEmpty() || busy()) return
         focusManager.clearFocus()
         scope.launch {
-            if (!link.demo) { if (!askOwner(ctx, "Run a command on your Mac", always = true)) return@launch }
+            if (!link.demo) { if (!confirmOwner(ctx, "Run a command on your Mac", always = true)) return@launch }
             starting = true
             link.run(agent, c) { t, b ->
                 starting = false
@@ -320,24 +321,3 @@ fun RunSheet(agent: String, target: RunTarget, onDismiss: () -> Unit) {
     }
 }
 
-/**
- * Ask for fingerprint or face unlock (or the screen lock) before something that runs on your Mac,
- * when the lock is on. `always`: ask even with the lock off (running a shell command).
- * The iPhone's confirmOwner in ForkspaceApp.swift.
- */
-suspend fun askOwner(context: Context, reason: String, always: Boolean = false): Boolean {
-    if (!always && !Prefs.lockOn) return true
-    var c: Context? = context
-    while (c != null && c !is FragmentActivity) c = (c as? ContextWrapper)?.baseContext
-    val activity = c as? FragmentActivity ?: return true
-    val kinds = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    if (BiometricManager.from(activity).canAuthenticate(kinds) != BiometricManager.BIOMETRIC_SUCCESS) return true
-    return suspendCancellableCoroutine { k ->
-        val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { if (k.isActive) k.resume(true) }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { if (k.isActive) k.resume(false) }
-        })
-        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(reason).setAllowedAuthenticators(kinds).build())
-        k.invokeOnCancellation { runCatching { prompt.cancelAuthentication() } }
-    }
-}

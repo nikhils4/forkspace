@@ -112,7 +112,7 @@ enum Demo {
         case "a4":
             return Detail(agent: a, steps: [
                 Step(id: "s4", prompt: "Make the pricing page work on phones.", status: "done", at: ago(50), ms: 300000, cost: 0.31, diff: DiffStat(files: 2, add: 54, del: 18), items: [
-                    Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| iPhone SE | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| iPad | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
+                    Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| Small phone | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| Tablet | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
                 ]),
             ], pending: nil, queued: [], plan: [], team: nil, prItems: [
                 PrItem(kind: "check", title: "e2e / pricing.spec.ts failed", body: "Expected 3 cards in a row, got 1.", path: nil, line: nil, who: nil, url: nil),

@@ -501,6 +501,7 @@ class Link(private val ctx: Context) {
             val d = (r.data ?: r.raw)?.let { Detail.parse(it) }?.takeIf { r.ok }
             when {
                 d != null -> { detail = d; then?.invoke(d) }
+                r.ok -> toast = "Couldn't read this agent. Update Forkspace on your phone or your Mac."
                 !r.ok && r.error?.contains("gone from your Mac") == true -> { lost = agent; detail = null }
                 !r.ok -> toast = r.error
             }

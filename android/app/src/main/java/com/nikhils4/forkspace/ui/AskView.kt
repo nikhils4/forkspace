@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.confirmOwner
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
@@ -264,7 +265,7 @@ private fun Turn(a: SideQ, target: AskTarget, scope: kotlinx.coroutines.Coroutin
                     Button(
                         onClick = {
                             scope.launch {
-                                if (!askOwner(ctx, "Allow ${p.tool} on your Mac")) return@launch
+                                if (!confirmOwner(ctx, "Allow ${p.tool} on your Mac")) return@launch
                                 link.answerAside(target.step, a.id, p.requestId, "allow")
                             }
                         },

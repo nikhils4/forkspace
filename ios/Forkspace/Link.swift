@@ -505,6 +505,7 @@ final class Link {
             if let d = r.decode(Detail.self) { self.detail = d; then?(d) }
             else if !r.ok, r.error?.contains("gone from your Mac") == true { self.lost = agent; self.detail = nil }
             else if !r.ok { self.toast = r.error }
+            else { self.toast = "Couldn't read this agent. Update Forkspace on your phone or your Mac." }
         }
     }
 
