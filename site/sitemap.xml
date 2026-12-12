@@ -2,9 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://forkspace-app.netlify.app/</loc>
-    <lastmod>2026-12-03</lastmod>
-    <image:image><image:loc>https://forkspace-app.netlify.app/assets/v2-hero.webp</image:loc></image:image>
-    <image:image><image:loc>https://forkspace-app.netlify.app/assets/v2-adversary.webp</image:loc></image:image>
-    <image:image><image:loc>https://forkspace-app.netlify.app/assets/v2-learn.webp</image:loc></image:image>
+    <lastmod>2026-12-12</lastmod>
+    <image:image><image:loc>https://forkspace-app.netlify.app/assets/desk.webp</image:loc></image:image>
   </url>
 </urlset>
