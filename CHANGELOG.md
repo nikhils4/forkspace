@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.127.1
+
+- **Stay awake keeps your Mac up on any battery.** It no longer lets the Mac sleep under 20% unplugged, so your phone can reach it until you turn the link off or quit Forkspace
+- **Your Mac app stays yours.** A second Forkspace started for testing or development no longer points the installed app at itself
+
 ## 0.127.0
 
 - **Ask on your phone.** Select text in an agent's reply and tap Ask. The answer shows beside that step and is never added to the thread, the same as asking on the desktop. Follow-ups, approvals and Remove work there too. Reply with quote puts the text in your reply instead

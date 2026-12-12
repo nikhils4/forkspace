@@ -8,12 +8,10 @@ import { HOME } from './store.ts';
 // `pmset disablesleep`, which needs an admin. One time, with your password, Forkspace adds a
 // sudo rule that lets it run exactly two commands (pmset disablesleep 1 and 0), and nothing else.
 // It turns it on only while the phone link is on and a phone is paired, and turns it back off when
-// the link goes off, Forkspace quits, or the battery runs low.
+// the link goes off or Forkspace quits. Battery level doesn't matter: you asked for it to stay up.
 
 const RULE = '/etc/sudoers.d/forkspace-awake';
 const PMSET = '/usr/bin/pmset';
-/** Unplugged and below this, let the Mac sleep again so it isn't drained flat in a bag. */
-const LOW_BATTERY = 20;
 
 const isMac = process.platform === 'darwin';
 /** Left while we hold sleep off, so a crash is undone on the next start (and we never undo a setting you made yourself). */
@@ -22,16 +20,6 @@ let applied: boolean | null = null;
 let reason = '';
 
 export const awakeReady = () => isMac && fs.existsSync(RULE);
-
-function battery(): { plugged: boolean; percent: number } {
-  try {
-    const out = execFileSync(PMSET, ['-g', 'batt'], { encoding: 'utf8', timeout: 3000 });
-    const pct = out.match(/(\d+)%/);
-    return { plugged: /AC Power/.test(out), percent: pct ? Number(pct[1]) : 100 };
-  } catch {
-    return { plugged: true, percent: 100 };
-  }
-}
 
 /** Is sleep switched off right now (by us or anyone)? */
 function sleepDisabled(): boolean {
@@ -58,10 +46,8 @@ export function applyAwake(want: boolean) {
     reason = isMac ? 'Needs a one-time setup.' : 'Only on a Mac.';
     return;
   }
-  const b = battery();
-  const low = !b.plugged && b.percent < LOW_BATTERY;
-  const on = want && !low;
-  reason = want && low ? `Battery under ${LOW_BATTERY}%, so it can sleep. Plug in to stay awake.` : '';
+  const on = want;
+  reason = '';
   const ours = fs.existsSync(MARK);
   if (on) {
     if (applied === true && sleepDisabled()) return;

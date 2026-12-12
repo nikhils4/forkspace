@@ -50,7 +50,7 @@ function StayAwake({ st, act }: { st: PhoneStatus; act: (a: Record<string, unkno
     <div className="setting-row">
       <div className="setting-text">
         <b>Stay awake for your phone</b>
-        <span>Keeps this Mac awake while the link is on, even with the lid closed. It sleeps again when you turn the link off, quit Forkspace, or the battery drops under 20%. Don't pack it in a bag like this.</span>
+        <span>Keeps this Mac awake while the link is on, even with the lid closed. It sleeps again when you turn the link off or quit Forkspace, whatever the battery. Don't pack it in a bag like this.</span>
         <span className={a.active ? 'accent-text' : undefined}>{now}</span>
         {a.ready && (
           <button className="link-btn" disabled={busy} onClick={() => run('awakeRemove')}>

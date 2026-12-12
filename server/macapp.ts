@@ -135,8 +135,13 @@ export async function relaunchMacApp(port: number) {
 export async function refreshMacApp(port: number, restart = true) {
   const st = macAppStatus();
   if (!st.supported || !st.installed) return;
-  const have = fs.readFileSync(PLIST, 'utf8').match(/<key>ForkspaceStamp<\/key><string>([^<]*)</)?.[1];
+  const plist = fs.readFileSync(PLIST, 'utf8');
+  const have = plist.match(/<key>ForkspaceStamp<\/key><string>([^<]*)</)?.[1];
   if (have === stamp(port)) return;
+  // Only the Forkspace the app belongs to (same data folder) may rebuild it. A second copy started
+  // for testing or development must never point your app at itself.
+  const home = plist.match(/<key>ForkspaceHome<\/key><string>([^<]*)</)?.[1];
+  if (home && home.replace(/&amp;/g, '&') !== HOME) return;
   const open = await appPid();
   await installMacApp(port, false).catch((err) => console.warn(`Could not refresh the Mac app: ${err?.message ?? err}`));
   if (restart && open) await relaunchMacApp(port).catch(() => {});
