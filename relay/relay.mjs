@@ -24,6 +24,58 @@ const APNS = {
   topic: process.env.APNS_TOPIC || 'com.nikhils4.forkspace',
 };
 const pushOn = !!(APNS.key && APNS.keyId && APNS.team);
+// Android phones: Firebase Cloud Messaging. Needs FCM_SERVICE_ACCOUNT as a Fly secret (the service
+// account JSON from Firebase, with permission to send messages). Google gets only the sealed blob,
+// as data; the app opens it on the phone and shows the real text.
+const FCM = (() => {
+  try {
+    const sa = JSON.parse(process.env.FCM_SERVICE_ACCOUNT || '');
+    return sa.client_email && sa.private_key && sa.project_id ? sa : null;
+  } catch {
+    return null;
+  }
+})();
+let fcmAuth = { tok: '', until: 0 };
+async function fcmToken() {
+  if (fcmAuth.tok && Date.now() < fcmAuth.until) return fcmAuth.tok;
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const iat = Math.floor(Date.now() / 1000);
+  const head = enc({ alg: 'RS256', typ: 'JWT' });
+  const body = enc({ iss: FCM.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 });
+  const sig = crypto.sign('sha256', Buffer.from(`${head}.${body}`), FCM.private_key).toString('base64url');
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${body}.${sig}` }),
+  });
+  const j = await res.json();
+  if (!j.access_token) throw new Error(`token ${res.status}`);
+  fcmAuth = { tok: j.access_token, until: Date.now() + 50 * 60_000 };
+  return fcmAuth.tok;
+}
+
+async function pushAndroid(r, m, kind) {
+  try {
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${FCM.project_id}/messages:send`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await fcmToken()}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          token: m.fcm,
+          data: { f: m.d, kind, thread: typeof m.thread === 'string' ? m.thread.slice(0, 64) : 'forkspace' },
+          android: { priority: 'HIGH', ttl: '3600s' },
+        },
+      }),
+    });
+    if (res.ok) return;
+    const out = await res.text();
+    console.log(`fcm ${res.status} ${out.slice(0, 200)}`);
+    // A dead token: tell the Mac so it stops sending to it.
+    if (res.status === 404 || out.includes('UNREGISTERED')) send(r.mac, { t: 'pushGone', tok: m.fcm });
+  } catch (err) {
+    console.log(`fcm failed: ${err?.message ?? err}`);
+  }
+}
 /** Per room: 120 pushes an hour. */
 const PUSH_PER_HOUR = 120;
 const GENERIC = { needs: 'An agent needs you', done: 'An agent finished', failed: 'An agent stopped with an error' };
@@ -52,14 +104,15 @@ function apnsSession(env) {
 }
 
 function push(r, m) {
-  if (!pushOn) return;
-  if (typeof m.tok !== 'string' || !/^[0-9a-f]{32,200}$/i.test(m.tok)) return;
   if (typeof m.d !== 'string' || m.d.length > 3000) return;
+  const android = typeof m.fcm === 'string' && /^[A-Za-z0-9_:\-]{100,400}$/.test(m.fcm);
+  if (android ? !FCM : !pushOn || typeof m.tok !== 'string' || !/^[0-9a-f]{32,200}$/i.test(m.tok)) return;
   const now = Date.now();
   r.pushes = (r.pushes ?? []).filter((t) => now - t < 3600_000);
   if (r.pushes.length >= PUSH_PER_HOUR) return;
   r.pushes.push(now);
   const kind = GENERIC[m.kind] ? m.kind : 'done';
+  if (android) return void pushAndroid(r, m, kind);
   const payload = JSON.stringify({
     aps: { alert: { title: 'Forkspace', body: GENERIC[kind] }, sound: 'default', 'mutable-content': 1, 'thread-id': typeof m.thread === 'string' ? m.thread.slice(0, 64) : 'forkspace', 'interruption-level': kind === 'needs' ? 'time-sensitive' : 'active' },
     f: m.d,

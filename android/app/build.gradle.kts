@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,6 +15,11 @@ android {
         targetSdk = 36
         // Play needs a rising number: the commit count. The name follows the Forkspace release.
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
+        // Push: the Firebase app's public ids, from android/firebase.properties. Without it push stays off.
+        val fbFile = rootProject.file("firebase.properties")
+        val fb = Properties()
+        if (fbFile.exists()) fbFile.reader().use { fb.load(it) }
+        for (k in listOf("appId", "apiKey", "projectId", "senderId")) buildConfigField("String", "FIREBASE_${k.uppercase()}", "\"${fb.getProperty(k, "")}\"")
         versionName = Regex("\"version\":\\s*\"([^\"]+)\"").find(rootProject.file("../package.json").readText())?.groupValues?.get(1) ?: "0.0.0"
     }
     // The Play upload key lives outside the repo (~/.android-keys); release.sh passes its password in.
@@ -66,4 +73,6 @@ dependencies {
     implementation("com.google.crypto.tink:tink-android:1.24.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

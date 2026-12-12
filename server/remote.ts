@@ -40,6 +40,8 @@ export interface PhoneDevice {
   /** Where Apple delivers this phone's notifications (its APNs device token). */
   apns?: string;
   apnsEnv?: 'sandbox' | 'production';
+  /** Where Google delivers this phone's notifications (an Android phone's Firebase token). */
+  fcm?: string;
   /** Which notifications it wants when the app is closed. */
   notify?: { needs: boolean; done: boolean };
 }
@@ -291,7 +293,10 @@ function connect() {
     else if (m?.t === 'leave') peers.delete(m.p), changed();
     else if (m?.t === 'msg' && typeof m.p === 'string' && typeof m.d === 'string') onPeer(m.p, m.d);
     else if (m?.t === 'pushGone' && typeof m.tok === 'string') {
-      for (const d of cfg.devices) if (d.apns === m.tok) delete d.apns;
+      for (const d of cfg.devices) {
+        if (d.apns === m.tok) delete d.apns;
+        if (d.fcm === m.tok) delete d.fcm;
+      }
       persist();
     }
   });
@@ -839,6 +844,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (dev) {
         if (typeof m.apns === 'string' && /^[0-9a-f]{32,200}$/i.test(m.apns)) dev.apns = m.apns;
         if (m.apnsEnv === 'sandbox' || m.apnsEnv === 'production') dev.apnsEnv = m.apnsEnv;
+        if (typeof m.fcm === 'string' && FCM_TOKEN.test(m.fcm)) dev.fcm = m.fcm;
         if (m.notify && typeof m.notify === 'object') dev.notify = { needs: m.notify.needs !== false, done: m.notify.done !== false };
         if (typeof m.name === 'string' && m.name.trim()) dev.name = m.name.trim().slice(0, 60);
         persist();
@@ -1140,6 +1146,8 @@ function flush() {
 // on the phone to show the real text. Apple and the relay never see what it says.
 
 const lastPush = new Map<string, number>();
+/** A Firebase registration token, as an Android phone sends it. */
+const FCM_TOKEN = /^[A-Za-z0-9_:\-]{100,400}$/;
 
 export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
   if (!cfg.on) return;
@@ -1165,7 +1173,7 @@ export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
     tell(peer, { op: 'alert', kind: state_, title, body, agent: root.id });
   }
   for (const dev of cfg.devices) {
-    if (online.has(dev.id) || !dev.apns) continue;
+    if (online.has(dev.id) || !(dev.apns || dev.fcm)) continue;
     if (state_ === 'needs' ? dev.notify?.needs === false : dev.notify?.done === false) continue;
     // One push per agent per state every 20 s at most.
     const key = `${dev.id}:${root.id}:${state_}`;
@@ -1173,8 +1181,10 @@ export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
     lastPush.set(key, Date.now());
     const keys = linkKeys(dev.pk);
     const sealed = seal(keys.out, { title, body, agent: root.id, kind: state_, at: Date.now() });
-    if (ws?.readyState === WebSocket.OPEN)
-      ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: state_, d: `${sealed.n}.${sealed.c}`, thread: root.id }));
+    if (ws?.readyState !== WebSocket.OPEN) continue;
+    const d = `${sealed.n}.${sealed.c}`;
+    if (dev.apns) ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: state_, d, thread: root.id }));
+    if (dev.fcm) ws.send(JSON.stringify({ t: 'push', fcm: dev.fcm, kind: state_, d, thread: root.id }));
   }
 }
 

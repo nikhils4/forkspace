@@ -100,6 +100,13 @@ class Link(private val ctx: Context) {
     enum class Status { offline, connecting, macAway, online }
 
     var pairing by mutableStateOf<Pairing?>(null); private set
+    /** Where Google delivers this phone's notifications. The Mac gets it with hello. */
+    var pushToken: String? = Prefs.string("fcm")
+        set(v) {
+            if (v == field) return
+            field = v; Prefs.setString("fcm", v)
+            main.post { if (status == Status.online) hello() }
+        }
     var status by mutableStateOf(Status.offline); private set
     var macName by mutableStateOf(""); private set
     var showCode by mutableStateOf(true); private set
@@ -399,7 +406,8 @@ class Link(private val ctx: Context) {
 
     private fun hello() {
         outbox.removeAll { (it.body["op"] as? String) in listOf("hello", "watch", "unwatch") }
-        val h = mapOf("op" to "hello", "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone))
+        val h = mutableMapOf<String, Any?>("op" to "hello", "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone))
+        pushToken?.let { h["fcm"] = it }
         slow = false
         send(h) { r -> r.decode(Snapshot.serializer())?.let { apply(it) } ?: run { toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." } }
         main.postDelayed({ if (!loaded && status == Status.online) slow = true }, 8000)
@@ -464,7 +472,7 @@ class Link(private val ctx: Context) {
         onBranch = null
         more = 0
         detail = null
-        agent?.let { Seen.clear(it) }
+        agent?.let { Seen.clear(it); Push.clear(ctx, it) }
         if (demo) { agent?.let { detail = Demo.detail(it, this) }; return }
         if (agent != null) watchNow(agent) else send(mapOf("op" to "unwatch")) {}
     }

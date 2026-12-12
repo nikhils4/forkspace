@@ -9,6 +9,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -28,6 +30,7 @@ class MainActivity : FragmentActivity() {
     /** Came back from the background locked: ask to unlock once, not on every prompt closing. */
     private var wasAway = false
     private var offer by mutableStateOf<PairOffer?>(null)
+    private val notifyAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Push.register(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +43,25 @@ class MainActivity : FragmentActivity() {
             DebugArgs.arg("-theme")?.let { Look.theme = it }
             DebugArgs.arg("-scale")?.toDoubleOrNull()?.let { Look.scale = it }
             if (DebugArgs.has("-demo") && !link.demo) link.startDemo()
+            // -notify: a sample notification 4 s later (press Home first), to check how it looks.
+            if (DebugArgs.has("-notify")) android.os.Handler(mainLooper).postDelayed({
+                Push.show(this, SealedNote("Needs you · acme-shop", "Fix the flaky login test: Allow Bash: npm test -- login --repeat 5?", "a1", "needs"))
+            }, 4000)
         }
         intent?.data?.let { open(it.toString()) }
+        // Notifications, like the iPhone: ask once you pair; already paired, just register.
+        Push.ask = {
+            Prefs.setBool("notifyAsked", true)
+            if (android.os.Build.VERSION.SDK_INT >= 33) notifyAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS) else Push.register(this)
+        }
+        lifecycleScope.launch {
+            var was: Boolean? = null
+            snapshotFlow { link.pairing != null && !link.demo }.collect { p ->
+                if (p && was == false && Push.available && !Push.allowed(this@MainActivity)) Push.ask?.invoke()
+                else if (p) Push.register(this@MainActivity)
+                was = p
+            }
+        }
         if (Prefs.lockOn) { locked = true; unlock() }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {

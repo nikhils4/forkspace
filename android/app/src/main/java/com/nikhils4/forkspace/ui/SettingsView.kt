@@ -1,5 +1,7 @@
 package com.nikhils4.forkspace.ui
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -72,6 +74,17 @@ private fun SettingsList(openLook: () -> Unit) {
     var confirmUnpair by remember { mutableStateOf(false) }
     var privacyOpen by remember { mutableStateOf(false) }
     var updateGone by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    // Checked again on coming back, in case it was turned on in Android's settings.
+    var notifyOn by remember { mutableStateOf(com.nikhils4.forkspace.Push.allowed(ctx)) }
+    DisposableEffect(Unit) {
+        val o = object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { notifyOn = com.nikhils4.forkspace.Push.allowed(ctx) }
+        }
+        val lc = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle
+        lc.addObserver(o)
+        onDispose { lc.removeObserver(o) }
+    }
 
     val statusText = when (link.status) {
         Link.Status.online -> "Connected"
@@ -109,8 +122,19 @@ private fun SettingsList(openLook: () -> Unit) {
                 if (showUpdate) MacUpdateRow(onGone = { updateGone = true })
             }
 
-            // Android has no push from the Mac yet, so these say what the Mac alerts this phone about while it's open.
-            ListSection(header = "Notifications") {
+            ListSection(
+                header = "Notifications",
+                footer = if (com.nikhils4.forkspace.Push.available) "Sealed on your Mac and opened on this phone. Google and the relay only see that something happened." else null,
+            ) {
+                if (com.nikhils4.forkspace.Push.available && !notifyOn && !link.demo) {
+                    val asked = Prefs.bool("notifyAsked", false)
+                    ListRow(onClick = {
+                        if (!asked) com.nikhils4.forkspace.Push.ask?.invoke()
+                        else ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                    }) {
+                        Text(if (asked) "Turn on notifications in Settings" else "Turn on notifications", style = fs(Fs.body), color = C.accent)
+                    }
+                }
                 ToggleRow("When an agent needs you", notifyNeeds) { notifyNeeds = it; Prefs.notifyNeeds = it; link.refreshPrefs() }
                 ToggleRow("When an agent finishes", notifyDone, last = true) { notifyDone = it; Prefs.notifyDone = it; link.refreshPrefs() }
             }
