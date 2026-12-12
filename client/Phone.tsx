@@ -132,7 +132,7 @@ export function PhoneSection() {
           <div className="setting-row">
             <div className="setting-text">
               <b>Run commands from your phone</b>
-              <span>Run runs in the task's terminal here, like the Run button. Face ID on the phone each time.</span>
+              <span>Run runs in the task's terminal here, like the Run button. The phone asks for Face ID or fingerprint, then not again for 5 minutes.</span>
             </div>
             <Switch on={st.allowRun} onChange={(on) => act({ action: on ? 'runOn' : 'runOff' })} />
           </div>

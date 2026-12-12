@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
             }
             override fun onStop(owner: LifecycleOwner) {
                 link.disconnect()
+                OwnerPass.end()
                 if (Prefs.lockOn) locked = true
                 wasAway = true
             }
@@ -104,7 +105,7 @@ class MainActivity : FragmentActivity() {
         val can = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         if (can != BiometricManager.BIOMETRIC_SUCCESS) { locked = false; link.connect(); return }
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { locked = false; link.connect() }
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { OwnerPass.passed(); locked = false; link.connect() }
         })
         prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Forkspace")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL).build())

@@ -52,6 +52,7 @@ struct ForkspaceApp: App {
                     wasAway = false
                 case .background:
                     link.disconnect()
+                    OwnerPass.end()
                     if lockOn { locked = true }
                     wasAway = true
                 default:
@@ -86,6 +87,7 @@ struct ForkspaceApp: App {
         ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock Forkspace") { ok, _ in
             Task { @MainActor in
                 if ok {
+                    OwnerPass.passed()
                     locked = false
                     link.connect()
                 }
@@ -159,15 +161,28 @@ struct LockView: View {
     }
 }
 
+/// One Face ID check covers the next five minutes, so a run of commands asks once. Leaving the app ends it.
+@MainActor
+enum OwnerPass {
+    static let seconds: TimeInterval = 5 * 60
+    private static var at: TimeInterval?
+    static var fresh: Bool { at.map { ProcessInfo.processInfo.systemUptime - $0 < seconds } ?? false }
+    static func passed() { at = ProcessInfo.processInfo.systemUptime }
+    static func end() { at = nil }
+}
+
 /// Ask for Face ID (or the passcode) before something that runs on your Mac, when the lock is on.
-/// `always`: ask even with the lock off (running a shell command).
+/// `always`: ask even with the lock off (running a shell command). A check in the last five minutes counts.
 @MainActor
 func confirmOwner(_ reason: String, always: Bool = false) async -> Bool {
     guard always || UserDefaults.standard.bool(forKey: "lock") else { return true }
+    if OwnerPass.fresh { return true }
     let ctx = LAContext()
     var err: NSError?
     guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return true }
-    return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    let ok = (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    if ok { OwnerPass.passed() }
+    return ok
 }
 
 struct Toast: View {
