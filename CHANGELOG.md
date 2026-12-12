@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.126.0
+
+- **Changes shows only what that agent did.** It used to compare the folder at the start with the folder now, so anything else that touched the folder got mixed in: another agent in the same folder, your own edits and pulls between steps, main merged or rebased into the branch. Now each step's own work is added up and the rest is left out. In an agent's own copy, your hand edits still count
+- **The count on the header matches.** The +/− on an agent's header is counted from the same diff the Changes window shows
+- **Commit from a shared folder takes only that agent's files**, never what another agent changed there meanwhile
+- **Explain.** One click, plain words. On an agent: what you asked, what it has done, where it stands, what it needs from you. In Changes: what the whole change does, split by purpose, with what deserves a careful look. On any file: what changed in it. Written only when you click, and kept until the work changes
+- **Agents ask before they build.** They read the code first, then stop with their questions in one go when the request can mean two things, a choice is hard to undo, or a fact is missing. Each question comes with options and a recommendation. Small decisions are listed as "Assumed". In Go mode they don't stop: they say what they assumed first, so you can redirect them
+- **Cleaner work.** Every agent is told how good work is done here: reuse what the codebase has, smallest change, handle what can really go wrong, a test that fails without the fix, nothing left behind. Bigger or risky changes get attacked by the adversary before the agent reports
+- **Team briefs lead with questions.** Each is one decision with the agent's pick. Approve as it is and it goes with its picks. The brief also lists what it assumes and what could break
+- **A sharper reviewer.** It now checks callers still work, that new tests can fail, guesses the brief never made, and code that repeats what already exists
+
 ## 0.125.0
 
 - **The iPhone app works like the desktop.** Its home is the desktop's sidebar: Projects with their status, then Agents grouped by project (Needs you, Failed, Ready, Working) with running sub-agents under them. The bottom bar matches the sidebar's footer: Agents, History, To-do, Settings
