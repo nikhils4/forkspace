@@ -471,6 +471,15 @@ final class Link {
     func reply(_ agent: String, _ text: String, files: [Attachment] = [], failed: (() -> Void)? = nil) {
         act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)]) { r in if !r.ok { failed?() } }
     }
+    /// Keep something for when you're back at the Mac: it lands in Notes there, to review, and the
+    /// Mac reminds you. A step on its own saves what it said; a quote saves that bit.
+    func save(agent: String?, step: String? = nil, text: String = "", quote: String? = nil) {
+        var b: [String: Any] = ["op": "save", "text": text]
+        if let agent { b["agent"] = agent }
+        if let step { b["step"] = step }
+        if let quote { b["quote"] = quote }
+        act(b) { r in if r.ok { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
+    }
     /// Start a new line from an earlier step. The phone moves onto it.
     func branch(_ agent: String, from step: String, text: String, redo: Bool = false, files: [Attachment] = []) {
         act(["op": "branch", "agent": agent, "step": step, "text": text, "redo": redo, "attachments": files.map(\.dict)]) { [weak self] r in

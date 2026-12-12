@@ -378,6 +378,7 @@ function onPeer(peer: string, d: string) {
   if (again) return tell(peer, again.reply);
   run(peer, p, m).then(
     (out) => {
+      tellDesk(m, out);
       const reply = { op: 'ack', re: m.id, ok: true, ...(out ?? {}) };
       if (!['hello', 'watch', 'diff', 'models'].includes(m.op)) remember(m.id, reply);
       tell(peer, reply);
@@ -388,6 +389,37 @@ function onPeer(peer: string, d: string) {
       tell(peer, reply);
     },
   );
+}
+
+/** What the phone just changed, said on the desktop so working on both at once isn't confusing. */
+const PHONE_DID: Record<string, string> = {
+  send: 'replied to',
+  sendQueued: 'sent the waiting message in',
+  new: 'started',
+  stop: 'stopped',
+  answer: 'answered',
+  done: 'marked done',
+  reopen: 'reopened',
+  discard: 'discarded',
+  keep: 'kept the work from',
+  rename: 'renamed',
+  memo: 'changed the note on',
+  run: 'ran a command in',
+  branch: 'branched',
+  challenge: 'started a review of',
+  save: 'saved a note from',
+};
+function tellDesk(m: any, out: Out | void) {
+  let verb = PHONE_DID[m.op];
+  if (m.op === 'team' && (m.action === 'approve' || m.action === 'resume' || m.action === 'stop')) verb = m.action === 'approve' ? 'approved the brief in' : m.action === 'resume' ? 'carried on the team in' : 'stopped the team in';
+  if (m.op === 'pr' && (m.action === 'link' || m.action === 'unlink' || m.action === 'fix')) verb = m.action === 'fix' ? 'asked for a pull request fix in' : `${m.action}ed a pull request in`;
+  if (m.op === 'project') verb = m.patch && 'todos' in m.patch ? 'changed the to-dos in' : 'changed the settings of';
+  if (!verb) return;
+  const made = m.op === 'new' ? (out as { data?: { agent?: string } } | undefined)?.data?.agent : undefined;
+  const root = getTurn(made ?? String(m.agent ?? ''));
+  const board = m.op === 'project' ? getBoard(String(m.project)) : undefined;
+  const what = root ? `“${oneLine(root.title || root.prompt, 50)}”` : board ? board.name : m.op === 'save' ? 'your phone' : '';
+  emitOut({ type: 'phoneDid', text: `Your phone ${verb}${what ? ` ${what}` : ''}`.replace(/ from your phone$/, ''), rootId: root && !root.parentId ? root.id : undefined });
 }
 
 // ---- what the phone sees ----
@@ -903,6 +935,24 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!finished(r, stepsOf(r))) throw new Error('Only finished tasks can be deleted. Mark it done or discard it first.');
       await desk?.({ type: 'deleteNodes', ids: [r.id] });
       return { note: 'Deleted for good.' };
+    }
+    case 'save': {
+      // Saved on the phone to deal with at the Mac: a note in Notes, marked to review, linked back
+      // to the step. The desktop reminds you about it when you're back.
+      const quote = typeof m.quote === 'string' ? m.quote.trim().slice(0, 20_000) : '';
+      const step = typeof m.step === 'string' ? getTurn(m.step) : undefined;
+      const r = root && !root.parentId ? root : undefined;
+      let body = [text, quote ? quote.split('\n').map((l: string) => `> ${l}`).join('\n') : ''].filter(Boolean).join('\n\n');
+      if (!body && step) body = step.events.filter((e) => e.t === 'text').map((e) => (e as { text: string }).text).join('').trim().slice(0, 20_000);
+      if (!body) throw new Error('Nothing to save.');
+      const board = getBoard(r?.boardId ?? String(m.project ?? '')) ?? state.boards[0];
+      if (!board) throw new Error('Add a project on your Mac first.');
+      const from = r ? { nodeId: (step ?? r).id, rootId: r.id, title: oneLine(r.title || r.prompt, 200) } : undefined;
+      await desk?.({
+        type: 'upsertNote',
+        note: { kind: 'note', id: crypto.randomBytes(5).toString('hex'), boardId: board.id, text: body, color: '#fde68a', position: { x: 0, y: 0 }, createdAt: Date.now(), filed: true, review: 'todo', from, phone: dev?.name || 'your phone' },
+      });
+      return { note: 'Saved to Notes on your Mac.' };
     }
     case 'rename':
       if (!text) throw new Error('Type a name.');

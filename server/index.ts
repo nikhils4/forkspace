@@ -617,6 +617,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
             ? { nodeId: n.from.nodeId.slice(0, 40), rootId: n.from.rootId.slice(0, 40), title: String(n.from.title ?? '').slice(0, 200) }
             : undefined,
         review: n.review === 'todo' || n.review === 'done' ? n.review : undefined,
+        phone: typeof n.phone === 'string' && n.phone ? n.phone.slice(0, 60) : i >= 0 ? (state.nodes[i] as any).phone : undefined,
         // Only images this note already has: a client can remove one, never point at someone else's.
         images: Array.isArray(n.images) ? n.images.filter((x: unknown) => typeof x === 'string' && (i >= 0 ? ((state.nodes[i] as any).images ?? []).includes(x) : false)) : (i >= 0 ? (state.nodes[i] as any).images : undefined),
       };

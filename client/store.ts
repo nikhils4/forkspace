@@ -195,6 +195,18 @@ function onMessage(msg: ServerMsg) {
     case 'toast':
       toast(msg.text, msg.level);
       break;
+    case 'phoneDid':
+      // The paired phone changed something here: say so, so working on both at once isn't confusing.
+      toast(
+        msg.text,
+        'info',
+        msg.text.startsWith('Your phone saved')
+          ? { label: 'Notes', run: () => dispatchEvent(new Event('forkspace:open-notes')) }
+          : msg.rootId
+            ? { label: 'Open', run: () => dispatchEvent(new CustomEvent('forkspace:open-step', { detail: msg.rootId })) }
+            : undefined,
+      );
+      break;
     case 'termData':
     case 'termExit':
     case 'termList':

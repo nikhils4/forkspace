@@ -23,6 +23,8 @@ struct AgentView: View {
     @State private var confirmDiscard = false
     @State private var confirmForget = false
     @State private var confirmDone = false
+    @State private var noteForMac = false
+    @State private var macNote = ""
     @State private var confirmTeamOff = false
     @State private var challenging = false
     @State private var focus = ""
@@ -121,6 +123,13 @@ struct AgentView: View {
             TextField("Name", text: $newTitle)
             Button("Save") { link.rename(id, newTitle) }
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Note for my Mac", isPresented: $noteForMac) {
+            TextField("Check this when I'm back", text: $macNote)
+            Button("Save") { if !macNote.trimmingCharacters(in: .whitespaces).isEmpty { link.save(agent: id, text: macNote) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It goes to Notes on your Mac, linked to this agent. The Mac reminds you when you're back.")
         }
         .alert("Your note", isPresented: $noting) {
             TextField("Only you see this", text: $note)
@@ -284,6 +293,7 @@ struct AgentView: View {
                     Button { router.open(.changes(agent: id, step: nil)) } label: { Label("Changes", systemImage: "plusminus") }
                 }
                 if teamOn { Button { sheet = .team } label: { Label("Team", systemImage: "person.3") } }
+                Button { macNote = ""; noteForMac = true } label: { Label("Note for my Mac", systemImage: "bookmark") }
                 Button {
                     UIPasteboard.general.string = "forkspace://agent?id=\(id)"
                     link.toast = "Link copied."

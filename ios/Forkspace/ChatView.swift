@@ -12,23 +12,33 @@ struct ChatList: View {
     @State private var atEnd = true
 
     var body: some View {
+        // A plain stack, not a lazy one: the page holds at most 10 steps, and a lazy stack guesses the
+        // heights it hasn't drawn, so after new content (or coming back to the app) it could sit past
+        // the end and show a blank screen until you scrolled.
+        GeometryReader { outer in
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 18) {
                     if let detail {
                         if let n = detail.earlier, n > 0 {
                             Text("\(n) earlier step\(n == 1 ? "" : "s") on your Mac").font(.fs(.caption)).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
                         }
                         ForEach(detail.steps) { s in StepView(agent: id, step: s, onAsk: onAsk, onQuote: onQuote) }
                         Color.clear.frame(height: 1).id("end")
-                            .onAppear { atEnd = true }
-                            .onDisappear { atEnd = false }
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: EndY.self, value: g.frame(in: .named("chat")).minY)
+                            })
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
+            }
+            .coordinateSpace(name: "chat")
+            .onPreferenceChange(EndY.self) { y in
+                let near = y <= outer.size.height + 120
+                if near != atEnd { atEnd = near }
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
@@ -58,8 +68,19 @@ struct ChatList: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: atEnd)
+            .onChange(of: detail == nil) { _, gone in
+                // A fresh page (reconnect, branch switch): start at the end again.
+                if !gone { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
+            }
+        }
         }
     }
+}
+
+/// Where the end of the chat sits, measured from the top of the visible area.
+private struct EndY: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// What you can do with a finished step, set by the agent page.
@@ -108,7 +129,8 @@ struct StepView: View {
     private var actions: SelectionActions? {
         guard let onAsk, let onQuote else { return nil }
         let id = step.id
-        return SelectionActions(ask: { onAsk(AskTarget(step: id, quote: $0)) }, quote: onQuote)
+        let agent = agent, link = link
+        return SelectionActions(ask: { onAsk(AskTarget(step: id, quote: $0)) }, quote: onQuote, save: { link.save(agent: agent, step: id, quote: $0) })
     }
 
     /// Runs of tool calls fold into one line; what it said stays as it is.
@@ -202,6 +224,7 @@ struct StepView: View {
             }
             let said = step.items.filter { $0.k == "said" }.compactMap(\.text).joined(separator: "\n\n")
             if !said.isEmpty {
+                Button { link.save(agent: agent, step: step.id) } label: { Label("Save for my Mac", systemImage: "bookmark") }
                 Button {
                     UIPasteboard.general.string = said
                     UINotificationFeedbackGenerator().notificationOccurred(.success)

@@ -7,6 +7,7 @@ import UIKit
 struct SelectionActions {
     var ask: (String) -> Void
     var quote: (String) -> Void
+    var save: ((String) -> Void)? = nil
 }
 
 private struct SelectionActionsKey: EnvironmentKey { static let defaultValue: SelectionActions? = nil }
@@ -101,7 +102,14 @@ struct SelectableText: UIViewRepresentable {
                 tv.selectedRange = NSRange(location: range.location, length: 0)
                 actions.quote(picked)
             }
-            return UIMenu(children: [ask, quote] + suggestedActions)
+            var mine = [ask, quote]
+            if let save = actions.save {
+                mine.append(UIAction(title: "Save for my Mac", image: UIImage(systemName: "bookmark")) { _ in
+                    tv.selectedRange = NSRange(location: range.location, length: 0)
+                    save(picked)
+                })
+            }
+            return UIMenu(children: mine + suggestedActions)
         }
     }
 }

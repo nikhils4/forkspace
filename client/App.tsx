@@ -3,7 +3,7 @@ import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Attachment, TurnNode } from '../shared/types.ts';
+import type { Attachment, NoteNode, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
 import { ShotViewer } from './Shots.tsx';
 // The terminal (xterm) loads only when you open it.
@@ -298,6 +298,36 @@ function Shell() {
   }, [store.nodes, goTo]);
   // The step you're reading: finishing while you watch it isn't news.
   useEffect(() => void setLooking(openId), [openId]);
+  // Saved on your phone while away: say so when you're back at the Mac (once per note).
+  useEffect(() => {
+    if (!store.loaded) return;
+    const KEY = 'forkspace:phone-notes-told';
+    const remind = () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      let told: string[] = [];
+      try {
+        told = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+      } catch {}
+      const fresh = Object.values(snapshotNodes()).filter((n): n is NoteNode => n.kind === 'note' && !!n.phone && n.review === 'todo' && !told.includes(n.id));
+      if (!fresh.length) return;
+      try {
+        localStorage.setItem(KEY, JSON.stringify([...told, ...fresh.map((n) => n.id)].slice(-300)));
+      } catch {}
+      // Saved seconds ago while you're here: the phone's own toast already said so.
+      const away = fresh.filter((n) => Date.now() - n.createdAt > 15_000);
+      if (!away.length) return;
+      const first = away[0].text.split('\n').find((l) => l.trim())?.replace(/^\s*>\s*/, '').trim() ?? '';
+      const short = first.length > 46 ? `${first.slice(0, 45)}…` : first;
+      toast(away.length === 1 ? `You saved “${short}” on your phone. It's in Notes to review.` : `You saved ${away.length} things on your phone. They're in Notes to review.`, 'needs', {
+        label: 'Open',
+        run: () => setPage('notes'),
+      });
+    };
+    remind();
+    addEventListener('focus', remind);
+    document.addEventListener('visibilitychange', remind);
+    return () => (removeEventListener('focus', remind), document.removeEventListener('visibilitychange', remind));
+  }, [store.loaded, store.nodes]);
 
   /** Go to exactly this card (a branch's latest step), without following newer forks. */
   const goExact = useCallback((t: TurnNode) => {

@@ -19,7 +19,7 @@ const titleOf = (n: NoteNode) =>
   n.text
     .split('\n')
     .find((l) => l.trim())
-    ?.replace(/^\s*(#+\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, '')
+    ?.replace(/^\s*(>\s*)?(#+\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)?/, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[*_`]/g, '')
     .trim() || 'Untitled note';
@@ -106,7 +106,7 @@ export function NotesPage({ board, onBack }: { board?: Board; onBack?: () => voi
                   </button>
                 )}
                 <span className="faint">
-                  {boardName(n.boardId)} · saved {timeAgo(n.createdAt)}
+                  {boardName(n.boardId)} · saved {timeAgo(n.createdAt)}{n.phone ? ` on ${n.phone}` : ''}
                 </span>
                 <span className="spacer" />
                 <button className="btn sm" onClick={() => send({ type: 'upsertNote', note: { ...n, review: 'done' } })}>

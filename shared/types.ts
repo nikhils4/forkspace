@@ -608,6 +608,8 @@ export interface NoteNode {
   updatedAt?: number;
   /** A response you saved from an agent: where it came from. */
   from?: { nodeId: string; rootId: string; title: string };
+  /** Saved on your phone (its name): the Mac reminds you when you're back. */
+  phone?: string;
   /** Saved to look at later: still to review, or reviewed. */
   review?: 'todo' | 'done';
 }
@@ -732,6 +734,8 @@ export type ServerMsg =
   | { type: 'updateInfo'; info: UpdateInfo }
   /** Every recent run changed (one started or ended). */
   | { type: 'runs'; list: RunEntry[] }
+  /** The paired phone just did something here. */
+  | { type: 'phoneDid'; text: string; rootId?: string }
   | { type: 'termData'; id: string; data: string }
   | { type: 'termExit'; id: string; code: number }
   /** Terminals on a board changed (one opened or closed). */

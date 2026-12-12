@@ -250,6 +250,8 @@ enum Demo {
                 link.demoProjects(link.projects.map { $0.id == p.id ? p : $0 })
             }
             return done("Saved.")
+        case "save":
+            return done("Saved to Notes on your Mac.")
         default:
             return done("Done. (Demo)")
         }
