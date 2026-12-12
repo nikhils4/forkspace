@@ -196,6 +196,9 @@ function onMessage(msg: ServerMsg) {
     case 'mapProgress':
       mapListeners.forEach((f) => f(msg));
       break;
+    case 'phoneStatus':
+      dispatchEvent(new Event('forkspace:phone'));
+      break;
     case 'updateProgress':
       set({ update: { stage: msg.stage, done: msg.done, error: msg.error } });
       if (msg.done) toast(msg.stage);

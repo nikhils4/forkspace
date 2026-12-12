@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.123.0
+
+- **Forkspace for iPhone (coming to the App Store).** A native app to run your agents from your phone: see what each one is doing, reply, start new ones, stop them, and allow or deny what they ask. It's in the ios folder of the repo; build it with Xcode for now
+- **Settings → Phone.** Pair a phone by scanning a code. See which phones are paired and online, and remove one at once
+- **Sealed end to end.** Your Mac and phone share a key made when you pair, and every message is sealed with it. They meet at a small relay that only passes the sealed bytes along. It can't read or change them. Nothing on your Mac is opened to the internet, and code and diffs never leave it
+- **No mix-ups between phone and desktop.** Your Mac stays the only copy. Two answers to one approval: the first wins. A message sent from an old screen goes to the agent's latest step. A command resent after a dropped connection runs once
+- **Run your own relay.** The relay folder has it, with a Dockerfile and a Fly config. The ios/README.md has the full plan, including notifications and App Store steps
+
 ## 0.122.0
 
 - **Go mode stops asking during pull request work.** Reading review threads, replying to a review comment, resolving a thread, editing the PR description, adding reviewers or labels, reopening a PR and re-running CI all go ahead now. Merging, closing, deleting branches, running workflows and pushing to main still pause for your yes

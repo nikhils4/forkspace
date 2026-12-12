@@ -1,0 +1,190 @@
+import AVFoundation
+import SwiftUI
+
+struct PairView: View {
+    @Environment(Link.self) private var link
+    @Binding var offer: PairOffer?
+    @State private var scanning = false
+    @State private var pasting = false
+    @State private var pasted = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 28) {
+                Spacer()
+                VStack(spacing: 14) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 44, weight: .light))
+                        .foregroundStyle(.tint)
+                    Text("Forkspace").font(.largeTitle.bold())
+                    Text("Run the agents on your Mac from here. Reply, start new ones, and allow or deny what they ask.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 24)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    step(1, "On your Mac, open Forkspace.")
+                    step(2, "Go to Settings, then Phone, and tap Pair a phone.")
+                    step(3, "Scan the code it shows.")
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 20)
+                Spacer()
+                VStack(spacing: 12) {
+                    if busy {
+                        ProgressView("Pairing…").padding(.vertical, 12)
+                    } else {
+                        Button { scanning = true } label: {
+                            Label("Scan the code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity).padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        HStack(spacing: 20) {
+                            Button("Paste a link") { pasting = true }
+                            Button("Try a demo") { link.startDemo() }
+                        }
+                        .font(.subheadline)
+                    }
+                    if let error {
+                        Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 20)
+                Text("Messages between this phone and your Mac are sealed end to end. Code stays on your Mac.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, 8)
+            }
+            .sheet(isPresented: $scanning) {
+                ScannerSheet { url in
+                    scanning = false
+                    if let o = PairOffer(url) { offer = o } else { error = "That isn't a Forkspace pairing code." }
+                }
+            }
+            .alert("Paste the pairing link", isPresented: $pasting) {
+                TextField("forkspace://pair?…", text: $pasted)
+                Button("Pair") {
+                    if let u = URL(string: pasted.trimmingCharacters(in: .whitespacesAndNewlines)), let o = PairOffer(u) { offer = o } else { error = "That isn't a Forkspace pairing link." }
+                    pasted = ""
+                }
+                Button("Cancel", role: .cancel) { pasted = "" }
+            } message: {
+                Text("On your Mac, tap Copy link under the code.")
+            }
+            .onChange(of: offer?.secret) { _, _ in go() }
+            .onAppear { go() }
+        }
+    }
+
+    private func go() {
+        guard let o = offer, !busy else { return }
+        offer = nil
+        busy = true
+        error = nil
+        Task {
+            do {
+                try await link.pair(with: o, phoneName: UIDevice.current.name)
+                link.toast = "Paired with \(link.pairing?.macName ?? o.macName)"
+            } catch {
+                self.error = error.localizedDescription
+            }
+            busy = false
+        }
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(n)").font(.footnote.monospacedDigit().bold()).frame(width: 22, height: 22).background(Circle().fill(.tint.opacity(0.15)))
+            Text(text).font(.callout)
+        }
+    }
+}
+
+struct ScannerSheet: View {
+    let found: (URL) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var denied = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                if denied {
+                    ContentUnavailableView("No camera access", systemImage: "camera", description: Text("Allow the camera in Settings, or use Paste a link instead."))
+                } else {
+                    QRScanner(found: found).ignoresSafeArea()
+                    RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.9), lineWidth: 3).frame(width: 240, height: 240)
+                }
+            }
+            .navigationTitle("Scan the code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .task {
+                switch AVCaptureDevice.authorizationStatus(for: .video) {
+                case .notDetermined: denied = !(await AVCaptureDevice.requestAccess(for: .video))
+                case .authorized: denied = false
+                default: denied = true
+                }
+            }
+        }
+    }
+}
+
+struct QRScanner: UIViewControllerRepresentable {
+    let found: (URL) -> Void
+    func makeUIViewController(context: Context) -> ScannerController { ScannerController(found: found) }
+    func updateUIViewController(_ vc: ScannerController, context: Context) {}
+}
+
+final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    private let session = AVCaptureSession()
+    private let found: (URL) -> Void
+    private var done = false
+
+    init(found: @escaping (URL) -> Void) {
+        self.found = found
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        guard let cam = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: cam), session.canAddInput(input) else { return }
+        session.addInput(input)
+        let out = AVCaptureMetadataOutput()
+        guard session.canAddOutput(out) else { return }
+        session.addOutput(out)
+        out.setMetadataObjectsDelegate(self, queue: .main)
+        out.metadataObjectTypes = [.qr]
+        let layer = AVCaptureVideoPreviewLayer(session: session)
+        layer.videoGravity = .resizeAspectFill
+        layer.frame = view.bounds
+        view.layer.addSublayer(layer)
+        DispatchQueue.global(qos: .userInitiated).async { [session] in session.startRunning() }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        view.layer.sublayers?.first?.frame = view.bounds
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        DispatchQueue.global(qos: .userInitiated).async { [session] in session.stopRunning() }
+    }
+
+    nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
+        guard let s = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue, let url = URL(string: s) else { return }
+        MainActor.assumeIsolated {
+            guard !done else { return }
+            done = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            found(url)
+        }
+    }
+}

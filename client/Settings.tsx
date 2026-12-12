@@ -9,6 +9,7 @@ import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type 
 import { TONES, playTone, setSoundPrefs, useSoundPrefs, type SoundKind, type Tone } from './sound.ts';
 import { useStore } from './store.ts';
 import { ConnectionsSection } from './Connections.tsx';
+import { PhoneSection } from './Phone.tsx';
 import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
@@ -358,10 +359,11 @@ function AlwaysOn() {
   );
 }
 
-type Tab = 'general' | 'connections' | 'look' | 'updates' | 'help';
+type Tab = 'general' | 'connections' | 'phone' | 'look' | 'updates' | 'help';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'general', label: 'General' },
   { value: 'connections', label: 'Connections' },
+  { value: 'phone', label: 'Phone' },
   { value: 'look', label: 'Look and sound' },
   { value: 'updates', label: 'Updates' },
   { value: 'help', label: 'Help' },
@@ -397,6 +399,7 @@ export function Settings() {
       {/* The window keeps one size; only this part scrolls, and it starts at the top on every tab. */}
       <div className="settings-pane" key={tab}>
       {tab === 'connections' && <ConnectionsSection />}
+      {tab === 'phone' && <PhoneSection />}
 
       {tab === 'look' && (
         <>

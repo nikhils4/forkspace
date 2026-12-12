@@ -12,6 +12,7 @@ import { importSessions, listImportable } from './importer.ts';
 import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
+import { phoneAction, phoneHear, phoneStatus, setPhoneStatusHook, startPhoneLink } from './remote.ts';
 import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './macapp.ts';
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
@@ -351,8 +352,11 @@ setInterval(() => {
 function broadcast(msg: ServerMsg) {
   const data = JSON.stringify(msg);
   for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
+  phoneHear(msg, broadcast);
 }
 setEmitter(broadcast);
+setPhoneStatusHook(() => broadcast({ type: 'phoneStatus' }));
+startPhoneLink(broadcast);
 setAppEmit((board) => broadcast({ type: 'board', board }));
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
@@ -719,6 +723,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'serviceStatus':
       return serviceStatus();
+    case 'phone':
+      return msg.action ? phoneAction({ action: msg.action, relay: msg.relay, id: msg.id }) : phoneStatus();
     case 'macAppStatus':
       return macAppStatus();
     case 'macAppInstall':

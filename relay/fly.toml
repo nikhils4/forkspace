@@ -1,0 +1,18 @@
+# fly launch --copy-config --name <your-relay-name> ; fly deploy
+app = "forkspace-relay"
+primary_region = "yyz"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+[[http_service.checks]]
+  path = "/health"
+  interval = "30s"
+  timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

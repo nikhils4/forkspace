@@ -637,6 +637,8 @@ export type ClientMsg =
   | { type: 'applyUpdate'; reqId: string; setAside?: boolean }
   | { type: 'serviceStatus'; reqId: string }
   | { type: 'macAppStatus'; reqId: string }
+  /** The phone link: its state, or a change to it (on/off, relay address, pair a phone, remove one). */
+  | { type: 'phone'; reqId: string; action?: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove'; relay?: string; id?: string }
   | { type: 'macAppInstall'; reqId: string }
   | { type: 'macAppRelaunch'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }
@@ -722,7 +724,9 @@ export type ServerMsg =
   /** What the teacher is doing right now on a project, or null when it's resting. */
   | { type: 'teacher'; boardId: string; text: string | null }
   /** ~/.forkspace/custom.css was saved: load it again. */
-  | { type: 'customCss'; at: number };
+  | { type: 'customCss'; at: number }
+  /** The phone link changed (a phone paired or went online, the relay connected). Ask again with 'phone'. */
+  | { type: 'phoneStatus' };
 
 export interface ChangedFile {
   path: string;

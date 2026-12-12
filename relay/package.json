@@ -1,0 +1,8 @@
+{
+  "name": "forkspace-relay",
+  "private": true,
+  "type": "module",
+  "description": "Passes sealed messages between a Forkspace Mac and its paired phones. Sees only ciphertext.",
+  "scripts": { "start": "node relay.mjs" },
+  "dependencies": { "ws": "^8.22.2" }
+}
