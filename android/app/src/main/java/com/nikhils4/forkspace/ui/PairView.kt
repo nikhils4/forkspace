@@ -238,34 +238,48 @@ private fun QRScanner(found: (String) -> Unit, modifier: Modifier = Modifier) {
         val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
         val work = Executors.newSingleThreadExecutor()
         val main = ContextCompat.getMainExecutor(ctx)
-        var done = false
+        // Read from the camera thread too. `gone`: the sheet closed, so nothing may start or call back.
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val gone = java.util.concurrent.atomic.AtomicBoolean(false)
         var provider: ProcessCameraProvider? = null
+        var analysisRef: ImageAnalysis? = null
         val future = ProcessCameraProvider.getInstance(ctx)
         future.addListener({
+            if (gone.get()) return@addListener
             val p = runCatching { future.get() }.getOrNull() ?: return@addListener
             provider = p
             val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+            analysisRef = analysis
             analysis.setAnalyzer(work) { proxy ->
                 val img = proxy.image
-                if (img == null || done) { proxy.close(); return@setAnalyzer }
-                scanner.process(InputImage.fromMediaImage(img, proxy.imageInfo.rotationDegrees))
-                    .addOnSuccessListener(main) { codes ->
-                        val s = codes.firstNotNullOfOrNull { it.rawValue } ?: return@addOnSuccessListener
-                        if (done) return@addOnSuccessListener
-                        done = true
-                        Haptics.success(ctx)
-                        onFound(s)
-                    }
-                    .addOnCompleteListener { proxy.close() }
+                if (img == null || done.get() || gone.get()) { proxy.close(); return@setAnalyzer }
+                try {
+                    scanner.process(InputImage.fromMediaImage(img, proxy.imageInfo.rotationDegrees))
+                        .addOnSuccessListener(main) { codes ->
+                            val s = codes.firstNotNullOfOrNull { it.rawValue } ?: return@addOnSuccessListener
+                            if (gone.get() || !done.compareAndSet(false, true)) return@addOnSuccessListener
+                            Haptics.success(ctx)
+                            onFound(s)
+                        }
+                        .addOnCompleteListener(main) { proxy.close() }
+                } catch (_: Exception) {
+                    proxy.close() // the scanner closed under us: drop the frame
+                }
             }
             runCatching {
                 p.unbindAll()
                 p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             }
+            // Debug: -fakescan <link> acts as if the camera read that code 3 s after it starts.
+            if (com.nikhils4.forkspace.BuildConfig.DEBUG) DebugArgs.arg("-fakescan")?.let { fake ->
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!gone.get() && done.compareAndSet(false, true)) { Haptics.success(ctx); onFound(fake) } }, 3000)
+            }
         }, main)
         onDispose {
-            provider?.unbindAll()
+            gone.set(true)
+            analysisRef?.clearAnalyzer()
+            runCatching { provider?.unbindAll() }
             scanner.close()
             work.shutdown()
         }

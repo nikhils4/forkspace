@@ -128,14 +128,15 @@ struct PairView: View {
 struct ScannerSheet: View {
     let found: (URL) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var denied = false
+    /// nil until the camera question is answered: the camera starts only once it's allowed.
+    @State private var denied: Bool?
 
     var body: some View {
         NavigationStack {
             ZStack {
-                if denied {
+                if denied == true {
                     ContentUnavailableView("No camera access", systemImage: "camera", description: Text("Allow the camera in Settings, or use Paste a link instead."))
-                } else {
+                } else if denied == false {
                     QRScanner(found: found).ignoresSafeArea()
                     RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.9), lineWidth: 3).frame(width: 240, height: 240)
                 }
@@ -200,11 +201,12 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
 
     nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
         guard let s = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue, let url = URL(string: s) else { return }
-        MainActor.assumeIsolated {
-            guard !done else { return }
-            done = true
+        // Hop to the main actor instead of asserting we're on it: a code read must never crash the app.
+        Task { @MainActor [weak self] in
+            guard let self, !self.done else { return }
+            self.done = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            found(url)
+            self.found(url)
         }
     }
 }
