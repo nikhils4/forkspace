@@ -81,7 +81,7 @@ export function TeamCard({ branch }: { branch: Branch }) {
         )}
         {t.stage === 'brief' && (
           <button className="tm-go" onClick={() => act('approve')}>
-            Approve and build
+            {t.brief?.questions.length ? 'Approve its picks and build' : 'Approve and build'}
           </button>
         )}
         {(t.stage === 'stuck' || t.stage === 'paused' || t.stage === 'stopped') && (
@@ -137,6 +137,17 @@ export function TeamCard({ branch }: { branch: Branch }) {
           </button>
           {showBrief && (
             <div className="tm-bf-body">
+              {t.brief.questions.length > 0 && (
+                <div className="tm-ask">
+                  <h4>{t.stage === 'brief' ? 'Questions for you, before it builds' : 'It asked'}</h4>
+                  <ul className="tm-plain">
+                    {t.brief.questions.map((q, i) => (
+                      <li key={i}>{q}</li>
+                    ))}
+                  </ul>
+                  {t.stage === 'brief' && <small>Reply to answer any of them. Approving as it is goes with what it recommends.</small>}
+                </div>
+              )}
               <p className="tm-goal">{t.brief.goal}</p>
               {t.brief.approach.length > 0 && (
                 <ul className="tm-plain">
@@ -174,6 +185,26 @@ export function TeamCard({ branch }: { branch: Branch }) {
                   );
                 })}
               </ul>
+              {!!t.brief.assumptions?.length && (
+                <>
+                  <h4>It assumes</h4>
+                  <ul className="tm-plain">
+                    {t.brief.assumptions.map((a, i) => (
+                      <li key={i}>{a}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {!!t.brief.risks?.length && (
+                <>
+                  <h4>Could break</h4>
+                  <ul className="tm-plain">
+                    {t.brief.risks.map((a, i) => (
+                      <li key={i}>{a}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {t.brief.outOfScope.length > 0 && (
                 <>
                   <h4>Leaves alone</h4>
@@ -192,16 +223,6 @@ export function TeamCard({ branch }: { branch: Branch }) {
                       <li key={i}>
                         <code>{s.file}</code> says {stop(s.says) || 'something else'}. The code: {stop(s.actual) || 'differs'}.
                       </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {t.brief.questions.length > 0 && (
-                <>
-                  <h4>Questions for you</h4>
-                  <ul className="tm-plain">
-                    {t.brief.questions.map((q, i) => (
-                      <li key={i}>{q}</li>
                     ))}
                   </ul>
                 </>

@@ -36,12 +36,15 @@ const BRIEF_NOTE = `
 # Team mode: understand first
 This project works as a team. In this step your only job is to understand the task and write a brief. Do not change any files.
 - Read the code that matters. Read the plans, specs, notes and CLAUDE.md lines that touch this task too, but the code is the truth: when one of them disagrees with the code, list it under stale instead of following it.
+- Read what calls the code you'll change and how this codebase already solves the same kind of problem, so the plan reuses what's there and breaks nothing that works today.
 - Stay on what was asked. Note other problems you see, but don't plan to fix them.
-- Then write the brief for the person, short and in plain words: what you'll build, how, the numbered checks that prove it's done, what you won't touch, and any question you need answered first.
-- Each check must be something that can be shown true: a test that passes, a command and its output, a page that behaves a certain way. Not "code is clean".
+- Before you write, hunt for what would make this go wrong later: wording that can mean two things, a choice that's expensive to undo (a data shape, a public API, a migration, deleting something), a clash with what the code does today, a fact you can't find (which environment, what the real data looks like). Settle what you can by reading. What only the person can settle goes in questions, each written as one decision with your recommended answer and why ("Should a deleted user's orders stay visible? I'd keep them, because reports read them."). What you decided yourself that they might see differently goes in assumptions. Never bury a guess in the approach.
+- Then write the brief for the person, short and in plain words: the questions first if you have any, then what you'll build, how, the numbered checks that prove it's done, what could break, and what you won't touch.
+- Each check must be something that can be shown true: a test that passes, a command and its output, a page that behaves a certain way. Not "code is clean". Cover more than the happy path: include a check for the input or failure most likely to break this, and, when you change code that others call, a check that what worked before still works.
+- risks: what could break that works today, and how you'll know it didn't. Leave it empty for a change that can't reach anything else.
 - End your message with the same brief as JSON in a fenced block tagged forkspace-brief, exactly this shape:
 \`\`\`forkspace-brief
-{"goal":"…","approach":["…"],"checks":[{"id":"C1","text":"…","how":"how to show it"}],"outOfScope":["…"],"stale":[{"file":"path","says":"…","actual":"…"}],"questions":["…"],"parts":[]}
+{"goal":"…","approach":["…"],"checks":[{"id":"C1","text":"…","how":"how to show it"}],"outOfScope":["…"],"stale":[{"file":"path","says":"…","actual":"…"}],"questions":["…"],"assumptions":["…"],"risks":["…"],"parts":[]}
 \`\`\`
 - parts is almost always empty. Fill it only when the work splits into 2 or 3 parts that change different files and don't need each other's changes to work, so each can be built in its own copy at the same time: {"id":"P1","title":"…","checks":["C1"],"files":["path"]}. Every check belongs to one part. When in doubt, leave it empty: one builder is better for anything connected.
 Forkspace hides that block and shows it to the person as a card to approve. If they reply with changes, write the whole brief again.`;
@@ -52,6 +55,8 @@ function briefText(b: TeamBrief) {
     b.approach.length ? `Approach:\n${b.approach.map((a) => `- ${a}`).join('\n')}` : '',
     `Checks that prove it's done:\n${b.checks.map((c) => `${c.id}. ${c.text}${c.how ? ` (show it: ${c.how})` : ''}`).join('\n')}`,
     b.outOfScope.length ? `Out of scope, leave alone:\n${b.outOfScope.map((a) => `- ${a}`).join('\n')}` : '',
+    b.assumptions?.length ? `Assumed, and accepted by the person with the brief:\n${b.assumptions.map((a) => `- ${a}`).join('\n')}` : '',
+    b.risks?.length ? `What must not break:\n${b.risks.map((a) => `- ${a}`).join('\n')}` : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -67,7 +72,9 @@ The person approved this brief. Build exactly it.
 
 ${briefText(t.brief!)}
 
-- Stay inside the brief. Leave everything else alone, even things that look wrong (mention them at the end instead).
+${t.brief!.questions.length ? `- The brief asked the person these questions and they approved without answering, so go with the answer you recommended for each, and say at the end which ones you went with:\n${t.brief!.questions.map((q) => `  - ${q}`).join('\n')}\n` : ''}- Stay inside the brief. Leave everything else alone, even things that look wrong (mention them at the end instead).
+- Build it the way the code around it is built: same naming, same structure, same way of handling errors, and the helpers that already exist. The smallest change that fully does the job. No debug output, commented-out code or unused code left behind.
+- New behaviour gets a test in the project's own style when the project has tests. A test only counts if it would fail without your change.
 - If part of the brief turns out to be wrong once you're in the code, say so plainly rather than quietly doing something else.
 - When you finish, Forkspace runs ${cmds.length ? `these checks in your folder itself: ${cmds.map((c) => `\`${c}\``).join(', ')}. Make sure they can run (install dependencies if they're missing)` : 'the project checks it can find'}. Then a fresh adversary reads your diff against the brief. Real problems come back to you as the next step.
 - Before you finish, show each check in the brief is true: run it, open it, test it. Then say, check by check, what you ran or saw. The adversary will try each one again itself.`;
@@ -148,7 +155,8 @@ export function parseBrief(text: string): TeamBrief | null {
     .map((s: any) => ({ file: str(s?.file, 300), says: str(s?.says, 600), actual: str(s?.actual, 600) }))
     .filter((s: any) => s.file && (s.says || s.actual))
     .slice(0, 12);
-  return { goal, approach: strs(raw.approach), checks, outOfScope: strs(raw.outOfScope), stale, questions: strs(raw.questions, 8), ...partsOf(raw.parts, checks) };
+  const [assumptions, risks] = [strs(raw.assumptions, 8), strs(raw.risks, 6)];
+  return { goal, approach: strs(raw.approach), checks, outOfScope: strs(raw.outOfScope), stale, questions: strs(raw.questions, 8), ...(assumptions.length ? { assumptions } : {}), ...(risks.length ? { risks } : {}), ...partsOf(raw.parts, checks) };
 }
 
 /** Parts are only kept when they really are separate: 2 or 3, no file shared, every check owned once. */
@@ -181,6 +189,8 @@ function partBrief(b: TeamBrief, part: TeamPart): TeamBrief {
     outOfScope: [...b.outOfScope, ...others.map((p) => `${p.title} (another part, built at the same time in another copy: ${p.files.join(', ')})`)],
     stale: [],
     questions: [],
+    ...(b.assumptions?.length ? { assumptions: b.assumptions } : {}),
+    ...(b.risks?.length ? { risks: b.risks } : {}),
   };
 }
 
@@ -490,8 +500,12 @@ const ADVERSARY_RULES = `
 Another agent changed this codebase to meet a brief, and believes it works. Prove it wrong. You did not write this code and you owe it nothing.
 - Judge the change against the brief. Try every check in the brief yourself and report each as pass, fail or unsure with what you ran or read. Don't take the builder's word. Is anything in the brief missing? Did it change things the brief didn't ask for?
 - Read the changed code and what calls it. Look for logic errors, unhandled inputs (empty, huge, unicode, concurrent), broken error paths, security holes, and places it contradicts how the rest of the codebase works.
+- What worked before: find the callers and the tests of everything that changed, and check each still gets what it expects. If the brief lists what must not break, try each one.
+- The tests: would each new test fail without the change? A test that can't fail, or that only checks the code runs, proves nothing: report it.
+- Guesses: did the builder decide something the brief doesn't say (a default, a limit, what happens on failure)? Name it, and say what breaks if the guess is wrong.
+- Is it clean: the same logic written twice when the codebase already has it (name the existing one), debug output or dead code left in, a layer or option nobody asked for, a pattern unlike the code next to it. Report these only when you can point at the line and say what the simpler version is.
 - Check claims for real: run the tests, run the code with a nasty input. Never edit, write, move or delete files, never commit.
-- Report at most 7 findings, most serious first, each with file:line and how to trigger it. Mark inScope false for anything not about this change or the brief. Skip style and naming.
+- Report at most 7 findings, most serious first, each with file:line and how to trigger it. Mark inScope false for anything not about this change or the brief. Skip taste: naming and formatting preferences.
 - "possible" means you couldn't show it. Don't pad: if nothing real is wrong, the verdict is ship with no findings.
 - verdict: ship (nothing real left), fix (real problems the builder can fix), rethink (the approach itself is wrong).`;
 

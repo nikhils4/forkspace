@@ -15,6 +15,7 @@ import { ROOT } from './updater.ts';
 import { CUSTOM_CSS } from './look.ts';
 import fs from 'node:fs';
 import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } from './team.ts';
+import { stepStat, threadStat } from './changes.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -29,6 +30,10 @@ export const AGENTS = {
 
 How to work:
 - Read the changed code and what calls it. Look for: logic errors, unhandled inputs (empty, null, huge, unicode, concurrent), off-by-one, broken error paths, security problems (injection, secrets, auth gaps), performance traps, and places the change contradicts how the rest of the codebase does things.
+- What worked before: find the callers and tests of everything that changed and check each still gets what it expects.
+- The tests: would each new test fail without the change? One that can't fail proves nothing.
+- Guesses: did the agent decide something the person never said (a default, a limit, what happens on failure)? Name it and what breaks if it's wrong.
+- Is it clean: logic written twice when the codebase already has it (name the existing one), debug output or dead code left in, a layer nobody asked for, a pattern unlike the code next to it. Only with the line and the simpler version. Skip naming and formatting taste.
 - Check every claim you were given. If it says tests pass, run them. If it says a case is handled, find the code that handles it.
 - Try to break it for real where you can: run the tests, run the code with a nasty input. Never edit, write or delete files, and never commit.
 
@@ -72,6 +77,43 @@ export function projectsNote(board: Board) {
 This project is ${board.name} (${where(board.cwd)}). The person also works on these, on this machine:
 ${others.map((b) => `- ${b.name}: ${where(b.repoRoot ?? b.cwd)}`).join('\n')}
 When a task touches one of them (a shared API, a library, a client of this code), read its code there instead of guessing or saying you can't see it. Change files only in this project unless the person asks.`;
+}
+
+/**
+ * How work is done here, told to every agent: understand first, raise questions before building
+ * instead of guessing, build it clean, and get bigger or riskier changes attacked before
+ * reporting. A brief step is told how to raise questions in its own note. Go mode never stops,
+ * so there the guesses are said out loud first instead.
+ */
+export function workNote(node: TurnNode, board: Board) {
+  const go = isGo(board.permissionMode);
+  const ask =
+    node.teamRole === 'brief'
+      ? ''
+      : go
+        ? `
+- Go mode doesn't stop to ask. So where you would have asked (the request can mean two things, a choice that's expensive to undo, a clash with what the code does today, a fact you can't find), pick the reading that is safest to undo, and start your first message with "Assumed:" lines, one per guess, before you change anything. The person can redirect you while you work. Repeat them in your final report.`
+        : `
+- Then look for forks in the road, and ask before you build, not after. Stop and ask when: the request can reasonably mean two different things; a choice would be expensive to undo (a data shape, a public API, a migration, deleting something); the request clashes with what the code does today; or you need a fact you can't find (which environment, which account, what the real data looks like). Ask everything in one go with AskUserQuestion: two to four concrete options each, your recommendation first and why. If you don't have that tool, ask in your message and stop before changing any file.
+- Don't ask what reading the code answers, and don't ask about small details you can decide: decide, and list those as "Assumed:" lines at the top of your report. A quick, clear task needs no questions at all.`;
+  const review = node.teamRole
+    ? ''
+    : `
+- A change that touches more than a few files, or anything risky (sign-in, money, stored data, things running at once), gets attacked before you report it: give the adversary sub-agent what changed and what you claim works, then fix what is real. Small, plain changes don't need it.`;
+  return `
+
+# How good work is done here
+The person wants work a senior engineer would sign off on: correct, clean, and no surprises. They would much rather answer a question now than find a wrong guess later.
+
+Before you change anything
+- Read first: the code you'll touch, what calls it, and how this codebase already solves the same kind of problem. Reuse what's there before writing something new.${ask}
+- If you see something wrong or risky that you weren't asked about (a bug nearby, a test that already fails, a security hole), say so. Don't quietly fix it and don't quietly leave it.
+
+While you build
+- Make the smallest change that fully solves the problem, written the way the code around it is written: same naming, structure and error handling.
+- Think through what the change opens up: empty or missing input, the wrong type, something huge, the thing you call failing, two happening at once. Handle the ones that can really happen here.
+- Fixing a bug starts with making it happen. Where the project has tests, add one that fails without your fix. New behaviour gets a test in the project's own style.
+- Leave nothing behind: no debug output, commented-out code, unused code, or TODOs for things you were asked to do.${review}`;
 }
 
 type Emit = (msg: import('../shared/types.ts').ServerMsg) => void;
@@ -232,7 +274,13 @@ export async function saveCheckpoint(board: Board, branch: Branch, node: TurnNod
     node.commit = await g.snapshot(dir);
     node.snap = true;
     node.baseRepaired = true;
-    node.diffStat = await g.diffStat(dir, node.baseCommit, node.commit);
+    // Counted the way the Changes window shows them: this step's own work, then the thread's.
+    node.diffStat = (await stepStat(world, node).catch(() => null)) ?? (await g.diffStat(dir, node.baseCommit, node.commit));
+    const total = await threadStat(world, node).catch(() => null);
+    if (total && branch.headNodeId === node.id) {
+      branch.changes = total;
+      emit({ type: 'branch', branch });
+    }
   } catch (err: any) {
     node.error = (node.error ? node.error + '\n' : '') + `Checkpoint failed: ${err?.message ?? err}`;
   }
@@ -362,7 +410,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + workNote(node, board) + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       mcpServers: { forkspace: threadTools(node) },
       allowedTools: THREAD_TOOLS,
@@ -673,6 +721,17 @@ export function stop(nodeId: string) {
 }
 
 export const isRunning = (nodeId: string) => running.has(nodeId);
+
+/** Everything changes.ts needs to tell a thread's own work from everyone else's. */
+export const world = {
+  get nodes() {
+    return state.nodes;
+  },
+  get branches() {
+    return state.branches;
+  },
+  running: isRunning,
+};
 
 /** Remove worktrees for branches that no longer have any turns. */
 let pruning: Promise<void> = Promise.resolve();

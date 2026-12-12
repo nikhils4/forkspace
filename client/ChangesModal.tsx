@@ -1,6 +1,7 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { DiffFile } from './DiffReview.tsx';
+import { ChangesExplained, useExplain } from './Explain.tsx';
 import { parseDiff } from './diff.ts';
 import { Icon } from './icons.tsx';
 import { PaneAsk } from './SideAsk.tsx';
@@ -25,6 +26,9 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
   const [at, setAt] = useState<string | null>(file ?? null);
   const scroll = useRef<HTMLDivElement>(null);
   const working = isLive(node);
+  // "Explain": the whole change in plain words, written when asked. `told` is the diff it was written for.
+  const ex = useExplain(node.id, 'changes');
+  const told = useRef<string | null>(null);
   const toolsDone = node.events.filter((e) => e.t === 'tool' && e.result != null).length;
 
   // Only the latest answer counts, and drawing a big
@@ -102,6 +106,19 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
             </span>
           )}
           <span className="spacer" />
+          <button
+            className={`chm-explain ${ex.open ? 'on' : ''}`}
+            disabled={!files.length}
+            onClick={() => {
+              if (ex.open) return ex.clear();
+              told.current = diff;
+              ex.run();
+              scroll.current?.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            title="Explain these changes in plain words: what they do, why, and what to check"
+          >
+            <Icon name="spark" size={12} /> Explain
+          </button>
           <span className="chm-hint">Select code to ask about it</span>
           <button className="icon-btn sm" onClick={onClose} aria-label="Close" title="Close (Esc)">
             <Icon name="x" size={14} />
@@ -115,6 +132,7 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
           )}
           <div className="chm-scroll" ref={scroll}>
             {branch?.pr && <PrSection branch={branch} last={last} />}
+            {ex.open && <ChangesExplained ex={{ ...ex, run: (fresh?: boolean) => ((told.current = diff), ex.run(fresh)) }} stale={told.current !== diff} onFile={go} />}
             <div data-step={node.id} className="chm-diffs">
               {!node.baseCommit ? (
                 <p className="cp-quiet">{node.imported ? 'Made in Claude Code before it came here, so changes weren’t recorded.' : 'Changes show for projects in git.'}</p>
@@ -134,7 +152,7 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
               ) : (
                 <div className="cp-files">
                   {files.map((f, i) => (
-                    <DiffFile key={f.path} node={node} f={f} open={opens[i].open} note={opens[i].gen ? 'generated' : undefined} />
+                    <DiffFile key={f.path} node={node} f={f} open={opens[i].open} note={opens[i].gen ? 'generated' : undefined} explain={!opens[i].gen} />
                   ))}
                 </div>
               )}

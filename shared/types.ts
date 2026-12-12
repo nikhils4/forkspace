@@ -112,6 +112,8 @@ export interface Branch {
   gitBranch?: string;
   /** Last turn started on this branch. A reply to it keeps the branch; a reply to anything else forks. */
   headNodeId?: string;
+  /** What this thread itself has changed so far (the same count the Changes window shows). */
+  changes?: { files: number; insertions: number; deletions: number };
   /** Brought in from an existing Claude Code session; runs in the board's own folder. */
   imported?: boolean;
   /** The thread's living note: what it's for, what changed, how it works. */
@@ -133,6 +135,12 @@ export interface Branch {
 export type TeamStage = 'understanding' | 'brief' | 'building' | 'proving' | 'challenging' | 'fixing' | 'done' | 'stuck' | 'paused' | 'stopped';
 
 /** What the agent will build, and the checks that say it's done. You approve this once. */
+/** A plain-words explanation, written when you click Explain. */
+export type Explained =
+  | { scope: 'changes'; summary: string; parts: { title: string; what: string; files: string[] }[]; look: { file: string; note: string }[] }
+  | { scope: 'file'; summary: string; points: string[]; look: string[] }
+  | { scope: 'thread'; asked: string; done: string[]; now: string; needs: string };
+
 export interface TeamBrief {
   goal: string;
   approach: string[];
@@ -141,7 +149,12 @@ export interface TeamBrief {
   outOfScope: string[];
   /** Plans, notes or CLAUDE.md lines that disagree with the code (the code wins). */
   stale: { file: string; says: string; actual: string }[];
+  /** Each one a decision only you can make, with the agent's recommended answer. */
   questions: string[];
+  /** What it decided by itself that you might see differently. Approving the brief accepts these. */
+  assumptions?: string[];
+  /** What could break that works today, and how it will know. */
+  risks?: string[];
   /** Parts that touch different files and don't depend on each other: each is built in its own copy at once. */
   parts?: TeamPart[];
 }
@@ -660,6 +673,7 @@ export type ClientMsg =
   | { type: 'deleteNodes'; ids: string[] }
   | { type: 'openEditor'; reqId: string; nodeId: string }
   | { type: 'diff'; reqId: string; nodeId: string; /** Everything since the task started, not just this step. */ whole?: boolean }
+  | { type: 'explain'; reqId: string; nodeId: string; /** The thread's changes, one changed file, or where the agent stands. */ scope: 'changes' | 'file' | 'thread'; file?: string; /** Write it again even if nothing changed. */ fresh?: boolean }
   | { type: 'listDir'; reqId: string; path: string }
   | { type: 'listModels'; reqId: string }
   | { type: 'ping'; reqId: string }

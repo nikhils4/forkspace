@@ -13,6 +13,7 @@ import { useReady } from './review.ts';
 import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { beatsOf, planOf, type Tool } from './StepStory.tsx';
+import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { send, toast, useStore } from './store.ts';
@@ -755,7 +756,9 @@ export function AgentPane({
   const pathIds = new Set(full.map((t) => t.id));
   const cwd = branches[tip.branchId]?.cwd;
   const gitBranch = branches[tip.branchId]?.gitBranch;
-  const diff = diffAll.get(root.id);
+  // This line's own changes, counted by the server from the same diff the Changes window shows.
+  const own = branches[tip.branchId]?.changes;
+  const diff = own ? (own.files ? { ins: own.insertions, del: own.deletions } : undefined) : diffAll.get(root.id);
   const folder = board ? (home ? board.cwd.replace(home, '~') : board.cwd) : '';
   const live = path.find(isLive);
   keys.current = { live, pending: path.find((t) => t.pending) };
@@ -875,6 +878,7 @@ export function AgentPane({
               {savedHere.some((n) => n.review === 'todo') && <span className="px-saved-dot" />}
             </button>
           )}
+          <ThreadExplainButton nodeId={tip.id} version={`${tip.id}:${tip.status}:${tip.events.length}`} />
           {!live && tip.sessionId && (
             <button className="px-review" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Have a second agent try to break this work and report what it finds. Fills in the message; you send it.">
               <Icon name="swords" size={12} /> Adversarial review

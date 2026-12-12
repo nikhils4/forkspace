@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { CardComment, TurnNode } from '../shared/types.ts';
 import { CommentBox, CommentItem, save, uid } from './Comments.tsx';
+import { FileExplained, useExplain } from './Explain.tsx';
 import { Icon } from './icons.tsx';
 
 // A changed file's diff you can comment on, like a code review: hover a line for +, or comment on
@@ -27,7 +28,8 @@ function numbered(lines: string[]) {
 /** Lines shown before "Show more": a 20,000-line lockfile must never freeze the page. */
 const CHUNK = 400;
 
-export function DiffFile({ node, f, open, note }: { node: TurnNode; f: File; open: boolean; note?: string }) {
+export function DiffFile({ node, f, open, note, explain }: { node: TurnNode; f: File; open: boolean; note?: string; /** Offer Explain on this file (the thread's whole change to it). */ explain?: boolean }) {
+  const ex = useExplain(node.id, 'file', f.path);
   const [at, setAt] = useState<number | 'file' | null>(null);
   // Closed files render no lines at all; open ones render CHUNK lines at a time.
   const [isOpen, setOpen] = useState(open);
@@ -65,6 +67,19 @@ export function DiffFile({ node, f, open, note }: { node: TurnNode; f: File; ope
         )}
         <span className="add-text">+{f.add}</span>
         <span className="del-text">−{f.del}</span>
+        {explain && (
+          <button
+            className={`cp-fexplain ${ex.open ? 'on' : ''}`}
+            title="Explain what changed in this file, in plain words"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              ex.open ? ex.clear() : ex.run();
+            }}
+          >
+            Explain
+          </button>
+        )}
         <button
           className="cp-fcomment"
           title="Comment on this file"
@@ -79,6 +94,7 @@ export function DiffFile({ node, f, open, note }: { node: TurnNode; f: File; ope
           <Icon name="comment" size={12} />
         </button>
       </summary>
+      {ex.open && <FileExplained ex={ex} />}
       {(fileLevel.length > 0 || at === 'file') && (
         <div className="dr-thread file">
           {fileLevel.map((c) => (

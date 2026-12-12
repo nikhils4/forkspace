@@ -19,7 +19,9 @@ import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
 import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
-import { saveCheckpoint } from './runner.ts';
+import { saveCheckpoint, world } from './runner.ts';
+import { stepDiff, threadFiles, threadView } from './changes.ts';
+import { explain } from './explain.ts';
 import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
@@ -673,40 +675,22 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const branch = turn && getBranch(turn.branchId);
       if (!turn?.baseCommit || !board?.repoRoot || !branch) return '';
       const dir = branch.worktree ?? branch.cwd;
-      if (msg.whole) {
-        // This thread only: its own steps, up to this one, and only the files those steps touched.
-        // Not the thread it was forked from, not commits pulled meanwhile, not other threads' edits.
-        const steps: TurnNode[] = [];
-        for (let p: TurnNode | undefined = turn; p && p.branchId === turn.branchId; p = p.parentId ? getTurn(p.parentId) : undefined) if (p.baseCommit) steps.unshift(p);
-        // The latest step: the folder as it is now (it can hold more than the step saved, like joined parts).
-        const latest = isRunning(turn.id) || branch.headNodeId === turn.id || !turn.commit;
-        const end = latest ? await g.snapshot(dir) : turn.commit!;
-        // Team parts built at once and joined into this thread count as its work too.
-        const parts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !!n.baseCommit && state.branches.find((b) => b.id === n.branchId)?.team?.partOf?.branchId === branch.id);
-        const files = new Set<string>();
-        for (const s of [...steps, ...parts]) {
-          const running = isRunning(s.id) || (s === turn && !s.commit);
-          if (running) {
-            // Still working: from where this step's own work starts, if the folder moved meanwhile.
-            const head = await g.git(dir, 'rev-parse', 'HEAD').catch(() => '');
-            const from = await g.stepBase(dir, s.baseCommit!, await g.startHeadOf(dir, s.baseCommit!, s.snap ?? !branch.worktree), head);
-            for (const f of await g.changedFiles(dir, from, end)) files.add(f);
-            continue;
-          }
-          const to = s.commit ?? state.nodes.find((n): n is TurnNode => n.kind === 'turn' && n.parentId === s.id && n.branchId === s.branchId && !!n.baseCommit)?.baseCommit;
-          const where = state.branches.find((b) => b.id === s.branchId);
-          if (to) for (const f of await g.changedFiles(where?.worktree ?? where?.cwd ?? dir, s.baseCommit!, to)) files.add(f);
-        }
-        return g.diffOf(dir, steps[0].baseCommit!, end, [...files]);
+      // Only what this thread did itself: not another agent in the same folder, not commits that
+      // came in from main, not the thread it was forked from (see changes.ts).
+      if (!msg.whole) return stepDiff(world, turn);
+      const view = await threadView(world, turn);
+      // The count on the agent's header is this same diff's, so the two always agree.
+      const c = branch.changes;
+      if (view.stat && branch.headNodeId === turn.id && (c?.files !== view.stat.files || c?.insertions !== view.stat.insertions || c?.deletions !== view.stat.deletions)) {
+        branch.changes = view.stat;
+        save();
+        broadcast({ type: 'branch', branch });
       }
-      if (turn.commit) return g.diff(dir, turn.baseCommit, turn.commit);
-      // Not saved yet (still working, or stopped before it could be): the step after it on this
-      // branch marks where it ended; if there is none, show the folder as it is right now.
-      const next = state.nodes.find((n): n is TurnNode => n.kind === 'turn' && n.parentId === turn.id && n.branchId === turn.branchId && !!n.baseCommit);
-      if (next?.baseCommit) return g.diff(dir, turn.baseCommit, next.baseCommit);
-      // Still working: if the folder moved to other code meanwhile, show only this step's work.
-      const head = await g.git(dir, 'rev-parse', 'HEAD').catch(() => '');
-      return g.liveDiff(dir, await g.stepBase(dir, turn.baseCommit, await g.startHeadOf(dir, turn.baseCommit, turn.snap ?? !branch.worktree), head));
+      return view.diff;
+    }
+    case 'explain': {
+      if (!['changes', 'file', 'thread'].includes(msg.scope)) throw new Error('Unknown kind of explanation');
+      return explain(String(msg.nodeId), msg.scope, typeof msg.file === 'string' ? msg.file : undefined, msg.fresh === true);
     }
     case 'listSessions': {
       const board = getBoard(msg.boardId);
@@ -999,7 +983,19 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!base) throw new Error('This task has no recorded starting point, so there is nothing to keep.');
       const dir = branch.worktree ?? board.repoRoot;
       const snap = await g.snapshot(dir);
-      const files = (await g.git(dir, 'diff', '--name-only', '--no-renames', base, snap)).split('\n').filter(Boolean);
+      let files = (await g.git(dir, 'diff', '--name-only', '--no-renames', base, snap)).split('\n').filter(Boolean);
+      // A folder shared with other agents: keep only the files this task changed itself, never
+      // what someone else changed there meanwhile.
+      if (!branch.worktree) {
+        const own = new Set<string>();
+        let seen = '';
+        for (let p: TurnNode | undefined = tip; p; p = p.parentId ? getTurn(p.parentId) : undefined) {
+          if (p.branchId === seen) continue;
+          seen = p.branchId;
+          for (const f of await threadFiles(world, p)) own.add(f);
+        }
+        files = files.filter((f) => own.has(f));
+      }
       if (!files.length) throw new Error('There are no changes to keep.');
       if (branch.worktree) {
         const patch = await g.git(dir, 'diff', '--binary', '--no-renames', base, snap);

@@ -281,3 +281,9 @@
 .tm-new.on { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
 :root[data-theme='terminal'] .tm-new { border-radius: 0; }
 .px-head .px-team { height: 22px; }
+
+/* Questions come first in a brief: they are what the person is here to settle. */
+.tm-ask { margin: 2px 0 10px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border-2)); border-radius: 8px; background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.tm-ask h4 { margin: 0 0 5px; color: var(--warn); }
+.tm-ask .tm-plain { color: var(--text); }
+.tm-ask small { display: block; margin-top: 6px; color: var(--text-3); }

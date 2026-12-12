@@ -195,3 +195,51 @@ export async function snapshot(root: string): Promise<string> {
     fs.rmSync(tmpIndex, { force: true });
   }
 }
+
+/** The tree a commit (or tree) holds. */
+export const treeOf = (dir: string, ref: string) => git(dir, 'rev-parse', `${ref}^{tree}`);
+
+/** A loose commit holding a tree, on no branch: lets trees be merged by gits that only merge commits. */
+async function asCommit(dir: string, ref: string): Promise<string> {
+  if ((await git(dir, 'cat-file', '-t', ref)) === 'commit') return ref;
+  const { stdout } = await run('git', ['commit-tree', ref, '-m', 'forkspace: compare'], { cwd: dir, env: { ...GIT_ENV, ...FALLBACK_IDENTITY } });
+  return stdout.trim();
+}
+
+/**
+ * `ours` with the changes from `base` to `theirs` laid on top, as a tree. Nothing in the folder,
+ * index or branches is touched. Where both changed the same lines, `theirs` wins. Null when this
+ * git can't do it (older than 2.40).
+ */
+export async function mergeTrees(dir: string, base: string, ours: string, theirs: string): Promise<string | null> {
+  const [b, o, t] = await Promise.all([asCommit(dir, base), asCommit(dir, ours), asCommit(dir, theirs)]);
+  const first = (s: unknown) => String(s ?? '').split('\n')[0].trim();
+  try {
+    const { stdout } = await run('git', ['merge-tree', '--write-tree', '-X', 'theirs', `--merge-base=${b}`, o, t], { cwd: dir, env: GIT_ENV, maxBuffer: 64 * 1024 * 1024 });
+    return first(stdout);
+  } catch (e: any) {
+    // Exit 1 is a clash it couldn't settle by itself (one side deleted a file): the tree is still written.
+    const tree = first(e?.stdout);
+    return e?.code === 1 && /^[0-9a-f]{40,64}$/.test(tree) ? tree : null;
+  }
+}
+
+/** `to`'s tree, with these files put back to how they are in `from`. */
+export async function treeWithout(dir: string, from: string, to: string, files: string[]): Promise<string> {
+  if (!files.length) return treeOf(dir, to);
+  const os = await import('node:os');
+  const tmpIndex = path.join(os.tmpdir(), `forkspace-index-${process.pid}-${Date.now()}-w`);
+  const env = { ...GIT_ENV, GIT_INDEX_FILE: tmpIndex };
+  const g = async (...args: string[]) => (await run('git', args, { cwd: dir, env, maxBuffer: 64 * 1024 * 1024 })).stdout;
+  try {
+    await g('read-tree', to);
+    for (const f of files) {
+      const was = (await g('--literal-pathspecs', 'ls-tree', '--full-tree', from, '--', f)).match(/^(\d+) \w+ ([0-9a-f]+)\t/);
+      if (was) await g('update-index', '--add', '--cacheinfo', `${was[1]},${was[2]},${f}`);
+      else await g('update-index', '--force-remove', '--', f);
+    }
+    return (await g('write-tree')).trim();
+  } finally {
+    fs.rmSync(tmpIndex, { force: true });
+  }
+}
