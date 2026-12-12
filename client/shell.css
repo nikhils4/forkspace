@@ -449,6 +449,20 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* Renaming an agent in place: the box takes the name's own line, so the row doesn't move. */
+.sb-rename {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: -3px 0;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
 
 .sb-foot {
   flex: none;

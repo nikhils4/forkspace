@@ -4,7 +4,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { diffTotals, threadsOf, type ThreadRow } from './status.ts';
-import { toast, useStore } from './store.ts';
+import { send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { Diff, isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
@@ -101,6 +101,36 @@ export function Sidebar({
   const rows = useAgentRows();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const layout = useTabLayout();
+  // Renaming an agent here, where the whole name fits, instead of on a squeezed tab at the top.
+  const [renaming, setRenamingNow] = useState<string | null>(null);
+  const renameAt = useRef(0);
+  const setRenaming = (id: string | null) => ((renameAt.current = id ? Date.now() : 0), setRenamingNow(id));
+  const rename = (t: AgentRow, title: string) => {
+    setRenaming(null);
+    if (title.trim() && title.trim() !== t.title) send({ type: 'setTitle', nodeId: t.root.id, title: title.trim() });
+  };
+  const nameBox = (t: AgentRow, cls: string) => (
+    <input
+      className={`sb-rename ${cls}`}
+      defaultValue={t.title}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') rename(t, e.currentTarget.value);
+        if (e.key === 'Escape') setRenaming(null);
+      }}
+      onKeyUp={(e) => e.preventDefault()}
+      onBlur={(e) => {
+        // Opening the agent (the double-click's first click) moves focus to its message box: take it back.
+        const box = e.currentTarget;
+        if (Date.now() - renameAt.current < 500) return void setTimeout(() => box.isConnected && box.focus(), 0);
+        rename(t, box.value);
+      }}
+      aria-label="Agent name"
+    />
+  );
   // The agent whose tab you're hovering at the top: lit up here, so you know which one it is.
   const [peek, setPeek] = useState<string | null>(null);
   useEffect(() => {
@@ -168,6 +198,7 @@ export function Sidebar({
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
+    { label: 'Rename', icon: 'note', hint: 'double-click', onClick: () => setRenaming(t.root.id) },
     ...((layout.pins[t.root.boardId] ?? []).includes(t.root.id)
       ? []
       : ([
@@ -216,7 +247,7 @@ export function Sidebar({
                   key={t.root.id}
                   className={`sb-agent-wrap ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
-                  draggable
+                  draggable={renaming !== t.root.id}
                   onDragStart={(e) => {
                     setDrag(t.root.id);
                     e.dataTransfer.effectAllowed = 'move';
@@ -241,12 +272,13 @@ export function Sidebar({
                 <button
                   className={`sb-agent ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
                   data-root={t.root.id}
-                  onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
+                  onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
+                  onDoubleClick={() => setRenaming(t.root.id)}
                   onContextMenu={(e) => at(e, agentMenu(t))}
-                  title={`${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
+                  title={renaming === t.root.id ? undefined : `${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
                 >
                   <ClaudeMark size={13} />
-                  <span className="sb-agent-t ellipsis">{t.title}</span>
+                  {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
                   {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
@@ -394,11 +426,12 @@ export function Sidebar({
                       data-flip={t.root.id}
                       data-root={t.root.id}
                       className={`sb-pinned st-${t.state} ${page === 'board' && t.root.id === currentRootId ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''}`}
-                      onClick={(e) => (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
+                      onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
+                      onDoubleClick={() => setRenaming(t.root.id)}
                       onContextMenu={(e) => at(e, agentMenu(t))}
-                      title={`${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}`}
+                      title={renaming === t.root.id ? undefined : `${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}`}
                     >
-                      <span className="sb-pinned-t ellipsis">{t.title}</span>
+                      {renaming === t.root.id ? nameBox(t, 'sb-pinned-t') : <span className="sb-pinned-t ellipsis">{t.title}</span>}
                       <span className="sb-pinned-m">
                         {t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className="sb-pinned-dot" />}
                         <span className="sb-pinned-s">{t.state === 'idle' ? age(t.at) : STATE_LABEL[t.state]}</span>

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.128.1
+
+- **Rename an agent from the sidebar.** Right-click it and pick Rename, or double-click it. The whole name fits there, even when the tabs at the top are too squeezed to use
+
 ## 0.128.0
 
 - **Team mode's stages sit at the top of the thread.** Understand, Approve, Build, Check, Challenge and Done stay pinned above the steps, with the buttons and what it is doing now, so the agent's latest work is always at the end. Details opens the brief and every round, and opens by itself when there is a brief to approve or it needs you
