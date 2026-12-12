@@ -145,17 +145,20 @@ struct ConnectionBar: View {
             switch link.status {
             case .online: EmptyView()
             case .connecting: bar("antenna.radiowaves.left.and.right", "Connecting to \(link.macName)…", .secondary, spin: true)
-            case .macAway: bar("moon.zzz.fill", "\(link.macName) is away. Open Forkspace on it, or wake it.", StageStyle.amber)
-            case .offline: bar("wifi.slash", "Offline. Your agents keep running on the Mac.", .secondary)
+            case .macAway: bar("moon.zzz.fill", "\(link.macName) is away. Open Forkspace on it, or wake it.\(pending)", StageStyle.amber)
+            case .offline: bar("wifi.slash", "Offline. Your agents keep running on the Mac.\(pending)", .secondary, retry: true)
             }
         }
     }
 
-    private func bar(_ icon: String, _ text: String, _ color: Color, spin: Bool = false) -> some View {
+    private var pending: String { link.waiting > 0 ? " \(link.waiting) waiting to send." : "" }
+
+    private func bar(_ icon: String, _ text: String, _ color: Color, spin: Bool = false, retry: Bool = false) -> some View {
         HStack(spacing: 10) {
             if spin { ProgressView().controlSize(.small) } else { Image(systemName: icon).foregroundStyle(color) }
             Text(text).font(.fs(.footnote)).foregroundStyle(.secondary)
             Spacer(minLength: 0)
+            if retry { Button("Try now") { link.retryNow() }.font(.fs(.footnote).weight(.medium)).tint(.fsAccent) }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

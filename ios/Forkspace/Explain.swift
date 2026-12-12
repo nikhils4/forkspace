@@ -40,7 +40,7 @@ struct ExplainSheet: View {
                     } else {
                         VStack(spacing: 10) {
                             ProgressView()
-                            Text("Reading the work. This takes a few seconds.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                            Text(link.status == .online || link.demo ? "Reading the work. This takes a few seconds." : "Waits for your Mac. It starts when it's back.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                         }
                         .frame(maxWidth: .infinity).padding(.top, 60)
                     }

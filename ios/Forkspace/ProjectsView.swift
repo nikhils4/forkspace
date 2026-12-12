@@ -91,6 +91,7 @@ struct ProjectView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { router.compose = ComposeRequest(project: id, team: project?.team == true) } label: { Image(systemName: "square.and.pencil") }
+                    .accessibilityLabel("New agent")
             }
         }
     }
@@ -99,9 +100,8 @@ struct ProjectView: View {
         let live = link.agents.filter { $0.project == id }
         let old = link.history.filter { $0.project == id }
         return List { Group {
-            if let p = project?.path { Text(p).font(.fsMono(.caption)).foregroundStyle(.secondary).listRowBackground(Color.clear) }
-            if live.isEmpty { EmptyNote(icon: "sparkles", title: "Nothing running here").listRowBackground(Color.clear) }
-            Section {
+            if live.isEmpty && (link.loaded || link.demo) { EmptyNote(icon: "sparkles", title: "Nothing running here", text: "Start one with the pencil, top right.").listRowBackground(Color.clear) }
+            Section(header: Text(project?.path ?? "").font(.fsMono(.caption)).foregroundStyle(Color.fsDim).textCase(nil)) {
                 ForEach(live) { a in
                     Button { router.open(.agent(a.id)) } label: { AgentRow(agent: a, showProject: false) }.buttonStyle(.plain).listRowInsets(EdgeInsets())
                 }
@@ -155,8 +155,10 @@ struct TodosView: View {
     @State private var newPriority = 0
     @State private var editing: Todo?
     @State private var editText = ""
+    @State private var clearing = false
 
     private var todos: [Todo] { link.project(project)?.todos ?? [] }
+    private var doneCount: Int { todos.filter { $0.status == "done" }.count }
     /// Most urgent first; unsorted after Low; done last.
     private let groups = [1, 2, 3, 4, 0]
 
@@ -173,7 +175,7 @@ struct TodosView: View {
                         PriorityIcon(p: newPriority, faint: true).frame(width: 28, height: 28).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Priority for the new to-do: \(Priority.label[newPriority])")
-                    Button(action: add) { Image(systemName: "plus.circle.fill").font(.fs(.title3)) }.disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button(action: add) { Image(systemName: "plus.circle.fill").font(.fs(.title3)) }.accessibilityLabel("Add to-do").disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             ForEach(groups, id: \.self) { p in
@@ -199,7 +201,7 @@ struct TodosView: View {
                     HStack {
                         Text("Done").font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsDim)
                         Spacer()
-                        Button("Clear") { save(todos.filter { $0.status != "done" }) }.font(.fs(.footnote))
+                        Button("Clear") { clearing = true }.font(.fs(.footnote))
                     }
                 }
             }
@@ -210,6 +212,9 @@ struct TodosView: View {
         .listStyle(.insetGrouped)
         .fsList()
         .toolbar { if !todos.isEmpty { ToolbarItem(placement: .topBarTrailing) { EditButton().font(.fs(.body)) } } }
+        .confirmationDialog("Clear \(doneCount) done to-do\(doneCount == 1 ? "" : "s")?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { save(todos.filter { $0.status != "done" }) }
+        }
         .alert("Edit to-do", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             TextField("To-do", text: $editText, axis: .vertical)
             Button("Save") {
@@ -240,6 +245,9 @@ struct TodosView: View {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Color.fsAdd : Color.fsDim).font(.fs(.title3))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(done ? "Not done" : "Done")
+            .accessibilityValue(t.text)
+            .accessibilityAddTraits(done ? .isSelected : [])
             Text(t.text).font(.fs(.body)).strikethrough(done).foregroundStyle(done ? Color.fsDim : Color.fsText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -358,7 +366,7 @@ extension Link {
             if let p = t.priority, p > 0 { o["priority"] = p }
             return o
         }
-        updateProject(project, ["todos": raw])
+        updateProject(project, ["todos": raw], todos: list)
     }
 
     /// New to-dos at the top, unsorted, like the desktop's To-do button on a reply.

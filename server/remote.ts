@@ -252,6 +252,8 @@ interface Peer {
   lastDetail?: string;
   /** The branch of that agent the phone is on. Unset: the one that ran last. */
   branch?: string;
+  /** Earlier steps the phone asked to see, beyond the last 10. */
+  more?: number;
 }
 const peers = new Map<string, Peer>();
 
@@ -703,10 +705,10 @@ function fit(page: ReturnType<typeof buildDetail>) {
   return page;
 }
 
-const detail = (rootId: string, branchId?: string) => fit(buildDetail(rootId, branchId));
+const detail = (rootId: string, branchId?: string, more = 0) => fit(buildDetail(rootId, branchId, more));
 
 /** One agent's page: its path from the first step to the latest, newest last. */
-function buildDetail(rootId: string, branchId?: string) {
+function buildDetail(rootId: string, branchId?: string, more = 0) {
   const root = getTurn(rootId);
   if (!root || root.parentId) return null;
   const kids = kidsIndex();
@@ -717,7 +719,7 @@ function buildDetail(rootId: string, branchId?: string) {
   const pathNodes: TurnNode[] = [];
   for (let n: TurnNode | undefined = tip; n; n = n.parentId ? getTurn(n.parentId) : undefined) pathNodes.unshift(n);
   const cwd = getBranch(tip.branchId)?.cwd ?? getBoard(root.boardId)?.cwd ?? '';
-  const shown = pathNodes.slice(-10);
+  const shown = pathNodes.slice(-(10 + more));
   const out = shown.map((s) => {
     const items: (Record<string, unknown> & { k?: string; out?: string; edit?: unknown; text?: string })[] = [];
     for (const e of s.events) {
@@ -775,6 +777,13 @@ function buildDetail(rootId: string, branchId?: string) {
           does: p.explain?.does,
           risk: p.explain?.risk,
           canAlways: p.canAlways,
+          // An edit waiting on you: show the change itself, not just the file name (only when code may show).
+          edit:
+            full && p.toolName === 'Edit' && typeof p.input.old_string === 'string'
+              ? { old: clip(p.input.old_string, 1500), new: clip(String(p.input.new_string ?? ''), 1500) }
+              : full && p.toolName === 'Write' && typeof p.input.content === 'string'
+                ? { old: '', new: clip(p.input.content, 2000) }
+                : undefined,
           questions: qs?.map((q) => ({ question: String(q.question ?? ''), header: q.header, multi: !!q.multiSelect, options: (q.options ?? []).map((o: any) => ({ label: String(o.label ?? ''), description: o.description })) })),
         }
       : null,
@@ -837,8 +846,10 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { data: snapshot() };
     case 'watch':
       if (p.watching !== needRoot().id || typeof m.branch === 'string') p.branch = typeof m.branch === 'string' ? m.branch : undefined;
+      if (p.watching !== needRoot().id) p.more = 0;
+      if (typeof m.more === 'number') p.more = Math.max(0, Math.min(90, Math.floor(m.more)));
       p.watching = needRoot().id;
-      const page = detail(p.watching, p.branch);
+      const page = detail(p.watching, p.branch, p.more);
       p.lastDetail = JSON.stringify(page);
       return { data: page };
     case 'unwatch':
@@ -1111,7 +1122,7 @@ function flush() {
     if (!p.keys) continue;
     tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}) });
     if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) {
-      const page = JSON.stringify(detail(p.watching, p.branch));
+      const page = JSON.stringify(detail(p.watching, p.branch, p.more));
       if (page !== p.lastDetail) {
         p.lastDetail = page;
         tell(peer, { op: 'detail', data: JSON.parse(page) });

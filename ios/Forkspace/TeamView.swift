@@ -222,7 +222,7 @@ struct PRView: View {
                             Button("Paste") { url = UIPasteboard.general.url?.absoluteString ?? UIPasteboard.general.string ?? "" }.font(.fs(.footnote).weight(.semibold))
                         }
                     }
-                    Button { link.linkPr(agent, url: url.trimmingCharacters(in: .whitespacesAndNewlines)); url = "" } label: { Label("Link this pull request", systemImage: "link") }
+                    Button { link.linkPr(agent, url: url.trimmingCharacters(in: .whitespacesAndNewlines)) { r in if r.ok { url = "" } } } label: { Label("Link this pull request", systemImage: "link") }
                         .disabled(!url.contains("/pull/"))
                 } header: {
                     Text("Link one").font(.fs(.footnote)).foregroundStyle(Color.fsDim)

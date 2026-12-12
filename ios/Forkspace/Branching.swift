@@ -13,6 +13,7 @@ struct BranchSheet: View {
     let agent: String
     let target: BranchTarget
     @State private var text = ""
+    @State private var sending = false
     @State private var tray = Tray()
     @FocusState private var focused: Bool
 
@@ -56,11 +57,17 @@ struct BranchSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Branch") {
-                        link.branch(agent, from: target.step.id, text: text.trimmingCharacters(in: .whitespacesAndNewlines), redo: target.redo, files: tray.ready)
-                        dismiss()
+                        let online = link.status == .online && !link.demo
+                        sending = online
+                        // Online: wait for the Mac, so a refusal keeps what you typed. Offline it's queued.
+                        link.branch(agent, from: target.step.id, text: text.trimmingCharacters(in: .whitespacesAndNewlines), redo: target.redo, files: tray.ready) { ok in
+                            sending = false
+                            if ok && online { dismiss() }
+                        }
+                        if !online { dismiss() }
                     }
                     .fontWeight(.semibold)
-                    .disabled(tray.uploading || (!target.redo && empty))
+                    .disabled(sending || tray.uploading || (!target.redo && empty))
                 }
             }
             .fsBars()

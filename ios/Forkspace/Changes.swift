@@ -190,7 +190,7 @@ struct ChangesPage: View {
     }
 
     private func load() {
-        guard link.showCode else { files = []; return }
+        guard link.showCode else { files = nil; return }
         files = nil
         error = nil
         link.diff(agent, step: step) { r in

@@ -221,6 +221,7 @@ struct Pending: Codable, Hashable {
     var does: String?
     var risk: String?
     var canAlways: Bool?
+    var edit: Edit?
     var questions: [Question]?
 }
 

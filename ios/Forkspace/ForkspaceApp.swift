@@ -9,6 +9,8 @@ struct ForkspaceApp: App {
     @Environment(\.scenePhase) private var phase
     @AppStorage("lock") private var lockOn = false
     @State private var locked = false
+    /// Came back from the background locked: ask for Face ID once, not on every Face ID sheet closing.
+    @State private var wasAway = false
     @State private var offer: PairOffer?
 
     init() { Look.registerFonts() }
@@ -44,10 +46,12 @@ struct ForkspaceApp: App {
             .onChange(of: phase) { _, p in
                 switch p {
                 case .active:
-                    if !locked { link.connect() }
+                    if !locked { link.connect() } else if wasAway { unlock() }
+                    wasAway = false
                 case .background:
                     link.disconnect()
                     if lockOn { locked = true }
+                    wasAway = true
                 default:
                     break
                 }
@@ -114,8 +118,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError _: Error) {}
 
-    /// With the app open, the in-app banner covers it.
-    func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions { [] }
+    /// With the app open and linked, the in-app banner covers it. Not linked (the Mac pushed because it
+    /// can't reach this phone): show it, or nothing would.
+    func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions {
+        await MainActor.run { Push.link?.status == .online } ? [] : [.banner, .sound]
+    }
 
     /// Tapping a notification opens that agent.
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

@@ -53,6 +53,10 @@ struct NewAgentView: View {
                             .padding(12)
                             .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
+                        if link.projects.isEmpty {
+                            Text(link.loaded || link.demo ? "No projects yet. Add one in Forkspace on your Mac." : "Your projects show once your Mac answers.")
+                                .font(.fs(.caption)).foregroundStyle(.secondary)
+                        }
                         if let p { Text("\(Modes.label(p.permissionMode)) · \(p.model?.isEmpty == false ? p.model! : "default model")").font(.fs(.caption)).foregroundStyle(.secondary) }
                     }
 

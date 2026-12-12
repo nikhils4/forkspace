@@ -3,6 +3,24 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.132.0
+
+- **See earlier steps on the phone.** The phone opens on the last 10 steps. Tap Show earlier steps for 10 more
+- **Try again on a failed step.** When the last step stopped with an error, Try again sits right under it
+- **Big text fits.** With the largest text sizes, an agent's page no longer runs off the side of the screen. Pills that don't fit move to the ⋯ menu
+- **Know when the Mac can't hear you.** An agent's page says Offline or Mac away, and how many things are waiting to send. With nothing loaded yet, the home screen says what to check on the Mac and offers Try again
+- **Approvals explain themselves.** When a safety rule pauses a command, the card says it's working out what the command does until the Mac's plain answer arrives
+- **See the edit before you allow it.** An approval for a file edit shows the lines it changes, when Show code on your phone is on
+- **Reconnect now.** Offline? Tap Try now, or pull to refresh, instead of waiting for the next retry. With the app open but cut off from the Mac, alerts still show as notifications
+- **Changes stick right away.** Ticking a to-do or changing a project setting shows at once instead of snapping back while the Mac answers. Clearing done to-dos asks first
+- **Nothing typed is lost.** A side question, review comments, a new branch and a pull request link stay put when the Mac says no
+- **Fewer wrong buttons.** Stop only shows while the agent works, not while it waits on you. Commit shows only when something changed. Reopen is gone from agents finished by their pull request. Rename needs a name
+- **Clearer empty screens.** Nothing says "No projects yet" before your Mac has answered. New agent says how to add a project. An agent deleted on the Mac says so instead of spinning. Explain says it waits for your Mac when offline
+- **Pairing can be cancelled.** It also gives up after 20 seconds if the relay never answers
+- **Face ID asks on its own** when you come back to a locked app
+- **VoiceOver.** Icon buttons have names, picked answers and done to-dos say so, and the menu drawer holds focus until closed
+- **The agent page keeps its place** when you open its changes and come back
+
 ## 0.131.0
 
 - **Photos and files from your phone.** The paperclip in any reply, new agent or branch sends a screenshot or a file to the agent, up to 1 MB each. Big photos are made smaller first

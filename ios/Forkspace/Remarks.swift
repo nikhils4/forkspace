@@ -79,6 +79,7 @@ struct RemarksBar: View {
     @Environment(Link.self) private var link
     let agent: String
     @State private var confirmClear = false
+    @State private var sending = false
     private var remarks: Remarks { .shared }
 
     var body: some View {
@@ -88,12 +89,14 @@ struct RemarksBar: View {
                 Button { confirmClear = true } label: { Text("Clear").font(.fs(.subheadline)) }
                     .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 Button {
-                    link.reply(agent, remarks.message(agent))
-                    remarks.clear(agent)
+                    // Cleared once the Mac has them: a refusal keeps every comment.
+                    sending = true
+                    link.reply(agent, remarks.message(agent), failed: { sending = false }, sent: { sending = false; remarks.clear(agent) })
                 } label: {
                     Text("Send \(n) comment\(n == 1 ? "" : "s") to the agent").font(.fs(.subheadline).weight(.semibold)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                .disabled(sending)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(Color.fsPage.shadow(.drop(color: .black.opacity(0.2), radius: 8, y: -2)))

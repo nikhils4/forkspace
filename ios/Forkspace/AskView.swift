@@ -130,6 +130,7 @@ struct AskSheet: View {
     @State private var root: String?
     @State private var question = ""
     @State private var sending = false
+    @State private var confirmDrop = false
     @FocusState private var focused: Bool
 
     private var thread: [SideQ] {
@@ -169,10 +170,14 @@ struct AskSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 if let root {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button(role: .destructive) {
-                            link.dropAside(step: target.step, id: root)
-                            dismiss()
-                        } label: { Image(systemName: "trash") }
+                        Button(role: .destructive) { confirmDrop = true } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Delete this side question")
+                            .confirmationDialog("Delete this side question?", isPresented: $confirmDrop, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive) {
+                                    link.dropAside(step: target.step, id: root)
+                                    dismiss()
+                                }
+                            }
                     }
                 }
             }
@@ -234,7 +239,7 @@ struct AskSheet: View {
         guard !q.isEmpty, !sending else { return }
         question = ""
         sending = true
-        link.askAside(step: target.step, quote: target.quote, question: q, root: root) { id in
+        link.askAside(step: target.step, quote: target.quote, question: q, root: root, failed: { if question.isEmpty { question = q } }) { id in
             sending = false
             if root == nil { root = id }
         }

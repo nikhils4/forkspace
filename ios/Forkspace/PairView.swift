@@ -8,6 +8,7 @@ struct PairView: View {
     @State private var pasting = false
     @State private var pasted = ""
     @State private var busy = false
+    @State private var job: Task<Void, Never>?
     @State private var error: String?
 
     var body: some View {
@@ -36,7 +37,8 @@ struct PairView: View {
                 Spacer()
                 VStack(spacing: 12) {
                     if busy {
-                        ProgressView("Pairing…").padding(.vertical, 12)
+                        ProgressView("Pairing…").padding(.top, 12)
+                        Button("Cancel") { job?.cancel() }.font(.fs(.subheadline))
                     } else {
                         Button { scanning = true } label: {
                             Label("Scan the code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -86,14 +88,16 @@ struct PairView: View {
         offer = nil
         busy = true
         error = nil
-        Task {
+        job = Task {
             do {
                 try await link.pair(with: o, phoneName: UIDevice.current.name)
                 link.toast = "Paired with \(link.pairing?.macName ?? o.macName)"
+            } catch is CancellationError {
             } catch {
-                self.error = error.localizedDescription
+                if !Task.isCancelled { self.error = error.localizedDescription }
             }
             busy = false
+            job = nil
         }
     }
 

@@ -43,6 +43,20 @@ struct StatusNotes: View {
             if link.status == .online && link.proto < 2 {
                 note("arrow.down.circle.fill", "Update Forkspace on your Mac (Settings, Updates) to see history, projects, plans, changes and team mode here.", StageStyle.amber)
             }
+            if (link.status == .offline || link.status == .macAway) && !link.loaded && !link.demo {
+                // Nothing to show yet: say what to check, and offer another go, instead of an empty list.
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Waiting for \(link.macName)").font(.fs(.subheadline).weight(.semibold))
+                    Text("Your agents show here once it answers. On the Mac, check Forkspace is open and Settings, Phone, Phone link is on.")
+                        .font(.fs(.footnote)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button { link.connect() } label: { Label("Try again", systemImage: "arrow.clockwise").font(.fs(.footnote).weight(.semibold)) }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.fsLine))
+            }
             if link.status == .online && !link.loaded && !link.demo {
                 if link.slow {
                     note("hourglass", "\(link.macName) is slow to answer. Is Forkspace open on it, and updated?", StageStyle.amber)
@@ -169,7 +183,8 @@ struct SidebarContent: View {
         }
     }
 
-    private var projects: some View {
+    @ViewBuilder private var projects: some View {
+        if link.loaded || !link.projects.isEmpty || link.demo {
         VStack(alignment: .leading, spacing: 6) {
             header("Projects", trailing: nil)
             VStack(spacing: 0) {
@@ -183,6 +198,7 @@ struct SidebarContent: View {
             }
             .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.fsLine))
+        }
         }
     }
 
@@ -416,11 +432,11 @@ struct HistoryView: View {
                         .buttonStyle(.plain)
                         .swipeActions {
                             Button { forgetting = a } label: { Label("Delete", systemImage: "trash") }.tint(.fsDel)
-                            if a.discarded != true { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") }.tint(.fsAccent) }
+                            if a.discarded != true && a.closedBy == nil { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") }.tint(.fsAccent) }
                         }
                         .contextMenu {
                             Button { router.open(.agent(a.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
-                            if a.discarded != true { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
+                            if a.discarded != true && a.closedBy == nil { Button { link.reopen(a.id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
                             Button(role: .destructive) { forgetting = a } label: { Label("Delete for good", systemImage: "trash") }
                         }
                     }
@@ -472,7 +488,7 @@ struct AllTodosView: View {
                 }
             }
             if project.isEmpty {
-                EmptyNote(icon: "checklist", title: "No projects yet")
+                if link.loaded || link.demo { EmptyNote(icon: "checklist", title: "No projects yet", text: "Add one in Forkspace on your Mac.") }
                 Spacer()
             } else {
                 TodosView(project: project)

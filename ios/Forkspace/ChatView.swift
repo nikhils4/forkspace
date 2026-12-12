@@ -21,9 +21,17 @@ struct ChatList: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if let detail {
                         if let n = detail.earlier, n > 0 {
-                            Text("\(n) earlier step\(n == 1 ? "" : "s") on your Mac").font(.fs(.caption)).foregroundStyle(.tertiary).frame(maxWidth: .infinity)
+                            Button { link.showEarlier() } label: {
+                                Label("Show \(min(n, 10)) earlier step\(min(n, 10) == 1 ? "" : "s") (\(n) in all)", systemImage: "arrow.up")
+                                    .font(.fs(.caption).weight(.medium)).foregroundStyle(Color.fsDim)
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .background(Color.fsPanel, in: Capsule())
+                                    .overlay(Capsule().stroke(Color.fsLine))
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
                         }
-                        ForEach(detail.steps) { s in StepView(agent: id, step: s, onAsk: onAsk, onQuote: onQuote) }
+                        ForEach(detail.steps) { s in StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, onAsk: onAsk, onQuote: onQuote) }
                         Color.clear.frame(height: 1).id("end")
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: EndY.self, value: g.frame(in: .named("chat")).minY)
@@ -123,6 +131,7 @@ struct StepView: View {
     @Environment(\.stepActions) private var stepActions
     let agent: String
     let step: Step
+    var last = false
     var onAsk: ((AskTarget) -> Void)?
     var onQuote: ((String) -> Void)?
 
@@ -177,9 +186,23 @@ struct StepView: View {
                 }
             }
             if let e = step.error {
-                Label(e, systemImage: "exclamationmark.triangle.fill").font(.fs(.footnote)).foregroundStyle(Color.fsDel)
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.fsDel.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(e, systemImage: "exclamationmark.triangle.fill").font(.fs(.footnote)).foregroundStyle(Color.fsDel)
+                    if last, step.status == "error", stepActions != nil {
+                        Button {
+                            link.reply(agent, "That stopped with an error. Try again.")
+                        } label: {
+                            Label("Try again", systemImage: "arrow.clockwise")
+                                .font(.fs(.footnote).weight(.semibold))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(Color.fsRaised, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.fsText)
+                    }
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.fsDel.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
             footer
         }

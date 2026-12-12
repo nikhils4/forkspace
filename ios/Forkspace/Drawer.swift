@@ -27,6 +27,8 @@ struct Drawer: View {
                     })
                     .transition(.move(edge: .leading))
                     .ignoresSafeArea(edges: .bottom)
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityAction(.escape) { close() }
             }
         }
         .animation(.snappy(duration: 0.3), value: router.drawer)

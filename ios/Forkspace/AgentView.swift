@@ -43,6 +43,21 @@ struct AgentView: View {
     private var teamOn: Bool { (team != nil || (agent?.team != nil && agent?.team != "next")) }
 
     var body: some View {
+        if link.lost == id {
+            ContentUnavailableView {
+                Label("Gone from your Mac", systemImage: "questionmark.folder")
+            } description: {
+                Text("This agent was deleted on your Mac.")
+            } actions: {
+                Button("Back") { dismiss() }.buttonStyle(.bordered)
+            }
+            .background(Color.fsPage)
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         VStack(spacing: 0) {
             if let agent { status(agent) }
             if teamOn { TeamBar(agent: id, team: team, stage: agent?.team) { sheet = .team }.padding(.horizontal, 12).padding(.bottom, 8) }
@@ -118,10 +133,17 @@ struct AgentView: View {
             }
             #endif
         }
-        .onDisappear { if link.watching == id { link.watch(nil) } }
+        .onDisappear {
+            // Changes or a file pushed on top hides this page but it's still open: keep watching, so
+            // the branch and earlier steps stay put. Stop only when it's really gone.
+            DispatchQueue.main.async {
+                let open = (router.agents + router.history + router.todo).contains(.agent(id))
+                if link.watching == id && !open { link.watch(nil) }
+            }
+        }
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $newTitle)
-            Button("Save") { link.rename(id, newTitle) }
+            Button("Save") { link.rename(id, newTitle) }.disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         .alert("Note for my Mac", isPresented: $noteForMac) {
@@ -176,26 +198,42 @@ struct AgentView: View {
 
     /// One line: how it's doing, then what it changed, its plan and its pull request, each a tap away.
     private func status(_ a: Agent) -> some View {
+        // Each line is measured whole, so big text drops pills instead of pushing the page wider than the screen.
+        ViewThatFits(in: .horizontal) {
+            statusLine(a) { HStack(spacing: 6) { branchPill; planPill; prPill; changesPill(a) } }
+            statusLine(a) { HStack(spacing: 6) { branchPill; prPill; changesPill(a) } }
+            statusLine(a) { HStack(spacing: 6) { branchPill; changesPill(a) } }
+            statusLine(a) { changesPill(a) }
+            statusLine(a) { branchPill }
+            statusLine(a) { EmptyView() }
+            // Very big text: just how it's doing.
+            statusLine(a, meta: false) { EmptyView() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+    }
+
+    private func statusLine<P: View>(_ a: Agent, meta: Bool = true, @ViewBuilder pills: () -> P) -> some View {
         HStack(spacing: 8) {
             let s = StageStyle.of(a.state)
             if a.state == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: a.state, size: 8) }
             Text(a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? s.label : (a.discarded == true ? "Discarded" : "Done"))
                 .font(.fs(.subheadline).weight(.semibold)).foregroundStyle(s.color)
                 .lineLimit(1).fixedSize()
-            TimelineView(.periodic(from: .now, by: 30)) { _ in
-                Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+            if !meta {
+            } else if !link.demo && link.status != .online {
+                Label((link.status == .connecting ? "Connecting" : link.status == .macAway ? "Mac away" : "Offline") + (link.waiting > 0 ? " · \(link.waiting) to send" : ""), systemImage: link.status == .connecting ? "antenna.radiowaves.left.and.right" : link.status == .macAway ? "moon.zzz.fill" : "wifi.slash")
+                    .font(.fs(.caption).weight(.medium)).foregroundStyle(StageStyle.amber).lineLimit(1).fixedSize()
+            } else {
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+                }
             }
             Spacer(minLength: 4)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { branchPill; planPill; prPill; changesPill(a) }
-                HStack(spacing: 6) { branchPill; prPill; changesPill(a) }
-                HStack(spacing: 6) { branchPill; changesPill(a) }
-                branchPill
-            }
+            pills()
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
     }
 
     @ViewBuilder private func changesPill(_ a: Agent) -> some View {
@@ -268,7 +306,7 @@ struct AgentView: View {
         Menu {
             if agent?.live != false {
                 Section {
-                    if d?.canKeep != false {
+                    if d?.canKeep != false && (agent?.files ?? 0) > 0 {
                         Button { keepMessage = agent?.title ?? ""; keeping = true } label: { Label("Commit", systemImage: "checkmark.seal") }
                         Button { keeping = false } label: { Label("Put in my folder", systemImage: "folder.badge.plus") }
                     }
@@ -293,6 +331,16 @@ struct AgentView: View {
                     Button { router.open(.changes(agent: id, step: nil)) } label: { Label("Changes", systemImage: "plusminus") }
                 }
                 if teamOn { Button { sheet = .team } label: { Label("Team", systemImage: "person.3") } }
+                if d?.plan.isEmpty == false { Button { sheet = .plan } label: { Label("Plan", systemImage: "checklist") } }
+                if let lines = d?.branches, lines.count > 1 {
+                    Menu {
+                        ForEach(lines) { b in
+                            Button { link.switchBranch(b.id) } label: {
+                                if b.id == (d?.branch ?? lines.first?.id) { Label(b.label, systemImage: "checkmark") } else { Text(b.label) }
+                            }
+                        }
+                    } label: { Label("Switch branch", systemImage: "arrow.triangle.branch") }
+                }
                 Button { macNote = ""; noteForMac = true } label: { Label("Note for my Mac", systemImage: "bookmark") }
                 Button {
                     UIPasteboard.general.string = "forkspace://agent?id=\(id)"
@@ -301,7 +349,7 @@ struct AgentView: View {
             }
             Section {
                 if agent?.live == false {
-                    if agent?.discarded != true { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
+                    if agent?.discarded != true && agent?.closedBy == nil { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
                 } else {
                     Button { if busy { confirmDone = true } else { link.markDone(id) } } label: { Label("Mark done", systemImage: "checkmark.circle") }
                 }
@@ -362,6 +410,7 @@ struct AgentView: View {
                             Text(m.text).font(.fs(.footnote)).lineLimit(3)
                             Spacer()
                             Button { link.unqueue(id, m.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.fsDim) }
+                                .accessibilityLabel("Don't send this")
                                 .buttonStyle(.plain)
                         }
                     }
@@ -378,9 +427,9 @@ struct AgentView: View {
 
     private var reopenBar: some View {
         HStack {
-            Text(agent?.discarded == true ? "Discarded." : "Marked done.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+            Text(agent?.discarded == true ? "Discarded." : agent?.closedBy == "merged" ? "PR merged." : agent?.closedBy == "closed" ? "PR closed." : "Marked done.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             Spacer()
-            if agent?.discarded != true { Button("Reopen") { link.reopen(id) }.buttonStyle(.bordered) }
+            if agent?.discarded != true && agent?.closedBy == nil { Button("Reopen") { link.reopen(id) }.buttonStyle(.bordered) }
         }
         .padding(.vertical, 4)
     }
@@ -412,7 +461,7 @@ struct AgentView: View {
     }
 
     @ViewBuilder private var send: some View {
-        if empty && busy && tray.isEmpty {
+        if empty && agent?.state == "working" && tray.isEmpty {
             Button { link.stop(id) } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -552,7 +601,16 @@ struct ApprovalCard: View {
                 .padding(10)
                 .background(Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
             }
-            if let does = pending.does { Text(does).font(.fs(.footnote)) }
+            if let edit = pending.edit { EditView(edit: edit) }
+            if let does = pending.does {
+                Text(does).font(.fs(.footnote))
+            } else if pending.why != nil {
+                // A safety rule paused it; the Mac explains it in plain words a moment later.
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Working out what this does…").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                }
+            }
             if let risk = pending.risk ?? pending.why {
                 Label(risk, systemImage: "exclamationmark.triangle").font(.fs(.footnote)).foregroundStyle(StageStyle.amber)
             }
@@ -576,6 +634,7 @@ struct ApprovalCard: View {
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 30, height: 22)
                 }
+                .accessibilityLabel("More answers")
                 .buttonStyle(.bordered)
             }
             .controlSize(.regular)
@@ -640,6 +699,7 @@ struct QuestionCard: View {
                                     .background(on ? Color.fsAccent.opacity(0.1) : Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
                             TextField("Something else…", text: Binding(get: { other[q.question] ?? "" }, set: { other[q.question] = $0; if q.multi != true, !$0.isEmpty { picked[q.question] = [] } }))
                                 .font(.fs(.subheadline))

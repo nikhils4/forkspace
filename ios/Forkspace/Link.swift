@@ -78,8 +78,12 @@ final class Link {
     private var task: URLSessionWebSocketTask?
     private var keys: Crypto.Keys?
     private(set) var watching: String?
+    /// The open agent was deleted on the Mac: its page says so instead of spinning.
+    private(set) var lost: String?
     /// Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once.
     private var outbox: [(id: String, body: [String: Any], done: (Reply) -> Void)] = []
+    /// Things you did that haven't reached the Mac yet (they go when it's back).
+    var waiting: Int { outbox.filter { !["hello", "watch", "unwatch", "peek", "diff", "models", "explain"].contains($0.body["op"] as? String ?? "") }.count }
     private var retry = 0
     private var wantOnline = false
 
@@ -111,9 +115,19 @@ final class Link {
         ws.resume()
         defer { ws.cancel(with: .normalClosure, reason: nil) }
         let deadline = Date().addingTimeInterval(20)
+        // A relay that never answers would hold receive() forever: close it at the deadline, or on Cancel.
+        let timer = Task { try? await Task.sleep(for: .seconds(20)); ws.cancel(with: .normalClosure, reason: nil) }
+        defer { timer.cancel() }
         var sent = false
         while Date() < deadline {
-            let msg = try await ws.receive()
+            let msg: URLSessionWebSocketTask.Message
+            do {
+                msg = try await withTaskCancellationHandler { try await ws.receive() } onCancel: { ws.cancel(with: .normalClosure, reason: nil) }
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                if Date() >= deadline { break }
+                throw LinkError.text("Couldn't reach the relay. Check your connection and try again.")
+            }
             guard case let .string(text) = msg, let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
             if obj["t"] as? String == "mac" {
                 guard obj["on"] as? Bool == true else { throw LinkError.text("Your Mac isn't connected to the relay. Check Settings → Phone on the Mac.") }
@@ -141,7 +155,10 @@ final class Link {
         throw LinkError.text("Your Mac didn't answer. Is Forkspace running?")
     }
 
-    func unpair() {
+    /// Returns false when the Mac couldn't be told (offline): it still lists this phone until removed there.
+    @discardableResult
+    func unpair() -> Bool {
+        let told = status == .online || pairing == nil || demo
         if pairing != nil { send(["op": "bye"]) { _ in } }
         let t = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { t?.cancel(with: .normalClosure, reason: nil) }
@@ -150,6 +167,7 @@ final class Link {
         pairing = nil
         demo = false
         reset()
+        return told
     }
 
     func startDemo() {
@@ -293,6 +311,7 @@ final class Link {
         for g in gone {
             live[g] = nil
             old[g] = nil
+            if g == watching { lost = g }
         }
         agents = live.values.sorted(by: Self.order)
         history = old.values.sorted { $0.at > $1.at }
@@ -345,7 +364,7 @@ final class Link {
             // Seed the sidebar with what's happening now.
             activity = agents.prefix(12).map { Activity(agent: $0.id, title: $0.title, project: $0.project, stage: $0.stage, text: $0.last, at: $0.date) }
         }
-        if var p = pairing, p.macName != s.mac {
+        if !demo, var p = pairing, p.macName != s.mac {
             p.macName = s.mac
             pairing = p
             Keychain.save(p)
@@ -390,7 +409,13 @@ final class Link {
     }
 
     /// Notification choices changed: tell the Mac.
-    func refreshPrefs() { if status == .online { hello() } }
+    /// Pull to refresh: ask again when online, or try to reach the Mac now instead of waiting out the backoff.
+    func refreshPrefs() { if status == .online { hello() } else { retryNow() } }
+    func retryNow() {
+        guard !demo, pairing != nil else { return }
+        retry = 0
+        if task == nil { connect() }
+    }
 
     private func transmit(_ id: String, _ body: [String: Any]) {
         guard status == .online, let keys, let p = pairing, let task else { return }
@@ -437,7 +462,9 @@ final class Link {
     func watch(_ agent: String?) {
         guard agent != watching else { return }
         watching = agent
+        lost = nil
         onBranch = nil
+        more = 0
         detail = nil
         if let agent { Seen.shared.clear(agent) }
         if demo {
@@ -458,18 +485,32 @@ final class Link {
         watchNow(agent)
     }
 
-    private func watchNow(_ agent: String) {
-        var body: [String: Any] = ["op": "watch", "agent": agent]
+    /// Earlier steps shown beyond the last 10 (tap "earlier steps" to see more).
+    private(set) var more = 0
+    func showEarlier() {
+        guard let agent = watching, !demo else { return }
+        let before = detail?.steps.count ?? 0
+        more += 10
+        watchNow(agent) { [weak self] d in
+            // A Mac before 0.132 ignores "more": say so instead of a button that does nothing.
+            if d.steps.count <= before, (d.earlier ?? 0) > 0 { self?.toast = "Update Forkspace on your Mac to see earlier steps here." }
+        }
+    }
+
+    private func watchNow(_ agent: String, then: ((Detail) -> Void)? = nil) {
+        var body: [String: Any] = ["op": "watch", "agent": agent, "more": more]
         if let onBranch { body["branch"] = onBranch }
         send(body) { [weak self] r in
             guard let self, self.watching == agent else { return }
-            if let d = r.decode(Detail.self) { self.detail = d } else if !r.ok { self.toast = r.error }
+            if let d = r.decode(Detail.self) { self.detail = d; then?(d) }
+            else if !r.ok, r.error?.contains("gone from your Mac") == true { self.lost = agent; self.detail = nil }
+            else if !r.ok { self.toast = r.error }
         }
     }
 
     /// `failed` gets the words back when the Mac says no, so nothing typed is lost.
-    func reply(_ agent: String, _ text: String, files: [Attachment] = [], failed: (() -> Void)? = nil) {
-        act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)]) { r in if !r.ok { failed?() } }
+    func reply(_ agent: String, _ text: String, files: [Attachment] = [], failed: (() -> Void)? = nil, sent: (() -> Void)? = nil) {
+        act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)]) { r in if r.ok { sent?() } else { failed?() } }
     }
     /// Keep something for when you're back at the Mac: it lands in Notes there, to review, and the
     /// Mac reminds you. A step on its own saves what it said; a quote saves that bit.
@@ -481,8 +522,9 @@ final class Link {
         act(b) { r in if r.ok { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
     }
     /// Start a new line from an earlier step. The phone moves onto it.
-    func branch(_ agent: String, from step: String, text: String, redo: Bool = false, files: [Attachment] = []) {
+    func branch(_ agent: String, from step: String, text: String, redo: Bool = false, files: [Attachment] = [], then: ((Bool) -> Void)? = nil) {
         act(["op": "branch", "agent": agent, "step": step, "text": text, "redo": redo, "attachments": files.map(\.dict)]) { [weak self] r in
+            then?(r.ok)
             let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             if let b = o?["branch"] as? String { self?.onBranch = b }
         }
@@ -521,10 +563,10 @@ final class Link {
             if r.ok { self?.merge([], gone: [agent]) }
         }
     }
-    func linkPr(_ agent: String, url: String?) {
+    func linkPr(_ agent: String, url: String?, then: ((Reply) -> Void)? = nil) {
         var b: [String: Any] = ["op": "pr", "agent": agent, "action": url == nil ? "unlink" : "link"]
         if let url { b["url"] = url }
-        act(b)
+        act(b, then: then)
     }
     func keep(_ agent: String, commit: Bool, message: String) { act(["op": "keep", "agent": agent, "mode": commit ? "commit" : "folder", "text": message]) }
     func rename(_ agent: String, _ title: String) { act(["op": "rename", "agent": agent, "text": title]) }
@@ -533,7 +575,21 @@ final class Link {
     func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }
     func team(_ agent: String, _ action: String, parallel: Bool = false) { act(["op": "team", "agent": agent, "action": action, "parallel": parallel]) }
     func pr(_ agent: String, _ action: String, quiet: Bool = false, then: ((Reply) -> Void)? = nil) { act(["op": "pr", "agent": agent, "action": action], quiet: quiet, then: then) }
-    func updateProject(_ id: String, _ patch: [String: Any]) { act(["op": "project", "project": id, "patch": patch], quiet: true) }
+    /// Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
+    /// and two quick edits build on each other). A refusal asks the Mac for the real values.
+    func updateProject(_ id: String, _ patch: [String: Any], todos: [Todo]? = nil) {
+        if let i = projects.firstIndex(where: { $0.id == id }) {
+            var p = projects[i]
+            if let v = patch["permissionMode"] as? String { p.permissionMode = v }
+            if let v = patch["model"] as? String { p.model = v }
+            if let v = patch["effort"] as? String { p.effort = v }
+            if let v = patch["team"] as? Bool { p.team = v }
+            if let v = patch["autoFix"] as? Bool { p.autoFix = v }
+            if let todos { p.todos = todos }
+            projects[i] = p
+        }
+        act(["op": "project", "project": id, "patch": patch], quiet: true) { [weak self] r in if !r.ok { self?.refreshPrefs() } }
+    }
 
     func answer(_ agent: String, step: String, requestId: String, decision: String, answers: [String: String]? = nil, note: String = "") {
         var b: [String: Any] = ["op": "answer", "agent": agent, "step": step, "requestId": requestId, "decision": decision, "text": note]
@@ -549,10 +605,11 @@ final class Link {
     }
 
     /// Ask about part of a step's answer. The answer comes back beside it, not in the thread.
-    func askAside(step: String, quote: String, question: String, root: String?, asked: @escaping (String?) -> Void) {
+    func askAside(step: String, quote: String, question: String, root: String?, failed: (() -> Void)? = nil, asked: @escaping (String?) -> Void) {
         var b: [String: Any] = ["op": "aside", "step": step, "quote": quote, "text": question]
         if let root { b["root"] = root }
         act(b, quiet: true) { r in
+            if !r.ok { failed?() }
             let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             asked(o?["id"] as? String)
         }

@@ -93,7 +93,9 @@ struct SettingsView: View {
         .fsBars()
         .task { refresh() }
         .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-            Button("Unpair", role: .destructive) { link.unpair() }
+            Button("Unpair", role: .destructive) {
+                if !link.unpair() { link.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone." }
+            }
         } message: {
             Text("Your agents keep running on the Mac. Pair again any time.")
         }
