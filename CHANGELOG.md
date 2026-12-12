@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.136.0
+
+- **For contributors: Android releases in one step.** `android/upload.mjs` puts the signed bundle on a Google Play testing track, with notes from this changelog, like `ios/upload.sh` does for TestFlight. Setup is in android/README.md
+
 ## 0.135.0
 
 - **PR numbers open the pull request.** "#128" or "PR #128" in an agent's reply links to its pull request, on the Mac, iPhone and Android. On the phones, the #128 pill opens it too. Checks and comments are under ⋯
