@@ -166,7 +166,11 @@ struct PRView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Image(systemName: "arrow.triangle.pull").foregroundStyle(.fsAccent)
-                            Text("#\(pr.number)").font(.fs(.headline))
+                            if let u = URL(string: pr.url) {
+                                SwiftUI.Link("#\(pr.number)", destination: u).font(.fs(.headline))
+                            } else {
+                                Text("#\(pr.number)").font(.fs(.headline))
+                            }
                             Spacer()
                             Chip(text: pr.label, color: pr.state == "MERGED" ? .purple : (pr.failing ?? 0) > 0 || pr.conflicts == true ? .fsDel : .fsAdd)
                         }

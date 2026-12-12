@@ -246,7 +246,9 @@ private fun AgentPage(id: String) {
     fun prPill() {
         val pr = agent?.pr ?: return
         val bad = (pr.failing ?: 0) > 0 || pr.conflicts == true
-        pill({ sheet = AgentSheet.pr }) {
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        // The number goes straight to the pull request; ⋯ has the checks and comments.
+        pill({ runCatching { uri.openUri(pr.url) }.onFailure { sheet = AgentSheet.pr } }) {
             Icon(sym("arrow.triangle.pull"), null, Modifier.size(14.dp), tint = if (bad) C.del else C.accent)
             Text("#${pr.number}", style = pillText, color = C.text, maxLines = 1, softWrap = false)
         }
@@ -510,6 +512,7 @@ private fun AgentPage(id: String) {
         CompositionLocalProvider(
             LocalRunCommand provides (if (link.allowRun == true) ({ c: String -> running = RunTarget(cmd = c) }) else null),
             LocalRunLog provides (d?.runs ?: emptyList()),
+            LocalPrLink provides agent?.pr,
             LocalStepActions provides (if (agent?.open != false) StepActions(
                 branch = { step, redo -> branching = BranchTarget(step, redo) },
                 todos = { items -> agent?.project?.let { p -> link.addTodos(p, items) } },

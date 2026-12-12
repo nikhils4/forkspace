@@ -7,7 +7,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
 import { ClaudeMark, ToolMark } from './marks.tsx';
 import { TaskMemo, editMemo } from './Memo.tsx';
-import { Md, Permission, branchColor, toolSummary } from './nodes.tsx';
+import { Md, PrLink, Permission, branchColor, toolSummary } from './nodes.tsx';
 import { KeepButton, KeepSheet, stepLabel, type KeepMode } from './Reader.tsx';
 import { useReady } from './review.ts';
 import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
@@ -828,6 +828,7 @@ export function AgentPane({
   ];
 
   return (
+    <PrLink.Provider value={branches[tip.branchId]?.pr}>
     <TaskShell rootId={root.id} branchId={tip.branchId} boardId={root.boardId}>
       <section ref={box} className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">
@@ -1034,6 +1035,7 @@ export function AgentPane({
         {keeping && <KeepSheet root={root} tip={tip} start={keeping} onClose={() => setKeeping(null)} onAsk={(p) => onAsk(tip.id, p)} />}
       </section>
     </TaskShell>
+    </PrLink.Provider>
   );
 }
 

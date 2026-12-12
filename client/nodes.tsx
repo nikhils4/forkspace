@@ -1,6 +1,8 @@
 import { editCounts } from './ToolDiff.tsx';
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Markdown } from './Markdown.tsx';
+import { linkPr } from '../shared/prlink.ts';
+import type { PrInfo } from '../shared/types.ts';
 import type { PendingPermission, TurnEvent, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { RunButton, RunScope, runnable, useTaskRun } from './RunBox.tsx';
@@ -98,10 +100,14 @@ export function CodeBlock({ code, className = 'code', lang = '', at }: { code: s
 /** Team mode's brief and evidence blocks are for Forkspace: they show as the team card instead. */
 const hideTeamBlocks = (text: string) => (text.includes('```forkspace-') ? text.replace(/```forkspace-(brief|evidence|handoff)[\s\S]*?(```|$)/g, '').trimEnd() : text);
 
+/** The pull request of the agent being read: "#128" in its words links there. */
+export const PrLink = createContext<PrInfo | undefined>(undefined);
+
 export function Md({ text, partial }: { text: string; partial?: boolean }) {
+  const pr = useContext(PrLink);
   return (
     <div className={`md ${partial ? 'partial' : ''}`}>
-      <Markdown text={hideTeamBlocks(text)} code={(code, lang, key) => <CodeBlock key={key} at={key} code={code} lang={lang} />} />
+      <Markdown text={linkPr(hideTeamBlocks(text), pr)} code={(code, lang, key) => <CodeBlock key={key} at={key} code={code} lang={lang} />} />
     </div>
   );
 }

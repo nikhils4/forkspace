@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.135.0
+
+- **PR numbers open the pull request.** "#128" or "PR #128" in an agent's reply links to its pull request, on the Mac, iPhone and Android. On the phones, the #128 pill opens it too. Checks and comments are under ⋯
+- **Scanning the pairing code no longer crashes.** Fixed on Android and iPhone. The iPhone camera now starts only after you allow it
+
 ## 0.134.0
 
 - **Pairing links ask first.** A pairing link opened from a web page or another app now shows the Mac's name and the relay, and pairs only when you tap Pair. A link can't pair a phone that is already paired, and nothing pairs behind the lock. Scanned and pasted codes work as before. iPhone and Android

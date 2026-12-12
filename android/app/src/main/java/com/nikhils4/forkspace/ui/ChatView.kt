@@ -192,6 +192,29 @@ private fun nearEnd(state: LazyListState, near: Int): Boolean {
 data class StepActions(val branch: (Step, Boolean) -> Unit, val todos: (List<String>) -> Unit)
 val LocalStepActions = compositionLocalOf<StepActions?> { null }
 
+/** The agent's pull request: "#128" in its words links there. */
+val LocalPrLink = compositionLocalOf<com.nikhils4.forkspace.PrSummary?> { null }
+
+/**
+ * "#128" or "PR #128" in an agent's words becomes a link to that pull request, when 128 is the PR
+ * this agent's work is linked to. Code and existing links stay as they are. Same as shared/prlink.ts.
+ */
+object PrLink {
+    private val fence = Regex("```[\\s\\S]*?(?:```|$)")
+    private val skip = Regex("`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*\\)")
+
+    fun apply(text: String, pr: com.nikhils4.forkspace.PrSummary?): String {
+        if (pr == null || !pr.url.startsWith("https://") || !text.contains("#${pr.number}")) return text
+        val re = Regex("(?<![\\w#/\\[])((?:PR|pull request) )?#${pr.number}(?![\\w\\]])", RegexOption.IGNORE_CASE)
+        fun plain(s: String, keep: Regex, inside: (String) -> String): String {
+            val out = StringBuilder(); var at = 0
+            for (m in keep.findAll(s)) { out.append(inside(s.substring(at, m.range.first))).append(m.value); at = m.range.last + 1 }
+            return out.append(inside(s.substring(at))).toString()
+        }
+        return plain(text, fence) { part -> plain(part, skip) { re.replace(it) { m -> "[${m.value}](${pr.url})" } } }
+    }
+}
+
 /** The items of a reply's lists (and the first cell of its table rows), for turning into to-dos. */
 object ListItems {
     private val item = Regex("^([-*+]|\\d+[.)])\\s+(\\[[ xX]\\]\\s+)?")
@@ -381,7 +404,7 @@ fun YouBubble(text: String) {
 fun ItemView(item: Item) {
     var open by remember { mutableStateOf(false) }
     when (item.k) {
-        "said" -> Markdown(item.text ?: "")
+        "said" -> Markdown(PrLink.apply(item.text ?: "", LocalPrLink.current))
         "you" -> YouBubble(item.text ?: "")
         "think" -> Column(
             Modifier.fillMaxWidth().animateContentSize().clickable(remember { MutableInteractionSource() }, null) { open = !open },

@@ -99,6 +99,34 @@ struct StepActions {
 
 extension EnvironmentValues {
     @Entry var stepActions: StepActions? = nil
+    /// The agent's pull request: "#128" in its words links there.
+    @Entry var prLink: PrSummary? = nil
+}
+
+/// "#128" or "PR #128" in an agent's words becomes a link to that pull request, when 128 is the PR
+/// this agent's work is linked to. Code and existing links stay as they are. Same as shared/prlink.ts.
+enum PrLink {
+    static func apply(_ text: String, _ pr: PrSummary?) -> String {
+        guard let pr, pr.url.hasPrefix("https://"), text.contains("#\(pr.number)"),
+              let re = try? NSRegularExpression(pattern: "(?<![\\w#/\\[])((?:PR|pull request) )?#\(pr.number)(?![\\w\\]])", options: .caseInsensitive),
+              let fence = try? NSRegularExpression(pattern: "```[\\s\\S]*?(?:```|$)"),
+              let skip = try? NSRegularExpression(pattern: "`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*\\)")
+        else { return text }
+        let url = NSRegularExpression.escapedTemplate(for: pr.url)
+        // Link the plain stretches only: outside code fences, inline code and links.
+        func plain(_ s: String, _ keep: NSRegularExpression, _ inside: (String) -> String) -> String {
+            let ns = s as NSString
+            var out = "", at = 0
+            for m in keep.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                out += inside(ns.substring(with: NSRange(location: at, length: m.range.location - at))) + ns.substring(with: m.range)
+                at = m.range.location + m.range.length
+            }
+            return out + inside(ns.substring(from: at))
+        }
+        return plain(text, fence) { part in
+            plain(part, skip) { re.stringByReplacingMatches(in: $0, range: NSRange(location: 0, length: ($0 as NSString).length), withTemplate: "[$0](\(url))") }
+        }
+    }
 }
 
 /// The items of a reply's lists (and the first cell of its table rows), for turning into to-dos.
@@ -286,11 +314,12 @@ struct YouBubble: View {
 struct ItemView: View {
     let item: Item
     @State private var open = false
+    @Environment(\.prLink) private var prLink
 
     var body: some View {
         switch item.k {
         case "said":
-            Markdown(text: item.text ?? "")
+            Markdown(text: PrLink.apply(item.text ?? "", prLink))
         case "you":
             YouBubble(text: item.text ?? "")
         case "think":

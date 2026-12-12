@@ -12,6 +12,7 @@ struct AgentView: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     let id: String
     @State private var text = ""
     @State private var renaming = false
@@ -66,6 +67,7 @@ struct AgentView: View {
             ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
                 .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
                 .environment(\.runLog, d?.runs ?? [])
+                .environment(\.prLink, agent?.pr)
                 .environment(\.stepActions, agent?.open != false ? StepActions(
                     branch: { step, redo in branching = BranchTarget(step: step, redo: redo) },
                     todos: { items in if let p = agent?.project { link.addTodos(p, items) } }
@@ -254,7 +256,8 @@ struct AgentView: View {
     @ViewBuilder private var prPill: some View {
         if let pr = agent?.pr {
             let bad = (pr.failing ?? 0) > 0 || pr.conflicts == true
-            pill { sheet = .pr } label: {
+            // The number goes straight to the pull request; ⋯ has the checks and comments.
+            pill { if let u = URL(string: pr.url) { openURL(u) } else { sheet = .pr } } label: {
                 Image(systemName: "arrow.triangle.pull").foregroundStyle(bad ? Color.fsDel : Color.fsAccent)
                 Text("#\(pr.number)").foregroundStyle(Color.fsText)
             }

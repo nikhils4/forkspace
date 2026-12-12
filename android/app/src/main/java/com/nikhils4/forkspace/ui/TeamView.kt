@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -227,7 +228,9 @@ fun PRView(agent: String, pr: PrSummary?, items: List<PrItem>) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(sym("arrow.triangle.pull"), null, Modifier.size(18.dp), tint = C.accent)
-                                Text("#${pr.number}", style = fs(Fs.headline), color = C.text, modifier = Modifier.weight(1f))
+                                Box(Modifier.weight(1f)) {
+                                    Text("#${pr.number}", style = fs(Fs.headline), color = C.accent, modifier = Modifier.clickable { runCatching { uri.openUri(pr.url) } })
+                                }
                                 Chip(text = pr.label, color = if (pr.state == "MERGED") PrPurple else if ((pr.failing ?: 0) > 0 || pr.conflicts == true) C.del else C.add)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
