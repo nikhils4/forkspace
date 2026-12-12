@@ -147,6 +147,10 @@ struct Item: Codable, Hashable {
     var out: String?
     var edit: Edit?
     var sub: SubAgent?
+    /// A Mac on Forkspace 0.123 marks what a step changed with a "changed" item.
+    var files: Int?
+    var add: Int?
+    var del: Int?
 }
 
 struct DiffStat: Codable, Hashable { let files: Int; let add: Int; let del: Int }
@@ -280,7 +284,7 @@ struct PrItem: Codable, Hashable {
 }
 
 struct Detail: Codable {
-    let agent: Agent
+    var agent: Agent
     var earlier: Int?
     var steps: [Step]
     var pending: Pending?
@@ -303,6 +307,16 @@ struct Detail: Codable {
         // A Mac on Forkspace 0.123 sends one flat list of items.
         if steps.isEmpty, c.contains(.items) {
             steps = [Step(id: agent.id, prompt: "", status: agent.stage == "working" ? "running" : "done", at: agent.at, items: c.list(.items))]
+        }
+        // That Mac also leaves the counts off the agent: add them up from its "changed" items.
+        if agent.files == nil {
+            let changed = steps.flatMap(\.items).filter { $0.k == "changed" }
+            let files = changed.reduce(0) { $0 + ($1.files ?? 0) }
+            if files > 0 {
+                agent.files = files
+                agent.add = changed.reduce(0) { $0 + ($1.add ?? 0) }
+                agent.del = changed.reduce(0) { $0 + ($1.del ?? 0) }
+            }
         }
         pending = c.maybe(.pending)
         queued = c.list(.queued)

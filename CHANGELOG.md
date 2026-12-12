@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.127.2
+
+- **The iPhone app shows what an agent changed, even with a Mac on 0.123.** That Mac sends the counts inside each step, not on the agent, so Changes said "No file changes yet" for every agent. The phone now adds them up itself, and shows each step's change in the chat
+
 ## 0.127.1
 
 - **Stay awake keeps your Mac up on any battery.** It no longer lets the Mac sleep under 20% unplugged, so your phone can reach it until you turn the link off or quit Forkspace

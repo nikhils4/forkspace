@@ -123,6 +123,8 @@ struct ItemView: View {
                 Label("Thinking", systemImage: "brain").font(.footnote).foregroundStyle(.secondary)
             }
             .tint(.secondary)
+        case "changed":
+            DiffChip(add: item.add ?? 0, del: item.del ?? 0, files: item.files)
         default:
             if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { tool }
         }
