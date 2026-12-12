@@ -34,6 +34,7 @@ struct ForkspaceApp: App {
                 if args.contains("-demo") { link.startDemo() }
                 if let i = args.firstIndex(of: "-theme"), i + 1 < args.count { Look.shared.theme = args[i + 1] }
                 if let i = args.firstIndex(of: "-font"), i + 1 < args.count, let f = TextFont(rawValue: args[i + 1]) { Look.shared.text = f }
+                if let i = args.firstIndex(of: "-scale"), i + 1 < args.count, let v = Double(args[i + 1]) { Look.shared.scale = v }
                 #endif
                 if lockOn { locked = true; unlock() }
                 if !locked { link.connect() }

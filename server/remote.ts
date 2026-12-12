@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
+import { finishedStage, lineStage, worst } from '../shared/stage.ts';
 import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { answer, queueMessage, sayTo, startTurn, stop } from './runner.ts';
@@ -411,11 +412,23 @@ function stepsOf(root: TurnNode, kids = kidsIndex()): TurnNode[] {
 /** The step a new message continues from: the one that ran last. */
 const tipOf = (steps: TurnNode[]) => steps.reduce((a, b) => (b.createdAt >= a.createdAt ? b : a));
 
+/** The desktop's stage for a whole task: each line's (its agent, its team, its PR), most urgent first. */
+function taskStage(root: TurnNode, steps: TurnNode[]) {
+  const lines = new Map<string, TurnNode[]>();
+  for (const s of steps) lines.set(s.branchId, [...(lines.get(s.branchId) ?? []), s]);
+  return worst([...lines].map(([id, list]) => lineStage(list.sort((a, b) => a.createdAt - b.createdAt), getBranch(id), !!root.completed)));
+}
+
+/** The desktop's rule for which agents have a tab: not marked done, and not every line merged or closed. */
+const finished = (root: TurnNode, steps: TurnNode[]) => !!root.completed || !!root.discarded || finishedStage(taskStage(root, steps));
+
+/** The phone's five stages, from the desktop's: anything finished and quiet is 'ready'; the phone
+ * shows it as Ready only until you open it, like the desktop. */
 function stageOf(root: TurnNode, steps: TurnNode[]): Stage {
-  if (root.completed || root.discarded) return 'done';
-  if (steps.some((s) => s.status === 'waiting' || s.pending)) return 'needs';
-  if (steps.some((s) => s.status === 'running')) return 'working';
-  return tipOf(steps).status === 'error' ? 'failed' : 'ready';
+  if (finished(root, steps)) return 'done';
+  if (steps.some((s) => s.pending)) return 'needs';
+  const s = taskStage(root, steps);
+  return s === 'needs' ? 'needs' : s === 'working' ? 'working' : s === 'error' ? 'failed' : 'ready';
 }
 
 const oneLine = (s: string, max: number) => {
@@ -467,6 +480,8 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
       ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, failing: pr.checks?.failing ?? 0, pending: pr.checks?.pending ?? 0, passing: pr.checks?.passing ?? 0, comments: pr.comments ?? 0, conflicts: !!pr.conflicts, changes: !!pr.changesRequested }
       : undefined,
     kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
+    /** Finished because its pull request was merged or closed, not marked done: you can still reply. */
+    closedBy: !root.completed && !root.discarded && pr?.state ? (pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : undefined) : undefined,
     discarded: root.discarded ? true : undefined,
     memo: root.memo || undefined,
     /** Sub-agents running right now, shown under the agent like the desktop's sidebar. */
@@ -502,9 +517,10 @@ function projectRow(b: Board) {
 function snapshot() {
   const kids = kidsIndex();
   const firsts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId);
-  const live = firsts.filter((r) => !r.completed && !r.discarded);
+  const done = new Set(firsts.filter((r) => finished(r, stepsOf(r, kids))).map((r) => r.id));
+  const live = firsts.filter((r) => !done.has(r.id));
   const old = firsts
-    .filter((r) => r.completed || r.discarded)
+    .filter((r) => done.has(r.id))
     .sort((a, b) => (b.kept?.at ?? b.discarded ?? b.createdAt) - (a.kept?.at ?? a.discarded ?? a.createdAt))
     .slice(0, 60);
   return {
@@ -569,6 +585,7 @@ function teamOf(branchId: string) {
   return {
     stage: t.stage,
     note: t.note,
+    handoff: t.handoff,
     maxRounds: t.maxRounds,
     brief: t.brief
       ? { goal: t.brief.goal, approach: t.brief.approach, checks: t.brief.checks.map((c) => ({ id: c.id, text: c.text })), outOfScope: t.brief.outOfScope, questions: t.brief.questions, parts: t.brief.parts?.map((p) => ({ id: p.id, title: p.title })) }
@@ -642,7 +659,7 @@ function buildDetail(rootId: string) {
       else if (e.t === 'thinking' && e.text.trim()) items.push({ k: 'think', text: clip(e.text, 1500) });
       else if (e.t === 'tool') items.push(toolItem(e, cwd, full));
     }
-    for (const it of items) if (it.k === 'said' && typeof it.text === 'string') it.text = clip(it.text, 12000);
+    for (const it of items) if (it.k === 'said' && typeof it.text === 'string') it.text = clip(it.text.replace(/```forkspace-(brief|evidence|handoff)[\s\S]*?(```|$)/g, '').trimEnd(), 12000);
     return {
       id: s.id,
       prompt: clip(s.prompt, 6000),

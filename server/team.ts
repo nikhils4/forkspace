@@ -77,7 +77,12 @@ ${t.brief!.questions.length ? `- The brief asked the person these questions and 
 - New behaviour gets a test in the project's own style when the project has tests. A test only counts if it would fail without your change.
 - If part of the brief turns out to be wrong once you're in the code, say so plainly rather than quietly doing something else.
 - When you finish, Forkspace runs ${cmds.length ? `these checks in your folder itself: ${cmds.map((c) => `\`${c}\``).join(', ')}. Make sure they can run (install dependencies if they're missing)` : 'the project checks it can find'}. Then a fresh adversary reads your diff against the brief. Real problems come back to you as the next step.
-- Before you finish, show each check in the brief is true: run it, open it, test it. Then say, check by check, what you ran or saw. The adversary will try each one again itself.`;
+- Before you finish, show each check in the brief is true: run it, open it, test it. Then say, check by check, what you ran or saw. The adversary will try each one again itself.
+- If you need the person to do something only they can (a command that needs their login, keys or machine, a push, a deploy, a click in some dashboard), stop there and hand it over. Don't keep working around it and don't claim the check holds. Write the exact commands or steps in your message, then end it with a fenced block tagged forkspace-handoff, exactly this shape:
+\`\`\`forkspace-handoff
+{"why":"one line on what you need from them","do":["exact command or step"]}
+\`\`\`
+Forkspace pauses the team and shows them the steps. They press Carry on once they're done, and the checks run then.`;
 }
 
 /** Added to a team step's instructions. Steps you write yourself get nothing extra. */
@@ -113,6 +118,11 @@ export function roleFor(board: Board, branch: Branch, parent: TurnNode | null, a
     set(branch, { stage: 'understanding', note: undefined });
     return 'brief';
   }
+  // It handed you steps and you replied: that's you saying they're done, so the team picks up again.
+  if (t.stage === 'paused' && t.handoff) {
+    set(branch, { stage: 'fixing', note: undefined });
+    return 'fix';
+  }
   // You stepped in mid-way: the team waits for you to say carry on.
   if (!['done', 'stopped', 'stuck', 'paused'].includes(t.stage)) set(branch, { stage: 'paused', note: 'You stepped in. Press Carry on when you want the team to check the work again.' });
   return undefined;
@@ -141,6 +151,14 @@ function block(text: string, tag: string): unknown {
 
 const str = (v: unknown, n = 2000) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const strs = (v: unknown, n = 20) => (Array.isArray(v) ? v.map((x) => str(x, 600)).filter(Boolean).slice(0, n) : []);
+
+export function parseHandoff(text: string): TeamRun['handoff'] | null {
+  const raw = block(text, 'forkspace-handoff') as any;
+  if (!raw || typeof raw !== 'object') return null;
+  const why = str(raw.why, 300);
+  const steps = strs(raw.do, 12);
+  return why || steps.length ? { why, do: steps } : null;
+}
 
 export function parseBrief(text: string): TeamBrief | null {
   const raw = block(text, 'forkspace-brief') as any;
@@ -199,6 +217,7 @@ function partBrief(b: TeamBrief, part: TeamPart): TeamBrief {
 
 function set(branch: Branch, patch: Partial<TeamRun>) {
   if (!branch.team) return;
+  if (patch.stage && patch.stage !== 'paused' && !('handoff' in patch)) patch = { ...patch, handoff: undefined };
   Object.assign(branch.team, patch, { updatedAt: Date.now() });
   save();
   emitBranch(branch);
@@ -223,6 +242,13 @@ export function afterTurn(node: TurnNode) {
     return;
   }
   const text = lastText(node);
+  // The builder needs the person to run something: wait for them instead of checking and fixing.
+  const handoff = node.teamRole !== 'brief' ? parseHandoff(text) : null;
+  if (handoff) {
+    set(branch, { stage: 'paused', handoff, note: `Over to you: ${handoff.why || 'it needs you to run a few steps'}. Press Carry on when they're done.` });
+    notifyNode(node, 'waiting');
+    return;
+  }
   if (node.teamRole === 'brief') {
     const brief = parseBrief(text);
     if (!brief) {

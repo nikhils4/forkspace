@@ -6,35 +6,8 @@ import { isLive, isTurn, lastText, currentActivity } from './tree.ts';
 // One status for every branch and thread, so the sidebar, the Work page, the details panel and
 // the canvas all say the same thing: what needs you, what's working, what GitHub says.
 
-export type Stage = 'needs' | 'error' | 'failing' | 'feedback' | 'working' | 'checking' | 'ready' | 'review' | 'idle' | 'merged' | 'done';
-
-/** Most urgent first. */
-export const STAGES: Stage[] = ['needs', 'error', 'failing', 'feedback', 'working', 'checking', 'ready', 'review', 'idle', 'merged', 'done'];
-
-export const STAGE_LABEL: Record<Stage, string> = {
-  needs: 'Needs you',
-  error: 'Failed',
-  failing: 'Checks failing',
-  feedback: 'Has comments',
-  working: 'Working',
-  checking: 'Checks running',
-  ready: 'Ready to merge',
-  review: 'Ready for review',
-  idle: 'Idle',
-  merged: 'Merged',
-  done: 'Done',
-};
-
-/** What GitHub says, as a stage (undefined when there's no open PR to talk about). */
-export function prStage(pr?: PrInfo): Stage | undefined {
-  if (!pr?.state) return undefined;
-  if (pr.state === 'MERGED') return 'merged';
-  if (pr.state === 'CLOSED') return 'done';
-  if ((pr.checks?.failing ?? 0) > 0 || pr.conflicts) return 'failing';
-  if ((pr.bugs ?? 0) + (pr.comments ?? 0) > 0 || pr.changesRequested) return 'feedback';
-  if ((pr.checks?.pending ?? 0) > 0) return 'checking';
-  return pr.draft ? 'review' : 'ready';
-}
+export { STAGES, STAGE_LABEL, prStage, worst, type Stage } from '../shared/stage.ts';
+import { lineStage, worst, type Stage } from '../shared/stage.ts';
 
 export const turnsOfBranch = (nodes: Record<string, CanvasNode>, branchId: string) =>
   Object.values(nodes)
@@ -43,24 +16,12 @@ export const turnsOfBranch = (nodes: Record<string, CanvasNode>, branchId: strin
 
 const at = (t: TurnNode) => t.finishedAt ?? t.createdAt;
 
-/** A branch's stage: the agent first (it needs you, it's working, it failed), then its PR. */
+/** A branch's stage: the shared rule, plus 'review' for a finished line you haven't looked at yet. */
 export function branchStage(turns: TurnNode[], branch: Branch | undefined, ready: Set<string>, completed = false): Stage {
-  if (turns.some((t) => t.status === 'waiting')) return 'needs';
-  if (turns.some((t) => t.status === 'running')) return 'working';
-  const team = branch?.team?.stage;
-  if (team === 'brief' || team === 'stuck' || team === 'paused') return 'needs';
-  if (team === 'proving' || team === 'challenging') return 'working';
-  const last = turns[turns.length - 1];
-  const pr = prStage(branch?.pr);
-  if (pr && pr !== 'review') return pr;
-  if (last?.status === 'error') return 'error';
-  if (completed) return 'done';
-  if (pr) return pr;
-  // Finished and already looked at, but not marked complete: still yours, just quiet.
-  return turns.some((t) => ready.has(t.id)) ? 'review' : 'idle';
+  const s = lineStage(turns, branch, completed);
+  return s === 'idle' && turns.some((t) => ready.has(t.id)) ? 'review' : s;
 }
 
-export const worst = (stages: Stage[]): Stage => stages.reduce((a, b) => (STAGES.indexOf(b) < STAGES.indexOf(a) ? b : a), 'done' as Stage);
 
 export interface BranchRow {
   branch: Branch | undefined;

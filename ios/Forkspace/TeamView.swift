@@ -31,6 +31,15 @@ struct TeamView: View {
         VStack(alignment: .leading, spacing: 12) {
             TeamBar(agent: agent, team: t, stage: t.stage, chevron: false) {}
             if let n = t.note { Text(n).font(.fs(.footnote)).foregroundStyle(Color.fsDim) }
+            if t.stage == "paused", let steps = t.handoff?.do, !steps.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
+                        if Team.command(s) { CodeBlock(code: s.replacingOccurrences(of: "^\\$\\s+", with: "", options: .regularExpression), lang: "sh") }
+                        else { Text(s).font(.fs(.subheadline)) }
+                    }
+                    Text("Done? Reply in the thread, or press Carry on. Either one runs the checks.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                }
+            }
             HStack(spacing: 10) {
                 if t.stage == "brief" && (t.brief?.parts?.count ?? 0) > 1 {
                     Button { link.team(agent, "approve", parallel: true) } label: { Label("Build \(t.brief!.parts!.count) parts at once", systemImage: "square.stack.3d.up") }
@@ -197,5 +206,13 @@ struct PRView: View {
             Text("\(n ?? 0)").font(.fs(.headline).monospacedDigit()).foregroundStyle((n ?? 0) > 0 ? color : .secondary)
             Text(label).font(.fs(.caption2)).foregroundStyle(.secondary)
         }
+    }
+}
+
+extension Team {
+    /// A step that reads as a shell command rather than a sentence, same test as the desktop.
+    static func command(_ s: String) -> Bool {
+        s.range(of: #"^(\$\s+)?(\.{0,2}/|[a-z][\w.-]*(\s|$))"#, options: .regularExpression) != nil
+            && s.range(of: #"^[a-z]+\s+(the|your|a|an|to|it|in|on)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
     }
 }

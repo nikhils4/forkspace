@@ -123,7 +123,7 @@ final class Look: @unchecked Sendable {
             switch look.text {
             case .geist: base = UIFont(name: "Geist", size: size) ?? .systemFont(ofSize: size)
             case .system: base = .systemFont(ofSize: size)
-            case .mono: base = UIFont(name: "JetBrains Mono", size: size * 0.92) ?? .monospacedSystemFont(ofSize: size, weight: w)
+            case .mono: base = UIFont(name: "JetBrains Mono", size: size * 0.86) ?? .monospacedSystemFont(ofSize: size, weight: w)
             }
             let d = base.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: w]])
             return UIFont(descriptor: d, size: base.pointSize)
@@ -131,7 +131,29 @@ final class Look: @unchecked Sendable {
         let a = UINavigationBar.appearance()
         a.titleTextAttributes = [.font: f(17, .semibold)]
         a.largeTitleTextAttributes = [.font: f(34, .bold)]
+        // Bars already on screen don't read the appearance again, so set theirs too.
+        func walk(_ v: UIView) {
+            if let bar = v as? UINavigationBar {
+                bar.titleTextAttributes = (bar.titleTextAttributes ?? [:]).merging([.font: f(17, .semibold)]) { $1 }
+                bar.largeTitleTextAttributes = (bar.largeTitleTextAttributes ?? [:]).merging([.font: f(34, .bold)]) { $1 }
+                // SwiftUI bars carry their own appearance objects, which win over the attributes above.
+                func fix(_ ap: UINavigationBarAppearance?) -> UINavigationBarAppearance? {
+                    guard let ap = ap?.copy() else { return nil }
+                    ap.titleTextAttributes[.font] = f(17, .semibold)
+                    ap.largeTitleTextAttributes[.font] = f(34, .bold)
+                    return ap
+                }
+                if let ap = fix(bar.standardAppearance) { bar.standardAppearance = ap }
+                bar.compactAppearance = fix(bar.compactAppearance)
+                bar.scrollEdgeAppearance = fix(bar.scrollEdgeAppearance)
+            }
+            v.subviews.forEach(walk)
+        }
+        for scene in UIApplication.shared.connectedScenes { (scene as? UIWindowScene)?.windows.forEach(walk) }
     }
+
+    /// Mono as the reading font runs a step smaller than mono in code: its letters are wider.
+    private var monoText: CGFloat { 0.88 }
 
     static let base: [Font.TextStyle: (CGFloat, UIFont.TextStyle)] = [
         .largeTitle: (34, .largeTitle), .title: (28, .title1), .title2: (22, .title2), .title3: (20, .title3),
@@ -148,10 +170,11 @@ final class Look: @unchecked Sendable {
         let size = size(s)
         let f: Font
         if mono || text == .mono || isTerminal {
+            let k: CGFloat = mono ? 1 : monoText / 0.94
             switch code {
-            case .jetbrains: f = .custom("JetBrains Mono", fixedSize: size * 0.94)
-            case .sfmono: f = .system(size: size * 0.94, design: .monospaced)
-            case .menlo: f = .custom("Menlo", fixedSize: size * 0.92)
+            case .jetbrains: f = .custom("JetBrains Mono", fixedSize: size * 0.94 * k)
+            case .sfmono: f = .system(size: size * 0.94 * k, design: .monospaced)
+            case .menlo: f = .custom("Menlo", fixedSize: size * 0.92 * k)
             }
         } else {
             f = text == .geist ? .custom("Geist", fixedSize: size) : .system(size: size)
@@ -163,10 +186,11 @@ final class Look: @unchecked Sendable {
         let size = size(s)
         var f: UIFont
         if mono || text == .mono || isTerminal {
+            let k: CGFloat = mono ? 1 : monoText / 0.94
             switch code {
-            case .jetbrains: f = UIFont(name: "JetBrains Mono", size: size * 0.94) ?? .monospacedSystemFont(ofSize: size * 0.94, weight: .regular)
-            case .sfmono: f = .monospacedSystemFont(ofSize: size * 0.94, weight: .regular)
-            case .menlo: f = UIFont(name: "Menlo", size: size * 0.92) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+            case .jetbrains: f = UIFont(name: "JetBrains Mono", size: size * 0.94 * k) ?? .monospacedSystemFont(ofSize: size * 0.94 * k, weight: .regular)
+            case .sfmono: f = .monospacedSystemFont(ofSize: size * 0.94 * k, weight: .regular)
+            case .menlo: f = UIFont(name: "Menlo", size: size * 0.92 * k) ?? .monospacedSystemFont(ofSize: size * k, weight: .regular)
             }
         } else if text == .geist, let g = UIFont(name: "Geist", size: size) {
             f = g
@@ -223,9 +247,27 @@ extension View {
     func fsList() -> some View { scrollContentBackground(.hidden).background(Color.fsPage) }
     /// A list row (or a section of them) on the theme's panel colour.
     func fsRow() -> some View { listRowBackground(Color.fsPanel) }
+    /// A tab's big title in the app's font. SwiftUI bars ignore UIKit's title fonts, so on iOS 26
+    /// the large title is drawn as our own text; older versions keep the system one.
+    func fsTitle(_ title: String) -> some View { navigationTitle(title).modifier(LargeTitle(text: title)) }
     /// Bars in the theme's page colour.
     func fsBars() -> some View {
         toolbarBackground(Color.fsPage, for: .navigationBar)
+    }
+}
+
+private struct LargeTitle: ViewModifier {
+    let text: String
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.toolbar {
+                ToolbarItem(placement: .largeTitle) {
+                    Text(text).font(.fs(.largeTitle).weight(.bold)).foregroundStyle(Color.fsText).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        } else {
+            content
+        }
     }
 }
 

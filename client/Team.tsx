@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Board, Branch, TeamCheck, TeamFinding, TeamRound, TeamRule, TeamRun, TeamStage } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
+import { CodeBlock } from './nodes.tsx';
 import { openStep } from './saved.ts';
 import { send, useSelect } from './store.ts';
 import { Segmented, Switch, timeAgo } from './ui.tsx';
@@ -72,7 +73,7 @@ export function TeamCard({ branch }: { branch: Branch }) {
 
       <div className="tm-now">
         {BUSY.has(t.stage) ? <span className="tx-spin" /> : <Icon name={done ? 'check' : t.stage === 'brief' ? 'pencil' : 'bell'} size={13} />}
-        <b>{NOW[t.stage]}</b>
+        <b>{(t.stage === 'paused' && t.handoff ? 'Waiting for you to run its steps' : NOW[t.stage])}</b>
         {t.stage === 'challenging' && last?.summary && <span className="tm-doing">{last.summary}</span>}
         <span className="spacer" />
         {cost > 0 && (
@@ -108,6 +109,12 @@ export function TeamCard({ branch }: { branch: Branch }) {
         )}
       </div>
       {t.note && <p className="tm-note">{t.note}</p>}
+      {t.stage === 'paused' && t.handoff && t.handoff.do.length > 0 && (
+        <div className="tm-handoff">
+          {t.handoff.do.map((d, i) => (looksLikeCommand(d) ? <CodeBlock key={i} code={d.replace(/^\$\s+/, '')} lang="sh" /> : <p key={i}>{d}</p>))}
+          <p className="tm-dim">Done? Reply here, or press Carry on. Either one runs the checks.</p>
+        </div>
+      )}
       {t.partOf && (
         <p className="tm-dim">
           Part {t.partOf.partId} of a bigger task.{' '}
@@ -610,3 +617,6 @@ export function TeamModePop({ board, branch, at, onClose, onSettings }: { board:
     </div>
   );
 }
+
+/** A step that reads as a shell command (`git push`, `./deploy.sh`, `$ gh pr create`) rather than a sentence. */
+const looksLikeCommand = (s: string) => /^(\$\s+)?(\.{0,2}\/|[a-z][\w.-]*(\s|$))/.test(s) && !/^[a-z]+\s+(the|your|a|an|to|it|in|on)\b/i.test(s);

@@ -89,7 +89,7 @@ final class Link {
     }
 
     var paired: Bool { pairing != nil || demo }
-    var needsCount: Int { agents.filter { $0.stage == "needs" }.count }
+    var needsCount: Int { agents.filter { $0.state == "needs" }.count }
     func project(_ id: String) -> Project? { projects.first { $0.id == id } }
     func agent(_ id: String) -> Agent? { agents.first { $0.id == id } ?? history.first { $0.id == id } }
 
@@ -279,6 +279,7 @@ final class Link {
         for a in rows {
             let before = live[a.id] ?? old[a.id]
             if before?.stage != a.stage { note(a, was: before?.stage) }
+            seen(a, was: before?.stage)
             if a.live {
                 live[a.id] = a
                 old[a.id] = nil
@@ -294,6 +295,12 @@ final class Link {
         agents = live.values.sorted(by: Self.order)
         history = old.values.sorted { $0.at > $1.at }
         applyBadge()
+    }
+
+    /// Finished while you weren't on it: Ready until you open it. Working again, or done: not.
+    private func seen(_ a: Agent, was: String?) {
+        if a.stage == "ready", was == "working" || was == "needs", watching != a.id { Seen.shared.mark(a.id) }
+        else if a.stage != "ready" { Seen.shared.clear(a.id) }
     }
 
     private func note(_ a: Agent, was: String?) {
@@ -326,6 +333,8 @@ final class Link {
         showCode = s.showCode ?? true
         allowRun = s.allowRun
         projects = s.projects
+        let before = Dictionary(agents.map { ($0.id, $0.stage) }, uniquingKeysWith: { a, _ in a })
+        for a in s.agents { seen(a, was: before[a.id]) }
         agents = s.agents.sorted(by: Self.order)
         history = (s.history ?? []).sorted { $0.at > $1.at }
         loaded = true
@@ -348,8 +357,9 @@ final class Link {
     }
 
     static func order(_ a: Agent, _ b: Agent) -> Bool {
-        let rank = ["needs": 0, "failed": 1, "ready": 2, "working": 3]
-        let ra = rank[a.stage] ?? 4, rb = rank[b.stage] ?? 4
+        // What needs you, then what's running, then the rest: the phone can't scroll to find what runs.
+        let rank = ["needs": 0, "working": 1, "failed": 2, "ready": 3, "idle": 4]
+        let ra = rank[a.state] ?? 5, rb = rank[b.state] ?? 5
         return ra != rb ? ra < rb : a.at > b.at
     }
 
@@ -425,6 +435,7 @@ final class Link {
         guard agent != watching else { return }
         watching = agent
         detail = nil
+        if let agent { Seen.shared.clear(agent) }
         if demo {
             if let agent { detail = Demo.detail(agent, link: self) }
             return

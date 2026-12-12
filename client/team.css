@@ -101,6 +101,9 @@
   line-height: 1.45;
 }
 .tm-note.ok { background: var(--ready-soft); }
+.tm-handoff { margin-top: 8px; display: grid; gap: 6px; }
+.tm-handoff > p { margin: 0; line-height: 1.45; }
+.tm-handoff .code-wrap { margin: 0; }
 
 .tm-fold {
   display: flex;

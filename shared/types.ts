@@ -261,6 +261,8 @@ export interface TeamRun {
   evidence?: TeamEvidence[];
   /** Why it stopped or needs you, in a line. */
   note?: string;
+  /** The builder handed you steps only you can do; the team waits for Carry on. */
+  handoff?: { why: string; do: string[] };
   /** This thread builds one part of another thread's brief. */
   partOf?: { branchId: string; partId: string };
   /** Pull request items already sent to a fix, so each goes once. */

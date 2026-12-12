@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.130.0
+
+- **Team mode waits when it hands you something.** When the builder needs you to run a command, push or deploy, it stops and says so. The card shows the steps with Run and Copy, and the task reads Needs you, not Working. Reply in the thread or press Carry on when you're done, and the checks run then
+- **The phone lists the agents your desktop has open.** Merged and closed pull requests and finished work go to History, the same as the tabs. Needs you comes first, then Working, then the rest, each row with its project. Ready means finished and not opened yet, like the desktop
+- **To-dos by priority on the phone.** Urgent, High, Medium, Low, then No priority, then Done. Tap the bars on an item, or long press it, to set its priority
+- **Fonts that fit.** Mono reads a size smaller so lines don't wrap so much, section labels lose their wide spacing in mono, and the big titles follow your font
+
 ## 0.129.0
 
 - **A calmer iPhone app.** An agent is now the chat under one status line: how it's doing, then its plan, pull request and changes, each a tap away. Every action sits in the ⋯ menu. Tap the title to rename it or switch to another agent

@@ -96,7 +96,7 @@ export function CodeBlock({ code, className = 'code', lang = '', at }: { code: s
 }
 
 /** Team mode's brief and evidence blocks are for Forkspace: they show as the team card instead. */
-const hideTeamBlocks = (text: string) => (text.includes('```forkspace-') ? text.replace(/```forkspace-(brief|evidence)[\s\S]*?(```|$)/g, '').trimEnd() : text);
+const hideTeamBlocks = (text: string) => (text.includes('```forkspace-') ? text.replace(/```forkspace-(brief|evidence|handoff)[\s\S]*?(```|$)/g, '').trimEnd() : text);
 
 export function Md({ text, partial }: { text: string; partial?: boolean }) {
   return (

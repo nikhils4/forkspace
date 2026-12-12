@@ -117,6 +117,8 @@ struct Agent: Codable, Identifiable, Hashable {
     var pr: PrSummary?
     var kept: Kept?
     var discarded: Bool?
+    /** Finished because its pull request was merged or closed, not marked done. You can still reply. */
+    var closedBy: String?
     var memo: String?
     var subs: [SubRun]?
     var ask: Ask?
@@ -260,8 +262,11 @@ struct Team: Codable, Hashable {
     var brief: Brief?
     var rounds: [Round]
     var evidence: [Evidence]?
+    /// Steps only you can do; the team waits until you reply or carry on.
+    var handoff: Handoff?
+    struct Handoff: Codable, Hashable { var why: String?; var `do`: [String]? }
 
-    enum CodingKeys: String, CodingKey { case stage, note, maxRounds, brief, rounds, evidence }
+    enum CodingKeys: String, CodingKey { case stage, note, maxRounds, brief, rounds, evidence, handoff }
     init(stage: String, note: String? = nil, maxRounds: Int? = nil, brief: Brief? = nil, rounds: [Round], evidence: [Evidence]? = nil) {
         self.stage = stage; self.note = note; self.maxRounds = maxRounds; self.brief = brief; self.rounds = rounds; self.evidence = evidence
     }
@@ -269,7 +274,7 @@ struct Team: Codable, Hashable {
         let c = try d.container(keyedBy: CodingKeys.self)
         stage = c.maybe(.stage) ?? "building"
         note = c.maybe(.note); maxRounds = c.maybe(.maxRounds); brief = c.maybe(.brief)
-        rounds = c.list(.rounds); evidence = c.list(.evidence)
+        rounds = c.list(.rounds); evidence = c.list(.evidence); handoff = c.maybe(.handoff)
     }
 }
 
@@ -388,6 +393,23 @@ struct Activity: Identifiable, Hashable {
 
 extension Agent {
     var live: Bool { stage != "done" }
+    /** Can you still send it a message? Marked done or discarded, no; merged or closed PR, yes. */
+    var open: Bool { live || closedBy != nil }
+    /** What to show, like the desktop: Ready only until you open it after it finished, then Idle. */
+    var state: String { stage == "ready" && !Seen.shared.unseen.contains(id) ? "idle" : stage }
+}
+
+/// Agents that finished since you last opened them, the desktop's Ready. Kept on this phone.
+@Observable
+final class Seen: @unchecked Sendable {
+    nonisolated(unsafe) static let shared = Seen()
+    private(set) var unseen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "unseen") ?? [])
+    func mark(_ id: String) { guard !unseen.contains(id) else { return }; unseen.insert(id); save() }
+    func clear(_ id: String) { guard unseen.contains(id) else { return }; unseen.remove(id); save() }
+    private func save() { UserDefaults.standard.set(Array(unseen), forKey: "unseen") }
+}
+
+extension Agent {
     var startedDate: Date { Date(timeIntervalSince1970: (startedAt ?? at) / 1000) }
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
 }

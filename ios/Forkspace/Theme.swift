@@ -15,6 +15,7 @@ struct StageStyle {
         case "working": StageStyle(label: "Working", icon: "circle.dotted", color: .fsAccent)
         case "failed": StageStyle(label: "Failed", icon: "exclamationmark.triangle.fill", color: .fsDel)
         case "ready": StageStyle(label: "Ready", icon: "checkmark.circle.fill", color: .fsAdd)
+        case "idle": StageStyle(label: "Idle", icon: "circle", color: .fsDim)
         default: StageStyle(label: "Done", icon: "checkmark", color: .fsDim)
         }
     }

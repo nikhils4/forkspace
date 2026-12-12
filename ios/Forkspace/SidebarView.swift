@@ -19,7 +19,7 @@ struct SidebarHome: View {
         }
         .background(Color.fsPage)
         .searchable(text: $query, prompt: "Search agents and projects")
-        .navigationTitle("Forkspace")
+        .fsTitle("Forkspace")
         .fsBars()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -78,27 +78,18 @@ struct SidebarContent: View {
             || (link.project(a.project)?.name.localizedCaseInsensitiveContains(query) ?? false)
     }
 
-    /// Projects with something needing you come first, then the rest in the Mac's order.
-    private var groups: [(Project, [Agent])] {
+    /// The desktop's open agents, by how they stand: what needs you, then what's running, then the rest.
+    private var sections: [(String, String, [Agent])] {
         let rows = link.agents.filter(matches)
-        var out: [(Project, [Agent])] = []
-        for p in link.projects {
-            let list = rows.filter { $0.project == p.id }
-            if !list.isEmpty { out.append((p, list)) }
-        }
-        let known = Set(link.projects.map(\.id))
-        let orphans = rows.filter { !known.contains($0.project) }
-        if !orphans.isEmpty { out.append((Project(id: "?", name: "Other"), orphans)) }
-        return out.sorted { a, b in
-            let na = a.1.contains { $0.stage == "needs" }, nb = b.1.contains { $0.stage == "needs" }
-            return na != nb && na
-        }
+        return [("needs", "Needs you"), ("working", "Working"), ("failed", "Failed"), ("ready", "Ready"), ("idle", "Idle")]
+            .map { st, name in (st, name, rows.filter { $0.state == st }) }
+            .filter { !$0.2.isEmpty }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if query.isEmpty { projects }
+        VStack(alignment: .leading, spacing: 20) {
             agents
+            if query.isEmpty && !compact { projects }
         }
     }
 
@@ -107,63 +98,49 @@ struct SidebarContent: View {
             header("Projects", trailing: nil)
             VStack(spacing: 0) {
                 if link.projects.isEmpty && link.loaded {
-                    Text("No projects. Add one in Forkspace on your Mac.").font(.fs(.footnote)).foregroundStyle(.secondary).padding(14)
+                    Text("No projects. Add one in Forkspace on your Mac.").font(.fs(.footnote)).foregroundStyle(Color.fsDim).padding(14)
                 }
                 ForEach(Array(link.projects.enumerated()), id: \.element.id) { i, p in
-                    if i > 0 { Divider().padding(.leading, 46) }
+                    if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 54) }
                     Button { router.open(.project(p.id)) } label: { ProjectRow(project: p) }.buttonStyle(.plain)
                 }
             }
             .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.fsLine))
         }
     }
 
     private var agents: some View {
-        let needs = link.agents.filter { $0.stage == "needs" }.count
-        let ready = link.agents.filter { $0.stage == "ready" }.count
-        return VStack(alignment: .leading, spacing: 6) {
-            header("Agents", trailing: AnyView(HStack(spacing: 6) {
-                if needs > 0 { Chip(text: "\(needs) need you", color: StageStyle.amber) }
-                if ready > 0 { Chip(text: "\(ready) ready", color: .fsAdd) }
-            }))
-            if groups.isEmpty && link.loaded {
+        VStack(alignment: .leading, spacing: 18) {
+            if sections.isEmpty && link.loaded {
                 VStack(spacing: 10) {
-                    Text(query.isEmpty ? "No agents running." : "Nothing matches.").font(.fs(.subheadline)).foregroundStyle(.secondary)
+                    Text(query.isEmpty ? "No agents open." : "Nothing matches.").font(.fs(.subheadline)).foregroundStyle(Color.fsDim)
                     if query.isEmpty { Button("Start one") { router.compose = ComposeRequest() }.buttonStyle(.bordered) }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
             }
-            ForEach(groups, id: \.0.id) { p, list in
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 8) {
-                        ProjectMark(name: p.name, size: 20)
-                        Text(p.name).font(.fs(.footnote).weight(.semibold))
-                        Text("\(list.count)").font(.fs(.caption).monospacedDigit()).foregroundStyle(.secondary)
-                        Spacer()
-                        if p.id != "?" {
-                            Button { router.compose = ComposeRequest(project: p.id, team: p.team == true) } label: {
-                                Image(systemName: "plus").font(.fs(.footnote).weight(.semibold))
-                            }
-                            .accessibilityLabel("New agent in \(p.name)")
+            ForEach(sections, id: \.0) { st, name, list in
+                VStack(alignment: .leading, spacing: 6) {
+                    header(name, trailing: AnyView(Text("\(list.count)").font(.fs(.caption).monospacedDigit()).foregroundStyle(StageStyle.of(st).color)))
+                    VStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
+                            if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 40) }
+                            SideAgentRow(agent: a, compact: compact, pill: false)
                         }
                     }
-                    .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
-                    ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
-                        if i > 0 { Divider().padding(.leading, 40) }
-                        SideAgentRow(agent: a, compact: compact)
-                    }
+                    .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.fsLine))
                 }
-                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
 
     private func header(_ title: String, trailing: AnyView?) -> some View {
         HStack {
-            Text(title.uppercased()).font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
-            Spacer()
+            Text(title.uppercased()).font(.fs(.caption).weight(.semibold)).tracking(Look.shared.text == .mono ? 0 : 0.5).foregroundStyle(Color.fsDim)
             trailing
+            Spacer()
         }
         .padding(.horizontal, 4)
     }
@@ -191,9 +168,9 @@ struct ProjectRow: View {
     let project: Project
     var body: some View {
         let list = link.agents.filter { $0.project == project.id }
-        let needs = list.filter { $0.stage == "needs" }.count
-        let ready = list.filter { $0.stage == "ready" }.count
-        let working = list.filter { $0.stage == "working" }.count
+        let needs = list.filter { $0.state == "needs" }.count
+        let ready = list.filter { $0.state == "ready" }.count
+        let working = list.filter { $0.state == "working" }.count
         HStack(spacing: 12) {
             ProjectMark(name: project.name)
             VStack(alignment: .leading, spacing: 1) {
@@ -218,20 +195,21 @@ struct SideAgentRow: View {
     @Environment(Router.self) private var router
     let agent: Agent
     var compact = false
+    var pill = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { router.open(.agent(agent.id)) } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Group {
-                        if agent.stage == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: agent.stage, size: 9) }
+                        if agent.state == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: agent.state, size: 9) }
                     }
                     .frame(width: 16, height: 18)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(agent.title).font(.fs(.subheadline).weight(.medium)).lineLimit(compact ? 1 : 2).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
-                            if agent.stage != "working" { pill }
+                            if showPill, agent.state != "working" { pillView }
                         }
                         if !compact {
                             if let ask = agent.ask, ask.question != true, let what = ask.what, !what.isEmpty {
@@ -240,6 +218,9 @@ struct SideAgentRow: View {
                                 Text(agent.last).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(2)
                             }
                             HStack(spacing: 6) {
+                                if link.projects.count > 1, let p = link.project(agent.project) {
+                                    Text(p.name).font(.fs(.caption2).weight(.medium)).foregroundStyle(Color.fsDim).lineLimit(1)
+                                }
                                 if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .fsAccent) }
                                 if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: (pr.failing ?? 0) > 0 || pr.conflicts == true ? .fsDel : .fsAccent) }
                                 Spacer(minLength: 0)
@@ -263,19 +244,20 @@ struct SideAgentRow: View {
                 }
                 .padding(.leading, 40).padding(.trailing, 14).padding(.bottom, 6)
             }
-            if !compact, agent.stage == "needs", let ask = agent.ask { QuickAnswer(agent: agent, ask: ask) }
+            if !compact, agent.state == "needs", let ask = agent.ask { QuickAnswer(agent: agent, ask: ask) }
         }
         .contextMenu {
             Button { router.open(.agent(agent.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
             Button { link.challenge(agent.id) } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
-            if agent.stage == "working" || agent.stage == "needs" { Button(role: .destructive) { link.stop(agent.id) } label: { Label("Stop", systemImage: "stop.fill") } }
+            if agent.state == "working" || agent.state == "needs" { Button(role: .destructive) { link.stop(agent.id) } label: { Label("Stop", systemImage: "stop.fill") } }
             Button { link.markDone(agent.id) } label: { Label("Mark done", systemImage: "checkmark.circle") }
             Button(role: .destructive) { link.discard(agent.id) } label: { Label("Discard", systemImage: "trash") }
         }
     }
 
-    private var pill: some View {
-        let s = StageStyle.of(agent.stage)
+    private var showPill: Bool { pill }
+    private var pillView: some View {
+        let s = StageStyle.of(agent.state)
         return Text(s.label).font(.fs(.caption2).weight(.semibold)).foregroundStyle(s.color)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(s.color.opacity(0.13), in: Capsule())
@@ -338,7 +320,7 @@ struct HistoryView: View {
         .listStyle(.insetGrouped)
         .fsList()
         .searchable(text: $query, prompt: "Search history")
-        .navigationTitle("History")
+        .fsTitle("History")
         .fsBars()
     }
 }
@@ -382,7 +364,7 @@ struct AllTodosView: View {
             }
         }
         .background(Color.fsPage)
-        .navigationTitle("To-do")
+        .fsTitle("To-do")
         .fsBars()
     }
 }

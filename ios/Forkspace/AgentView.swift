@@ -29,7 +29,7 @@ struct AgentView: View {
 
     private var d: Detail? { link.detail?.agent.id == id ? link.detail : nil }
     private var agent: Agent? { d?.agent ?? link.agent(id) }
-    private var busy: Bool { agent?.stage == "working" || agent?.stage == "needs" }
+    private var busy: Bool { agent?.state == "working" || agent?.state == "needs" }
     private var team: Team? { d?.team }
     private var teamOn: Bool { (team != nil || (agent?.team != nil && agent?.team != "next")) }
 
@@ -131,9 +131,9 @@ struct AgentView: View {
     /// One line: how it's doing, then what it changed, its plan and its pull request, each a tap away.
     private func status(_ a: Agent) -> some View {
         HStack(spacing: 8) {
-            let s = StageStyle.of(a.stage)
-            if a.stage == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: a.stage, size: 8) }
-            Text(a.live ? s.label : (a.discarded == true ? "Discarded" : "Done"))
+            let s = StageStyle.of(a.state)
+            if a.state == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: a.state, size: 8) }
+            Text(a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? s.label : (a.discarded == true ? "Discarded" : "Done"))
                 .font(.fs(.subheadline).weight(.semibold)).foregroundStyle(s.color)
                 .lineLimit(1).fixedSize()
             Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
@@ -204,7 +204,7 @@ struct AgentView: View {
         if !others.isEmpty {
             Section(header: Text("Switch to").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
                 ForEach(others) { o in
-                    Button { router.open(.agent(o.id)) } label: { Label(o.title, systemImage: StageStyle.of(o.stage).icon) }
+                    Button { router.open(.agent(o.id)) } label: { Label(o.title, systemImage: StageStyle.of(o.state).icon) }
                 }
             }
         }
@@ -293,7 +293,7 @@ struct AgentView: View {
                 }
                 .card(padding: 12)
             }
-            if agent?.live != false { composer } else { reopenBar }
+            if agent?.open != false { composer } else { reopenBar }
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
@@ -411,7 +411,7 @@ struct TeamBar: View {
                     if working { ProgressView().controlSize(.mini) }
                     else { Image(systemName: st == "done" ? "checkmark.circle.fill" : st == "brief" ? "pencil.and.list.clipboard" : "pause.circle.fill").foregroundStyle(st == "done" ? Color.fsAdd : st == "brief" ? Color.fsAccent : StageStyle.amber) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(Self.now[st] ?? st.capitalized).font(.fs(.subheadline).weight(.semibold)).lineLimit(1)
+                        Text(st == "paused" && team?.handoff != nil ? "Waiting for you to run its steps" : Self.now[st] ?? st.capitalized).font(.fs(.subheadline).weight(.semibold)).lineLimit(1)
                         Text("Team · \(Self.steps[min(5, reached)])\(team?.rounds.isEmpty == false ? " · round \(team!.rounds.count)" : "")")
                             .font(.fs(.caption)).foregroundStyle(Color.fsDim).lineLimit(1)
                     }

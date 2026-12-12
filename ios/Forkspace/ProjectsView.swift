@@ -25,7 +25,7 @@ struct ProjectsView: View {
             }
             ForEach(link.projects) { p in
                 let live = link.agents.filter { $0.project == p.id }
-                let needs = live.filter { $0.stage == "needs" }.count
+                let needs = live.filter { $0.state == "needs" }.count
                 let todos = (p.todos ?? []).filter { $0.status != "done" }.count
                 Button { router.open(.project(p.id)) } label: {
                     HStack(spacing: 12) {
@@ -119,6 +119,32 @@ struct ProjectView: View {
     }
 }
 
+enum Priority {
+    static let label = ["No priority", "Urgent", "High", "Medium", "Low"]
+    static let symbol = ["minus", "exclamationmark.square.fill", "chart.bar.fill", "chart.bar", "chart.bar"]
+}
+
+/// The desktop's priority mark: a red square for urgent, bars for the rest, a dash for none.
+struct PriorityIcon: View {
+    let p: Int
+    var faint = false
+    var body: some View {
+        if p == 1 {
+            Image(systemName: "exclamationmark.square.fill").font(.system(size: 14)).foregroundStyle(Color.fsDel)
+        } else if p == 0 {
+            Image(systemName: "minus").font(.system(size: 12, weight: .semibold)).foregroundStyle(faint ? Color.fsDim.opacity(0.6) : Color.fsDim)
+        } else {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1).frame(width: 3, height: CGFloat(5 + i * 3))
+                        .foregroundStyle(i < 5 - p ? Color.fsText.opacity(0.85) : Color.fsDim.opacity(0.35))
+                }
+            }
+            .frame(width: 14, height: 14, alignment: .bottom)
+        }
+    }
+}
+
 struct TodosView: View {
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
@@ -127,8 +153,8 @@ struct TodosView: View {
     @FocusState private var adding: Bool
 
     private var todos: [Todo] { link.project(project)?.todos ?? [] }
-    private let order = ["doing", "todo", "backlog", "done"]
-    private let names = ["doing": "Doing", "todo": "To do", "backlog": "Backlog", "done": "Done"]
+    /// Most urgent first; unsorted after Low; done last.
+    private let groups = [1, 2, 3, 4, 0]
 
     var body: some View {
         List { Group {
@@ -138,13 +164,34 @@ struct TodosView: View {
                     Button(action: add) { Image(systemName: "plus.circle.fill").font(.fs(.title3)) }.disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            ForEach(order, id: \.self) { status in
-                let list = todos.filter { $0.status == status }
+            ForEach(groups, id: \.self) { p in
+                let list = todos.filter { $0.status != "done" && ($0.priority ?? 0) == p }
                 if !list.isEmpty {
-                    Section(names[status] ?? status) {
+                    Section {
                         ForEach(list) { t in row(t) }
+                    } header: {
+                        HStack(spacing: 6) {
+                            PriorityIcon(p: p)
+                            Text(Priority.label[p]).font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsDim)
+                            Text("\(list.count)").font(.fs(.footnote).monospacedDigit()).foregroundStyle(.tertiary)
+                        }
                     }
                 }
+            }
+            let done = todos.filter { $0.status == "done" }
+            if !done.isEmpty {
+                Section {
+                    ForEach(done) { t in row(t) }
+                } header: {
+                    HStack {
+                        Text("Done").font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsDim)
+                        Spacer()
+                        Button("Clear") { save(todos.filter { $0.status != "done" }) }.font(.fs(.footnote))
+                    }
+                }
+            }
+            if todos.isEmpty && link.loaded {
+                Text("Only you see this list. Long press an item to set its priority.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             }
         }.fsRow() }
         .listStyle(.insetGrouped)
@@ -152,22 +199,40 @@ struct TodosView: View {
     }
 
     private func row(_ t: Todo) -> some View {
-        HStack(spacing: 12) {
-            Button { set(t, status: t.status == "done" ? "todo" : "done") } label: {
-                Image(systemName: t.status == "done" ? "checkmark.circle.fill" : "circle").foregroundStyle(t.status == "done" ? .fsAdd : .secondary).font(.fs(.title3))
+        let done = t.status == "done"
+        return HStack(spacing: 12) {
+            Button { set(t, status: done ? "todo" : "done") } label: {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Color.fsAdd : Color.fsDim).font(.fs(.title3))
             }
             .buttonStyle(.plain)
-            Text(t.text).strikethrough(t.status == "done").foregroundStyle(t.status == "done" ? .secondary : .primary)
-            Spacer()
-            if let p = t.priority, p > 0, p < 4 { Text("P\(p)").font(.fs(.caption).bold()).foregroundStyle(p == 1 ? .fsDel : p == 2 ? StageStyle.amber : .secondary) }
+            Text(t.text).font(.fs(.body)).strikethrough(done).foregroundStyle(done ? Color.fsDim : Color.fsText)
+            Spacer(minLength: 8)
+            if !done {
+                Menu {
+                    priorityPicker(t)
+                } label: {
+                    PriorityIcon(p: t.priority ?? 0, faint: true).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { save(todos.filter { $0.id != t.id }) } label: { Label("Delete", systemImage: "trash") }
             Button { router.compose = ComposeRequest(project: project); ComposeDraft.text = t.text } label: { Label("Start", systemImage: "play.fill") }.tint(.accentColor)
         }
         .contextMenu {
-            ForEach(order, id: \.self) { s in
-                Button(names[s] ?? s) { set(t, status: s) }
+            Section("Priority") { priorityPicker(t) }
+            Button { router.compose = ComposeRequest(project: project); ComposeDraft.text = t.text } label: { Label("Start an agent on it", systemImage: "play.fill") }
+            Button(role: .destructive) { save(todos.filter { $0.id != t.id }) } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+
+    @ViewBuilder private func priorityPicker(_ t: Todo) -> some View {
+        ForEach(groups, id: \.self) { p in
+            Button {
+                save(todos.map { $0.id == t.id ? Todo(id: t.id, text: t.text, status: t.status, priority: p == 0 ? nil : p, at: t.at) : $0 })
+            } label: {
+                if (t.priority ?? 0) == p { Label(Priority.label[p], systemImage: "checkmark") } else { Label(Priority.label[p], systemImage: Priority.symbol[p]) }
             }
         }
     }
@@ -187,7 +252,7 @@ struct TodosView: View {
         let raw = list.map { t -> [String: Any] in
             var o: [String: Any] = ["id": t.id, "text": t.text, "status": t.status, "at": t.at ?? Date().timeIntervalSince1970 * 1000]
             if t.status == "done" { o["done"] = true }
-            if let p = t.priority { o["priority"] = p }
+            if let p = t.priority, p > 0 { o["priority"] = p }
             return o
         }
         link.updateProject(project, ["todos": raw])

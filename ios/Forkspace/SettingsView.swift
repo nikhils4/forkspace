@@ -88,7 +88,7 @@ struct SettingsView: View {
         .fsRow() }
         .fsList()
         .navigationDestination(isPresented: $showLook) { AppearanceView() }
-        .navigationTitle("Settings")
+        .fsTitle("Settings")
         .fsBars()
         .task { refresh() }
         .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {

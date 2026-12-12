@@ -40,7 +40,7 @@ struct AgentRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            StageDot(stage: agent.stage).padding(.top, 6)
+            StageDot(stage: agent.state).padding(.top, 6)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(agent.title).font(.fs(.body).weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
