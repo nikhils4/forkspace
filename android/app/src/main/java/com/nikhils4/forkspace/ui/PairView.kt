@@ -1,12 +1,260 @@
 package com.nikhils4.forkspace.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
 import com.nikhils4.forkspace.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 
-// Port of PairView.swift (owner: settings). STUB: replace.
-@Composable fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit) { Text("Pair") }
+@Composable
+fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit) {
+    val link = LocalLink.current
+    var scanning by remember { mutableStateOf(false) }
+    var pasting by remember { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun go() {
+        val o = offer ?: return
+        if (busy) return
+        setOffer(null)
+        busy = true
+        error = null
+        job = scope.launch {
+            try {
+                link.pair(o, link.phoneName)
+                link.toast = "Paired with ${link.pairing?.macName ?: o.macName}"
+            } catch (_: CancellationException) {
+            } catch (e: Exception) {
+                if (isActive) error = e.message ?: "Pairing failed. Show a new code on your Mac."
+            }
+            busy = false
+            job = null
+        }
+    }
+    // A forkspace:// link, a scanned code or a pasted link: start pairing.
+    LaunchedEffect(offer?.secret) { go() }
+
+    Column(Modifier.fillMaxSize().background(C.page).systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(sym("point.3.connected.trianglepath.dotted"), null, Modifier.size(52.dp), tint = C.accent)
+            Text("Forkspace", style = fs(Fs.largeTitle).copy(fontWeight = FontWeight.Bold), color = C.text)
+            Text(
+                "Run the agents on your Mac from here. Reply, start new ones, and allow or deny what they ask.",
+                style = fs(Fs.body), color = C.secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
+        Spacer(Modifier.size(28.dp))
+        Column(
+            Modifier.padding(horizontal = 20.dp).fillMaxWidth().background(C.raised.copy(alpha = 0.7f), RoundedCornerShape(14.dp)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Step(1, "On your Mac, open Forkspace.")
+            Step(2, "Go to Settings, then Phone, and tap Pair a phone.")
+            Step(3, "Scan the code it shows.")
+        }
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (busy) {
+                Column(Modifier.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = C.dim, strokeWidth = 2.dp)
+                    Text("Pairing…", style = fs(Fs.body), color = C.secondary)
+                }
+                TextButton(onClick = { job?.cancel() }) { Text("Cancel", style = fs(Fs.subheadline), color = C.accent) }
+            } else {
+                Button(
+                    onClick = { scanning = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = Color.White),
+                ) {
+                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(sym("qrcode.viewfinder"), null, Modifier.size(20.dp))
+                        Text("Scan the code", style = fs(Fs.body).copy(fontWeight = FontWeight.SemiBold))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    TextButton(onClick = { pasting = true }) { Text("Paste a link", style = fs(Fs.subheadline), color = C.accent) }
+                    TextButton(onClick = { link.startDemo() }) { Text("Try a demo", style = fs(Fs.subheadline), color = C.accent) }
+                }
+            }
+            error?.let { Text(it, style = fs(Fs.footnote), color = C.del, textAlign = TextAlign.Center) }
+        }
+        Spacer(Modifier.size(28.dp))
+        Text(
+            "Messages between this phone and your Mac are sealed end to end. Code stays on your Mac.",
+            style = fs(Fs.caption), color = C.secondary, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 8.dp),
+        )
+    }
+
+    if (scanning) {
+        ScannerSheet(onDismiss = { scanning = false }) { url ->
+            scanning = false
+            val o = PairOffer.parse(url)
+            if (o != null) setOffer(o) else error = "That isn't a Forkspace pairing code."
+        }
+    }
+
+    val typed = pasted
+    Confirm(
+        show = pasting,
+        title = "Paste the pairing link",
+        message = "On your Mac, tap Copy link under the code.",
+        buttons = listOf(DialogButton("Pair") {
+            val o = PairOffer.parse(typed.trim())
+            if (o != null) setOffer(o) else error = "That isn't a Forkspace pairing link."
+            pasted = ""
+        }),
+        onDismiss = { pasting = false; pasted = "" },
+        extra = {
+            OutlinedTextField(
+                value = pasted, onValueChange = { pasted = it }, singleLine = true,
+                placeholder = { Text("forkspace://pair?…", style = fs(Fs.body), color = C.dim) },
+                textStyle = fs(Fs.body).copy(color = C.text), modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.accent, unfocusedBorderColor = C.line, cursorColor = C.accent),
+            )
+        },
+    )
+}
+
+@Composable
+private fun Step(n: Int, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(22.dp).background(C.accent.copy(alpha = 0.15f), CircleShape).alignByBaseline(), contentAlignment = Alignment.Center) {
+            Text("$n", style = fs(Fs.footnote).copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = C.text)
+        }
+        Text(text, style = fs(Fs.callout), color = C.text, modifier = Modifier.alignByBaseline())
+    }
+}
+
+@Composable
+private fun ScannerSheet(onDismiss: () -> Unit, found: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var denied by remember { mutableStateOf<Boolean?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> denied = !ok }
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) denied = false
+        else ask.launch(Manifest.permission.CAMERA)
+    }
+
+    Sheet(onDismiss = onDismiss, title = "Scan the code", leading = { BarButton("Cancel", onDismiss) }) {
+        Box(Modifier.fillMaxSize().background(if (denied == true) C.page else Color.Black), contentAlignment = Alignment.Center) {
+            when (denied) {
+                true -> EmptyNote("camera", "No camera access", "Allow the camera in Settings, or use Paste a link instead.", Modifier.wrapContentSize())
+                false -> {
+                    QRScanner(found, Modifier.fillMaxSize())
+                    Box(Modifier.size(240.dp).border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(24.dp)))
+                }
+                null -> {}
+            }
+        }
+    }
+}
+
+/** The camera, reading QR codes with ML Kit. Calls `found` once, with the code's text. */
+@androidx.annotation.OptIn(ExperimentalGetImage::class)
+@Composable
+private fun QRScanner(found: (String) -> Unit, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val onFound by rememberUpdatedState(found)
+    val view = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+
+    DisposableEffect(owner) {
+        val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+        val work = Executors.newSingleThreadExecutor()
+        val main = ContextCompat.getMainExecutor(ctx)
+        var done = false
+        var provider: ProcessCameraProvider? = null
+        val future = ProcessCameraProvider.getInstance(ctx)
+        future.addListener({
+            val p = runCatching { future.get() }.getOrNull() ?: return@addListener
+            provider = p
+            val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+            val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+            analysis.setAnalyzer(work) { proxy ->
+                val img = proxy.image
+                if (img == null || done) { proxy.close(); return@setAnalyzer }
+                scanner.process(InputImage.fromMediaImage(img, proxy.imageInfo.rotationDegrees))
+                    .addOnSuccessListener(main) { codes ->
+                        val s = codes.firstNotNullOfOrNull { it.rawValue } ?: return@addOnSuccessListener
+                        if (done) return@addOnSuccessListener
+                        done = true
+                        Haptics.success(ctx)
+                        onFound(s)
+                    }
+                    .addOnCompleteListener { proxy.close() }
+            }
+            runCatching {
+                p.unbindAll()
+                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            }
+        }, main)
+        onDispose {
+            provider?.unbindAll()
+            scanner.close()
+            work.shutdown()
+        }
+    }
+    AndroidView({ view }, modifier)
+}
