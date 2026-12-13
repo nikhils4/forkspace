@@ -1,5 +1,5 @@
 import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
-import { check, hooksFor, isGo, rulesFor, sdkMode } from './guard.ts';
+import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
@@ -411,6 +411,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       mcpServers: { forkspace: threadTools(node) },
       allowedTools: THREAD_TOOLS,
       hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode, board.protectedBranches),
+      settings: NO_CREDIT,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
       // A one-line "what it's doing" for each sub-agent, shown live in Forkspace.

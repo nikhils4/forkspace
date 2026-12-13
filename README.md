@@ -151,6 +151,8 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 
 Whatever the mode, a guard refuses pushing, merging, closing, deleting and other changes to GitHub. Posting a pull request comment or review reply asks you first, every time.
 
+Commits and pull requests stay yours: agents add no "Co-Authored-By: Claude" line to commits and no "Generated with Claude Code" line to pull requests. This holds even if your Claude Code settings set their own attribution text.
+
 ## Make it yours
 
 **Settings → Look and sound** sets theme, accent, font, size, spacing and the two sounds.

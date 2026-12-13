@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Aside, Attachment, NoteNode, PendingPermission, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
-import { check, hooksFor, isGo, rulesFor, sdkMode } from './guard.ts';
+import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { AGENTS, FORKSPACE_NOTES, customAgents, emitNode, plugins, touch } from './runner.ts';
 import { explainCommand } from './tutor.ts';
 import { ensureSessionAt } from './sessions.ts';
@@ -259,6 +259,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           includePartialMessages: true,
           systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
           hooks: hooksFor(board.permissionMode, board.protectedBranches),
+          settings: NO_CREDIT,
           canUseTool,
         },
       });

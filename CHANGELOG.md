@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.139.0
+
+- **Agents can use your Chrome when you ask.** Say "use Chrome" or "my browser" in your message and the agent gets Claude Code's Chrome tools for that thread: your real Chrome, with your tabs and sign-ins. Without those words it has no Chrome tools. Needs the Claude extension in Chrome, signed in to the same Claude account
+- **Same permission rules.** Chrome actions follow the project's permission mode like any other tool, so the default mode asks you to Allow each one. The agent is told to work in a new tab and to stop before anything that sends, posts, buys or deletes
+- **Name your Macs on your phone.** In Settings, tap a Mac's name to give it your own, like Work or Home. The name is kept on that phone only and shows in the switcher, alerts and notifications. Leave it empty to go back to the Mac's own name. iPhone and Android
+- **The reply box clears after you send.** On iPhone, a message sent while the keyboard was still fixing the last word could stay in the box. It now clears. The side-question box too
+- **The Projects list folds.** The left bar now shows only the project you're in. Click Projects to see them all, and click it again to fold the list. Your choice is kept. Agents from every project still show below
+- **No Claude credit lines.** Agents no longer end commit messages with "Co-Authored-By: Claude" or pull requests with "Generated with Claude Code", in what they write and in the commands they hand you
+
 ## 0.138.0
 
 - **A review before every pull request.** Agents have a new review tool. It reads the whole branch against the branch a pull request merges into, the way pull request bots and reviewers do, with the repo's own review rules (BUGBOT.md, .cursor/rules, AGENTS.md, CLAUDE.md) and what reviewers flagged on its recent pull requests. It hunts for paths over the same data that disagree, statuses left out, values the caller controls trusted for access, screens that keep stale state, and what breaks outside the test run. A checker then tries to prove each finding and drops the wrong ones. No more limit of 7 findings

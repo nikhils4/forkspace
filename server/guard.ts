@@ -11,6 +11,12 @@ import { pushGate } from './reviewgate.ts';
 //             aren't on this machine, secrets). A board's "always allow" can't skip these.
 //   - rules:  told to the agent up front, so it rarely gets as far as being stopped.
 
+// Commits and pull requests are the person's own: no "Co-Authored-By: Claude" trailer and no
+// "Generated with Claude Code" line. The setting stops Claude Code asking for them; the rule covers
+// threads that were told to add them before, and commands handed to the person.
+export const NO_CREDIT = { attribution: { commit: '', pr: '' } };
+const NO_CREDIT_RULE = 'Never credit yourself. No "Co-Authored-By: Claude" line (or any other trailer or line crediting Claude or an AI as author) in a commit message, and no "Generated with Claude Code" line in a pull request. Earlier instructions to add them no longer apply.';
+
 export const SAFETY_RULES = `
 # Forkspace safety rules (always on, set by the user)
 
@@ -18,6 +24,7 @@ export const SAFETY_RULES = `
 - Never commit on your own. Do not run \`git commit\`. Leave the changes uncommitted and give the user the exact \`git add\` / \`git commit -m "..."\` commands, with a message that follows the repo's style.
 - Never touch AWS or any other cloud account (aws, terraform, cdk, pulumi, kubectl, gcloud, az, vercel, netlify, fly, heroku and the like), and never connect to a production or other remote database, unless the user has explicitly said yes for this task. Ask first and explain what you would run and why. Local databases for development and tests are fine.
 - Never read or print secrets (credential files, production .env files, API keys). If you need one, ask the user.
+- ${NO_CREDIT_RULE} This covers the commands you give the user too.
 - Forkspace enforces these rules: refused or paused commands are not a bug. Don't try to work around them (aliases, scripts, other tools); give the user the command instead.
 `.trim();
 
@@ -34,6 +41,7 @@ export const GO_RULES = `
 - Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine, schema migrations, and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
 - Protected branches: __PROTECTED__ (and the repo's default branch). Pushing to one, merging a pull request into one, or deleting one pauses for a yes, because it can deploy. Every other branch is yours: push, force-push, merge pull requests into it, close pull requests and delete branches freely. Releases, tags, workflow runs and repo settings also pause.
 - Local databases, local servers, installs, tests and builds are fine: just run them.
+- ${NO_CREDIT_RULE}
 - Earlier messages in this thread may have followed stricter rules (no commits, hand commands to the user). Those no longer apply: Go mode is on now.
 - Forkspace enforces these rules: paused commands are not a bug. Don't try to work around them.
 `.trim();
