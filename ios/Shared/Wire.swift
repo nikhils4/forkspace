@@ -24,7 +24,10 @@ struct Pairing: Codable, Equatable {
     var macName: String
     /// This phone's private key (X25519, raw, base64url).
     var phoneKey: String
+    /// Your own name for this Mac, on this phone only. Nil: the Mac's own name.
+    var nick: String?
 
+    var shownName: String { nick ?? macName }
     var phonePublic: Data? { (try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: B64.dec(phoneKey) ?? Data()))?.publicKey.rawRepresentation }
     var deviceId: String { B64.enc(Data(SHA256.hash(data: phonePublic ?? Data()))).prefix(16).description }
 }
@@ -117,7 +120,7 @@ enum Keychain {
     /// The extension only needs each Mac's Mac → phone key, never a private key.
     private static func writeNotify() {
         let keys = slots().compactMap(loadSlot).compactMap { p in
-            (try? Crypto.linkKeys(p).inn).map { NotifyKey(key: $0.withUnsafeBytes { Data($0) }, mac: p.macName, room: p.room) }
+            (try? Crypto.linkKeys(p).inn).map { NotifyKey(key: $0.withUnsafeBytes { Data($0) }, mac: p.shownName, room: p.room) }
         }
         write("notify", keys.isEmpty ? nil : try? JSONEncoder().encode(keys))
     }

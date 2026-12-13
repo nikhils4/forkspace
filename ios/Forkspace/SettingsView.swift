@@ -9,6 +9,8 @@ struct SettingsView: View {
     @AppStorage("notifyNeeds") private var notifyNeeds = true
     @AppStorage("notifyDone") private var notifyDone = true
     @State private var confirmUnpair = false
+    @State private var naming = false
+    @State private var newName = ""
     @State private var notifyStatus: UNAuthorizationStatus = .notDetermined
     @State private var showLook = CommandLine.arguments.contains("-appearance")
 
@@ -27,7 +29,20 @@ struct SettingsView: View {
             }
 
             Section(header: Text("Mac").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
-                LabeledContent("Name", value: link.demo ? "Demo" : link.macName)
+                if link.demo {
+                    LabeledContent("Name", value: "Demo")
+                } else {
+                    Button { newName = link.macName; naming = true } label: {
+                        LabeledContent("Name") {
+                            HStack(spacing: 6) {
+                                Text(link.macName)
+                                Image(systemName: "pencil").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                            }
+                        }
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Rename")
+                }
                 LabeledContent("Status") {
                     HStack(spacing: 6) {
                         Circle().fill(link.status == .online ? .green : link.status == .connecting ? .yellow : .gray).frame(width: 8, height: 8)
@@ -104,6 +119,13 @@ struct SettingsView: View {
                 .environment(l)
                 .overlay(alignment: .bottom) { Toast(text: Binding(get: { l.toast }, set: { l.toast = $0 }), error: l.toastError) }
                 .fsLook()
+        }
+        .alert("Name this Mac", isPresented: $naming) {
+            TextField(link.macOwnName.isEmpty ? "Name" : link.macOwnName, text: $newName)
+            Button("Save") { link.nickname(newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Only on this phone. Leave it empty to use the Mac's own name.")
         }
         .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) {

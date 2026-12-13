@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nikhils4.forkspace.*
@@ -69,6 +70,14 @@ private fun SettingsList(openLook: () -> Unit) {
     val link = LocalLink.current
     val macs = LocalMacs.current
     val uri = LocalUriHandler.current
+    var naming by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    FieldAlert(
+        show = naming, title = "Name this Mac", message = "Only on this phone. Leave it empty to use the Mac's own name.",
+        placeholder = link.macOwnName.ifBlank { "Name" }, value = newName, onValue = { newName = it },
+        actions = listOf(PageAlertAction("Save") { link.nickname(newName) }),
+        onDismiss = { naming = false },
+    )
     var lockOn by remember { mutableStateOf(Prefs.lockOn) }
     var notifyNeeds by remember { mutableStateOf(Prefs.notifyNeeds) }
     var notifyDone by remember { mutableStateOf(Prefs.notifyDone) }
@@ -110,7 +119,12 @@ private fun SettingsList(openLook: () -> Unit) {
 
             val showUpdate = (link.status == Link.Status.online || link.demo) && !updateGone
             ListSection(header = "Mac") {
-                Labeled("Name") { Value(if (link.demo) "Demo" else link.macName) }
+                if (link.demo) Labeled("Name") { Value("Demo") }
+                else ListRow(onClick = { newName = link.macName; naming = true }) {
+                    Text("Name", style = fs(Fs.body), color = C.text)
+                    Text(link.macName, Modifier.weight(1f).padding(start = 12.dp), style = fs(Fs.body), color = C.dim, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(sym("pencil"), "Rename", Modifier.padding(start = 6.dp).size(14.dp), tint = C.dim)
+                }
                 Labeled("Status") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(8.dp).background(if (link.status == Link.Status.online) C.add else if (link.status == Link.Status.connecting) C.amber else C.dim, CircleShape))

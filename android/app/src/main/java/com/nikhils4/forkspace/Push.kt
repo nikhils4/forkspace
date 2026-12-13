@@ -71,7 +71,7 @@ object Push {
                 val d = Crypto.open(Crypto.linkKeys(p).inn, parts[0], parts[1])
                 Vault.json.decodeFromString(SealedNote.serializer(), d.decodeToString())
             }.getOrNull() ?: continue
-            return note.copy(mac = p.macName, room = p.room)
+            return note.copy(mac = p.shownName, room = p.room)
         }
         return null
     }

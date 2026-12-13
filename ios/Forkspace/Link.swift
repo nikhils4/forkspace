@@ -55,7 +55,10 @@ final class Link {
 
     private(set) var pairing: Pairing?
     private(set) var status: Status = .offline
-    private(set) var macName = ""
+    /// What the Mac calls itself (its computer name).
+    private(set) var macOwnName = ""
+    /// The name shown for this Mac: yours if you gave it one on this phone.
+    var macName: String { pairing?.nick ?? macOwnName }
     private(set) var showCode = true
     /// The Mac lets this phone run commands (nil: an older Mac that can't).
     private(set) var allowRun: Bool?
@@ -102,7 +105,16 @@ final class Link {
     /// One Mac's link. Without a pairing it's a new one, waiting to pair.
     init(pairing: Pairing? = nil) {
         self.pairing = pairing
-        macName = pairing?.macName ?? ""
+        macOwnName = pairing?.macName ?? ""
+    }
+
+    /// Your own name for this Mac, kept on this phone. Empty, or the Mac's own name, goes back to the Mac's name.
+    func nickname(_ name: String) {
+        guard !demo, var p = pairing else { return }
+        let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        p.nick = n.isEmpty || n == macOwnName ? nil : n
+        guard p != pairing else { return }
+        if Keychain.save(p) { pairing = p } else { toastError = true; toast = "This phone couldn't save that name." }
     }
 
     /// The Mac's slot on this phone (its relay room).
@@ -160,7 +172,7 @@ final class Link {
                 if let m = o["mac"] as? String { done.macName = m }
                 if !Keychain.save(done) { toast = "Paired, but this phone couldn't save it. You'll need to pair again next time." }
                 pairing = done
-                macName = done.macName
+                macOwnName = done.macName
                 demo = false
                 connect()
                 onPaired?()
@@ -373,7 +385,7 @@ final class Link {
 
     private func apply(_ s: Snapshot) {
         proto = s.proto ?? 1
-        macName = s.mac
+        macOwnName = s.mac
         showCode = s.showCode ?? true
         allowRun = s.allowRun
         projects = s.projects

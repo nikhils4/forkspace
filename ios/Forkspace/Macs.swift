@@ -60,6 +60,7 @@ final class Macs {
     private func added(_ l: Link) {
         guard let room = l.room else { return }
         for old in links where old.room == room && old !== l {
+            if let n = old.pairing?.nick { l.nickname(n) }
             old.onGone = nil
             old.disconnect()
         }

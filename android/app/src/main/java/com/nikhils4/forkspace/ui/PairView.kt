@@ -83,7 +83,7 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean 
         job = scope.launch {
             try {
                 link.pair(o, link.phoneName)
-                link.toast = "Paired with ${link.pairing?.macName ?: o.macName}"
+                link.toast = "Paired with ${link.pairing?.shownName ?: o.macName}"
             } catch (_: CancellationException) {
             } catch (e: Exception) {
                 if (isActive) error = e.message ?: "Pairing failed. Show a new code on your Mac."

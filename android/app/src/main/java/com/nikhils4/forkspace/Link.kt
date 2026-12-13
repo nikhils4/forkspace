@@ -112,7 +112,10 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             main.post { if (status == Status.online) hello() }
         }
     var status by mutableStateOf(Status.offline); private set
-    var macName by mutableStateOf(""); private set
+    /** What the Mac calls itself (its computer name). */
+    var macOwnName by mutableStateOf(""); private set
+    /** The name shown for this Mac: yours if you gave it one on this phone. */
+    val macName: String get() = pairing?.nick ?: macOwnName
     var showCode by mutableStateOf(true); private set
     /** The Mac lets this phone run commands (null: an older Mac that can't). */
     var allowRun by mutableStateOf<Boolean?>(null); private set
@@ -161,7 +164,22 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     init {
         pairing = first
-        macName = first?.macName ?: ""
+        macOwnName = first?.macName ?: ""
+    }
+
+    /** Your own name for this Mac, kept on this phone. Empty, or the Mac's own name, goes back to the Mac's name. */
+    fun nickname(name: String) {
+        val p = pairing ?: return
+        if (demo) return
+        // 40 whole characters, like the iPhone: an emoji or flag at the end isn't split.
+        val whole = name.trim()
+        val cut = java.text.BreakIterator.getCharacterInstance().apply { setText(whole) }
+        var end = 0
+        for (i in 0 until 40) end = cut.next().takeIf { it != java.text.BreakIterator.DONE } ?: break
+        val n = whole.substring(0, end).trim()
+        val np = p.copy(nick = n.takeIf { it.isNotEmpty() && it != macOwnName })
+        if (np == p) return
+        if (Vault.save(ctx, np)) pairing = np else { toastError = true; toast = "This phone couldn't save that name." }
     }
 
     val paired: Boolean get() = pairing != null || demo
@@ -221,7 +239,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             ui {
                 if (!Vault.save(ctx, done)) toast = "Paired, but this phone couldn't save it. You'll need to pair again next time."
                 pairing = done
-                macName = done.macName
+                macOwnName = done.macName
                 demo = false
                 connect()
                 onPaired?.invoke()
@@ -404,7 +422,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     private fun apply(s: Snapshot) {
         proto = s.proto
-        macName = s.mac
+        macOwnName = s.mac
         showCode = s.showCode ?: true
         allowRun = s.allowRun
         projects = s.projects

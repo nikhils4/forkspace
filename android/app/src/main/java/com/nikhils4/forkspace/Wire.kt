@@ -34,7 +34,10 @@ data class Pairing(
     var macName: String,
     /** This phone's private key (X25519, raw, base64url). */
     val phoneKey: String,
+    /** Your own name for this Mac, on this phone only. Null: the Mac's own name. */
+    val nick: String? = null,
 ) {
+    val shownName: String get() = nick ?: macName
     val phonePublic: ByteArray get() = X25519.publicFromPrivate(B64.dec(phoneKey) ?: ByteArray(32))
     val deviceId: String get() = B64.enc(MessageDigest.getInstance("SHA-256").digest(phonePublic)).take(16)
 }

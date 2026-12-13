@@ -61,7 +61,7 @@ class Macs(private val ctx: Context) {
     /** A link that just paired joins the list and is shown. The same Mac paired again replaces its old link. */
     private fun added(l: Link) {
         val room = l.room ?: return
-        links.filter { it.room == room && it !== l }.forEach { it.onGone = null; it.disconnect() }
+        links.filter { it.room == room && it !== l }.forEach { old -> old.pairing?.nick?.let(l::nickname); old.onGone = null; old.disconnect() }
         links.removeAll { it.room == room && it !== l }
         if (links.none { it === l }) links.add(l)
         if (adding === l) adding = null

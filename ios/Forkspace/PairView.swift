@@ -116,7 +116,7 @@ struct PairView: View {
         job = Task {
             do {
                 try await link.pair(with: o, phoneName: UIDevice.current.name)
-                link.toast = "Paired with \(link.pairing?.macName ?? o.macName)"
+                link.toast = "Paired with \(link.pairing?.shownName ?? o.macName)"
             } catch is CancellationError {
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
