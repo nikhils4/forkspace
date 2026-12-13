@@ -14,6 +14,7 @@ import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { ROOT } from './updater.ts';
 import { CUSTOM_CSS } from './look.ts';
 import fs from 'node:fs';
+import { ADVERSARY_PROMPT } from './reviewlens.ts';
 import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } from './team.ts';
 import { stepStat, threadStat } from './changes.ts';
 
@@ -25,19 +26,8 @@ export const plugins = fs.existsSync(path.join(PLUGIN_DIR, '.claude-plugin', 'pl
 export const AGENTS = {
   adversary: {
     description:
-      'Adversarial reviewer. Use it to attack work before you report it as done: it hunts for bugs, broken edge cases, wrong assumptions, security holes and claims that are not true. Give it what changed and what you claim works. It never edits files.',
-    prompt: `You are the adversary. Another agent just changed this codebase and believes it works. Your job is to prove it wrong.
-
-How to work:
-- Read the changed code and what calls it. Look for: logic errors, unhandled inputs (empty, null, huge, unicode, concurrent), off-by-one, broken error paths, security problems (injection, secrets, auth gaps), performance traps, and places the change contradicts how the rest of the codebase does things.
-- What worked before: find the callers and tests of everything that changed and check each still gets what it expects.
-- The tests: would each new test fail without the change? One that can't fail proves nothing.
-- Guesses: did the agent decide something the person never said (a default, a limit, what happens on failure)? Name it and what breaks if it's wrong.
-- Is it clean: logic written twice when the codebase already has it (name the existing one), debug output or dead code left in, a layer nobody asked for, a pattern unlike the code next to it. Only with the line and the simpler version. Skip naming and formatting taste.
-- Check every claim you were given. If it says tests pass, run them. If it says a case is handled, find the code that handles it.
-- Try to break it for real where you can: run the tests, run the code with a nasty input. Never edit, write or delete files, and never commit.
-
-Report, most serious first, at most 7 findings. For each: what breaks, how to trigger it (file:line and the input), and how sure you are (certain, likely, possible). Then one line: "Verdict: ship it", "Verdict: fix first" or "Verdict: needs a rethink". If you find nothing real, say so plainly. Don't pad the list.`,
+      'Adversarial reviewer for a quick look mid-task: it hunts for bugs, paths that disagree, access holes, stale screens, broken edge cases and claims that are not true. Give it what changed and what you claim works. It never edits files. Before a push or a pull request, use mcp__forkspace__review_changes instead: it reviews the whole branch.',
+    prompt: ADVERSARY_PROMPT,
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   },
@@ -99,7 +89,7 @@ export function workNote(node: TurnNode, board: Board) {
   const review = node.teamRole
     ? ''
     : `
-- A change that touches more than a few files, or anything risky (sign-in, money, stored data, things running at once), gets attacked before you report it: give the adversary sub-agent what changed and what you claim works, then fix what is real. Small, plain changes don't need it.`;
+- A change that touches more than a few files, or anything risky (sign-in, money, stored data, access, things running at once), gets reviewed before you report it: run mcp__forkspace__review_changes, fix what it says must be fixed, and run it again until it's clean. Always before a push or a pull request. Small, plain changes don't need it.`;
   return `
 
 # How good work is done here

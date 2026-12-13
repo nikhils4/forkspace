@@ -19,7 +19,8 @@ struct PairOffer {
               let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func v(_ k: String) -> String? { q.first { $0.name == k }?.value }
         guard v("v") == "1", let r = v("r"), let room = v("room"), let k = v("k"), let p = v("p"),
-              r.hasPrefix("wss://") || r.hasPrefix("ws://") else { return nil }
+              r.hasPrefix("wss://") || r.hasPrefix("ws://"),
+              room.range(of: "^[A-Za-z0-9_-]{16,64}$", options: .regularExpression) != nil else { return nil }
         let name = String((v("n") ?? "Mac").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         relay = r; self.room = room; macKey = k; secret = p; macName = name.isEmpty ? "Mac" : name
     }

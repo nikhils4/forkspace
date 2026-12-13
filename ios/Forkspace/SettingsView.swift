@@ -61,8 +61,8 @@ struct SettingsView: View {
             } footer: {
                 Text("Sealed on your Mac and opened on this phone. Apple and the relay only see that something happened.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             }
-            .onChange(of: notifyNeeds) { _, _ in link.refreshPrefs() }
-            .onChange(of: notifyDone) { _, _ in link.refreshPrefs() }
+            .onChange(of: notifyNeeds) { _, _ in macs.refreshPrefs() }
+            .onChange(of: notifyDone) { _, _ in macs.refreshPrefs() }
 
             Section {
                 Toggle("Require Face ID", isOn: $lockOn)

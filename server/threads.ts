@@ -8,8 +8,10 @@ import { z } from 'zod';
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
 import { getBranch, state } from './store.ts';
 import { APP_TOOLS, appTools } from './apptools.ts';
+import { reviewTool } from './review.ts';
+import { REVIEW_TOOL } from './reviewlens.ts';
 
-export const THREAD_TOOLS = ['mcp__forkspace__thread_lines', 'mcp__forkspace__read_line', ...APP_TOOLS];
+export const THREAD_TOOLS = ['mcp__forkspace__thread_lines', 'mcp__forkspace__read_line', REVIEW_TOOL, ...APP_TOOLS];
 
 const turns = () => state.nodes.filter((n): n is TurnNode => n.kind === 'turn');
 
@@ -136,6 +138,7 @@ export function threadTools(me: TurnNode, extra: any[] = []) {
         },
         async (a) => text(readText(rootId(), me, a.line, a.last ?? 8, a.up_to_step)),
       ),
+      reviewTool(me),
       ...appTools(me),
       ...extra,
     ],

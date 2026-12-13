@@ -1,0 +1,85 @@
+import { execFileSync } from 'node:child_process';
+
+// The review gate: in Go mode, an agent's push or new pull request goes ahead only once Forkspace's
+// review (server/review.ts) has read everything being pushed and nothing it must fix is left.
+// Kept apart from review.ts so the safety check (guard.ts) can read it without the agent SDK.
+
+/** The last review of a repo: what it read (a snapshot commit) and what it left open. */
+export interface ReviewMark {
+  base: string;
+  /** Snapshot commit of the folder the review read. */
+  snap: string;
+  /** Must-fix findings still open, one line each. */
+  open: string[];
+  /** Reviews run on this repo since the last clean one. */
+  rounds: number;
+  at: number;
+}
+
+const marks = new Map<string, ReviewMark>();
+/** After this many reviews that still find problems, the push is the person's call. */
+export const MAX_REVIEW_ROUNDS = 3;
+
+export const reviewGateOn = () => process.env.FORKSPACE_PR_REVIEW !== 'off';
+
+export function markReviewed(root: string, m: Omit<ReviewMark, 'rounds' | 'at'>) {
+  const prev = marks.get(root);
+  marks.set(root, { ...m, rounds: m.open.length ? (prev?.open.length ? prev.rounds : 0) + 1 : 0, at: Date.now() });
+}
+
+export const lastReview = (root: string) => marks.get(root);
+
+const git = (dir: string, args: string[]) => {
+  try {
+    return execFileSync('git', args, { cwd: dir, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 }).trim();
+  } catch {
+    return '';
+  }
+};
+
+/** What a pull request from here merges into: the remote's default branch, else main or master. */
+export function defaultBaseSync(dir: string): string {
+  const head = git(dir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+  if (head) return head;
+  for (const b of ['origin/main', 'origin/master', 'main', 'master']) if (git(dir, ['rev-parse', '--verify', '--quiet', `${b}^{commit}`])) return b;
+  return '';
+}
+
+type Verdict = { decision: 'deny' | 'ask'; reason: string } | null;
+
+const TOOL = 'mcp__forkspace__review_changes';
+
+/** Before a push or a new pull request in Go mode: has everything on this branch been reviewed clean? */
+export function pushGate(dir: string | undefined): Verdict {
+  if (!dir || !reviewGateOn()) return null;
+  const root = git(dir, ['rev-parse', '--show-toplevel']);
+  if (!root) return null;
+  const base = defaultBaseSync(root);
+  const mb = base ? git(root, ['merge-base', base, 'HEAD']) : '';
+  if (!mb) return null;
+  const changed = git(root, ['-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', mb, 'HEAD']).split('\n').filter(Boolean);
+  if (!changed.length) return null;
+  const m = marks.get(root);
+  if (!m)
+    return {
+      decision: 'deny',
+      reason: `Forkspace rule: review before you push. Run ${TOOL}, fix what it says must be fixed, and run it again until it's clean. Then push.`,
+    };
+  // Everything being pushed must be what the review read. Files it read but you aren't pushing don't matter.
+  const differ = git(root, ['-c', 'core.quotepath=off', '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'HEAD', m.snap, '--', ...changed.slice(0, 400)])
+    .split('\n')
+    .filter(Boolean);
+  if (differ.length)
+    return {
+      decision: 'deny',
+      reason: `Forkspace rule: these files changed after the last review: ${differ.slice(0, 8).join(', ')}${differ.length > 8 ? ` and ${differ.length - 8} more` : ''}. Run ${TOOL} again, then push.`,
+    };
+  if (!m.open.length) return null;
+  const list = m.open.slice(0, 8).map((o) => `- ${o}`).join('\n');
+  if (m.rounds >= MAX_REVIEW_ROUNDS)
+    return { decision: 'ask', reason: `Go mode: the review still finds ${m.open.length} ${m.open.length === 1 ? 'problem' : 'problems'} after ${m.rounds} rounds:\n${list}\nPush anyway?` };
+  return {
+    decision: 'deny',
+    reason: `Forkspace rule: the review found problems to fix before this goes up:\n${list}\nFix them, or if one is wrong, run ${TOOL} again with it in disputes and your evidence. Then push.`,
+  };
+}

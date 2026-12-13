@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.138.0
+
+- **A review before every pull request.** Agents have a new review tool. It reads the whole branch against the branch a pull request merges into, the way pull request bots and reviewers do, with the repo's own review rules (BUGBOT.md, .cursor/rules, AGENTS.md, CLAUDE.md) and what reviewers flagged on its recent pull requests. It hunts for paths over the same data that disagree, statuses left out, values the caller controls trusted for access, screens that keep stale state, and what breaks outside the test run. A checker then tries to prove each finding and drops the wrong ones. No more limit of 7 findings
+- **Go mode holds the push until the review is clean.** A push or a new pull request waits until the review has read everything being pushed and nothing it must fix is left. After 3 rounds that still find problems, it's your call. Set FORKSPACE_PR_REVIEW=off to turn this off
+- **Team mode reviews with the builder's model by default, and reads the whole branch.** Pick Sonnet on a tab to keep it cheaper. Adversarial review now runs the same review
+- **Fixes to more than one Mac.** Switching Macs from an agent's page no longer mutes that agent's alerts on the Mac you left. On iPhone, a notification from a Mac that isn't connected shows while the app is open. A Mac you weren't looking at that removes this phone now says so. Notification settings reach every Mac. On Android, the Pair another Mac screen no longer lets taps through to the page under it. Swiping away Pair another Mac on iPhone stops the pairing
+
 ## 0.137.0
 
 - **One phone, more than one Mac.** Pair your work Mac and your personal Mac and keep them apart. Settings has Pair another Mac. On the home screen, the Mac button switches between them. Each Mac keeps its own key, agents and history. Your current pairing carries over. iPhone and Android

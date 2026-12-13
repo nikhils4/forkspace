@@ -85,7 +85,6 @@ You need to do these yourself (your Apple account):
 
 - iPad layout with the list and the agent side by side.
 - Send a photo or a file with a reply.
-- More than one Mac per phone.
 - Home Screen widget and Live Activity for a running agent (built on the push channel).
 
 ## Build and run

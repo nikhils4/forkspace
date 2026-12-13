@@ -107,7 +107,12 @@ class MainActivity : FragmentActivity() {
         }
         val u = android.net.Uri.parse(url)
         if (u.scheme == "forkspace" && u.host == "agent") u.getQueryParameter("id")?.let { id ->
-            u.getQueryParameter("mac")?.let { macs.show(it) }
+            val room = u.getQueryParameter("mac")
+            if (room != null) {
+                // From a Mac that's no longer paired: the agent isn't on any Mac here.
+                if (macs.links.none { it.room == room }) return
+                macs.show(room)
+            }
             link.openAgent = id
         }
     }

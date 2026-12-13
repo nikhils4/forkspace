@@ -140,8 +140,8 @@ private fun SettingsList(openLook: () -> Unit) {
                         Text(if (asked) "Turn on notifications in Settings" else "Turn on notifications", style = fs(Fs.body), color = C.accent)
                     }
                 }
-                ToggleRow("When an agent needs you", notifyNeeds) { notifyNeeds = it; Prefs.notifyNeeds = it; link.refreshPrefs() }
-                ToggleRow("When an agent finishes", notifyDone, last = true) { notifyDone = it; Prefs.notifyDone = it; link.refreshPrefs() }
+                ToggleRow("When an agent needs you", notifyNeeds) { notifyNeeds = it; Prefs.notifyNeeds = it; macs.refreshPrefs() }
+                ToggleRow("When an agent finishes", notifyDone, last = true) { notifyDone = it; Prefs.notifyDone = it; macs.refreshPrefs() }
             }
 
             ListSection(footer = "Asks when you open the app, and before you allow something or let agents run without asking.") {

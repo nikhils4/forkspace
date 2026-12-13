@@ -38,12 +38,12 @@ class Macs(private val ctx: Context) {
 
     /** More than one Mac: the home screen shows which one, and a switcher. */
     val many: Boolean get() = links.size > 1
-    val needsTotal: Int get() = links.sumOf { it.needsCount }
 
     private fun remember(room: String?) = ctx.getSharedPreferences("macs", Context.MODE_PRIVATE).edit().putString("active", room).apply()
 
     fun show(l: Link) {
         if (l === active || links.none { it === l }) return
+        hide(active)
         active = l
         remember(l.room)
     }
@@ -65,13 +65,18 @@ class Macs(private val ctx: Context) {
         links.removeAll { it.room == room && it !== l }
         if (links.none { it === l }) links.add(l)
         if (adding === l) adding = null
+        if (active !== l) hide(active)
         active = l
         remember(room)
     }
 
     private fun gone(l: Link) {
         links.removeAll { it === l }
-        if (l !== active) return
+        if (l !== active) {
+            // A Mac you weren't looking at removed this phone: say so on the one you are.
+            l.toast?.let { t -> active.toastError = l.toastError; active.toast = t }
+            return
+        }
         // Show the next Mac, carrying over what the removed one had to say.
         val next = links.firstOrNull { it.status == Link.Status.online } ?: links.firstOrNull() ?: newLink()
         next.toast = l.toast
@@ -79,6 +84,12 @@ class Macs(private val ctx: Context) {
         active = next
         remember(next.room)
     }
+
+    /** The Mac going off screen stops following the agent that was open, so its alerts come back. */
+    private fun hide(l: Link) = l.watch(null)
+
+    /** Notification settings go to every Mac, not only the one on screen. */
+    fun refreshPrefs() = links.forEach { it.refreshPrefs() }
 
     fun connectAll() { links.forEach { it.connect() }; active.connect() }
     fun disconnectAll() { links.forEach { it.disconnect() }; active.disconnect() }

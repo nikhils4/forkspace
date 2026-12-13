@@ -51,7 +51,8 @@ class PairOffer(val relay: String, val room: String, val macKey: String, val sec
             fun v(k: String) = u.getQueryParameter(k)
             val r = v("r") ?: return null
             if (v("v") != "1" || !(r.startsWith("wss://") || r.startsWith("ws://"))) return null
-            return PairOffer(r, v("room") ?: return null, v("k") ?: return null, v("p") ?: return null, (v("n") ?: "Mac").trim().take(40).ifBlank { "Mac" }, fromLink)
+            val room = v("room")?.takeIf { Regex("^[A-Za-z0-9_-]{16,64}$").matches(it) } ?: return null
+            return PairOffer(r, room, v("k") ?: return null, v("p") ?: return null, (v("n") ?: "Mac").trim().take(40).ifBlank { "Mac" }, fromLink)
         }
     }
 }

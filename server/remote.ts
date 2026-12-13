@@ -815,7 +815,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
     branches: branches.length > 1 ? branches : undefined,
     // What ran from this task's Run buttons (desktop or phone) or was typed in its project's shells.
     runs: full ? runsFor(root.id, root.boardId, root.createdAt).slice(-80).map((e) => ({ cmd: e.cmd, at: e.at, state: e.state, code: e.code })) : undefined,
-    teamTab: { on: !!branch?.team || !!branch?.teamNext, reviewer: branch?.reviewer ?? 'sonnet' },
+    teamTab: { on: !!branch?.team || !!branch?.teamNext, reviewer: branch?.reviewer ?? 'builder' },
   };
 }
 
@@ -829,7 +829,7 @@ export const setPhoneHandler = (fn: (msg: any) => Promise<unknown>) => (desk = f
 const BOARD_PATCH = new Set(['permissionMode', 'model', 'effort', 'team', 'autoFix', 'todos', 'protectedBranches']);
 
 const CHALLENGE =
-  "Review this work: have the adversary sub-agent try to break what changed in this thread and what you say works. Tell me what it finds, worst first, and what you would change. Don't change code yet.";
+  "Review this work: run mcp__forkspace__review_changes on what changed. Tell me what it finds, worst first, and what you would change. Don't change code yet.";
 const PR_PROMPT =
   'Open a pull request for this work: make a new git branch, commit the changes with a clear message, push it, and open a PR with gh. Give it a short title and a description of what changed and why.';
 

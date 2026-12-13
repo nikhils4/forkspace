@@ -97,6 +97,8 @@ struct PairView: View {
             .onChange(of: offer?.secret) { _, _ in go() }
             .onChange(of: locked) { _, _ in go() }
             .onAppear { go() }
+            // Pair another Mac, swiped away: a pairing still going would switch Macs after you left.
+            .onDisappear { if cancel != nil { job?.cancel() } }
         }
     }
 

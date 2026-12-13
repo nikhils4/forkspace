@@ -126,7 +126,7 @@ export interface Branch {
   team?: TeamRun;
   /** You turned Team mode on for this tab: your next message starts with a brief. */
   teamNext?: boolean;
-  /** Who reviews this tab's Team work: Sonnet (cheaper, the default) or the builder's own model (most thorough). */
+  /** Who reviews this tab's Team work: the builder's own model (the default, most thorough) or Sonnet (cheaper). */
   reviewer?: 'sonnet' | 'builder';
   /** You closed this branch's tab. Its steps are kept; it comes back from the ⋯ menu. */
   closed?: boolean;

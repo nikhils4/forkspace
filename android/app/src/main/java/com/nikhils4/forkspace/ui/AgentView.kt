@@ -308,7 +308,7 @@ private fun AgentPage(id: String) {
                 else MenuItem("Next message: team", "person.3") { link.teamTab(id, on = !on) },
             )
             if (on) {
-                val who = d?.teamTab?.reviewer ?: "sonnet"
+                val who = d?.teamTab?.reviewer ?: "builder"
                 add(MenuItem(""))
                 add(MenuItem("Reviewer", enabled = false))
                 add(MenuItem("Sonnet, cheaper", if (who == "sonnet") "checkmark" else null) { link.reviewer(id, "sonnet") })

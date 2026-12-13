@@ -598,7 +598,7 @@ export function TeamModePop({ board, branch, at, onClose, onSettings }: { board:
       <div className="tmp-row">
         <span className="tm-dim">Reviewer</span>
         <Segmented<'sonnet' | 'builder'>
-          value={branch.reviewer === 'builder' ? 'builder' : 'sonnet'}
+          value={branch.reviewer === 'sonnet' ? 'sonnet' : 'builder'}
           onChange={(r) => send({ type: 'teamTab', branchId: branch.id, reviewer: r })}
           options={[
             { value: 'sonnet', label: 'Sonnet, cheaper' },

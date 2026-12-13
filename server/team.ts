@@ -1,14 +1,14 @@
-import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { Board, Branch, PrItem, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
-import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
+import type { Board, Branch, PrItem, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
+import { safetyHooks } from './guard.ts';
 import * as g from './git.ts';
 import { emitBranch, isRunning, notifyNode, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { learn, ruleHit, rulesNote } from './teamlearn.ts';
+import { WRITES, briefText, mustFix, review } from './review.ts';
 
 // Team mode. Every new task on a board with it on goes:
 //   understand (read only, writes a brief with numbered checks) → you approve it once →
@@ -49,19 +49,6 @@ This project works as a team. In this step your only job is to understand the ta
 - parts is almost always empty. Fill it only when the work splits into 2 or 3 parts that change different files and don't need each other's changes to work, so each can be built in its own copy at the same time: {"id":"P1","title":"…","checks":["C1"],"files":["path"]}. Every check belongs to one part. When in doubt, leave it empty: one builder is better for anything connected.
 Forkspace hides that block and shows it to the person as a card to approve. If they reply with changes, write the whole brief again.`;
 
-function briefText(b: TeamBrief) {
-  return [
-    `Goal: ${b.goal}`,
-    b.approach.length ? `Approach:\n${b.approach.map((a) => `- ${a}`).join('\n')}` : '',
-    `Checks that prove it's done:\n${b.checks.map((c) => `${c.id}. ${c.text}${c.how ? ` (show it: ${c.how})` : ''}`).join('\n')}`,
-    b.outOfScope.length ? `Out of scope, leave alone:\n${b.outOfScope.map((a) => `- ${a}`).join('\n')}` : '',
-    b.assumptions?.length ? `Assumed, and accepted by the person with the brief:\n${b.assumptions.map((a) => `- ${a}`).join('\n')}` : '',
-    b.risks?.length ? `What must not break:\n${b.risks.map((a) => `- ${a}`).join('\n')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-}
-
 function buildNote(board: Board, branch: Branch) {
   const t = branch.team!;
   const cmds = checkCommands(board, branch.cwd);
@@ -76,7 +63,7 @@ ${t.brief!.questions.length ? `- The brief asked the person these questions and 
 - Build it the way the code around it is built: same naming, same structure, same way of handling errors, and the helpers that already exist. The smallest change that fully does the job. No debug output, commented-out code or unused code left behind.
 - New behaviour gets a test in the project's own style when the project has tests. A test only counts if it would fail without your change.
 - If part of the brief turns out to be wrong once you're in the code, say so plainly rather than quietly doing something else.
-- When you finish, Forkspace runs ${cmds.length ? `these checks in your folder itself: ${cmds.map((c) => `\`${c}\``).join(', ')}. Make sure they can run (install dependencies if they're missing)` : 'the project checks it can find'}. Then a fresh adversary reads your diff against the brief. Real problems come back to you as the next step.
+- When you finish, Forkspace runs ${cmds.length ? `these checks in your folder itself: ${cmds.map((c) => `\`${c}\``).join(', ')}. Make sure they can run (install dependencies if they're missing)` : 'the project checks it can find'}. Then fresh reviewers read the whole branch against the brief, the way the pull request's reviewers will. Real problems come back to you as the next step, so don't run mcp__forkspace__review_changes yourself.
 - Before you finish, show each check in the brief is true: run it, open it, test it. Then say, check by check, what you ran or saw. The adversary will try each one again itself.
 - If you need the person to do something only they can (a command that needs their login, keys or machine, a push, a deploy, a click in some dashboard), stop there and hand it over. Don't keep working around it and don't claim the check holds. Write the exact commands or steps in your message, then end it with a fenced block tagged forkspace-handoff, exactly this shape:
 \`\`\`forkspace-handoff
@@ -412,7 +399,7 @@ async function decide(board: Board, branch: Branch, node: TurnNode, round: TeamR
 }
 
 /** Only real, in-scope problems go back: a reviewer asked to find problems always finds some. */
-export const mustFix = (f: TeamFinding) => f.inScope && f.sure !== 'possible' && f.severity !== 'low';
+export { mustFix };
 
 const problems = (checks: number, findings: number) =>
   [checks ? `${checks} failing ${checks === 1 ? 'check' : 'checks'}` : '', findings ? `${findings} ${findings === 1 ? 'problem' : 'problems'}` : ''].filter(Boolean).join(' and ');
@@ -479,144 +466,29 @@ function runCheck(cmd: string, cwd: string, signal: AbortSignal): Promise<TeamCh
   });
 }
 
-// ---------- the adversary: fresh eyes, the brief and the diff, nothing else ----------
+// ---------- the adversary: fresh eyes, the brief and the whole branch ----------
 
-const VERDICT_SCHEMA = {
-  type: 'object',
-  properties: {
-    verdict: { type: 'string', enum: ['ship', 'fix', 'rethink'] },
-    summary: { type: 'string', description: 'One or two plain sentences: how the work stands.' },
-    checks: {
-      type: 'array',
-      description: 'One entry per check in the brief, in order, after trying it yourself.',
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string' },
-          status: { type: 'string', enum: ['pass', 'fail', 'unsure'] },
-          proof: { type: 'string', description: 'What you ran or read, and what it showed. One or two sentences.' },
-        },
-        required: ['id', 'status', 'proof'],
-      },
-    },
-    findings: {
-      type: 'array',
-      maxItems: 7,
-      items: {
-        type: 'object',
-        properties: {
-          what: { type: 'string', description: 'What breaks, in one sentence.' },
-          where: { type: 'string', description: 'file:line' },
-          trigger: { type: 'string', description: 'The input or steps that make it break.' },
-          sure: { type: 'string', enum: ['certain', 'likely', 'possible'] },
-          severity: { type: 'string', enum: ['high', 'medium', 'low'] },
-          inScope: { type: 'boolean', description: 'True only if it is about this change or a check in the brief.' },
-          rule: { type: 'string', description: "The id of the project rule it breaks, if it breaks one. Leave empty otherwise." },
-        },
-        required: ['what', 'sure', 'severity', 'inScope'],
-      },
-    },
-  },
-  required: ['verdict', 'summary', 'checks', 'findings'],
-};
-
-const ADVERSARY_RULES = `
-
-# You are the adversary
-Another agent changed this codebase to meet a brief, and believes it works. Prove it wrong. You did not write this code and you owe it nothing.
-- Judge the change against the brief. Try every check in the brief yourself and report each as pass, fail or unsure with what you ran or read. Don't take the builder's word. Is anything in the brief missing? Did it change things the brief didn't ask for?
-- Read the changed code and what calls it. Look for logic errors, unhandled inputs (empty, huge, unicode, concurrent), broken error paths, security holes, and places it contradicts how the rest of the codebase works.
-- What worked before: find the callers and the tests of everything that changed, and check each still gets what it expects. If the brief lists what must not break, try each one.
-- The tests: would each new test fail without the change? A test that can't fail, or that only checks the code runs, proves nothing: report it.
-- Guesses: did the builder decide something the brief doesn't say (a default, a limit, what happens on failure)? Name it, and say what breaks if the guess is wrong.
-- Is it clean: the same logic written twice when the codebase already has it (name the existing one), debug output or dead code left in, a layer or option nobody asked for, a pattern unlike the code next to it. Report these only when you can point at the line and say what the simpler version is.
-- Check claims for real: run the tests, run the code with a nasty input. Never edit, write, move or delete files, never commit.
-- Report at most 7 findings, most serious first, each with file:line and how to trigger it. Mark inScope false for anything not about this change or the brief. Skip taste: naming and formatting preferences.
-- "possible" means you couldn't show it. Don't pad: if nothing real is wrong, the verdict is ship with no findings.
-- verdict: ship (nothing real left), fix (real problems the builder can fix), rethink (the approach itself is wrong).`;
-
-const WRITES = /(^|[\s;&|])(rm|mv|cp|chmod|chown|truncate|dd|tee|sed\s+-i|git\s+(commit|push|reset|checkout|clean|stash|add|restore|rebase|merge))(\s|$)/;
-
+/** The review (server/review.ts) with the brief: several reviewers at once, then a checker. */
 async function adversary(board: Board, branch: Branch, node: TurnNode, round: TeamRound, ctl: AbortController) {
   const t = branch.team!;
-  const dir = branch.worktree ?? branch.cwd;
-  // The folder as it is now: after a join there is no step that holds the joined code.
-  const to = await g.snapshot(dir);
-  let diff = t.startCommit ? await g.diff(dir, t.startCommit, to).catch(() => '') : '';
-  const cut = diff.length > 60_000;
-  if (cut) diff = diff.slice(0, 60_000);
   const earlier = t.rounds
     .filter((r) => r !== round && r.findings.length)
-    .flatMap((r) => r.findings.map((f) => `- round ${r.n}: ${f.what}${f.where ? ` (${f.where})` : ''}`));
-  const prompt = [
-    `The brief the person approved:\n\n${briefText(t.brief!)}`,
-    `Forkspace ran the project's checks itself:\n${round.checks.length ? round.checks.map((c) => `- \`${c.cmd}\`: ${c.skipped ? `not run (${c.skipped})` : c.ok ? 'passed' : `FAILED\n\`\`\`\n${c.tail.slice(-1200)}\n\`\`\``}`).join('\n') : '- none found'}`,
-    earlier.length ? `Earlier rounds sent these back to be fixed. Check each one really is:\n${earlier.join('\n')}` : '',
-    diff ? `The whole change so far${cut ? ' (cut at 60,000 characters: read the files for the rest)' : ''}:\n\`\`\`diff\n${diff}\n\`\`\`` : 'No diff was found. Look at the working folder to see what changed.',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-
-  const thorough = branch.reviewer === 'builder';
-  const canUseTool: CanUseTool = async (name, input) => {
-    if (EDIT_TOOLS.includes(name)) return { behavior: 'deny', message: 'The adversary never edits files.' };
-    if (check(name, input)) return { behavior: 'deny', message: 'Not allowed by Forkspace safety rules. Carry on without it.' };
-    if (name === 'Bash' && WRITES.test(String((input as any)?.command ?? ''))) return { behavior: 'deny', message: 'The adversary only reads and runs. Carry on without changing anything.' };
-    return { behavior: 'allow', updatedInput: input };
-  };
-
-  const q = query({
-    prompt,
-    options: {
-      cwd: branch.cwd,
-      abortController: ctl,
-      permissionMode: 'default',
-      canUseTool,
-      allowedTools: ['Read', 'Grep', 'Glob'],
-      disallowedTools: EDIT_TOOLS,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${ADVERSARY_RULES}${rulesNote(board, 'adversary')}` },
-      hooks: safetyHooks,
-      outputFormat: { type: 'json_schema', schema: VERDICT_SCHEMA },
-      // Big changes, or the thorough reviewer, get room to look at everything.
-      maxTurns: thorough || diff.length > 20_000 ? 60 : 30,
-      // Sonnet by default: cheaper, and reviewing a diff against a brief rarely needs more.
-      model: thorough ? board.model || undefined : process.env.FORKSPACE_ADVERSARY_MODEL || 'sonnet',
-      ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
+    .flatMap((r) => r.findings.map((f) => `round ${r.n}: ${f.what}${f.where ? ` (${f.where})` : ''}`));
+  const r = await review({
+    board,
+    cwd: branch.worktree ?? branch.cwd,
+    fallbackBase: t.startCommit,
+    brief: t.brief!,
+    checks: round.checks,
+    earlier,
+    model: branch.reviewer === 'sonnet' ? process.env.FORKSPACE_ADVERSARY_MODEL || 'sonnet' : undefined,
+    signal: ctl.signal,
+    progress: (line) => {
+      round.summary = line;
+      set(branch, {});
     },
   });
-  let out: any = null;
-  let cost: number | undefined;
-  for await (const msg of q as AsyncIterable<any>) {
-    if (msg.type === 'assistant' && !msg.parent_tool_use_id) {
-      const tool = (msg.message?.content ?? []).filter((b: any) => b.type === 'tool_use').at(-1);
-      if (tool) {
-        const arg = tool.input?.file_path ?? tool.input?.pattern ?? tool.input?.command ?? '';
-        round.summary = `${tool.name} ${String(arg).replace(branch.cwd + '/', '')}`.slice(0, 160);
-        set(branch, {});
-      }
-    }
-    if (msg.type === 'result') {
-      cost = msg.total_cost_usd;
-      if (msg.subtype !== 'success') throw new Error(msg.errors?.join(' ') || msg.subtype);
-      out = msg.structured_output ?? null;
-    }
-  }
-  if (!out || typeof out !== 'object') throw new Error('it gave no verdict');
-  const findings: TeamFinding[] = (Array.isArray(out.findings) ? out.findings : []).slice(0, 7).map((f: any) => ({
-    what: str(f?.what, 600) || 'Unnamed problem',
-    where: str(f?.where, 200) || undefined,
-    trigger: str(f?.trigger, 600) || undefined,
-    sure: ['certain', 'likely', 'possible'].includes(f?.sure) ? f.sure : 'possible',
-    severity: ['high', 'medium', 'low'].includes(f?.severity) ? f.severity : 'medium',
-    inScope: f?.inScope !== false,
-    ...(/^R\d+$/.test(str(f?.rule, 8)) ? { rule: str(f?.rule, 8) } : {}),
-  }));
-  const verdict: TeamRound['verdict'] = ['ship', 'fix', 'rethink'].includes(out.verdict) ? out.verdict : 'fix';
-  const ids = new Set(t.brief!.checks.map((c) => c.id));
-  const evidence: TeamEvidence[] = (Array.isArray(out.checks) ? out.checks : [])
-    .map((e: any) => ({ id: str(e?.id, 12), status: (['pass', 'fail', 'unsure'].includes(e?.status) ? e.status : 'unsure') as TeamEvidence['status'], proof: str(e?.proof, 1500) }))
-    .filter((e: TeamEvidence) => ids.has(e.id));
-  return { verdict, summary: str(out.summary, 600), findings, evidence, costUsd: cost };
+  return { verdict: r.verdict, summary: r.summary, findings: [...r.mustFix, ...r.setAside], evidence: r.evidence, costUsd: r.costUsd };
 }
 
 /** After a restart nothing is checking any more: say so instead of spinning forever. */
@@ -804,7 +676,8 @@ export function onPrRead(branch: Branch) {
 export async function teamTab(branchId: string, on?: boolean, reviewer?: 'sonnet' | 'builder') {
   const branch = getBranch(branchId);
   if (!branch) throw new Error('Task not found');
-  if (reviewer) branch.reviewer = reviewer === 'builder' ? 'builder' : undefined;
+  // The builder's model reviews unless you pick the cheaper Sonnet.
+  if (reviewer) branch.reviewer = reviewer === 'sonnet' ? 'sonnet' : undefined;
   if (on === true && !branch.team) branch.teamNext = true;
   if (on === false) {
     branch.teamNext = undefined;

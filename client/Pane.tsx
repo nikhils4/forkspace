@@ -29,7 +29,7 @@ import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
 
 // Review only writes the instruction into the box. You edit it, add what to focus on, and send it yourself.
 const CHALLENGE =
-  'Review this work: have the adversary sub-agent try to break what changed in this thread and what you say works. Tell me what it finds, worst first, and what you would change. Don\'t change code yet.\nFocus on: '
+  'Review this work: run mcp__forkspace__review_changes on what changed, with what I name below as its focus. Tell me what it finds, worst first, and what you would change. Don\'t change code yet.\nFocus on: '
 
 /** Steps drawn when a thread opens, and how many more each time you scroll up. */
 const FIRST_STEPS = 6;

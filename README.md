@@ -73,23 +73,29 @@ There is one way to branch: the branch button on any step. To watch two lines at
 
 If you scroll up to read, new output never pulls you down; **Latest** takes you there.
 
-## Sub-agents and the adversary
+## Sub-agents, the review and the adversary
 
 When an agent hands work to a sub-agent, it shows inside the pane as its own small terminal, live, with its report at the end. Click it in the sidebar to jump there.
 
-Every agent can call an **adversary**: a sub-agent whose only job is to break the work. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Pick **Challenge this work** in a pane's ⋯ menu and it writes the instruction into the message box. Add what to focus on, change anything you like, then send. Or turn on **Challenge every change** for a project.
+## Review before a pull request
+
+Every agent has a **review** tool. It reads everything on the branch against the branch a pull request would merge into, committed or not, the way the pull request's bots and reviewers will. It also reads the repo's own review rules (BUGBOT.md, .cursor/rules, AGENTS.md, CLAUDE.md, nested ones next to the changed files) and what reviewers flagged on the repo's recent pull requests. It hunts for paths over the same data that disagree, statuses and error kinds left out, values the caller controls trusted for access, screens that keep stale state, and what breaks outside the test run. Then a checker opens each finding, tries to prove it, merges repeats and drops the wrong ones. What's left comes back with where, how it breaks and the smallest fix. A big branch gets one reviewer per kind of problem. It never edits files.
+
+Agents run it before they report a bigger change and before any push. In Go mode Forkspace holds a push or a new pull request until the review has read everything being pushed and nothing it must fix is left. A finding the agent thinks is wrong goes back with its evidence, and the checker judges it. After 3 rounds that still find problems, the push is your call. Set `FORKSPACE_PR_REVIEW=off` to turn the hold off.
+
+Every agent can also call an **adversary**: a sub-agent whose only job is to break the work, for a quick look mid-task. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Press **Adversarial review** on an agent and it writes an instruction to run the review into the message box. Add what to focus on, change anything you like, then send.
 
 **Make your own** from **Sub-agents…** in a project's or pane's ⋯ menu: a name, when to use it, what it should do, and whether it may change files.
 
 ## Team mode
 
-**Team mode is per tab.** Flip **Solo / Team** in the box where you start a task: Team for a feature, Solo for a quick fix. Each tab's header shows a **Team** chip when it's on; click it to switch that tab or pick the reviewer (Sonnet, cheaper, or the builder's model, most thorough). Turn a solo tab to Team and your next message starts with a brief. Project settings set the default for new tabs. A Team task runs as a small team:
+**Team mode is per tab.** Flip **Solo / Team** in the box where you start a task: Team for a feature, Solo for a quick fix. Each tab's header shows a **Team** chip when it's on; click it to switch that tab or pick the reviewer (the builder's model, most thorough and the default, or Sonnet, cheaper). Turn a solo tab to Team and your next message starts with a brief. Project settings set the default for new tabs. A Team task runs as a small team:
 
 1. **Understand.** The agent reads the code without changing anything and writes a brief: the goal, the approach, numbered checks that prove it's done, and what it will leave alone. It also lists plans, notes or CLAUDE.md lines that disagree with the code, because the code wins.
 2. **Approve.** You read the brief and press **Approve and build**, or reply with changes. This is the only stop.
 3. **Build.** The same agent builds exactly the brief.
 4. **Check.** Forkspace runs your project's checks itself: typecheck, lint and test from package.json, cargo check or go vet, or commands you set.
-5. **Challenge.** A fresh adversary that never saw the build reads only the brief and the diff, tries every check in the brief itself, and returns a verdict with proof for each. Findings outside the brief, minor ones and guesses are set aside, so the work doesn't drift.
+5. **Challenge.** The review (above) reads the whole branch with the brief, tries every check in the brief itself, and returns a verdict with proof for each. Findings outside the brief, minor ones and guesses are set aside, so the work doesn't drift.
 6. **Fix or finish.** Failing checks and real findings go back as the next step. After 3 rounds that still don't settle, it stops and asks you. When it's clean you get the evidence: each check with its proof, every round and what was set aside.
 
 Step in any time by replying. The team waits, and **Carry on** has it check again.
@@ -193,7 +199,9 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_EDITOR` | | Command for **Open in editor**. Without it, Forkspace tries VS Code, Cursor, then Finder. |
 | `FORKSPACE_MENTOR_MODEL` | `haiku` | Small jobs: titles, commit messages |
 | `FORKSPACE_TEACHER_MODEL` | `sonnet` | The teacher, and Team mode's weekly notes sweep |
-| `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer |
+| `FORKSPACE_REVIEW_MODEL` | the project's model | The review |
+| `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
+| `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |
 
 ## Security
 

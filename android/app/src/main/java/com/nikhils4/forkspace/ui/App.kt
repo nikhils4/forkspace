@@ -135,12 +135,7 @@ fun RootView() {
             if (DebugArgs.has("-drawer")) router.drawer = true
             if (DebugArgs.has("-compose")) router.compose = ComposeRequest()
         }
-        // Switched here from another Mac's banner or notification: open that agent.
-        LaunchedEffect(Unit) {
-            val id = link.openAgent ?: return@LaunchedEffect
-            link.openAgent = null
-            router.open(Route.Agent(id))
-        }
+        // Also runs when this Mac's pages first show: a switch from another Mac's banner or notification opens that agent.
         LaunchedEffect(link.openAgent) {
             val id = link.openAgent ?: return@LaunchedEffect
             link.openAgent = null
@@ -324,6 +319,8 @@ fun AppRoot(macs: Macs, locked: Boolean, offer: PairOffer?, setOffer: (PairOffer
                 macs.adding?.let { l ->
                     var addOffer by androidx.compose.runtime.remember(l) { mutableStateOf<PairOffer?>(null) }
                     androidx.compose.runtime.CompositionLocalProvider(LocalLink provides l) {
+                        // Taps on the pairing screen's blank parts mustn't reach the page under it.
+                        Box(Modifier.fillMaxSize().clickable(enabled = false) {})
                         PairView(addOffer, { addOffer = it }, locked, cancel = { macs.adding = null })
                         Toast(l.toast, l.toastError, { l.toast = null; l.toastError = false }, Modifier.align(Alignment.BottomCenter))
                     }

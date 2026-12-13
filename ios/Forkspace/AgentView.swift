@@ -380,7 +380,7 @@ struct AgentView: View {
                 else { Label("Next message: team", systemImage: "person.3") }
             }
             if on {
-                Picker("Reviewer", selection: Binding(get: { d?.teamTab?.reviewer ?? "sonnet" }, set: { link.reviewer(id, $0) })) {
+                Picker("Reviewer", selection: Binding(get: { d?.teamTab?.reviewer ?? "builder" }, set: { link.reviewer(id, $0) })) {
                     Text("Sonnet, cheaper").tag("sonnet")
                     Text("Its own model, most thorough").tag("builder")
                 }

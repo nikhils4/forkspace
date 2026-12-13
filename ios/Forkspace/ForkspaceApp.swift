@@ -152,8 +152,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     /// With the app open and linked, the in-app banner covers it. Not linked (the Mac pushed because it
     /// can't reach this phone): show it, or nothing would.
-    func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions {
-        await MainActor.run { Push.link?.status == .online } ? [] : [.banner, .sound]
+    func userNotificationCenter(_: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
+        let room = n.request.content.userInfo["mac"] as? String
+        // The Mac that sent it: when its link is up, its own banner shows in the app instead.
+        let online = await MainActor.run {
+            let from = room.flatMap { r in Push.macs?.links.first { $0.room == r } } ?? Push.link
+            return from?.status == .online
+        }
+        return online ? [] : [.banner, .sound]
     }
 
     /// Tapping a notification opens that agent.
@@ -167,7 +173,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         guard let agent else { return }
         await MainActor.run {
-            if let room { Push.macs?.show(room: room) }
+            if let room {
+                // From a Mac that's no longer paired: the agent isn't on any Mac here.
+                guard Push.macs?.links.contains(where: { $0.room == room }) == true else { return }
+                Push.macs?.show(room: room)
+            }
             Push.link?.openAgent = agent
         }
     }

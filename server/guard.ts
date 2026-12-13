@@ -2,6 +2,7 @@ import type { HookCallbackMatcher, HookJSONOutput } from '@anthropic-ai/claude-a
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { DEFAULT_PROTECTED } from '../shared/types.ts';
+import { pushGate } from './reviewgate.ts';
 
 // Safety nets every agent runs with, on every board, whatever its approval mode (even "approve
 // everything"). Three kinds:
@@ -13,7 +14,7 @@ import { DEFAULT_PROTECTED } from '../shared/types.ts';
 export const SAFETY_RULES = `
 # Forkspace safety rules (always on, set by the user)
 
-- Never push. Do not run \`git push\`, \`gh pr create\`, \`gh pr merge\` or anything else that sends code to a remote. (Posting a comment or a review reply on a pull request is fine: Forkspace asks the user first.) When the work is ready, end with the exact commands for the user to run themselves (commit, push, open the PR), filled in with real values.
+- Never push. Do not run \`git push\`, \`gh pr create\`, \`gh pr merge\` or anything else that sends code to a remote. (Posting a comment or a review reply on a pull request is fine: Forkspace asks the user first.) When the work is ready, run mcp__forkspace__review_changes and fix what it says must be fixed, then end with the exact commands for the user to run themselves (commit, push, open the PR), filled in with real values.
 - Never commit on your own. Do not run \`git commit\`. Leave the changes uncommitted and give the user the exact \`git add\` / \`git commit -m "..."\` commands, with a message that follows the repo's style.
 - Never touch AWS or any other cloud account (aws, terraform, cdk, pulumi, kubectl, gcloud, az, vercel, netlify, fly, heroku and the like), and never connect to a production or other remote database, unless the user has explicitly said yes for this task. Ask first and explain what you would run and why. Local databases for development and tests are fine.
 - Never read or print secrets (credential files, production .env files, API keys). If you need one, ask the user.
@@ -29,6 +30,7 @@ export const GO_RULES = `
 - You are in Go mode. Do the whole job yourself. Never hand the user a command to run: run it. Never stop to ask a question or wait for a reply: pick the sensible choice, say in one short line what you picked, and keep going.
 - Before each command or change, say in one short line what you are running and why (for example "Running the tests", "Installing the date library"). Keep it plain.
 - You may commit on your own. Commit when a piece of work is done, with a message that follows the repo's style. You may open pull requests and post on them.
+- Before you push or open a pull request, run mcp__forkspace__review_changes and fix what it says must be fixed, then run it again until it's clean. Forkspace holds the push until then.
 - Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine, schema migrations, and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
 - Protected branches: __PROTECTED__ (and the repo's default branch). Pushing to one, merging a pull request into one, or deleting one pauses for a yes, because it can deploy. Every other branch is yours: push, force-push, merge pull requests into it, close pull requests and delete branches freely. Releases, tags, workflow runs and repo settings also pause.
 - Local databases, local servers, installs, tests and builds are fine: just run them.
@@ -116,6 +118,9 @@ function checkBash(line: string, go = false, cwd?: string, protect?: string[]): 
         const dir = words.includes('-C') ? path.resolve(cwd ?? '.', words[words.indexOf('-C') + 1]) : cwd;
         const v = checkPush(words.slice(words.findIndex((w) => w === 'push') + 1), dir, protect);
         if (v) return v;
+        // A push to a feature branch goes up once Forkspace's review has read it all, clean.
+        const r = pushGate(dir);
+        if (r) return r;
         continue;
       }
       if (sub === 'push')
@@ -127,7 +132,12 @@ function checkBash(line: string, go = false, cwd?: string, protect?: string[]): 
       const sub = rest.slice(0, 2).join(' ');
       // Talking on a pull request (a comment, a review reply) is the user's to allow each time.
       // Changing GitHub itself (merging, closing, releases, repo settings) stays refused.
-      if (go && /^(pr (create|ready|edit|comment|review|reopen|close)|run (rerun|cancel))/.test(sub)) continue;
+      if (go && /^pr (create|ready)/.test(sub)) {
+        const r = pushGate(cwd);
+        if (r) return r;
+        continue;
+      }
+      if (go && /^(pr (edit|comment|review|reopen|close)|run (rerun|cancel))/.test(sub)) continue;
       // Merging goes ahead unless the pull request lands on a protected branch.
       if (go && sub === 'pr merge') {
         const orig = words.slice(1);

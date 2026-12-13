@@ -28,6 +28,7 @@ final class Macs {
 
     func show(_ l: Link) {
         guard l !== active, links.contains(where: { $0 === l }) else { return }
+        hide(active)
         active = l
         UserDefaults.standard.set(l.room, forKey: "activeMac")
     }
@@ -64,19 +65,35 @@ final class Macs {
         }
         links.removeAll { $0.room == room && $0 !== l }
         if !links.contains(where: { $0 === l }) { links.append(l) }
+        if active !== l { hide(active) }
         active = l
         UserDefaults.standard.set(room, forKey: "activeMac")
     }
 
     private func gone(_ l: Link) {
         links.removeAll { $0 === l }
-        guard l === active else { return }
+        guard l === active else {
+            // A Mac you weren't looking at removed this phone: say so on the one you are.
+            if let t = l.toast {
+                active.toastError = l.toastError
+                active.toast = t
+            }
+            return
+        }
         // Show the next Mac, carrying over what the removed one had to say.
         let next = links.first { $0.status == .online } ?? links.first ?? newLink()
         next.toast = l.toast
         next.toastError = l.toastError
         active = next
         UserDefaults.standard.set(next.room, forKey: "activeMac")
+    }
+
+    /// The Mac going off screen stops following the agent that was open, so its alerts come back.
+    private func hide(_ l: Link) { l.watch(nil) }
+
+    /// Notification settings go to every Mac, not only the one on screen.
+    func refreshPrefs() {
+        for l in links { l.refreshPrefs() }
     }
 
     func connectAll() {
