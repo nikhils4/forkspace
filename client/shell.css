@@ -181,6 +181,25 @@ body {
   font-size: 11.5px;
   color: var(--text-3);
 }
+/* The Projects heading folds the list to the project you're in. */
+.sb-fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -3px 0 -3px -4px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sb-fold:hover {
+  color: var(--text);
+}
 
 .sb-boards {
   flex: none;

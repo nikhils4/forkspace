@@ -12,7 +12,7 @@ import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
-import { motion, useFlip } from './motion.tsx';
+import { Collapse, motion, useFlip } from './motion.tsx';
 
 // The left rail: your projects, then every agent across them, grouped by project. Click an agent
 // to read it, wherever it lives. Pages and settings sit at the bottom.
@@ -30,6 +30,7 @@ const age = (at: number) => {
 };
 
 type Page = 'board' | 'concepts' | 'notes' | 'work';
+const FOLD_KEY = 'forkspace:sb-projects';
 
 /** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
 export const closeTask = (rootId: string, discard = false) => dispatchEvent(new CustomEvent('forkspace:close-task', { detail: { rootId, discard } }));
@@ -239,6 +240,50 @@ export function Sidebar({
   const flipKey = [...byBoard.entries()].map(([b, l]) => ordered(b, l).map((t) => t.root.id).join()).join('|');
   useFlip(agentsBox, flipKey);
   const agentBoards = boards.filter((b) => byBoard.has(b.id)).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
+  // The Projects list is folded to the project you're in until you open it. Your choice is kept.
+  const [allProjects, setAllProjectsNow] = useState(() => {
+    try {
+      return localStorage.getItem(FOLD_KEY) === 'all';
+    } catch {
+      return false;
+    }
+  });
+  const setAllProjects = (v: boolean) => {
+    setAllProjectsNow(v);
+    try {
+      localStorage.setItem(FOLD_KEY, v ? 'all' : 'one');
+    } catch {}
+  };
+  const canFold = boards.length > 1 && boards.some((b) => b.id === board?.id);
+  const showAll = allProjects || !canFold;
+
+  const boardRow = (b: Board) => {
+    const list = byBoard.get(b.id) ?? [];
+    const n = list.filter((t) => t.state === 'needs').length;
+    const r = list.filter((t) => t.state === 'ready').length;
+    const w = list.filter((t) => t.state === 'working').length;
+    return (
+      <button
+        key={b.id}
+        className={`sb-board ${b.id === board?.id ? 'on' : ''}`}
+        onClick={() => onBoard(b.id)}
+        onContextMenu={(e) => at(e, boardMenu(b))}
+        title={b.cwd}
+      >
+        <ProjectMark board={b} size={18} />
+        <span className="sb-name ellipsis">{b.name}</span>
+        {/* State and the hover button share one slot, so nothing moves on hover. */}
+        <span className="sb-tail">
+          <span className="sb-tail-st">{n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}</span>
+          <span className="sb-tail-acts">
+            <span className="sb-more board" role="button" tabIndex={-1} title="More: settings, copy path" aria-label={`More for ${b.name}`} onClick={(e) => more(e, boardMenu(b))}>
+              <Icon name="more" size={12} />
+            </span>
+          </span>
+        </span>
+      </button>
+    );
+  };
 
   const agentRow = (t: AgentRow) => {
               const on = page === 'board' && t.root.id === currentRootId;
@@ -354,39 +399,31 @@ export function Sidebar({
       </div>
 
       <div className="sb-sec">
-        <span>Projects</span>
+        {canFold ? (
+          <button
+            className="sb-fold"
+            onClick={() => setAllProjects(!allProjects)}
+            aria-expanded={allProjects}
+            title={allProjects ? "Show only the project you're in" : `Show all ${boards.length} projects`}
+          >
+            Projects
+            <Icon name={allProjects ? 'chevronDown' : 'chevronRight'} size={11} />
+            {!allProjects && <span className="sb-group-c">{boards.length}</span>}
+          </button>
+        ) : (
+          <span>Projects</span>
+        )}
         <button className="sb-icon sm" onClick={onNewBoard} title="Add a project" aria-label="Add a project">
           <Icon name="plus" size={13} />
         </button>
       </div>
       <div className="sb-boards">
-        {boards.map((b) => {
-          const list = byBoard.get(b.id) ?? [];
-          const n = list.filter((t) => t.state === 'needs').length;
-          const r = list.filter((t) => t.state === 'ready').length;
-          const w = list.filter((t) => t.state === 'working').length;
-          return (
-            <button
-              key={b.id}
-              className={`sb-board ${b.id === board?.id ? 'on' : ''}`}
-              onClick={() => onBoard(b.id)}
-              onContextMenu={(e) => at(e, boardMenu(b))}
-              title={b.cwd}
-            >
-              <ProjectMark board={b} size={18} />
-              <span className="sb-name ellipsis">{b.name}</span>
-              {/* State and the hover button share one slot, so nothing moves on hover. */}
-              <span className="sb-tail">
-                <span className="sb-tail-st">{n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}</span>
-                <span className="sb-tail-acts">
-                  <span className="sb-more board" role="button" tabIndex={-1} title="More: settings, copy path" aria-label={`More for ${b.name}`} onClick={(e) => more(e, boardMenu(b))}>
-                    <Icon name="more" size={12} />
-                  </span>
-                </span>
-              </span>
-            </button>
-          );
-        })}
+        {/* Folded, only the project you're in shows. Each row folds on its own, so it stays put when you switch. */}
+        {boards.map((b) => (
+          <Collapse key={b.id} open={showAll || b.id === board?.id}>
+            {boardRow(b)}
+          </Collapse>
+        ))}
         {!boards.length && (
           <button className="sb-empty" onClick={onNewBoard}>
             <Icon name="plus" size={12} /> Add your first project
