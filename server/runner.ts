@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import { ADVERSARY_PROMPT } from './reviewlens.ts';
 import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } from './team.ts';
 import { stepStat, threadStat } from './changes.ts';
+import { chromeAsked, chromeNote } from './chrome.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -383,6 +384,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       r.showNext();
     });
 
+  // Their own Chrome: only in a thread where they asked for it, and never for a read-only step.
+  const chrome = !readOnlyStep(node) && chromeAsked(node);
+
   const q = query({
     prompt: withImages() as any,
     options: {
@@ -400,8 +404,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + workNote(node, board) + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + chromeNote(chrome) + workNote(node, board) + projectsNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
+      // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
+      ...(chrome ? { extraArgs: { chrome: null } } : {}),
       mcpServers: { forkspace: threadTools(node) },
       allowedTools: THREAD_TOOLS,
       hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode, board.protectedBranches),

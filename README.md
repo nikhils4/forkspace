@@ -123,6 +123,8 @@ Hover anything an agent says (or a sub-agent's report) and click **Save**. It go
 
 Agents use your claude.ai connectors (Linear, Gmail, Calendar and so on) and any MCP servers you added to Claude Code. Forkspace waits for them to connect, so the tools are there on the first turn. **Settings → Connections** shows what agents can use, what needs a sign in, and how to add what's missing.
 
+Agents can also use your own Chrome, with your tabs and sign-ins, but only when you ask: say "use Chrome" or "my browser" in your message. It works through Claude Code's Chrome connection, so Chrome needs the Claude extension, signed in to the same Claude account. A thread where you never asked has no Chrome tools.
+
 Agents read GitHub, pull request comments included, with the `gh` command line.
 
 ## Your phone
