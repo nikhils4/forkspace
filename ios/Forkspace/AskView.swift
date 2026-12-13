@@ -235,6 +235,7 @@ struct AskSheet: View {
     }
 
     private func send() {
+        Keyboard.settle()
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !sending else { return }
         question = ""

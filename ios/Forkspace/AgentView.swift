@@ -15,6 +15,7 @@ struct AgentView: View {
     @Environment(\.openURL) private var openURL
     let id: String
     @State private var text = ""
+    @State private var sentAt = Date.distantPast
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var noting = false
@@ -104,7 +105,11 @@ struct AgentView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
         .toolbar(.hidden, for: .tabBar)
         .fsBars()
-        .onChange(of: text) { _, t in Drafts.set(id, t) }
+        .onChange(of: text) { _, t in
+            // Right after a send, more than one letter arriving at once is the keyboard writing the old words back, not typing.
+            if t.count > 1, Date().timeIntervalSince(sentAt) < 0.3 { text = ""; return }
+            Drafts.set(id, t)
+        }
         .onAppear {
             link.watch(id)
             if text.isEmpty { text = Drafts.get(id) }
@@ -475,14 +480,17 @@ struct AgentView: View {
             .accessibilityLabel("Stop")
         } else {
             Button {
+                Keyboard.settle()
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !t.isEmpty || !tray.ready.isEmpty, !tray.uploading else { return }
                 let files = tray.ready
                 link.reply(id, t, files: files) { [tray] in
                     // The Mac said no: put the words (and files) back.
+                    sentAt = .distantPast
                     if text.isEmpty { text = t }
                     if tray.isEmpty { tray.restore(files) }
                 }
+                sentAt = Date()
                 text = ""
                 Drafts.set(id, "")
                 tray.clear()
@@ -734,4 +742,22 @@ struct QuestionCard: View {
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.fsAccent.opacity(0.35)))
     }
+}
+
+/// Tapping send while the keyboard still has a spelling fix pending lets it write the old words
+/// back into the box after it was cleared. This makes the keyboard finish that fix first.
+@MainActor enum Keyboard {
+    private static weak var found: UIResponder?
+    static func settle() {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.fsFind), to: nil, from: nil, for: nil)
+        guard let field = found as? UIResponder & UITextInput else { return }
+        field.inputDelegate?.selectionWillChange(field)
+        field.inputDelegate?.selectionDidChange(field)
+    }
+    fileprivate static func take(_ r: UIResponder) { found = r }
+}
+
+private extension UIResponder {
+    @objc func fsFind() { Keyboard.take(self) }
 }
