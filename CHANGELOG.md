@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.147.4
+
+- **iPhone: the reply box always clears after you send.** A word the keyboard was still composing could stay in the box after sending. It's now committed before the send, and the box itself is emptied, not just the app's copy of it. Same for Ask
+
 ## 0.147.3
 
 - **iPhone: the Mac's full name in the title.** With two Macs paired, a long name shrinks to fit instead of being cut off, so "MacBook Pro" and "MacBook Pro (2)" no longer look the same

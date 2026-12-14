@@ -545,6 +545,7 @@ struct ReplyBox: View {
                 text = ""
                 Drafts.set(id, "")
                 tray.clear()
+                Keyboard.wipe { text.isEmpty }
             } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
@@ -803,8 +804,32 @@ struct QuestionCard: View {
         found = nil
         UIApplication.shared.sendAction(#selector(UIResponder.fsFind), to: nil, from: nil, for: nil)
         guard let field = found as? UIResponder & UITextInput else { return }
+        // A word still being composed (autocorrect, dictation, other keyboards) is committed now,
+        // not after the box is cleared.
+        if field.markedTextRange != nil { field.unmarkText() }
         field.inputDelegate?.selectionWillChange(field)
         field.inputDelegate?.selectionDidChange(field)
+    }
+    /// After a send: the box's own text can lag behind (the keyboard commits a word late, and the
+    /// view keeps it while our copy is empty, so nothing changes to tell us). Look at the real text
+    /// view a few times and empty it, as long as you haven't started typing again.
+    static func wipe(while stillEmpty: @escaping () -> Bool) {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.fsFind), to: nil, from: nil, for: nil)
+        // Only the box you sent from, even if you've moved to another one since.
+        weak var box = found
+        for delay in [0.05, 0.3, 0.8] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard stillEmpty() else { return }
+                if let view = box as? UITextView, !view.text.isEmpty {
+                    view.text = ""
+                    view.delegate?.textViewDidChange?(view)
+                } else if let field = box as? UITextField, !(field.text ?? "").isEmpty {
+                    field.text = ""
+                    field.sendActions(for: .editingChanged)
+                }
+            }
+        }
     }
     fileprivate static func take(_ r: UIResponder) { found = r }
 }

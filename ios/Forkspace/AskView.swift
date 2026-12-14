@@ -239,6 +239,7 @@ struct AskSheet: View {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !sending else { return }
         question = ""
+        Keyboard.wipe { question.isEmpty }
         sending = true
         link.askAside(step: target.step, quote: target.quote, question: q, root: root, failed: { if question.isEmpty { question = q } }) { id in
             sending = false
