@@ -1,4 +1,5 @@
 import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
+import { liveNote } from './journal.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
@@ -87,8 +88,9 @@ export function workNote(node: TurnNode, board: Board) {
         ? `
 - Go mode doesn't stop to ask. So where you would have asked (the request can mean two things, a choice that's expensive to undo, a clash with what the code does today, a fact you can't find), pick the reading that is safest to undo, and start your first message with "Assumed:" lines, one per guess, before you change anything. The person can redirect you while you work. Repeat them in your final report.`
         : `
-- Then look for forks in the road, and ask before you build, not after. Stop and ask when: the request can reasonably mean two different things; a choice would be expensive to undo (a data shape, a public API, a migration, deleting something); the request clashes with what the code does today; or you need a fact you can't find (which environment, which account, what the real data looks like). Ask everything in one go with AskUserQuestion: two to four concrete options each, your recommendation first and why. If you don't have that tool, ask in your message and stop before changing any file.
-- Don't ask what reading the code answers, and don't ask about small details you can decide: decide, and list those as "Assumed:" lines at the top of your report. A quick, clear task needs no questions at all.`;
+- Then hold a question round before you build. Once you've read enough to know the real choices, ask every question whose answer would change what you build, all at once, before you change any file. Go through: what exactly is in and out of scope; what should happen in edge cases and on failure; data shapes, names and anything public or hard to undo (an API, a migration, deleting something); how it should look and behave for the user; which existing pattern to follow when there are two; tests and rollout. Also ask when the request clashes with what the code does today, or you need a fact you can't find (which environment, which account, what the real data looks like).
+- Ask with AskUserQuestion: two to four concrete options each, your recommendation first and why. It takes up to four questions at a time; if you have more, ask the next set right after the answers. If you don't have that tool, ask in your message and stop before changing any file. After the answers, build without stopping again unless something new and important comes up.
+- Don't ask what reading the code answers, and don't ask about small details you can decide: decide, and list those as "Assumed:" lines at the top of your report. A quick, clear task needs no question round at all.`;
   const review = node.teamRole
     ? ''
     : `
@@ -410,7 +412,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + (board.home ? '' : chromeNote(chrome)) + workNote(node, board) + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + (board.home ? '' : chromeNote(chrome)) + workNote(node, board) + liveNote(board) + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       ...(chrome ? { extraArgs: { chrome: null } } : {}),

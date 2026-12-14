@@ -33,7 +33,7 @@ import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { connections } from './connections.ts';
-import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from './teacher.ts';
+import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { linkPr, prAfterStep, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
@@ -373,7 +373,7 @@ if (!state.noHome)
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
-setTeacherEmit(broadcast);
+setJournalEmit(broadcast);
 setPrEmit(broadcast);
 setPrHook(onPrRead);
 startPrWatch();
@@ -382,7 +382,6 @@ recoverSweeps();
 startSweeps();
 setActivityHook((node, final) => {
   if (!final) return;
-  lessonAfterStep(node);
   prAfterStep(node);
 });
 
@@ -782,12 +781,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return keepNote(msg.branchId);
     case 'connections':
       return connections(state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd, !!msg.fresh);
-    case 'lessons':
-      return lessonsOf(msg.boardId);
-    case 'teach':
-      return teach(msg.boardId, msg.question);
-    case 'deleteLesson':
-      deleteLesson(msg.id);
+    case 'journal':
+      return journalOf(typeof msg.boardId === 'string' ? msg.boardId : undefined, typeof msg.q === 'string' ? msg.q : undefined);
+    case 'deleteJournal':
+      deleteEntry(String(msg.id));
       return { ok: true };
     case 'deleteConcept':
       deleteConcept(String(msg.id));

@@ -36,7 +36,7 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 
 | Part | What it does |
 |---|---|
-| **Sidebar** | Home, then your projects, each with its agents under it. The order stays put when you switch: fold a project with its arrow, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working, and the Projects heading counts the ones waiting on you. Sub-agents show under their agent while they work. History, Learn, Notes and Settings sit at the bottom. |
+| **Sidebar** | Home, then your projects, each with its agents under it. The order stays put when you switch: fold a project with its arrow, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working, and the Projects heading counts the ones waiting on you. Sub-agents show under their agent while they work. History, Journal, Notes and Settings sit at the bottom. |
 | **Tabs** | One per agent. Drag to reorder, pin the ones you keep coming back to, `←` `→` to move between them. The selected tab and its sidebar row always match. |
 | **Panes** | Each agent reads like a terminal: what you asked on a shaded line, then what it said and did, with each result under it and edits as red and green lines. **Split** puts another agent beside it, up to three. ⌘ click an agent in the sidebar to open it beside the one you're on. |
 | **Status line** | Where you are, how many agents are idle or working, theme, **Terminal** and `⌘K`. |
@@ -116,13 +116,22 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 - **Pull requests.** When a finished task's pull request gets a failing check or a new review comment, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. Agents never push.
 - **Parts at once.** If a brief splits into 2 or 3 parts that change different files, **Build parts at once** builds each in its own copy, checks each, then joins them and checks the whole.
 
-## Learn: a teacher for your codebase
+## Questions first, then live notes
 
-Each project has a teacher. It reads the real code (it can't change anything) and explains it in plain words: how a part works here, what part of the business it serves and how it connects to the rest, with links to the lines.
+Before a real task, an agent reads the code and asks every question that would change what it builds, in one round, with options and its pick. Then it builds without stopping. A quick, clear task skips the round. Go mode never asks; it writes its guesses as **Assumed:** lines instead.
 
-- After each step, it writes a lesson about the code that step touched. Turn this off with **After each step**.
-- Ask it anything: "Where does checkout get its prices?"
-- Pick how it explains (new to code, new to this project, or expert) in project settings.
+While it works, the agent drops short notes in the chat, each in its own colour:
+
+- **Why**: what it is about to do and why
+- **Concept**: an idea or pattern the code uses, named
+- **Decision**: what it picked and what it gave up
+- **How it looks**: what someone will see or do
+
+Pick how they're pitched (new to code, new to this project, or expert), or turn them off, in project settings. The phone apps show them too.
+
+## Journal
+
+Every concept and decision an agent notes is kept in the **Journal**, by date, with its project and the files it was about. Search it, filter by project or kind, and jump back to the step it came from. Lessons from the old Learn tab moved in as older entries.
 
 ## Save a response for later
 
@@ -213,7 +222,7 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_HOME` | `~/.forkspace` | State, worktrees and logs |
 | `FORKSPACE_EDITOR` | | Command for **Open in editor**. Without it, Forkspace tries VS Code, Cursor, then Finder. |
 | `FORKSPACE_MENTOR_MODEL` | `haiku` | Small jobs: titles, commit messages |
-| `FORKSPACE_TEACHER_MODEL` | `sonnet` | The teacher, and Team mode's weekly notes sweep |
+| `FORKSPACE_TEACHER_MODEL` | `sonnet` | Team mode's weekly notes sweep |
 | `FORKSPACE_REVIEW_MODEL` | the project's model | The review |
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
 | `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |
@@ -237,7 +246,7 @@ npm run typecheck
 npm run build      # client to dist/, server to build/
 ```
 
-- `server/`: agent runner (Claude Agent SDK), worktrees and snapshots, the teacher, the guard, updates, auth.
+- `server/`: agent runner (Claude Agent SDK), worktrees and snapshots, live notes and the journal, the guard, updates, auth.
 - `client/`: the React app.
 - `mac/`: the Mac app (one Swift file; `mac/build.sh` rebuilds the checked-in program).
 - `agent-plugin/`: the skills every agent gets.

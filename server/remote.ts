@@ -1,3 +1,4 @@
+import { NOTE_TOOL } from './journal.ts';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -644,8 +645,17 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
                 ? 'Updated the plan'
                 : e.name === 'mcp__forkspace__recall' || e.name === 'mcp__forkspace__read_chat'
                   ? String(i.query ?? i.around ?? i.chat ?? '')
-                  : '';
-  const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
+                  : e.name === NOTE_TOOL
+                    ? String(i.text ?? '')
+                    : '';
+  const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full || e.name === NOTE_TOOL ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
+  // A live note: the phone shows it as a coloured callout (older apps show a plain tool row).
+  if (e.name === NOTE_TOOL) {
+    item.nk = ['why', 'concept', 'decision', 'look'].includes(i.kind) ? i.kind : 'why';
+    if (typeof i.concept === 'string' && i.concept) item.concept = clip(i.concept, 80);
+    item.open = undefined;
+    return item;
+  }
   if (full && typeof e.result === 'string' && e.name !== 'TodoWrite' && e.name !== 'Task' && e.name !== 'Agent') item.out = clip(e.result.length > 2000 ? `…${e.result.slice(-2000)}` : e.result, 2200);
   if (full && e.name === 'Edit' && typeof i.old_string === 'string') item.edit = { old: clip(i.old_string, 1500), new: clip(String(i.new_string ?? ''), 1500) };
   if (full && e.name === 'Write' && typeof i.content === 'string') item.edit = { old: '', new: clip(i.content, 2000) };

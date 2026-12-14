@@ -253,7 +253,7 @@ private sealed class Part {
 private fun partsOf(step: Step): List<Part> {
     val out = mutableListOf<Part>()
     for (it in step.items) {
-        val tool = it.k !in listOf("said", "you", "think", "changed") && it.sub == null
+        val tool = it.k !in listOf("said", "you", "think", "changed") && it.sub == null && it.nk == null
         val prev = out.lastOrNull()
         if (tool && prev is Part.Tools) out[out.size - 1] = Part.Tools(prev.list + it)
         else if (tool) out.add(Part.Tools(listOf(it)))
@@ -422,7 +422,28 @@ fun ItemView(item: Item) {
         "changed" -> DiffChip(item.add ?: 0, item.del ?: 0, item.files)
         else -> {
             val sub = item.sub
-            if (sub != null) SubAgentView(item, sub) else ToolRow(item, Modifier.boxed())
+            if (item.nk != null) NoteCallout(item)
+            else if (sub != null) SubAgentView(item, sub) else ToolRow(item, Modifier.boxed())
+        }
+    }
+}
+
+/** A live note the agent wrote while working, in its kind's colour. */
+@Composable
+fun NoteCallout(item: Item) {
+    val hue = C.note(item.nk)
+    val label = when (item.nk) { "concept" -> "CONCEPT"; "decision" -> "DECISION"; "look" -> "HOW IT LOOKS"; else -> "WHY" }
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.fillMaxWidth().background(hue.copy(alpha = 0.09f), shape).border(1.dp, hue.copy(alpha = 0.22f), shape).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, style = fs(Fs.caption2).copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp), color = hue)
+            item.concept?.takeIf { it.isNotEmpty() }?.let { Text(it, style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = C.text) }
+        }
+        SelectionContainer {
+            Text(item.what ?: "", style = fs(Fs.footnote).let { it.copy(lineHeight = (it.fontSize.value * 1.2f + 2).sp) }, color = C.text)
         }
     }
 }

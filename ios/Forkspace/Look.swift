@@ -222,6 +222,15 @@ extension Color {
     static var fsAccent: Color { Look.shared.color(\.accent) }
     static var fsAdd: Color { Look.shared.color(\.add) }
     static var fsDel: Color { Look.shared.color(\.del) }
+    /// A live note's colour, by kind (the same hues as the desktop).
+    static func fsNote(_ kind: String?) -> Color {
+        switch kind {
+        case "concept": Color(UIColor.css("#0e9f8e"))
+        case "decision": Color(UIColor.css("#c27a0e"))
+        case "look": Color(UIColor.css("#c2417f"))
+        default: Color.fsAccent
+        }
+    }
 }
 
 extension UIColor {

@@ -150,8 +150,6 @@ export function TaskTabs({
   onChanges,
   onSplit,
   canSplit,
-  learnOn,
-  onLearn,
   todoOn,
   todoCount,
   onTodo,
@@ -167,8 +165,6 @@ export function TaskTabs({
   onChanges: () => void;
   onSplit: () => void;
   canSplit: boolean;
-  learnOn: boolean;
-  onLearn: () => void;
   todoOn: boolean;
   todoCount: number;
   onTodo: () => void;
@@ -523,9 +519,6 @@ export function TaskTabs({
             </button>
           </>
         )}
-        <button className={`tk-act ${learnOn ? 'on' : ''}`} onClick={onLearn} title="Learn: ask how this codebase works, and read what the teacher explained" aria-label="Learn">
-          <Icon name="cap" size={15} />
-        </button>
         {view === 'stacks' && (
           <button className={`tk-act ${todoOn ? 'on' : ''}`} onClick={onTodo} title={`To-do: your list and notes for this project${todoCount ? ` (${todoCount} open)` : ''}`} aria-label="To-do">
             <Icon name="list" size={14} />

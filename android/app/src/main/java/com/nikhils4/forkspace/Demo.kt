@@ -80,7 +80,7 @@ object Demo {
                     Item(k = "said", text = "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\n| Run | Redirect | Result |\n|---|---:|---|\n| Before the fix | 40 to 900 ms | 4 of 20 failed |\n| After the fix | 40 to 900 ms | 20 of 20 passed |\n\nI changed it to wait for the URL first, in `tests/login.test.ts`. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
                     Item(k = "tool", name = "Edit", what = "tests/login.test.ts", edit = Edit("  expect(await page.title()).toBe('Home')", "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
                 )),
-                Step("s1b", "Run it a few times to be sure.", "waiting", ago(1.0), items = listOf(Item(k = "said", text = "I'll run the login tests now."))),
+                Step("s1b", "Run it a few times to be sure.", "waiting", ago(1.0), items = listOf(Item(k = "tool", name = "mcp__forkspace__note", what = "Running it 5 times in a row. A flaky test can pass once by luck; five clean runs in a row is real evidence the race is gone.", nk = "why"), Item(k = "said", text = "I'll run the login tests now."))),
             ), pending = Pending("s1b", "r1", "Bash", "npm test -- login --repeat 5", does = "Runs the login tests five times.", canAlways = true), plan = listOf(
                 PlanItem("Find why the login test flakes", "completed"),
                 PlanItem("Wait for the redirect", "completed"),

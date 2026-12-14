@@ -501,7 +501,6 @@ html.theme-fade *::after {
 }
 :root[data-theme='terminal'] :is(.px-btn) svg { display: none; }
 /* Icon-only buttons in side panel headers have no label to fall back on: keep the icon. */
-:root[data-theme='terminal'] .lp-head .px-btn svg { display: block; }
 :root[data-theme='terminal'] :is(.hk > button:first-child)::before { content: '[ '; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.hk > button:first-child)::after { content: ' ]'; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.px-btn, .hk > button):hover { background: var(--accent) !important; color: #000 !important; text-shadow: none; }

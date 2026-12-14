@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.144.0
+
+- **Questions first.** Before a real task, an agent reads the code and asks every question that would change what it builds, in one round. Then it builds without stopping. Quick tasks skip it, and Go mode never asks
+- **Live notes.** While it works, an agent notes what it's doing and why, the concepts it uses, its decisions and how things will look. Each kind has its own colour, on the Mac and on the phone apps
+- **Journal replaces Learn.** Concepts and decisions are kept by date in the Journal, searchable and linked to the step. The teacher and its lesson after each step are gone; your old lessons moved into the Journal
+
 ## 0.143.1
 
 - **Fast typing on iPhone and Android.** Typing a reply in a long chat could lag, because every letter redrew the whole chat. Now only the reply box redraws, and your draft saves when you pause

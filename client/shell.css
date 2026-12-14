@@ -2023,260 +2023,6 @@ code {
 
 /* Challenge: try to break it. */
 
-/* =========================================================
-   Learn: the teacher's panel.
-   ========================================================= */
-.lp {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.lp-head {
-  height: 36px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12.5px;
-}
-.lp-head > svg:first-child {
-  color: #d97757;
-}
-.lp-sub {
-  color: var(--text-3);
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lp-auto {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  color: var(--text-3);
-  cursor: pointer;
-}
-.lp-auto:hover {
-  background: var(--surface-2);
-}
-.lp-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-.lp-auto.on {
-  color: var(--text-2);
-}
-.lp-auto.on .lp-dot {
-  background: var(--ok);
-}
-.lp-ask {
-  flex: none;
-  position: relative;
-  margin: 10px;
-}
-.lp-ask textarea {
-  display: block;
-  width: 100%;
-  field-sizing: content;
-  min-height: 56px;
-  max-height: 140px;
-  resize: none;
-  padding: 8px 40px 8px 10px;
-  border: 1px solid var(--border-2);
-  border-radius: 8px;
-  background: var(--bg);
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--text);
-}
-.lp-ask textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-.lp-send {
-  position: absolute;
-  right: 6px;
-  bottom: 8px;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: var(--text);
-  color: var(--bg);
-  cursor: pointer;
-}
-.lp-send:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.lp-doing {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 12px 8px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: #d97757;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.lp-doing .tx-spin {
-  border-color: rgba(217, 119, 87, 0.3);
-  border-top-color: #d97757;
-}
-.lp-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  scrollbar-width: thin;
-}
-.lp-empty p {
-  margin: 6px 2px 10px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--text-2);
-}
-.ls {
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.ls.open {
-  background: var(--surface-2);
-}
-.ls-head {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.ls-head > svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--text-3);
-}
-.ls-kind {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  color: #d97757;
-  background: rgba(217, 119, 87, 0.14);
-}
-.ls-kind.k-ask {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.ls-titles {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.ls-titles b {
-  font-size: 13px;
-  font-weight: 560;
-}
-.ls-from {
-  font-size: 11px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ls-body {
-  padding: 0 12px 10px 36px;
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-.ls-body p {
-  margin: 0 0 6px;
-}
-.ls-files,
-.ls-next {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 8px;
-}
-.ls-files button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border: 0;
-  border-radius: 5px;
-  background: var(--surface-3);
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.ls-next button {
-  padding: 4px 9px;
-  border: 1px solid var(--border-2);
-  border-radius: 14px;
-  background: none;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--text-2);
-  cursor: pointer;
-  text-align: left;
-}
-.ls-next button:hover {
-  color: var(--text);
-  border-color: var(--accent);
-}
-.ls-del {
-  margin-top: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  color: var(--text-3);
-  cursor: pointer;
-}
-.ls-del:hover {
-  color: var(--err);
-}
-.tp-panes.with-side > .lp {
-  min-height: 0;
-}
 
 /* Narrow panes (split view) keep the title readable: labels fold to icons. */
 .px {
@@ -5287,4 +5033,190 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Live notes: what the agent is doing and why, a concept, a decision, how it looks. Each kind has its own soft colour. */
+.lv-note {
+  --lv: var(--accent);
+  margin: 6px 0;
+  padding: 9px 12px 10px;
+  border-radius: var(--r-sm, 8px);
+  background: color-mix(in srgb, var(--lv) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--lv) 22%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lv-note.k-concept { --lv: #0e9f8e; }
+.lv-note.k-decision { --lv: #c27a0e; }
+.lv-note.k-look { --lv: #c2417f; }
+.lv-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.lv-kind {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--lv) 80%, var(--text));
+}
+.lv-concept {
+  font-size: 13px;
+  color: var(--text);
+}
+.lv-text {
+  color: var(--text);
+}
+.lv-text p {
+  margin: 0;
+}
+.lv-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.lv-files code {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--lv) 12%, transparent);
+  color: var(--text-2);
+}
+
+/* The journal: what was learned while coding, by date. */
+.jr-page {
+  max-width: 780px;
+  margin: 0 auto;
+}
+.jr-project {
+  height: 30px;
+  border-radius: var(--r-sm, 8px);
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12.5px;
+}
+.jr-empty {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 20px;
+  margin-top: 16px;
+  border-radius: 10px;
+  background: var(--surface-2, var(--surface));
+  color: var(--text-2);
+}
+.jr-empty p {
+  margin: 0;
+  line-height: 1.55;
+}
+.jr-none {
+  margin-top: 16px;
+}
+.jr-day {
+  margin-top: 22px;
+}
+.jr-day h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 0 0 8px;
+}
+.jr-entry {
+  --lv: var(--accent);
+  padding: 11px 14px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+}
+.jr-entry.k-concept { --lv: #0e9f8e; }
+.jr-entry.k-decision { --lv: #c27a0e; }
+.jr-entry.k-lesson { --lv: var(--text-3); }
+.jr-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.jr-kind {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--lv) 80%, var(--text));
+  background: color-mix(in srgb, var(--lv) 12%, transparent);
+}
+.jr-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+}
+.jr-meta {
+  flex: none;
+  font-size: 11.5px;
+}
+.jr-text {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.jr-text > :first-child {
+  margin-top: 0;
+}
+.jr-more,
+.jr-acts button,
+.jr-files button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.jr-more {
+  margin-top: 6px;
+  color: var(--accent);
+}
+.jr-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.jr-files button {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.jr-acts {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.jr-entry:hover .jr-acts,
+.jr-entry:focus-within .jr-acts {
+  opacity: 1;
+}
+.jr-acts button:hover,
+.jr-files button:hover {
+  color: var(--text);
+}
+@media (hover: none) {
+  .jr-acts {
+    opacity: 1;
+  }
 }

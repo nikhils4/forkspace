@@ -30,7 +30,7 @@ const age = (at: number) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-type Page = 'board' | 'concepts' | 'notes' | 'work';
+type Page = 'board' | 'concepts' | 'notes' | 'work' | 'journal';
 const OPEN_KEY = 'forkspace:sb-open';
 
 /** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
@@ -74,8 +74,6 @@ export function Sidebar({
   onBoardSettings,
   onSearch,
   onPage,
-  learnOn,
-  onLearn,
   onHistory,
   onSettings,
   onCollapse,
@@ -84,8 +82,6 @@ export function Sidebar({
   currentRootId: string | null;
   page: Page;
   counts: { work: number; notes: number };
-  learnOn: boolean;
-  onLearn: () => void;
   onBoard: (id: string) => void;
   onPick: (tip: TurnNode) => void;
   onPickBeside: (tip: TurnNode) => void;
@@ -93,7 +89,7 @@ export function Sidebar({
   onNewBoard: () => void;
   onBoardSettings: (id: string) => void;
   onSearch: () => void;
-  onPage: (p: 'work' | 'notes') => void;
+  onPage: (p: 'work' | 'notes' | 'journal') => void;
   onHistory: () => void;
   onSettings: () => void;
   onCollapse: () => void;
@@ -526,13 +522,12 @@ export function Sidebar({
         {(
           [
             ['history', 'History', 0, 'clock'],
-            ['learn', 'Learn', 0, 'cap'],
+            ['journal', 'Journal', 0, 'cap'],
             ['notes', 'Notes', counts.notes, 'folder'],
           ] as [string, string, number, IconName][]
         ).map(([id, label, n, icon]) => (
-          <button key={id} className={`sb-link ${page === id || (id === 'learn' && learnOn) ? 'on' : ''}`} onClick={(e) => {
-              if (id === 'learn') return onLearn();
-              if (id !== 'history') return onPage(id as 'work' | 'notes');
+          <button key={id} className={`sb-link ${page === id ? 'on' : ''}`} onClick={(e) => {
+              if (id !== 'history') return onPage(id as 'work' | 'notes' | 'journal');
               // The list opens beside the rail, its bottom near the link.
               const r = e.currentTarget.getBoundingClientRect();
               const aside = e.currentTarget.closest('.sb')!.getBoundingClientRect();

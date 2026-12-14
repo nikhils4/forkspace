@@ -76,6 +76,7 @@ enum Demo {
                     Item(k: "tool", name: "Edit", what: "tests/login.test.ts", edit: Edit(old: "  expect(await page.title()).toBe('Home')", new: "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
                 ]),
                 Step(id: "s1b", prompt: "Run it a few times to be sure.", status: "waiting", at: ago(1), items: [
+                    Item(k: "tool", name: "mcp__forkspace__note", what: "Running it 5 times in a row. A flaky test can pass once by luck; five clean runs in a row is real evidence the race is gone.", nk: "why"),
                     Item(k: "said", text: "I'll run the login tests now."),
                 ]),
             ], pending: Pending(step: "s1b", requestId: "r1", tool: "Bash", what: "npm test -- login --repeat 5", does: "Runs the login tests five times.", risk: nil, canAlways: true), queued: [], plan: [

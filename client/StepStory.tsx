@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Attachment, TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Attachment, NoteKind, TurnEvent, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Md, ToolLine } from './nodes.tsx';
 import { RunButton, RunScope, RunSince } from './RunBox.tsx';
@@ -10,7 +10,7 @@ import { isLive } from './tree.ts';
 // way there. The tools it used shrink to one quiet line between thoughts; open it for the detail.
 
 export type Tool = Extract<TurnEvent, { t: 'tool' }>;
-export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' };
+export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] };
 
 /** The latest plan it wrote (TodoWrite), if any. */
 export function planOf(node: TurnNode) {
@@ -34,6 +34,12 @@ export function beatsOf(node: TurnNode) {
       if (i === lastPlan) out.push({ k: 'plan' });
     } else if (e.name === 'mcp__forkspace__track_tasks') {
       // Shown on the tab's task card, not in the chat.
+    } else if (e.name === 'mcp__forkspace__note') {
+      // A live note from the agent: its own coloured callout.
+      const a = (e.input ?? {}) as { kind?: string; text?: string; concept?: string; files?: unknown };
+      const kind = (['why', 'concept', 'decision', 'look'] as const).find((k) => k === a.kind) ?? 'why';
+      if (typeof a.text === 'string' && a.text.trim())
+        out.push({ k: 'note', kind, text: a.text, concept: typeof a.concept === 'string' ? a.concept : undefined, files: Array.isArray(a.files) ? a.files.filter((f): f is string => typeof f === 'string') : [] });
     } else {
       const prev = out.at(-1);
       if (prev?.k === 'tools') prev.list.push(e);
@@ -160,6 +166,8 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
           <Thought key={i} text={b.text} />
         ) : b.k === 'plan' ? (
           <Plan key={i} node={node} />
+        ) : b.k === 'note' ? (
+          <NoteCallout key={i} b={b} />
         ) : (
           <Tools key={i} list={b.list} cwd={cwd} live={live} />
         ),
@@ -168,5 +176,29 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
       {node.error && <div className="error-box">{node.error}</div>}
       </div>
     </RunSince.Provider>
+  );
+}
+
+const NOTE_LABEL: Record<NoteKind, string> = { why: 'Why', concept: 'Concept', decision: 'Decision', look: 'How it looks' };
+
+/** A live note the agent wrote while working: what and why, a concept, a decision, or how it looks. */
+export function NoteCallout({ b }: { b: Extract<Beat, { k: 'note' }> }) {
+  return (
+    <div className={`lv-note k-${b.kind}`}>
+      <div className="lv-head">
+        <span className="lv-kind">{NOTE_LABEL[b.kind]}</span>
+        {b.concept && <b className="lv-concept">{b.concept}</b>}
+      </div>
+      <div className="lv-text">
+        <Md text={b.text} />
+      </div>
+      {b.files.length > 0 && (
+        <div className="lv-files">
+          {b.files.map((f) => (
+            <code key={f}>{f}</code>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

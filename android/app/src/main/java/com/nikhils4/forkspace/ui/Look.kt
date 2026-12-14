@@ -188,6 +188,14 @@ object C {
     val secondary: Color @Composable @ReadOnlyComposable get() = LocalPal.current.text.copy(alpha = 0.6f)
     val tertiary: Color @Composable @ReadOnlyComposable get() = LocalPal.current.text.copy(alpha = 0.35f)
     val amber = Color(0.93f, 0.6f, 0.2f)
+    /** A live note's colour, by kind (the same hues as the desktop). */
+    @Composable @ReadOnlyComposable
+    fun note(kind: String?): Color = when (kind) {
+        "concept" -> css("#0e9f8e")
+        "decision" -> css("#c27a0e")
+        "look" -> css("#c2417f")
+        else -> accent
+    }
 }
 
 /** Text in the app's font and size: fs(Fs.body), like .font(.fs(.body)). */

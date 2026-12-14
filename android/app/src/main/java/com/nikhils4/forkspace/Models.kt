@@ -185,6 +185,9 @@ data class Item(
     val files: Int? = null,
     val add: Int? = null,
     val del: Int? = null,
+    /** A live note from the agent (Forkspace 0.144): why, concept, decision or look. */
+    val nk: String? = null,
+    val concept: String? = null,
 )
 
 @Serializable data class DiffStat(val files: Int, val add: Int, val del: Int)

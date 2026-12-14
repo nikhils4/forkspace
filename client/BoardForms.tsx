@@ -279,8 +279,8 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
         <div className="field learn-field">
           <div className="setting-row">
             <div className="setting-text">
-              <b>A lesson after each step</b>
-              <span>The teacher reads the code an agent touched and explains it in plain words: how it works, why it matters, how it connects. Find them under Learn.</span>
+              <b>Live notes while agents work</b>
+              <span>Agents note what they're doing and why, the concepts they use and the decisions they make, in colour in the chat. Concepts and decisions are kept in the Journal.</span>
             </div>
             <Switch on={learn.on} onChange={(on) => update({ learn: { ...learn, on } })} />
           </div>

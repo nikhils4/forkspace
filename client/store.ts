@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, Lesson, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, JournalEntry, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -17,15 +17,13 @@ export interface Snapshot {
   /** Thread notes kept in Concepts. */
   concepts: ConceptDoc[];
   toasts: { id: number; level: 'info' | 'error' | 'ready' | 'needs'; text: string; action?: { label: string; run: () => void } }[];
-  /** The teacher's lessons, per project (loaded when you open one). */
-  lessons: Record<string, Lesson[]>;
-  /** What the teacher is doing on each project right now. */
-  teacher: Record<string, string | null>;
+  /** The journal, newest first (loaded when you open it; new entries arrive by themselves). */
+  journal: JournalEntry[] | null;
   /** Live progress of an update started from this or another window. */
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], lessons: {}, teacher: {} };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Snapshot>) => {
   snap = { ...snap, ...patch };
@@ -77,8 +75,8 @@ export function toast(text: string, level: 'info' | 'error' | 'ready' | 'needs' 
   set({ toasts: [...snap.toasts.slice(-3), { id, level, text, action }] });
   setTimeout(() => set({ toasts: snap.toasts.filter((t) => t.id !== id) }), level === 'error' || action ? 7000 : 3000);
 }
-/** Lessons fetched for a project (the ones pushed later arrive by themselves). */
-export const putLessons = (boardId: string, list: Lesson[]) => set({ lessons: { ...snap.lessons, [boardId]: list } });
+/** The whole journal, fetched when the page opens. */
+export const putJournal = (list: JournalEntry[]) => set({ journal: list });
 /** The nodes right now (for code that runs after a render, like a delayed check). */
 export const snapshotNodes = () => snap.nodes;
 /** The projects right now. */
@@ -150,17 +148,11 @@ function onMessage(msg: ServerMsg) {
     case 'concepts':
       set({ concepts: msg.concepts });
       break;
-    case 'lessons': {
-      const before = snap.lessons[msg.boardId];
-      set({ lessons: { ...snap.lessons, [msg.boardId]: msg.lessons } });
-      // A new lesson: say so, with a way to read it.
-      const fresh = before && msg.lessons[0] && !before.some((l) => l.id === msg.lessons[0].id) ? msg.lessons[0] : null;
-      if (fresh) toast(`New lesson: ${fresh.title}`, 'info', { label: 'Read', run: () => dispatchEvent(new CustomEvent('forkspace:lesson', { detail: fresh.id })) });
+    case 'journal':
+      if (snap.journal && !snap.journal.some((e) => e.id === msg.entry.id)) set({ journal: [msg.entry, ...snap.journal] });
       break;
-    }
-      break;
-    case 'teacher':
-      set({ teacher: { ...snap.teacher, [msg.boardId]: msg.text } });
+    case 'journalDeleted':
+      if (snap.journal) set({ journal: snap.journal.filter((e) => e.id !== msg.id) });
       break;
     case 'board': {
       const i = snap.boards.findIndex((b) => b.id === msg.board.id);

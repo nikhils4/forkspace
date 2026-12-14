@@ -154,6 +154,9 @@ struct Item: Codable, Hashable {
     var files: Int?
     var add: Int?
     var del: Int?
+    /// A live note from the agent (Forkspace 0.144): why, concept, decision or look.
+    var nk: String?
+    var concept: String?
 }
 
 struct DiffStat: Codable, Hashable { let files: Int; let add: Int; let del: Int }

@@ -51,7 +51,7 @@ export interface Board {
   effort?: EffortLevel;
   createdAt: number;
   links: Link[];
-  /** Learn mode: a mentor explains what the agents do as they work. On unless turned off. */
+  /** Live notes: agents explain what they do while they work, pitched at this level. On unless turned off. */
   learn?: LearnSettings;
   /** Unused since 0.2.1: whether a session is on the board comes from its cards. Kept so old state files load. */
   imported?: string[];
@@ -337,21 +337,21 @@ export interface ConceptDoc {
   at: number;
 }
 
-/** Something the teacher explained about a project's code. */
-export interface Lesson {
+/** What a live note is about. */
+export type NoteKind = 'why' | 'concept' | 'decision' | 'look';
+
+/** Something learned while coding: a concept or decision an agent noted, kept with its date. */
+export interface JournalEntry {
   id: string;
-  boardId: string;
   at: number;
-  /** After an agent's step, or because you asked. */
-  kind: 'step' | 'ask';
-  /** What you asked, or the prompt of the step it came from. */
-  question?: string;
+  boardId: string;
+  /** The step it came from. */
   nodeId?: string;
+  /** lesson: brought in from the old Learn tab. */
+  kind: 'concept' | 'decision' | 'lesson';
   title: string;
-  markdown: string;
+  text: string;
   files: string[];
-  /** Questions you might ask next. */
-  next: string[];
 }
 
 export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
@@ -637,9 +637,8 @@ export interface State {
 export type ClientMsg =
   | { type: 'ensureHome'; reqId: string }
   | { type: 'connections'; reqId: string; fresh?: boolean }
-  | { type: 'lessons'; reqId: string; boardId: string }
-  | { type: 'teach'; reqId: string; boardId: string; question: string }
-  | { type: 'deleteLesson'; id: string }
+  | { type: 'journal'; reqId: string; boardId?: string; q?: string }
+  | { type: 'deleteJournal'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
   | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
@@ -756,9 +755,9 @@ export type ServerMsg =
   | { type: 'nodesDeleted'; ids: string[] }
   | { type: 'reply'; reqId: string; ok: boolean; error?: string; data?: unknown }
   | { type: 'toast'; level: 'info' | 'error'; text: string }
-  | { type: 'lessons'; boardId: string; lessons: Lesson[] }
-  /** What the teacher is doing right now on a project, or null when it's resting. */
-  | { type: 'teacher'; boardId: string; text: string | null }
+  /** An agent noted a concept or decision: it's in the journal now. */
+  | { type: 'journal'; entry: JournalEntry }
+  | { type: 'journalDeleted'; id: string }
   /** ~/.forkspace/custom.css was saved: load it again. */
   | { type: 'customCss'; at: number }
   /** The phone link changed (a phone paired or went online, the relay connected). Ask again with 'phone'. */

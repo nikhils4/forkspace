@@ -175,7 +175,7 @@ struct StepView: View {
     private var parts: [Part] {
         var out: [Part] = []
         for it in step.items {
-            let tool = !["said", "you", "think", "changed"].contains(it.k) && it.sub == nil
+            let tool = !["said", "you", "think", "changed"].contains(it.k) && it.sub == nil && it.nk == nil
             if tool, case let .tools(list)? = out.last { out[out.count - 1] = .tools(list + [it]) }
             else if tool { out.append(.tools([it])) }
             else { out.append(.item(it)) }
@@ -339,8 +339,38 @@ struct ItemView: View {
         case "changed":
             DiffChip(add: item.add ?? 0, del: item.del ?? 0, files: item.files)
         default:
-            if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { ToolRow(item: item).boxed() }
+            if item.nk != nil { NoteCallout(item: item) }
+            else if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { ToolRow(item: item).boxed() }
         }
+    }
+}
+
+/// A live note the agent wrote while working, in its kind's colour.
+struct NoteCallout: View {
+    let item: Item
+    private var label: String {
+        switch item.nk {
+        case "concept": "CONCEPT"
+        case "decision": "DECISION"
+        case "look": "HOW IT LOOKS"
+        default: "WHY"
+        }
+    }
+
+    var body: some View {
+        let hue = Color.fsNote(item.nk)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(label).font(.fs(.caption2).weight(.semibold)).tracking(0.5).foregroundStyle(hue)
+                if let c = item.concept, !c.isEmpty { Text(c).font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText) }
+            }
+            Text(item.what ?? "").font(.fs(.footnote)).foregroundStyle(Color.fsText).lineSpacing(2).textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(hue.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hue.opacity(0.22)))
     }
 }
 
