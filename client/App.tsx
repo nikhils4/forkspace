@@ -149,7 +149,8 @@ function Shell() {
   );
   useWatchFinishes(store.nodes, store.loaded);
 
-  const board = store.boards.find((b) => b.id === boardId) ?? store.boards[0] ?? null;
+  // Nothing picked: the first project. Home only when you pick it, so a fresh install still gets Welcome.
+  const board = store.boards.find((b) => b.id === boardId) ?? store.boards.find((b) => !b.home) ?? null;
   boardRef.current = board?.id ?? null;
   // Desktop: which view each board shows (Threads, Code, Map) and the step last open there.
   const [activeBy, setActiveBy] = useState<Record<string, ActiveTab>>(() => {
@@ -841,7 +842,7 @@ function Shell() {
                 ))}
               </div>
             ) : (
-              <NewThreadPane count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />
+              <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />
             )}
             {((reading && sideOpen) || learnOpen || todoOpen) && (
               <div className={`tp-side ${(reading && sideOpen) || learnOpen ? '' : 'only-todo'}`}>

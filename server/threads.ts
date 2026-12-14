@@ -11,8 +11,9 @@ import { APP_TOOLS, appTools } from './apptools.ts';
 import { reviewTool } from './review.ts';
 import { REVIEW_TOOL } from './reviewlens.ts';
 import { RECALL_TOOLS, recallTools } from './recall.ts';
+import { HOME_TOOLS, homeTools } from './home.ts';
 
-export const THREAD_TOOLS = ['mcp__forkspace__thread_lines', 'mcp__forkspace__read_line', REVIEW_TOOL, ...RECALL_TOOLS, ...APP_TOOLS];
+export const THREAD_TOOLS = ['mcp__forkspace__thread_lines', 'mcp__forkspace__read_line', REVIEW_TOOL, ...RECALL_TOOLS, ...APP_TOOLS, ...HOME_TOOLS];
 
 const turns = () => state.nodes.filter((n): n is TurnNode => n.kind === 'turn');
 
@@ -143,6 +144,7 @@ export function threadTools(me: TurnNode, extra: any[] = []) {
       // Other folders' notes and chats. This thread's own sessions are left out: read_line covers them.
       ...recallTools(() => new Set([me.sessionId, ...pathTo(me.id).map((t) => t.sessionId)].filter((x): x is string => !!x))),
       ...appTools(me),
+      ...homeTools(me),
       ...extra,
     ],
   });

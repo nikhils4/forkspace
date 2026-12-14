@@ -3,6 +3,7 @@ import type { SVGProps } from 'react';
 // Small stroke icon set (24px grid, 1.75 stroke), drawn for Forkspace.
 const P: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
+  home: 'M4 11l8-7 8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5',
   minus: 'M5 12h14',
   listAdd: 'M4 6h11M4 12h11M4 18h7M18 14.5v7M14.5 18h7',
   printer: 'M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z',

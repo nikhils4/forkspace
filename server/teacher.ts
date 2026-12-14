@@ -155,7 +155,8 @@ export function teach(boardId: string, question: string) {
 /** An agent finished a step: teach the ideas behind what it touched, if there's something worth knowing. */
 export function lessonAfterStep(node: TurnNode) {
   const board = getBoard(node.boardId);
-  if (!board || board.learn?.on === false || node.status !== 'done') return;
+  // Home does chores, not a codebase: nothing to teach.
+  if (!board || board.home || board.learn?.on === false || node.status !== 'done') return;
   const did = node.events.some((e) => e.t === 'tool' && ['Edit', 'Write', 'MultiEdit', 'Bash', 'Read', 'Grep'].includes(e.name));
   if (!did) return;
   const branch = getBranch(node.branchId);

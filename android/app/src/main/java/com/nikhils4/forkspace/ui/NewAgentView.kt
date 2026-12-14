@@ -117,7 +117,7 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.panel).clickable(onClick = open).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(sym("folder.fill"), null, Modifier.size(18.dp), tint = C.accent)
+                        Icon(sym(if (p?.home == true) "house.fill" else "folder.fill"), null, Modifier.size(18.dp), tint = C.accent)
                         Text(p?.name ?: "Pick a project", style = fs(Fs.body), color = C.text, modifier = Modifier.weight(1f))
                         Icon(sym("chevron.up.chevron.down"), null, Modifier.size(14.dp), tint = C.secondary)
                     }

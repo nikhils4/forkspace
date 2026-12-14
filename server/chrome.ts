@@ -15,7 +15,8 @@ export function chromeAsked(node: TurnNode): boolean {
   const seen = new Set<string>();
   for (let n: TurnNode | undefined = node; n && !seen.has(n.id); n = n.parentId ? getTurn(n.parentId) : undefined) {
     seen.add(n.id);
-    if (asksForChrome(n.prompt ?? '')) return true;
+    // A task the Home agent wrote isn't the person asking.
+    if (!n.fromHome && asksForChrome(n.prompt ?? '')) return true;
     // Messages sent while a step was working count too.
     if (n.events?.some((e) => e.t === 'you' && asksForChrome(e.text))) return true;
   }

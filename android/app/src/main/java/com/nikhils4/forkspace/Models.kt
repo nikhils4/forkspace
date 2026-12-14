@@ -65,6 +65,7 @@ data class Todo(
 data class Project(
     val id: String,
     val name: String = "Project",
+    val home: Boolean? = null,
     val path: String? = null,
     val git: Boolean? = null,
     val permissionMode: String? = null,

@@ -20,7 +20,7 @@ export const setAppEmit = (fn: (b: Board) => void) => (emitBoard = fn);
 const expand = (p: string) => path.resolve(p.replace(/^~(?=$|\/)/, os.homedir()));
 
 /** Make a project (a board) for a folder. Shared by the New project form and the agent tool. */
-export async function makeBoard(opts: { cwd: string; name?: string; isolation: Isolation; permissionMode: PermissionMode }): Promise<Board> {
+export async function makeBoard(opts: { cwd: string; name?: string; isolation: Isolation; permissionMode: PermissionMode; home?: boolean }): Promise<Board> {
   const cwd = expand(opts.cwd.trim());
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw new Error(`Folder not found: ${cwd}`);
   const root = await g.repoRoot(cwd);
@@ -32,15 +32,17 @@ export async function makeBoard(opts: { cwd: string; name?: string; isolation: I
     id: nanoid(8),
     name: opts.name?.trim().slice(0, 80) || path.basename(cwd),
     cwd,
-    repoRoot: root ?? undefined,
-    relPath: root ? path.relative(root, cwd) : undefined,
+    // Home is never treated as a repo, even when the home folder is one (dotfiles): no snapshots of ~.
+    ...(opts.home ? { home: true } : { repoRoot: root ?? undefined, relPath: root ? path.relative(root, cwd) : undefined }),
     isolation: opts.isolation,
     permissionMode: opts.permissionMode,
     learn: { on: true, level: 'growing' },
     createdAt: Date.now(),
     links: [],
   };
-  state.boards.push(board);
+  // Home is first in every list.
+  if (opts.home) state.boards.unshift(board);
+  else state.boards.push(board);
   save();
   emitBoard(board);
   return board;
@@ -52,10 +54,10 @@ const describe = (b: Board) => `- ${b.name}  (id ${b.id})  folder ${home(b.cwd)}
 export function appTools(me: TurnNode) {
   const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
   const fail = (s: string) => ({ content: [{ type: 'text' as const, text: s }], isError: true });
-  const find = (p: string) => state.boards.find((b) => b.id === p) ?? state.boards.find((b) => b.name.toLowerCase() === p.toLowerCase());
+  const find = (p: string) => state.boards.find((b) => !b.home && b.id === p) ?? state.boards.find((b) => !b.home && b.name.toLowerCase() === p.toLowerCase());
   return [
     tool('list_projects', 'List the projects set up in Forkspace: name, id, folder, and whether each runs in worktrees or the same folder.', {}, async () =>
-      text(state.boards.length ? state.boards.map(describe).join('\n') : 'No projects yet.'),
+      text(state.boards.some((b) => !b.home) ? state.boards.filter((b) => !b.home).map(describe).join('\n') : 'No projects yet.'),
     ),
     tool(
       'add_project',

@@ -37,6 +37,7 @@ import { deleteLesson, lessonAfterStep, lessonsOf, setTeacherEmit, teach } from 
 import { linkPr, prAfterStep, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
+import { ensureHome } from './home.ts';
 
 const PORT = Number(process.env.PORT || process.env.FORKSPACE_PORT || 4747);
 // Terminals and agents inherit this environment. Left as PORT, a dev server started there (Express
@@ -364,6 +365,11 @@ startPhoneLink(broadcast);
 setPhoneHandler((msg) => handle(msg, null as unknown as WebSocket));
 setRunsEmit((list) => broadcast({ type: 'runs', list }));
 setAppEmit((board) => broadcast({ type: 'board', board }));
+// The Home agent is there from the start, unless you removed it.
+if (!state.noHome)
+  void ensureHome()
+    .then((board) => broadcast({ type: 'board', board }))
+    .catch((e) => console.error('Could not add the Home agent:', e?.message ?? e));
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
@@ -436,6 +442,11 @@ const expand = (p: string) => path.resolve(p.replace(/^~(?=$|\/)/, os.homedir())
 
 async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
   switch (msg.type) {
+    case 'ensureHome': {
+      const board = await ensureHome();
+      broadcast({ type: 'board', board });
+      return board;
+    }
     case 'createBoard':
       return makeBoard({ cwd: msg.cwd, name: msg.name, isolation: msg.isolation, permissionMode: MODES.has(msg.permissionMode) ? msg.permissionMode : 'default' });
     case 'updateBoard': {
@@ -514,6 +525,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       ids.forEach(stop);
       state.nodes = state.nodes.filter((n) => n.boardId !== msg.id);
       await pruneBranches();
+      if (getBoard(msg.id)?.home) state.noHome = true;
       state.boards = state.boards.filter((b) => b.id !== msg.id);
       save();
       broadcast({ type: 'boardDeleted', id: msg.id });
@@ -769,7 +781,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'keepNote':
       return keepNote(msg.branchId);
     case 'connections':
-      return connections(state.boards[0]?.cwd, !!msg.fresh);
+      return connections(state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd, !!msg.fresh);
     case 'lessons':
       return lessonsOf(msg.boardId);
     case 'teach':
@@ -782,6 +794,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return { ok: true };
     case 'files': {
       const { board, branch } = filesOf(msg.branchId);
+      // Home is your whole home folder: there's no codebase to list.
+      if (board.home) return [];
       return listFiles(board, branch);
     }
     case 'readFile': {
@@ -961,6 +975,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'mapBuild': {
       const board = getBoard(msg.boardId);
       if (!board) throw new Error('Board not found');
+      if (board.home) throw new Error("Home isn't a codebase, so it has no map.");
       const map = await buildMap(board, (text) => broadcast({ type: 'mapProgress', boardId: board.id, text }));
       return { map, stale: false };
     }

@@ -32,6 +32,7 @@ struct Todo: Codable, Identifiable, Hashable {
 struct Project: Codable, Identifiable, Hashable {
     let id: String
     let name: String
+    var home: Bool?
     var path: String?
     var git: Bool?
     var permissionMode: String?
@@ -42,7 +43,7 @@ struct Project: Codable, Identifiable, Hashable {
     var protectedBranches: [String]?
     var todos: [Todo]?
 
-    enum CodingKeys: String, CodingKey { case id, name, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos }
+    enum CodingKeys: String, CodingKey { case id, name, home, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos }
     init(id: String, name: String, path: String? = nil, git: Bool? = nil, permissionMode: String? = nil, model: String? = nil, effort: String? = nil, team: Bool? = nil, autoFix: Bool? = nil, protectedBranches: [String]? = nil, todos: [Todo]? = nil) {
         self.id = id; self.name = name; self.path = path; self.git = git; self.permissionMode = permissionMode; self.model = model
         self.effort = effort; self.team = team; self.autoFix = autoFix; self.protectedBranches = protectedBranches; self.todos = todos
@@ -51,7 +52,7 @@ struct Project: Codable, Identifiable, Hashable {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = c.maybe(.name) ?? "Project"
-        path = c.maybe(.path); git = c.maybe(.git); permissionMode = c.maybe(.permissionMode); model = c.maybe(.model)
+        home = c.maybe(.home); path = c.maybe(.path); git = c.maybe(.git); permissionMode = c.maybe(.permissionMode); model = c.maybe(.model)
         effort = c.maybe(.effort); team = c.maybe(.team); autoFix = c.maybe(.autoFix); protectedBranches = c.maybe(.protectedBranches)
         todos = c.list(.todos)
     }

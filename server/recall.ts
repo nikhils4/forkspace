@@ -100,7 +100,7 @@ function nameFor(slug: string, dir: string): { name: string; cwd?: string } {
     return { name: b ? b.name : 'a removed Forkspace project', cwd: b?.cwd };
   }
   if (cwd) {
-    const b = state.boards.find((x) => cwd === x.cwd || cwd.startsWith((x.repoRoot ?? x.cwd) + path.sep));
+    const b = state.boards.find((x) => cwd === x.cwd || (!x.home && cwd.startsWith((x.repoRoot ?? x.cwd) + path.sep)));
     return { name: b?.name ?? path.basename(cwd), cwd };
   }
   return {

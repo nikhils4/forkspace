@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.141.0
+
+- **Home: an agent for everything else.** A new Home line at the top of the left bar, above your projects. It works in your home folder with your files, your Chrome and the terminal, so you can ask it for things that aren't code: tidy a folder, fill in a form, find a file. It is told to stop and ask before anything that submits, sends, buys or deletes. On iPhone and Android it is first in the project list
+- **Home hands coding to the right project.** It starts an agent in that project with a task, and checks on it, including when it's waiting on you. A new idea gets its own folder and project first
+- **Home keeps your tracker current.** If a to-do and project tracker is connected as an MCP server, Home checks that new work has a project and a to-do. It adds them when you ask, and suggests them when it's its own idea
+- **Removed Home?** It stays gone. Click Home in the left bar to bring it back
+
 ## 0.140.0
 
 - **Agents know what you did in your other folders.** Claude Code keeps memory and chats per folder, so an agent in one project knew nothing about work in another. Now every agent sees the titles of the notes saved in your other folders, and can search those notes and every past chat on this Mac, from Forkspace and Claude Code. Ask "what did we decide about X" from any project and it finds it and says where

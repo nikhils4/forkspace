@@ -92,7 +92,12 @@ async function bundleFor(board: Board, branches: Branch[]): Promise<string | nul
 }
 
 export async function exportWorkspace(): Promise<{ file: Buffer; skipped: number }> {
-  const turns = state.nodes.filter((n) => n.kind === 'turn');
+  // Home stays on its Mac: every Mac has its own, in its own home folder.
+  const boards = state.boards.filter((b) => !b.home);
+  const ids = new Set(boards.map((b) => b.id));
+  const nodes = state.nodes.filter((n) => ids.has(n.boardId));
+  const branches = state.branches.filter((b) => ids.has(b.boardId));
+  const turns = nodes.filter((n) => n.kind === 'turn');
   const sessions = new Set(turns.flatMap((n) => (n.kind === 'turn' && n.sessionId ? [n.sessionId] : [])));
   const transcripts: Payload['transcripts'] = [];
   let size = 0;
@@ -109,10 +114,10 @@ export async function exportWorkspace(): Promise<{ file: Buffer; skipped: number
     transcripts.push({ sessionId: id, files });
   }
   const bundles: Payload['bundles'] = [];
-  for (const b of state.boards) {
+  for (const b of boards) {
     const data = await bundleFor(
       b,
-      state.branches.filter((x) => x.boardId === b.id),
+      branches.filter((x) => x.boardId === b.id),
     );
     if (data) bundles.push({ boardId: b.id, data });
   }
@@ -121,9 +126,9 @@ export async function exportWorkspace(): Promise<{ file: Buffer; skipped: number
     version: 1,
     exportedAt: Date.now(),
     home: os.homedir(),
-    boards: state.boards,
-    branches: state.branches,
-    nodes: state.nodes,
+    boards,
+    branches,
+    nodes,
     transcripts,
     bundles,
   };
@@ -195,7 +200,7 @@ export function readImport(buf: Buffer): ImportPlan {
   return {
     id,
     exportedAt: payload.exportedAt,
-    boards: payload.boards.map((b) => {
+    boards: payload.boards.filter((b) => !b.home).map((b) => {
       const where = suggest(b.cwd, payload.home);
       return {
         id: b.id,
@@ -231,6 +236,8 @@ export async function applyImport(id: string, folders: Record<string, string>): 
   const transcripts = new Map(payload.transcripts.map((t) => [t.sessionId, t.files]));
 
   for (const old of payload.boards) {
+    // Each Mac has its own Home.
+    if (old.home) continue;
     const folder = folders[old.id];
     if (!folder) continue;
     if (state.boards.some((b) => b.id === old.id)) {

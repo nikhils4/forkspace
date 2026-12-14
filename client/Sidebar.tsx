@@ -4,7 +4,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { diffTotals, threadsOf, type ThreadRow } from './status.ts';
-import { send, toast, useStore } from './store.ts';
+import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { Diff, isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
@@ -254,7 +254,17 @@ export function Sidebar({
       localStorage.setItem(FOLD_KEY, v ? 'all' : 'one');
     } catch {}
   };
-  const canFold = boards.length > 1 && boards.some((b) => b.id === board?.id);
+  // Home sits above the projects, on its own line; the Projects list is everything else.
+  const homeB = boards.find((b) => b.home);
+  const projects = boards.filter((b) => !b.home);
+  const openHome = () =>
+    homeB
+      ? onBoard(homeB.id)
+      : request<Board>({ type: 'ensureHome' })
+          .then((b) => onBoard(b.id))
+          .catch((e) => toast(String(e?.message ?? e), 'error'));
+  // Folding keeps the project you're in; on Home every project shows.
+  const canFold = projects.length > 1 && projects.some((b) => b.id === board?.id);
   const showAll = allProjects || !canFold;
 
   const boardRow = (b: Board) => {
@@ -270,7 +280,13 @@ export function Sidebar({
         onContextMenu={(e) => at(e, boardMenu(b))}
         title={b.cwd}
       >
-        <ProjectMark board={b} size={18} />
+        {b.home ? (
+          <span className="sb-home-mark">
+            <Icon name="home" size={13} strokeWidth={2} />
+          </span>
+        ) : (
+          <ProjectMark board={b} size={18} />
+        )}
         <span className="sb-name ellipsis">{b.name}</span>
         {/* State and the hover button share one slot, so nothing moves on hover. */}
         <span className="sb-tail">
@@ -398,17 +414,30 @@ export function Sidebar({
         </button>
       </div>
 
+      <div className="sb-homes">
+        {homeB ? (
+          boardRow(homeB)
+        ) : (
+          <button className="sb-board" onClick={openHome} title="An agent for everything else: files, Chrome, your projects and to-dos">
+            <span className="sb-home-mark">
+              <Icon name="home" size={13} strokeWidth={2} />
+            </span>
+            <span className="sb-name ellipsis">Home</span>
+          </button>
+        )}
+      </div>
+
       <div className="sb-sec">
         {canFold ? (
           <button
             className="sb-fold"
             onClick={() => setAllProjects(!allProjects)}
             aria-expanded={allProjects}
-            title={allProjects ? "Show only the project you're in" : `Show all ${boards.length} projects`}
+            title={allProjects ? "Show only the project you're in" : `Show all ${projects.length} projects`}
           >
             Projects
             <Icon name={allProjects ? 'chevronDown' : 'chevronRight'} size={11} />
-            {!allProjects && <span className="sb-group-c">{boards.length}</span>}
+            {!allProjects && <span className="sb-group-c">{projects.length}</span>}
           </button>
         ) : (
           <span>Projects</span>
@@ -419,12 +448,12 @@ export function Sidebar({
       </div>
       <div className="sb-boards">
         {/* Folded, only the project you're in shows. Each row folds on its own, so it stays put when you switch. */}
-        {boards.map((b) => (
+        {projects.map((b) => (
           <Collapse key={b.id} open={showAll || b.id === board?.id}>
             {boardRow(b)}
           </Collapse>
         ))}
-        {!boards.length && (
+        {!projects.length && (
           <button className="sb-empty" onClick={onNewBoard}>
             <Icon name="plus" size={12} /> Add your first project
           </button>
@@ -451,7 +480,13 @@ export function Sidebar({
           return (
             <div key={b.id} className="sb-group">
               <div className="sb-group-h">
-                <ProjectMark board={b} size={14} />
+                {b.home ? (
+                  <span className="sb-home-mark sm">
+                    <Icon name="home" size={10} strokeWidth={2.2} />
+                  </span>
+                ) : (
+                  <ProjectMark board={b} size={14} />
+                )}
                 <span className="sb-group-n ellipsis">{b.name}</span>
                 {all.length > 0 && <span className="sb-group-c">{all.length}</span>}
               </div>

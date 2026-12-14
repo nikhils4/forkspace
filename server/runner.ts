@@ -19,6 +19,7 @@ import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } fr
 import { stepStat, threadStat } from './changes.ts';
 import { chromeAsked, chromeNote } from './chrome.ts';
 import { elsewhereNote, readsElsewhere } from './recall.ts';
+import { homeNote } from './home.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -60,7 +61,7 @@ Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspac
  * API, a service and the library it calls) without being told where they live. */
 export function projectsNote(board: Board) {
   const home = process.env.HOME ?? '';
-  const others = state.boards.filter((b) => b.id !== board.id && b.cwd !== board.cwd).slice(0, 30);
+  const others = state.boards.filter((b) => !b.home && b.id !== board.id && b.cwd !== board.cwd).slice(0, 30);
   if (!others.length) return '';
   const where = (p: string) => (home && p.startsWith(home) ? `~${p.slice(home.length)}` : p);
   return `
@@ -211,7 +212,7 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -230,6 +231,7 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     parentId,
     branchId: branch.id,
     prompt,
+    ...(fromHome ? { fromHome: true } : {}),
     ...(attachments.length ? { attachments } : {}),
     events: [],
     status: 'running',
@@ -388,7 +390,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     });
 
   // Their own Chrome: only in a thread where they asked for it, and never for a read-only step.
-  const chrome = !readOnlyStep(node) && chromeAsked(node);
+  // The Home agent always has it: getting things done in the browser is its job.
+  const chrome = !readOnlyStep(node) && (!!board.home || chromeAsked(node));
 
   const q = query({
     prompt: withImages() as any,
@@ -407,7 +410,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + chromeNote(chrome) + workNote(node, board) + projectsNote(board) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + (board.home ? '' : chromeNote(chrome)) + workNote(node, board) + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       ...(chrome ? { extraArgs: { chrome: null } } : {}),

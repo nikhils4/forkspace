@@ -31,6 +31,8 @@ export interface Board {
   /** Team mode: failing PR checks and new review comments start a fix on their own (unset: on). */
   autoFix?: boolean;
   name: string;
+  /** The Home agent's project: your home folder, above the other projects. One at most. */
+  home?: boolean;
   /** Folder the agents work in. */
   cwd: string;
   /** Git repo root when cwd is inside a repo. */
@@ -532,6 +534,8 @@ export interface TurnNode {
   shots?: string[];
   /** On a thread's first step: the thread's title (from Claude Code, written for you, or yours). */
   title?: string;
+  /** Started by the Home agent (start_task), not typed by the person: its words don't count as theirs. */
+  fromHome?: boolean;
   /** Subject of this step's checkpoint commit. */
   commitMessage?: string;
   /** What happened in this step, in 2 to 4 words (shown on the thread's map). */
@@ -624,11 +628,14 @@ export interface State {
   concepts?: ConceptDoc[];
   /** Old-style tech concepts were cleared from this workspace (one time). */
   conceptsV2?: boolean;
+  /** You removed the Home agent: don't add it back on start. Adding it again clears this. */
+  noHome?: boolean;
 }
 
 // ---- wire protocol ----
 
 export type ClientMsg =
+  | { type: 'ensureHome'; reqId: string }
   | { type: 'connections'; reqId: string; fresh?: boolean }
   | { type: 'lessons'; reqId: string; boardId: string }
   | { type: 'teach'; reqId: string; boardId: string; question: string }

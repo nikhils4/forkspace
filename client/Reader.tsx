@@ -827,12 +827,18 @@ export function ChangesPane({ node }: { node: TurnNode }) {
 }
 
 /** The middle pane before any thread is open. */
-export function NewThreadPane({ composer, count }: { composer: ReactNode; count: number }) {
+export function NewThreadPane({ composer, count, home }: { composer: ReactNode; count: number; home?: boolean }) {
   return (
     <section className="rd rd-new">
       <div className="rd-new-inner">
-        <h1>What should an agent do?</h1>
-        <p>{count ? 'Describe a task to start a new thread, or pick one on the left.' : 'Describe a task. Each one becomes a thread you can reply to and branch.'}</p>
+        <h1>{home ? 'What do you need done?' : 'What should an agent do?'}</h1>
+        <p>
+          {home
+            ? 'Files, your Chrome, your projects and to-dos. Coding goes to the right project.'
+            : count
+              ? 'Describe a task to start a new thread, or pick one on the left.'
+              : 'Describe a task. Each one becomes a thread you can reply to and branch.'}
+        </p>
         {composer}
       </div>
     </section>

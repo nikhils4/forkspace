@@ -592,6 +592,7 @@ function projectRow(b: Board) {
   return {
     id: b.id,
     name: b.name,
+    home: !!b.home || undefined,
     path: tilde(b.cwd),
     git: !!b.repoRoot,
     permissionMode: b.permissionMode,
@@ -978,7 +979,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       let body = [text, quote ? quote.split('\n').map((l: string) => `> ${l}`).join('\n') : ''].filter(Boolean).join('\n\n');
       if (!body && step) body = step.events.filter((e) => e.t === 'text').map((e) => (e as { text: string }).text).join('').trim().slice(0, 20_000);
       if (!body) throw new Error('Nothing to save.');
-      const board = getBoard(r?.boardId ?? String(m.project ?? '')) ?? state.boards[0];
+      const board = getBoard(r?.boardId ?? String(m.project ?? '')) ?? state.boards.find((b) => !b.home) ?? state.boards[0];
       if (!board) throw new Error('Add a project on your Mac first.');
       const from = r ? { nodeId: (step ?? r).id, rootId: r.id, title: oneLine(r.title || r.prompt, 200) } : undefined;
       await desk?.({

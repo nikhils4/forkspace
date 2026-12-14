@@ -43,6 +43,15 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 
 **Code** and **Map** views are one key away (`2` `3`; `1` is back to agents).
 
+## Home: an agent for everything else
+
+Projects are for code. **Home**, at the top of the left bar, is for the rest. It works in your home folder with your files, your Chrome and the terminal, and knows your projects.
+
+- **Everyday jobs:** "move the PDFs on my Desktop into a Bills folder", "fill in this job application in Chrome". It is told to stop and ask before anything that submits, sends, buys or deletes.
+- **Coding goes to the right project.** Home starts an agent in that project, with its own context and rules, and checks on it for you. A new idea gets its own folder and project first.
+- **Your tracker, if you connect one.** With a to-do and project tracker connected as an MCP server, Home keeps it current. It checks that new work has a project and a to-do. It adds them when you ask, and suggests them otherwise.
+- It runs in Auto mode, and it's on your phone like any project. Remove it like a project if you don't want it.
+
 ## Know what needs you
 
 - A chime when an agent is ready (it finished while you looked elsewhere) and another when it needs you. Each screen keeps its own sounds.

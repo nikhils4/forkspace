@@ -45,7 +45,7 @@ struct NewAgentView: View {
                             }
                         } label: {
                             HStack {
-                                Image(systemName: "folder.fill").foregroundStyle(Color.fsAccent)
+                                Image(systemName: p?.home == true ? "house.fill" : "folder.fill").foregroundStyle(Color.fsAccent)
                                 Text(p?.name ?? "Pick a project").foregroundStyle(.primary)
                                 Spacer()
                                 Image(systemName: "chevron.up.chevron.down").font(.fs(.caption)).foregroundStyle(.secondary)
