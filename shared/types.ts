@@ -122,6 +122,8 @@ export interface Branch {
   note?: ThreadNote;
   /** The GitHub pull request this branch's work went into, and how it stands. */
   pr?: PrInfo;
+  /** Outside Team mode: the agent chasing its pull request until it's merged. */
+  chase?: PrChase;
   /** What this branch is for, in a few words (shown on the thread's map). */
   purpose?: string;
   /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
@@ -306,6 +308,16 @@ export interface PrInfo {
   items?: PrItem[];
   checkedAt?: number;
   error?: string;
+}
+
+/** An agent chasing its pull request: new failures and comments start a fix on their own. */
+export interface PrChase {
+  /** Items already sent to the agent, so each is fixed once. */
+  handled: string[];
+  /** Fixes started on its own so far (it stops at 3 and hands over). */
+  fixes: number;
+  /** Over to you: why it stopped chasing. Cleared when the pull request is clean again. */
+  need?: string;
 }
 
 /** A thread's note, rewritten by Claude after each step. */

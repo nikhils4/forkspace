@@ -116,6 +116,17 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 - **Pull requests.** When a finished task's pull request gets a failing check or a new review comment, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. Agents never push.
 - **Parts at once.** If a brief splits into 2 or 3 parts that change different files, **Build parts at once** builds each in its own copy, checks each, then joins them and checks the whole.
 
+## Pull requests it chases
+
+A thread keeps an eye on its pull request until it's merged or you close the thread. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). You can also paste a link.
+
+Each pull request shows under its agent in the sidebar: failing checks, new comments, checks running, ready or merged. New failing checks, review comments, bug finders' threads or conflicts start a fix on their own:
+
+- **Go mode:** the agent fixes, commits and pushes, then keeps watching.
+- **Other modes:** the agent fixes and ends with the commit and push commands. Run them, and it keeps watching.
+
+It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. After 3 fixes in a row, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
+
 ## Questions first, then live notes
 
 Before a real task, an agent reads the code and asks every question that would change what it builds, in one round, with options and its pick. Then it builds without stopping. A quick, clear task skips the round. Go mode never asks; it writes its guesses as **Assumed:** lines instead.
@@ -166,8 +177,9 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 | Auto | Safe steps run; unsure ones ask |
 | Plan only | Reads and plans, changes nothing |
 | Full access | Never asks. Only for throwaway folders. |
+| Go | Runs on its own. Pushes feature branches after a clean review; protected branches, tags, releases and repo settings wait for you |
 
-Whatever the mode, a guard refuses pushing, merging, closing, deleting and other changes to GitHub. Posting a pull request comment or review reply asks you first, every time.
+Outside Go mode, a guard refuses pushing, merging, closing, deleting and other changes to GitHub, and the agent gives you the commands to run instead. Posting a pull request comment or review reply asks you first, every time.
 
 Commits and pull requests stay yours: agents add no "Co-Authored-By: Claude" line to commits and no "Generated with Claude Code" line to pull requests. This holds even if your Claude Code settings set their own attribution text.
 

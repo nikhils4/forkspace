@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { Board, Branch, PrItem, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
-import { safetyHooks } from './guard.ts';
+import type { Board, Branch, PermissionMode, PrItem, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
+import { isGo, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
 import { emitBranch, isRunning, notifyNode, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
@@ -597,7 +597,7 @@ async function failedLog(it: PrItem, cwd: string) {
   });
 }
 
-async function prPrompt(branch: Branch, items: PrItem[]) {
+async function prPrompt(branch: Branch, items: PrItem[], mode?: PermissionMode) {
   const lines: string[] = [];
   for (const it of items) {
     if (it.kind === 'check') {
@@ -610,7 +610,13 @@ async function prPrompt(branch: Branch, items: PrItem[]) {
   return [
     `The pull request${branch.pr ? ` #${branch.pr.number}` : ''} needs this:`,
     lines.join('\n'),
-    'Fix what is right to fix, staying inside the brief. If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. You can\'t push; Forkspace tells the person to push when it\'s done.',
+    branch.team?.brief
+      ? 'Fix what is right to fix, staying inside the brief. If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. You can\'t push; Forkspace tells the person to push when it\'s done.'
+      : `${
+          mode && isGo(mode)
+            ? "Fix what is right to fix, then commit and push to this pull request's branch. Never force-push."
+            : "Fix what is right to fix. You can't push here: end with the exact commands for the person to run (commit and push to this pull request's branch), filled in with real values."
+        } If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post on GitHub yourself; the person replies. Forkspace keeps watching the pull request after the push.`,
   ].join('\n\n');
 }
 
@@ -625,9 +631,10 @@ export async function fixPr(branchId: string, auto = false) {
   if (isRunning(head.id) || active.has(branchId)) throw new Error('Wait for it to finish this step first.');
   const t = branch.team;
   const all = (pr.items ?? []).filter((i) => i.kind !== 'changes');
-  const items = auto ? all.filter((i) => !t?.prHandled?.includes(prKey(i))) : all;
+  const done = t?.brief ? t.prHandled : branch.chase?.handled;
+  const items = auto ? all.filter((i) => !done?.includes(prKey(i))) : all;
   if (!items.length) throw new Error('Nothing on the pull request needs fixing.');
-  const prompt = await prPrompt(branch, items);
+  const prompt = await prPrompt(branch, items, board.permissionMode);
 
   // Review comments the builder has to act on might teach the project something.
   // Learned from once the builder has dealt with them, so declined comments teach nothing.
@@ -646,7 +653,13 @@ export async function fixPr(branchId: string, auto = false) {
     });
     const node = await startTurn(board.id, head.id, prompt, below(head), [], false, 'fix');
     if (t.prLearn) t.prLearn.nodeId = node.id;
-  } else await startTurn(board.id, head.id, prompt, below(head));
+  } else {
+    const c = branch.chase ?? { handled: [], fixes: 0 };
+    branch.chase = { handled: [...new Set([...c.handled, ...all.map(prKey)])].slice(-200), fixes: c.fixes + (auto ? 1 : 0) };
+    save();
+    emitBranch(branch);
+    await startTurn(board.id, head.id, prompt, below(head));
+  }
 }
 
 /** After Forkspace reads a pull request: on Team mode tasks that are finished, new failures and comments start a fix on their own. */
@@ -654,6 +667,7 @@ export function onPrRead(branch: Branch) {
   const board = getBoard(branch.boardId);
   const t = branch.team;
   const pr = branch.pr;
+  if (!t?.brief) return chase(branch);
   if (!board?.team || board.autoFix === false || !t?.brief || !pr || pr.error || pr.state !== 'OPEN') return;
   if (t.stage !== 'done' || t.partOf) return;
   const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !t.prHandled?.includes(prKey(i)));
@@ -668,6 +682,58 @@ export function onPrRead(branch: Branch) {
     return;
   }
   void fixPr(branch.id, true).catch(() => {});
+}
+
+/** The thread's first step. */
+function rootOf(n: TurnNode | undefined) {
+  while (n?.parentId) n = getTurn(n.parentId);
+  return n;
+}
+
+/**
+ * Outside Team mode: an agent keeps chasing its pull request until it's merged or you close the
+ * thread. New failing checks, review comments, bug finders' threads and conflicts start a fix step
+ * on its own. In Go mode it fixes and pushes; otherwise it asks before each command like any step.
+ * After MAX_PR_FIXES rounds, or when it can't start, the pull request is marked as needing you.
+ */
+function chase(branch: Branch) {
+  const board = getBoard(branch.boardId);
+  const pr = branch.pr;
+  if (!board || board.home || !pr || pr.error) return;
+  const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+  const root = rootOf(head);
+  const over = pr.state !== 'OPEN' || branch.closed || !head || !root || root.completed;
+  const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !branch.chase?.handled.includes(prKey(i)));
+  const setNeed = (need: string | undefined) => {
+    if (branch.chase?.need === need) return;
+    branch.chase = { handled: branch.chase?.handled ?? [], fixes: branch.chase?.fixes ?? 0, need };
+    save();
+    emitBranch(branch);
+    if (need && head) notifyNode(head, 'waiting');
+  };
+  if (over) return setNeed(undefined);
+  // Linked before chasing existed: what's already on it counts as seen, so an update doesn't start
+  // a fix on every old pull request at once. Only what comes in from now on is chased.
+  if (!branch.chase) {
+    branch.chase = { handled: (pr.items ?? []).map(prKey).slice(-200), fixes: 0 };
+    save();
+    return;
+  }
+  // Clean again: nothing is over to you, and the next problem gets a fresh 3 tries.
+  if (!(pr.items ?? []).some((i) => i.kind !== 'changes')) {
+    if (branch.chase?.fixes) {
+      branch.chase.fixes = 0;
+      save();
+    }
+    return setNeed(undefined);
+  }
+  if (!fresh.length) return;
+  if (board.autoFix === false) return setNeed(`${fresh.length} new on the pull request. Fixing on its own is off for this project: Fix these sends them.`);
+  // Busy with you right now: the next read tries again.
+  if (isRunning(head.id) || head.status === 'waiting') return;
+  if ((branch.chase?.fixes ?? 0) >= MAX_PR_FIXES)
+    return setNeed(`${fresh.length} new on the pull request, and it already fixed it ${MAX_PR_FIXES} times on its own. Over to you: Fix these sends them.`);
+  void fixPr(branch.id, true).catch((e) => setNeed(`Couldn't start a fix: ${String(e?.message ?? e).slice(0, 160)}`));
 }
 
 // ---------- per tab ----------

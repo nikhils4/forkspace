@@ -232,6 +232,11 @@ export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) 
         {s && <StageChip stage={s} small />}
       </div>
       {pr.error && <div className="ds-quiet">Couldn’t read it: {pr.error}</div>}
+      {branch.chase?.need && (
+        <div className="pr-need">
+          <Icon name="bell" size={12} /> {branch.chase.need}
+        </div>
+      )}
       {pr.checks && (
         <div className={`pr-counts ${pr.error ? 'stale' : ''}`} title={pr.error ? 'From the last good read' : undefined}>
           <span className={pr.checks.failing ? 'bad' : ''}>{pr.checks.failing} failing</span>

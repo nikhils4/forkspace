@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.145.0
+
+- **Agents chase their pull requests.** A new failing check, review comment, bug finder's thread or conflict starts a fix on its own, in every thread, not just Team mode. In Go mode it pushes the fix; otherwise it ends with the commands for you to run. It stops when the pull request is merged or you close the thread
+- **Pull requests in the sidebar.** Each one shows under its agent with where it stands. After 3 fixes in a row, or with fixing on its own off, it shows **Needs you** with why. The phone apps show it too
+- **More pull requests found.** After the agent pushes, and when you run `gh pr create` or `git push` in a thread's terminal, the pull request links to that thread
+- **Safety section fixed.** The README now says Go mode pushes feature branches
+
 ## 0.144.0
 
 - **Questions first.** Before a real task, an agent reads the code and asks every question that would change what it builds, in one round. Then it builds without stopping. Quick tasks skip it, and Go mode never asks

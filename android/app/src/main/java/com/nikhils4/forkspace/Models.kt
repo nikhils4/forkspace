@@ -90,9 +90,14 @@ data class PrSummary(
     val comments: Int? = null,
     val conflicts: Boolean? = null,
     val changes: Boolean? = null,
+    /** The agent stopped chasing it (Forkspace 0.145): over to you, and why. */
+    val need: String? = null,
 ) {
+    /** Failing, conflicting, or handed back to you. */
+    val bad: Boolean get() = (failing ?: 0) > 0 || conflicts == true || need != null
     val label: String
         get() = when {
+            need != null && state == "OPEN" -> "Needs you"
             state == "MERGED" -> "Merged"
             state == "CLOSED" -> "Closed"
             conflicts == true -> "Conflicts"

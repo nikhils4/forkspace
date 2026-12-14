@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Branch, PrInfo, PrItem, ServerMsg, TurnNode } from '../shared/types.ts';
 import * as g from './git.ts';
-import { getBranch, save, state } from './store.ts';
+import { getBranch, getTurn, save, state } from './store.ts';
 
 // Each branch can carry the GitHub pull request its work went into. Forkspace finds it on its own
 // (a PR link the agent printed, or an open PR for the worktree's git branch), or you paste one.
@@ -177,6 +177,7 @@ export async function linkPr(branchId: string, url: string | null) {
   if (!b) throw new Error('Branch not found');
   if (!url) {
     b.pr = undefined;
+    b.chase = undefined;
     save();
     push(b);
     return;
@@ -184,6 +185,8 @@ export async function linkPr(branchId: string, url: string | null) {
   const ref = parsePrUrl(url);
   if (!ref) throw new Error('Paste a link like https://github.com/owner/repo/pull/12');
   if (!(await haveGh())) throw new Error('Install the GitHub CLI (gh) and run "gh auth login" so Forkspace can read pull requests.');
+  // A different pull request starts its own chase.
+  if (b.pr?.url !== ref.url) b.chase = { handled: [], fixes: 0 };
   b.pr = { url: ref.url, number: ref.number };
   push(b);
   return refreshPr(branchId);
@@ -204,23 +207,61 @@ export function prAfterStep(node: TurnNode) {
   }
   if (found && found !== b.pr?.url) void linkPr(b.id, found).catch(() => {});
   else if (b.pr && b.pr.state !== 'MERGED' && b.pr.state !== 'CLOSED') void refreshPr(b.id);
+  // It pushed but opened no PR here: there may already be one for the branch it pushed.
+  else if (!b.pr && node.events.some((e) => e.t === 'tool' && e.name === 'Bash' && !e.isError && PUSHED.test(String((e.input as any)?.command ?? ''))))
+    void find(b, true).catch(() => {});
+}
+
+const PUSHED = /\bgit\s+push\b/;
+const OPENED = /\bgh\s+pr\s+(create|view|ready|edit)\b/;
+
+/**
+ * A Forkspace terminal tied to a thread printed something. When you run the agent's commands
+ * yourself there: a PR that `gh pr create` (or view) printed is linked to the thread, and after
+ * a `git push` Forkspace looks for the PR of the branch you pushed.
+ */
+const termSeen = new Map<string, number>();
+export function prFromTerminal(branchId: string, tail: string) {
+  const b = getBranch(branchId);
+  if (!b) return;
+  const lines = tail.split(/\r?\n/).slice(-40).join('\n');
+  if (OPENED.test(lines)) {
+    const urls = [...lines.matchAll(new RegExp(PR_URL, 'g'))];
+    const url = urls.length ? parsePrUrl(urls[urls.length - 1][0])?.url : undefined;
+    if (url && url !== b.pr?.url) return void linkPr(b.id, url).catch(() => {});
+  }
+  // A finished push prints "To <remote>". Once a minute at most.
+  if (!b.pr && PUSHED.test(lines) && /^To\s+\S+/m.test(lines) && Date.now() - (termSeen.get(b.id) ?? 0) > 60_000) {
+    termSeen.set(b.id, Date.now());
+    setTimeout(() => void find(b, true).catch(() => {}), 3_000).unref();
+  }
 }
 
 const lastFind = new Map<string, number>();
+const DEFAULTS = new Set(['main', 'master', 'trunk', 'develop']);
 const recent = (branchId: string) => {
   const cut = Date.now() - QUIET_DAYS * 86_400_000;
   return state.nodes.some((n) => n.kind === 'turn' && n.branchId === branchId && (n.finishedAt ?? n.createdAt) > cut);
 };
 
 /** A worktree branch with no PR yet: is there an open one for its git branch? */
-async function find(b: Branch) {
-  if (!b.worktree || Date.now() - (lastFind.get(b.id) ?? 0) < FIND_MS) return;
+/** pushed: this thread just pushed, so its folder's branch is its own even without a worktree. */
+async function find(b: Branch, pushed = false) {
+  if (!pushed && (!b.worktree || Date.now() - (lastFind.get(b.id) ?? 0) < FIND_MS)) return;
   lastFind.set(b.id, Date.now());
-  const head = await g.git(b.cwd, 'rev-parse', '--abbrev-ref', 'HEAD').catch(() => '');
-  if (!head || head === 'HEAD') return;
+  if (!(await haveGh())) return;
+  const head = (await g.git(b.cwd, 'rev-parse', '--abbrev-ref', 'HEAD').catch(() => '')).trim();
+  if (!head || head === 'HEAD' || DEFAULTS.has(head)) return;
   const out = await gh(b.cwd, 'pr', 'list', '--head', head, '--state', 'open', '--limit', '1', '--json', 'url').catch(() => '[]');
   const url = JSON.parse(out || '[]')?.[0]?.url;
   if (url) await linkPr(b.id, url).catch(() => {});
+}
+
+/** The thread was marked done: stop chasing its pull request. */
+function done(b: Branch) {
+  let n = b.headNodeId ? getTurn(b.headNodeId) : undefined;
+  while (n?.parentId) n = getTurn(n.parentId);
+  return !!n?.completed;
 }
 
 let polling = false;
@@ -229,7 +270,7 @@ async function poll() {
   polling = true;
   try {
     for (const b of [...state.branches]) {
-      if (!recent(b.id) && !b.pr) continue;
+      if (b.closed || done(b) || (!recent(b.id) && !b.pr)) continue;
       if (!b.pr) await find(b).catch(() => {});
       else if (b.pr.state !== 'MERGED' && b.pr.state !== 'CLOSED') await refreshPr(b.id);
     }

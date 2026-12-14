@@ -17,7 +17,7 @@ import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './ma
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
-import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runInTerminal, runTagged, setTerminalEmitter, terminalSupported, writeTerminal } from './terminal.ts';
+import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runInTerminal, runTagged, setTerminalEmitter, setTerminalPrHook, terminalSupported, writeTerminal } from './terminal.ts';
 import { runList, setRunsEmit } from './runs.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint, world } from './runner.ts';
@@ -34,7 +34,7 @@ import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { connections } from './connections.ts';
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
-import { linkPr, prAfterStep, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
+import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
@@ -388,6 +388,7 @@ setActivityHook((node, final) => {
 const send = (ws: WebSocket, msg: ServerMsg) => ws.send(JSON.stringify(msg));
 
 setTerminalEmitter(broadcast);
+setTerminalPrHook(prFromTerminal);
 
 // The Mac app hears every finish: it chimes, and shows a banner unless you're in its window.
 setNotifier((node, kind) => {

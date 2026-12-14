@@ -568,7 +568,7 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     gitBranch: branch?.gitBranch,
     team: branch?.team ? branch.team.stage : branch?.teamNext ? 'next' : undefined,
     pr: pr
-      ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, failing: pr.checks?.failing ?? 0, pending: pr.checks?.pending ?? 0, passing: pr.checks?.passing ?? 0, comments: pr.comments ?? 0, conflicts: !!pr.conflicts, changes: !!pr.changesRequested }
+      ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, failing: pr.checks?.failing ?? 0, pending: pr.checks?.pending ?? 0, passing: pr.checks?.passing ?? 0, comments: pr.comments ?? 0, conflicts: !!pr.conflicts, changes: !!pr.changesRequested, need: branch?.chase?.need }
       : undefined,
     kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
     /** Finished because its pull request was merged or closed, not marked done: you can still reply. */

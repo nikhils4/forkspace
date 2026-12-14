@@ -71,7 +71,7 @@ struct AgentRow: View {
                 Label(p.name, systemImage: "folder").font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(1).labelStyle(.titleAndIcon)
             }
             if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team · \(t)", icon: "person.3.fill", color: .fsAccent) }
-            if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.state == "MERGED" ? .purple : (pr.failing ?? 0) > 0 || pr.conflicts == true ? .fsDel : .fsAccent) }
+            if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.state == "MERGED" ? .purple : pr.bad ? .fsDel : .fsAccent) }
             if let k = agent.kept { Chip(text: k.mode == "commit" ? "Committed" : "In folder", icon: "checkmark", color: .fsAdd) }
             Spacer(minLength: 0)
             if let add = agent.add ?? (agent.files != nil ? 0 : nil), let del = agent.del ?? (agent.files != nil ? 0 : nil) { DiffChip(add: add, del: del) }

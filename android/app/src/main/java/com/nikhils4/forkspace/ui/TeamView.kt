@@ -231,7 +231,7 @@ fun PRView(agent: String, pr: PrSummary?, items: List<PrItem>) {
                                 Box(Modifier.weight(1f)) {
                                     Text("#${pr.number}", style = fs(Fs.headline), color = C.accent, modifier = Modifier.clickable { runCatching { uri.openUri(pr.url) } })
                                 }
-                                Chip(text = pr.label, color = if (pr.state == "MERGED") PrPurple else if ((pr.failing ?: 0) > 0 || pr.conflicts == true) C.del else C.add)
+                                Chip(text = pr.label, color = if (pr.state == "MERGED") PrPurple else if (pr.bad) C.del else C.add)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 PrCount(pr.passing, "passing", C.add)

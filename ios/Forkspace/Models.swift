@@ -69,8 +69,14 @@ struct PrSummary: Codable, Hashable {
     var comments: Int?
     var conflicts: Bool?
     var changes: Bool?
+    /// The agent stopped chasing it (Forkspace 0.145): over to you, and why.
+    var need: String?
+
+    /// Failing, conflicting, or handed back to you.
+    var bad: Bool { (failing ?? 0) > 0 || conflicts == true || need != nil }
 
     var label: String {
+        if need != nil && state == "OPEN" { return "Needs you" }
         if state == "MERGED" { return "Merged" }
         if state == "CLOSED" { return "Closed" }
         if conflicts == true { return "Conflicts" }

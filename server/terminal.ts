@@ -202,6 +202,8 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
     t.buffer = (t.buffer + d).slice(-MAX_BUFFER);
     emit({ type: 'termData', id: t.id, data: d });
     if (t.oscTail || d.includes('\x1b')) readMarks(t, d);
+    // A terminal tied to a thread: a PR it opened, or a push, links to the thread.
+    if (t.branchId && (d.includes('/pull/') || /^To\s/m.test(d))) prHook(t.branchId, t.buffer.slice(-6000));
   });
   pty.onExit(({ exitCode }) => {
     t.exited = exitCode;
@@ -211,6 +213,10 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
   emit({ type: 'termList', boardId });
   return info(t);
 }
+
+let prHook: (branchId: string, tail: string) => void = () => {};
+/** Hears terminal output that may name a pull request (github.ts links it). */
+export const setTerminalPrHook = (fn: typeof prHook) => (prHook = fn);
 
 export const listTerminals = (boardId: string) => [...terms.values()].filter((t) => t.boardId === boardId).map(info);
 

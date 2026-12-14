@@ -3,14 +3,14 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
-import { diffTotals, threadsOf, type ThreadRow } from './status.ts';
+import { diffTotals, prStage, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { Diff, isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
-import type { TurnEvent } from '../shared/types.ts';
+import type { Branch, PrInfo, TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
@@ -416,6 +416,11 @@ export function Sidebar({
                     </button>
                   );
                 })}
+                {t.branches
+                  .filter((b) => b.branch?.pr && b.branch.pr.state !== 'CLOSED')
+                  .map((b) => (
+                    <PrRow key={b.branchId} branch={b.branch!} pr={b.branch!.pr!} working={t.state === 'working'} onOpen={() => onPick(b.last)} />
+                  ))}
                 </div>
               );
   };
@@ -559,5 +564,49 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
     <span className="sb-sub-clock" title={`${tools} tool${tools === 1 ? '' : 's'} so far`}>
       {tools}t · {e.subStart ? secs(Date.now() - e.subStart) : '…'}
     </span>
+  );
+}
+
+/** A pull request the agent is chasing, under its agent like a sub-agent: where it stands, and when it's over to you. */
+function PrRow({ branch, pr, working, onOpen }: { branch: Branch; pr: PrInfo; working: boolean; onOpen: () => void }) {
+  const st = prStage(pr);
+  const need = branch.chase?.need;
+  const open = (pr.checks?.failing ?? 0) + (pr.bugs ?? 0) + (pr.comments ?? 0) + (pr.conflicts ? 1 : 0);
+  const [label, kind] = need
+    ? ['Needs you', 'needs']
+    : working && open
+      ? ['Fixing', 'run']
+      : st === 'failing'
+        ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
+        : st === 'feedback'
+          ? [`${(pr.bugs ?? 0) + (pr.comments ?? 0) || ''} new`.trim(), 'warn']
+          : st === 'checking'
+            ? ['Checks', 'wait']
+            : st === 'ready'
+              ? ['Ready', 'ok']
+              : st === 'merged'
+                ? ['Merged', 'merged']
+                : st === 'review'
+                  ? ['Draft', 'wait']
+                  : ['', ''];
+  return (
+    <button className={`sb-sub sb-pr k-${kind}`} onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open the agent`}>
+      <span className="sb-elbow" />
+      <Icon name="branch" size={11} />
+      <span className="ellipsis">
+        #{pr.number} {pr.title ?? ''}
+      </span>
+      {kind === 'run' ? <span className="tx-spin sb-st" /> : label && <span className={`sb-pr-st k-${kind}`}>{label}</span>}
+      <span
+        className="sb-pr-gh"
+        role="link"
+        tabIndex={-1}
+        onClick={(e) => (e.stopPropagation(), window.open(pr.url, '_blank', 'noopener'))}
+        title="Open on GitHub"
+        aria-label={`Open #${pr.number} on GitHub`}
+      >
+        <Icon name="external" size={10} />
+      </span>
+    </button>
   );
 }

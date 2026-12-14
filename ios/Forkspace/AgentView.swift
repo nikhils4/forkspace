@@ -253,7 +253,7 @@ struct AgentView: View {
 
     @ViewBuilder private var prPill: some View {
         if let pr = agent?.pr {
-            let bad = (pr.failing ?? 0) > 0 || pr.conflicts == true
+            let bad = pr.bad
             // The number goes straight to the pull request; ⋯ has the checks and comments.
             pill { if let u = URL(string: pr.url) { openURL(u) } else { sheet = .pr } } label: {
                 Image(systemName: "arrow.triangle.pull").foregroundStyle(bad ? Color.fsDel : Color.fsAccent)

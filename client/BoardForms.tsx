@@ -227,7 +227,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -276,6 +276,15 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             <span className="field-hint">Agents pause before pushing to, merging into or deleting these. Every other branch runs freely. The repo's default branch is always protected. release/* covers every branch starting with release/.</span>
           </label>
         )}
+        <div className="field">
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Fix pull requests on their own</b>
+              <span>A new failing check or review comment on an agent's pull request starts a fix. In Go mode it pushes; otherwise it gives you the commands. After 3 fixes in a row it hands over to you.</span>
+            </div>
+            <Switch on={board.autoFix !== false} onChange={(on) => update({ autoFix: on })} />
+          </div>
+        </div>
         <div className="field learn-field">
           <div className="setting-row">
             <div className="setting-text">

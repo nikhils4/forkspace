@@ -358,7 +358,7 @@ struct SideAgentRow: View {
                                     Text(p.name).font(.fs(.caption2).weight(.medium)).foregroundStyle(Color.fsDim).lineLimit(1)
                                 }
                                 if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .fsAccent) }
-                                if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: (pr.failing ?? 0) > 0 || pr.conflicts == true ? .fsDel : .fsAccent) }
+                                if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.bad ? .fsDel : .fsAccent) }
                                 Spacer(minLength: 0)
                                 Text(Fmt.ago(agent.at)).font(.fs(.caption2)).foregroundStyle(.tertiary)
                                 if let f = agent.files, f > 0 { DiffChip(add: agent.add ?? 0, del: agent.del ?? 0) }

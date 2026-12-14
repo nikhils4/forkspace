@@ -117,7 +117,7 @@ private fun Meta(agent: Agent, showProject: Boolean, link: Link) {
         }
         agent.team?.let { t -> Chip(if (t == "next") "Team next" else "Team · $t", "person.3.fill", C.accent) }
         agent.pr?.let { pr ->
-            Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if (pr.state == "MERGED") MERGED else if ((pr.failing ?: 0) > 0 || pr.conflicts == true) C.del else C.accent)
+            Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if (pr.state == "MERGED") MERGED else if (pr.bad) C.del else C.accent)
         }
         agent.kept?.let { k -> Chip(if (k.mode == "commit") "Committed" else "In folder", "checkmark", C.add) }
         Spacer(Modifier.weight(1f))

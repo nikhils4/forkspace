@@ -241,7 +241,7 @@ private fun AgentPage(id: String) {
     @Composable
     fun prPill() {
         val pr = agent?.pr ?: return
-        val bad = (pr.failing ?: 0) > 0 || pr.conflicts == true
+        val bad = pr.bad
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         // The number goes straight to the pull request; ⋯ has the checks and comments.
         pill({ runCatching { uri.openUri(pr.url) }.onFailure { sheet = AgentSheet.pr } }) {

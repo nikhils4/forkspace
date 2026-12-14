@@ -390,7 +390,7 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, pill: Boolean = true) {
                             val p = if (link.projects.size > 1) link.project(agent.project) else null
                             if (p != null) Text(p.name, style = fs(Fs.caption2).copy(fontWeight = FontWeight.Medium), color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             agent.team?.let { t -> Chip(if (t == "next") "Team next" else "Team", "person.3.fill", C.accent) }
-                            agent.pr?.let { pr -> Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if ((pr.failing ?: 0) > 0 || pr.conflicts == true) C.del else C.accent) }
+                            agent.pr?.let { pr -> Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if (pr.bad) C.del else C.accent) }
                             Spacer(Modifier.weight(1f))
                             Text(Fmt.ago(agent.at), style = fs(Fs.caption2), color = C.tertiary)
                             if ((agent.files ?: 0) > 0) DiffChip(agent.add ?: 0, agent.del ?: 0)

@@ -5220,3 +5220,69 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
     opacity: 1;
   }
 }
+
+/* A pull request under its agent: where it stands, and when it's over to you. */
+.sb-pr svg {
+  color: var(--text-3);
+}
+.sb-pr-st {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 999px;
+  line-height: 16px;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+.sb-pr-st.k-needs {
+  color: var(--warn, #b7791f);
+  background: color-mix(in srgb, var(--warn, #b7791f) 14%, transparent);
+}
+.sb-pr-st.k-bad {
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 12%, transparent);
+}
+.sb-pr-st.k-warn {
+  color: var(--warn, #b7791f);
+  background: color-mix(in srgb, var(--warn, #b7791f) 10%, transparent);
+}
+.sb-pr-st.k-ok {
+  color: var(--ok, #2f9e5b);
+  background: color-mix(in srgb, var(--ok, #2f9e5b) 12%, transparent);
+}
+.sb-pr-st.k-merged {
+  color: #8250df;
+  background: color-mix(in srgb, #8250df 12%, transparent);
+}
+.sb-pr-gh {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.sb-pr:hover .sb-pr-gh,
+.sb-pr:focus-visible .sb-pr-gh {
+  opacity: 1;
+}
+.sb-pr-gh:hover {
+  color: var(--text);
+}
+.pr-need {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 6px 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.pr-need svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
