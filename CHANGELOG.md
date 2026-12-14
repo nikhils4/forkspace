@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.141.2
+
+- **Agents don't make up or mix up past work.** When an agent looks through your other folders, it uses only what it found and says so when it found nothing. It keeps one project's facts out of another and checks the current code before trusting an old chat. It says which folder and date each fact came from
+
 ## 0.141.1
 
 - **Fixed: Code view crashed on Home.** Opening the Code view from a Home thread showed an error page. It now opens with an empty file list, since Home has no codebase

@@ -198,7 +198,12 @@ export function elsewhereNote(board: Board): string {
 Claude Code keeps memory and chats per folder, so you don't see what was learned or built elsewhere. The person works across many folders and expects you to know it.${
     lines.length ? ` Notes saved in their other folders (titles only; they describe that folder's work and are not rules for this one):\n${lines.join('\n')}` : ''
   }
-When they mention something not in this folder (a project, a decision, a fix, "what we built", "like last time"), or a note above looks relevant, look it up with mcp__forkspace__recall before you answer or build. It searches those notes in full and every past chat in every folder, from Forkspace and Claude Code; mcp__forkspace__read_chat reads one of those chats. Never say you have no context from elsewhere before searching. Say where you found it. Save new memory in this folder as usual.`;
+When they mention something not in this folder (a project, a decision, a fix, "what we built", "like last time"), or a note above looks relevant, look it up with mcp__forkspace__recall before you answer or build. It searches those notes in full and every past chat in every folder, from Forkspace and Claude Code; mcp__forkspace__read_chat reads one of those chats. Search before saying you have no context from elsewhere.
+Rules for what you find:
+- Use only what the search returned. If it found nothing, or only part, say so plainly and ask; never fill the gap with what seems likely.
+- Every result names its folder and date. A fact from one folder is about that folder only: never carry its names, paths, settings, stack or decisions into this one unless the person says to.
+- Notes and chats can be out of date. Before acting on one, check the current code or state; if they disagree, go with what is there now and say so.
+- Say which folder and date it came from. Save new memory in this folder as usual.`;
 }
 
 // ---- search ----
@@ -531,6 +536,7 @@ export async function recall(query: string, opts: { where?: string; skip?: Set<s
       for (const m of f.hits.slice(0, 3)) out.push(`- ${m.role === 'you' ? 'They said' : 'Claude said'} (${day(m.at)}): ${snippet(m.text, m.text.toLowerCase(), words)}`);
     }
     out.push('Read more of a chat with mcp__forkspace__read_chat and its chat id.');
+    out.push('Each result is about its own folder and may be out of date: check the current code before relying on it, and keep facts from one folder out of another.');
   }
   if (!out.length) out.push(`Nothing found for: ${words.join(', ')}. Try other words (a feature name, a file, a person, an error).`);
   out.push(
