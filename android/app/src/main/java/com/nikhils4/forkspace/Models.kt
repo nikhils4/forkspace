@@ -452,3 +452,6 @@ data class MacUpdate(
 }
 
 fun JsonElement.objOrNull(): JsonObject? = runCatching { jsonObject }.getOrNull()
+
+/** Forkspace 0.147 keeps one to-do list for all projects, so every project carries the same one. An older Mac has a list per project. */
+val List<Project>.sharedTodos: Boolean get() = map { p -> (p.todos ?: emptyList()).joinToString(",") { it.id } }.toSet().size <= 1

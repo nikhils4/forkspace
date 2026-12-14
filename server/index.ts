@@ -501,7 +501,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       }
       if (Array.isArray(p.todos)) {
         const seen = new Set<string>();
-        board.todos = p.todos
+        // One list for all of Forkspace: a change from any project is everyone's list.
+        state.todos = p.todos
           .filter((t: any) => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text.trim() && !seen.has(t.id) && seen.add(t.id))
           .slice(0, 500)
           .map((t: any) => {
@@ -509,6 +510,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
             const priority = [1, 2, 3, 4].includes(t.priority) ? t.priority : undefined;
             return { id: t.id.slice(0, 24), text: t.text.slice(0, 4000), done: status ? status === 'done' || undefined : t.done === true || undefined, status, priority, at: Number(t.at) || Date.now() };
           });
+        save();
+        for (const b of state.boards) if (b.id !== board.id) broadcast({ type: 'board', board: b });
       }
       if (Array.isArray(p.links))
         board.links = p.links

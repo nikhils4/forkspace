@@ -113,7 +113,8 @@ fun ProjectView(id: String) {
             if (tab == ProjectTab.todos && hasTodos) BarButton(if (editing) "Done" else "Edit", { editing = !editing }, strong = editing)
             RoundIcon("square.and.pencil", "New agent", { router.compose = ComposeRequest(project = id, team = project?.team == true) })
         })
-        Segmented(ProjectTab.entries, tab, { it.label }, { tab = it; editing = false }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        // One shared to-do list lives under To-do, not in each project.
+        Segmented(ProjectTab.entries.filter { it != ProjectTab.todos || !link.projects.sharedTodos }, tab, { it.label }, { tab = it; editing = false }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         when (tab) {
             ProjectTab.agents -> ProjectAgents(id)
             ProjectTab.todos -> TodosView(id, editing)

@@ -480,3 +480,9 @@ struct MacUpdate: Codable, Hashable {
     var error: String?
     struct Release: Codable, Hashable { let version: String; var when: String?; var notes: [String]? }
 }
+
+extension Array where Element == Project {
+    /// Forkspace 0.147 keeps one to-do list for all projects, so every project carries the same one.
+    /// An older Mac has a list per project.
+    var sharedTodos: Bool { Set(map { ($0.todos ?? []).map(\.id).joined(separator: ",") }).count <= 1 }
+}

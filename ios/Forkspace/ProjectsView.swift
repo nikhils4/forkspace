@@ -26,7 +26,7 @@ struct ProjectsView: View {
             ForEach(link.projects) { p in
                 let live = link.agents.filter { $0.project == p.id }
                 let needs = live.filter { $0.state == "needs" }.count
-                let todos = (p.todos ?? []).filter { $0.status != "done" }.count
+                let todos = link.projects.sharedTodos ? 0 : (p.todos ?? []).filter { $0.status != "done" }.count
                 Button { router.open(.project(p.id)) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: p.git == true ? "folder.fill.badge.gearshape" : "folder.fill")
@@ -74,7 +74,8 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Section", selection: $tab) {
-                ForEach(ProjectTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                // One shared to-do list lives under To-do, not in each project.
+                ForEach(ProjectTab.allCases.filter { $0 != .todos || !link.projects.sharedTodos }, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)

@@ -39,6 +39,12 @@ function load(): State {
       // pr is one of prs, the same object, so a change to one shows in both.
       if (b.prs && b.pr) b.pr = b.prs.find((p: any) => p.url === b.pr.url) ?? b.pr;
     }
+    // One to-do list for all of Forkspace. Before 0.147 each project kept its own: bring them together.
+    if (!Array.isArray(s.todos)) {
+      const seen = new Set<string>();
+      s.todos = s.boards.flatMap((b) => b.todos ?? []).filter((t) => t && !seen.has(t.id) && seen.add(t.id));
+    }
+    for (const b of s.boards) b.todos = s.todos;
     return s;
   } catch (err: any) {
     if (err?.code !== 'ENOENT' && fs.existsSync(FILE)) {
@@ -56,7 +62,14 @@ function load(): State {
 export const state: State = load();
 
 let timer: NodeJS.Timeout | null = null;
+/** Every project shows the one to-do list (a project added since last time too). */
+function shareTodos() {
+  state.todos ??= [];
+  for (const b of state.boards) b.todos = state.todos;
+}
+
 export function save() {
+  shareTodos();
   if (timer) return;
   timer = setTimeout(flush, 300);
 }

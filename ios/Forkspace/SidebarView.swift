@@ -158,7 +158,8 @@ struct SidebarContent: View {
 
     private var oldHits: [Agent] { Array(link.history.filter(matches).prefix(20)) }
     private var todoHits: [(Project, Todo)] {
-        link.projects.flatMap { p in (p.todos ?? []).filter { $0.status != "done" && $0.text.localizedCaseInsensitiveContains(query) }.map { (p, $0) } }
+        // One shared list: search it once, not once per project.
+        (link.projects.sharedTodos ? Array(link.projects.prefix(1)) : link.projects).flatMap { p in (p.todos ?? []).filter { $0.status != "done" && $0.text.localizedCaseInsensitiveContains(query) }.map { (p, $0) } }
     }
     private var projectHits: [Project] { link.projects.filter { $0.name.localizedCaseInsensitiveContains(query) } }
     private var anyHits: Bool { !sections.isEmpty || !oldHits.isEmpty || !todoHits.isEmpty || !projectHits.isEmpty }
@@ -204,7 +205,7 @@ struct SidebarContent: View {
                             PriorityIcon(p: hit.1.priority ?? 0, faint: true).frame(width: 16)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(hit.1.text).font(.fs(.subheadline)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(hit.0.name).font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                                if !link.projects.sharedTodos { Text(hit.0.name).font(.fs(.caption)).foregroundStyle(Color.fsDim) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -499,7 +500,7 @@ struct HistoryView: View {
     }
 }
 
-/// To-dos for every project, like the desktop's To-do panel.
+/// Your to-dos, like the desktop's To-do panel: one list (a Mac before 0.147 has one per project).
 struct AllTodosView: View {
     @Environment(Link.self) private var link
     @AppStorage("todoProject") private var picked = ""
@@ -509,7 +510,7 @@ struct AllTodosView: View {
     var body: some View {
         VStack(spacing: 0) {
             StatusNotes().padding(.horizontal, 16)
-            if link.projects.count > 1 {
+            if link.projects.count > 1 && !link.projects.sharedTodos {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(link.projects) { p in

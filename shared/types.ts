@@ -58,6 +58,7 @@ export interface Board {
   /** Groups in the left bar for this project's agents, in order. */
   groups?: AgentGroup[];
   /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
+  /** The to-do list. Since 0.147 it's one list for all of Forkspace: every project shows the same one (State.todos). */
   todos?: Todo[];
 }
 
@@ -652,6 +653,8 @@ export interface State {
   conceptsV2?: boolean;
   /** You removed the Home agent: don't add it back on start. Adding it again clears this. */
   noHome?: boolean;
+  /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */
+  todos?: Todo[];
 }
 
 // ---- wire protocol ----

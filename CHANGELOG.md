@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.147.0
+
+- **One to-do list for everything.** My list is no longer per project: every project, Home and the phone apps show the same list. Your existing lists from each project are merged into it, nothing lost
+
 ## 0.146.1
 
 - **Only your own pull requests get linked.** An agent reading someone else's pull request (a library's fix, an upstream issue) no longer links it to the thread. A pull request it finds must be in the project's own GitHub repo and be your work: you opened it, or its branch is in your repo. Ones linked wrongly before drop off on their own. Links you paste stay

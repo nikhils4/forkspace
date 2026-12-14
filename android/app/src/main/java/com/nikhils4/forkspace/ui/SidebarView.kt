@@ -173,7 +173,8 @@ fun SidebarContent(query: String = "", compact: Boolean = false) {
 
     // MARK: search beyond the open agents: History, to-dos and projects
     val oldHits = link.history.filter(::matches).take(20)
-    val todoHits = link.projects.flatMap { p -> (p.todos ?: emptyList()).filter { it.status != "done" && it.text.contains(query, ignoreCase = true) }.map { p to it } }
+    // One shared list: search it once, not once per project.
+    val todoHits = (if (link.projects.sharedTodos) link.projects.take(1) else link.projects).flatMap { p -> (p.todos ?: emptyList()).filter { it.status != "done" && it.text.contains(query, ignoreCase = true) }.map { p to it } }
     val projectHits = link.projects.filter { it.name.contains(query, ignoreCase = true) }
     val anyHits = sections.isNotEmpty() || oldHits.isNotEmpty() || todoHits.isNotEmpty() || projectHits.isNotEmpty()
 
@@ -260,7 +261,7 @@ fun SidebarContent(query: String = "", compact: Boolean = false) {
                             Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) { PriorityIcon(t.priority ?: 0, faint = true) }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(t.text, style = fs(Fs.subheadline), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(p.name, style = fs(Fs.caption), color = C.dim)
+                                if (!link.projects.sharedTodos) Text(p.name, style = fs(Fs.caption), color = C.dim)
                             }
                         }
                     }
@@ -552,7 +553,7 @@ fun AllTodosView() {
             if (hasTodos) BarButton(if (editing) "Done" else "Edit", { editing = !editing }, strong = editing)
         })
         Box(Modifier.padding(horizontal = 16.dp)) { StatusNotes() }
-        if (link.projects.size > 1) {
+        if (link.projects.size > 1 && !link.projects.sharedTodos) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

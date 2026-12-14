@@ -520,7 +520,7 @@ export function TaskTabs({
           </>
         )}
         {view === 'stacks' && (
-          <button className={`tk-act ${todoOn ? 'on' : ''}`} onClick={onTodo} title={`To-do: your list and notes for this project${todoCount ? ` (${todoCount} open)` : ''}`} aria-label="To-do">
+          <button className={`tk-act ${todoOn ? 'on' : ''}`} onClick={onTodo} title={`To-do: one list for all your projects${todoCount ? ` (${todoCount} open)` : ''}`} aria-label="To-do">
             <Icon name="list" size={14} />
             {todoCount > 0 && <span className="tk-act-n">{todoCount}</span>}
           </button>
