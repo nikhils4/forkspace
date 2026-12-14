@@ -16,6 +16,10 @@ const run = promisify(execFile);
 const SRC = path.join(INSTALL_DIR, 'mac');
 const BIN = path.join(SRC, 'Forkspace');
 const SWIFT = path.join(SRC, 'Forkspace.swift');
+// The oldest macOS the app runs on. Pinned: left out, swiftc targets its SDK's version, and an app
+// built with a newer Xcode refuses to open on this Mac.
+const MIN_MACOS = '13.0';
+const RECIPE = '2';
 const ICON = path.join(SRC, 'AppIcon.icns');
 export const MAC_APP = path.join(os.homedir(), 'Applications', 'Forkspace.app');
 const PLIST = path.join(MAC_APP, 'Contents', 'Info.plist');
@@ -41,7 +45,7 @@ function stamp(port: number) {
   h.update(fs.readFileSync(BIN));
   if (fs.existsSync(SWIFT)) h.update(fs.readFileSync(SWIFT));
   h.update(fs.readFileSync(ICON));
-  h.update(JSON.stringify([port, process.execPath, ENTRY, HOME, process.env.PATH]));
+  h.update(JSON.stringify([RECIPE, port, process.execPath, ENTRY, HOME, process.env.PATH]));
   return h.digest('hex').slice(0, 16);
 }
 
@@ -62,7 +66,7 @@ function infoPlist(port: number) {
     CFBundlePackageType: 'APPL',
     CFBundleShortVersionString: version(),
     CFBundleVersion: version(),
-    LSMinimumSystemVersion: '13.0',
+    LSMinimumSystemVersion: MIN_MACOS,
     LSApplicationCategoryType: 'public.app-category.developer-tools',
     NSMicrophoneUsageDescription: 'Forkspace uses the microphone when you dictate a message.',
     NSSpeechRecognitionUsageDescription: 'Forkspace turns your dictation into text.',
@@ -94,7 +98,12 @@ async function compile(out: string) {
   // Checked first: on a Mac without the tools, swiftc would pop up an installer.
   if (!(await run('xcode-select', ['-p']).then(() => true, () => false))) return false;
   try {
-    await run('xcrun', ['swiftc', '-O', '-swift-version', '5', '-o', out, SWIFT], { timeout: 300_000 });
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x86_64';
+    await run('xcrun', ['swiftc', '-O', '-swift-version', '5', '-target', `${arch}-apple-macos${MIN_MACOS}`, '-o', out, SWIFT], { timeout: 300_000 });
+    // Belt and braces: a program this Mac can't open is worse than the checked-in one.
+    const { stdout } = await run('vtool', ['-show-build', out]);
+    const minos = stdout.match(/minos\s+([\d.]+)/)?.[1];
+    if (minos !== MIN_MACOS) throw new Error(`built for macOS ${minos}`);
     return true;
   } catch {
     fs.rmSync(out, { force: true });

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.147.2
+
+- **The Mac app opens again.** 0.147.1 compiled it for whatever macOS your Xcode targets, so with a newer Xcode it asked for a macOS you don't have. It's now built for macOS 13 and up and checked before it's installed. Update from Forkspace in the browser (http://localhost:4747, Settings → Update) and the app is rebuilt on its own
+
 ## 0.147.1
 
 - **Ready for anyone to run.** A review for people who aren't the author:
