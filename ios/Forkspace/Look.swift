@@ -271,7 +271,8 @@ private struct LargeTitle: ViewModifier {
         if #available(iOS 26, *) {
             content.toolbar {
                 ToolbarItem(placement: .largeTitle) {
-                    Text(text).font(.fs(.largeTitle).weight(.bold)).foregroundStyle(Color.fsText).frame(maxWidth: .infinity, alignment: .leading)
+                    // Shrinks before it cuts off: two Macs can differ only in the end of their names.
+                    Text(text).font(.fs(.largeTitle).weight(.bold)).foregroundStyle(Color.fsText).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else {
