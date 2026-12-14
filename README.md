@@ -14,7 +14,7 @@ An open source workspace for [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Quick start
 
-You need Node 20+, git and an Anthropic API key. macOS or Linux.
+You need Node 20+, git and an Anthropic API key. macOS or Linux. The GitHub CLI (`gh`, signed in) is optional; pull request watching needs it.
 
 ```bash
 git clone https://github.com/nikhils4/forkspace && cd forkspace
@@ -28,7 +28,7 @@ Add a project folder, type what you want, and you have an agent. Start another a
 Then, in **Settings**:
 
 - **Keep running in the background** (macOS): starts Forkspace at login and restarts it if it stops.
-- **Mac app** (macOS): a native Forkspace app in your Applications folder. It chimes and shows a banner when an agent finishes or needs you, even with its window closed. Built on your Mac, so there's nothing to download and macOS doesn't block it.
+- **Mac app** (macOS): a native Forkspace app in your Applications folder. It chimes and shows a banner when an agent finishes or needs you, even with its window closed. Compiled on your Mac from `mac/Forkspace.swift` when Xcode's command line tools are there, else taken from the copy built from that file in `mac/`. Signed on your Mac, so macOS doesn't block it.
 
 Forkspace is a third party app, so it signs in with an API key. Anthropic asks third party apps not to use Claude.ai logins.
 
@@ -158,7 +158,7 @@ Agents read GitHub, pull request comments included, with the `gh` command line.
 
 ## Your phone
 
-Run your agents from the Forkspace iPhone app: reply with photos or files, start new ones, stop them, allow or deny what they ask, branch, comment on their changes and ask for an explanation. Pair it in Settings → Phone. Your Mac does the work and keeps every file. The phone and Mac meet at a small relay and seal every message end to end, so the relay can't read them. How it works, and how to run your own relay: [ios/README.md](ios/README.md).
+Run your agents from the Forkspace iPhone app: reply with photos or files, start new ones, stop them, allow or deny what they ask, branch, comment on their changes and ask for an explanation. Pair it in Settings → Phone. The apps are in a private beta for now; to use one, build it yourself from [ios/](ios/README.md) or [android/](android/README.md). Your Mac does the work and keeps every file. The phone and Mac meet at a small relay and seal every message end to end, so the relay can't read them. How it works, and how to run your own relay: [ios/README.md](ios/README.md).
 
 ## Terminal
 
@@ -230,7 +230,6 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 |---|---|---|
 | `ANTHROPIC_API_KEY` | | Required |
 | `PORT` | `4747` | |
-| `HOST` | `127.0.0.1` | Keep it on localhost; agents can run commands on this machine |
 | `FORKSPACE_HOME` | `~/.forkspace` | State, worktrees and logs |
 | `FORKSPACE_EDITOR` | | Command for **Open in editor**. Without it, Forkspace tries VS Code, Cursor, then Finder. |
 | `FORKSPACE_MENTOR_MODEL` | `haiku` | Small jobs: titles, commit messages |
@@ -239,10 +238,18 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
 | `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |
 | `FORKSPACE_RECALL` | on | `off`: agents don't see or search your other folders' notes and chats |
+| `FORKSPACE_UPDATE_CHECK` | on | `off`: don't fetch release tags from GitHub every 15 minutes. Settings can still check. |
+
+**Keep running in the background** copies these settings into the service when you turn it on. Change one later and turn it off and on again.
 
 ## Security
 
-- Your code never leaves your computer. The only calls out are model calls to Anthropic and the connectors you set up.
+- Your code never leaves your computer except in what agents send to Anthropic's models. Forkspace itself calls out only for:
+  - model calls to Anthropic, and the connectors you set up;
+  - `git fetch` of release tags from the repo you cloned, at start and every 15 minutes (`FORKSPACE_UPDATE_CHECK=off` stops it);
+  - `gh` calls to GitHub for pull requests you link or open;
+  - a one time speech model download (about 550 MB, from Hugging Face) the first time you press the mic;
+  - the phone relay, only after you turn on Settings → Phone. It sees sealed messages, not their text.
 - Forkspace only opens on the Mac it runs on. It listens on loopback and turns away anything that isn't a direct local request: a loopback connection with a localhost `Host` header and no proxy headers. Tunnels and other devices get nothing.
 - Every connection also needs an access key, which pages on this Mac read from Forkspace itself. Other web pages in your browser can't.
 - File reads are locked to the project folder.
@@ -272,3 +279,5 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 ## License
 
 MIT · Built by [nikhils4](https://github.com/nikhils4). An independent project, not made by Anthropic.
+
+The Geist and JetBrains Mono fonts are under the SIL Open Font License 1.1: [client/public/fonts/OFL.txt](client/public/fonts/OFL.txt).

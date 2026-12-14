@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.147.1
+
+- **Ready for anyone to run.** A review for people who aren't the author:
+  - Keep running in the background now keeps every setting you started Forkspace with, like `FORKSPACE_RECALL=off`, plus Bedrock, Vertex and proxy settings
+  - The Mac app is compiled on your Mac from `mac/Forkspace.swift` when Xcode's command line tools are there
+  - `FORKSPACE_UPDATE_CHECK=off` stops the check for new releases. The README now lists every call Forkspace makes out
+  - Agents no longer assume `gh` is installed
+  - A self-hosted phone relay needs its own `APNS_TOPIC`
+  - The font licenses ship with the fonts
+  - Prompts and demo screens no longer mention the author's own projects
+
 ## 0.147.0
 
 - **One to-do list for everything.** My list is no longer per project: every project, Home and the phone apps show the same list. Your existing lists from each project are merged into it, nothing lost

@@ -602,7 +602,7 @@ export function recallTools(skip: () => Set<string>) {
       "Search what the person has done in every folder on this Mac: the memory notes saved in each project, and every past chat (Forkspace and Claude Code), not just this folder. Use it whenever they mention a project, feature, decision or earlier work you don't see here. Returns matching notes in full and chat excerpts with chat ids.",
       {
         query: z.string().describe('Words to look for: names, features, files, errors. A few distinctive words beat a sentence.'),
-        where: z.string().optional().describe('Only folders whose project name or path contains this, e.g. "orbit" or "Outbox"'),
+        where: z.string().optional().describe('Only folders whose project name or path contains this, e.g. "api" or "website"'),
       },
       async (a) => text(await recall(a.query, { where: a.where, skip: skip() })),
     ),

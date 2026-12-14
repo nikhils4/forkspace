@@ -229,7 +229,7 @@ enum Demo {
             return done("Running on your Mac.", data: try? JSONSerialization.data(withJSONObject: ["term": "t1", "base": 0]))
         case "peek":
             let t = Date().timeIntervalSince(runStart)
-            let lines = ["nikhil@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "nikhil@mac forkspace % "]
+            let lines = ["you@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "you@mac forkspace % "]
             let n = min(lines.count, 1 + Int(t * 4))
             let doneRun = n == lines.count
             let peek = RunPeek(busy: !doneRun, running: doneRun ? nil : "node", finished: doneRun ? 1 : 0, lastExit: doneRun ? 0 : nil, out: lines.prefix(n).joined(separator: "\n"))

@@ -219,7 +219,7 @@ deleted file mode 100644
             "run" -> { runStart = System.currentTimeMillis(); done("Running on your Mac.", json(mapOf("term" to "t1", "base" to 0))) }
             "peek" -> {
                 val t = (System.currentTimeMillis() - runStart) / 1000.0
-                val lines = listOf("nikhil@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "nikhil@mac forkspace % ")
+                val lines = listOf("you@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "you@mac forkspace % ")
                 val n = minOf(lines.size, 1 + (t * 4).toInt().coerceAtLeast(0))
                 val fin = n == lines.size
                 val peek = RunPeek(busy = !fin, running = if (fin) null else "node", finished = if (fin) 1 else 0, lastExit = if (fin) 0 else null, out = lines.take(n).joinToString("\n"))

@@ -21,9 +21,9 @@ const APNS = {
   key: (process.env.APNS_KEY || '').replace(/\\n/g, '\n'),
   keyId: process.env.APNS_KEY_ID || '',
   team: process.env.APNS_TEAM_ID || '',
-  topic: process.env.APNS_TOPIC || 'com.nikhils4.forkspace',
+  topic: process.env.APNS_TOPIC || '',
 };
-const pushOn = !!(APNS.key && APNS.keyId && APNS.team);
+const pushOn = !!(APNS.key && APNS.keyId && APNS.team && APNS.topic);
 // Android phones: Firebase Cloud Messaging. Needs FCM_SERVICE_ACCOUNT as a Fly secret (the service
 // account JSON from Firebase, with permission to send messages). Google gets only the sealed blob,
 // as data; the app opens it on the phone and shows the real text.

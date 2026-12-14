@@ -156,7 +156,7 @@ const pairLink = () =>
     ? `forkspace://pair?${new URLSearchParams({ v: String(PROTO), r: cfg.relay, room: roomOf(cfg.roomSecret), k: cfg.pk, p: pairing.secret, n: macName() })}`
     : '';
 
-/** The Mac's own name ("Nikhil's MacBook Pro"), as the phone shows it. */
+/** The Mac's own name ("Sam's MacBook Pro"), as the phone shows it. */
 let nameCache = '';
 const macName = () => {
   if (!nameCache) {

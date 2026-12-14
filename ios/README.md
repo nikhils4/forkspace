@@ -62,7 +62,7 @@ Home is the desktop sidebar (Projects, then Agents by project with sub-agents). 
 
 ```sh
 cd relay
-fly secrets set APNS_KEY_ID=<key id> APNS_TEAM_ID=T42QZMX8D9 APNS_KEY="$(cat ~/Downloads/AuthKey_<key id>.p8)"
+fly secrets set APNS_KEY_ID=<key id> APNS_TEAM_ID=<your team id> APNS_TOPIC=<the app's bundle id> APNS_KEY="$(cat ~/Downloads/AuthKey_<key id>.p8)"
 ```
 
 The relay logs `(push on)` when it starts with a key. Without one, pushes are dropped and everything else works.

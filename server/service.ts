@@ -50,7 +50,10 @@ export function plist(port: number) {
     PORT: String(port),
     PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
   };
-  for (const k of ['FORKSPACE_HOME', 'ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR', 'FORKSPACE_EDITOR', 'FORKSPACE_MENTOR_MODEL']) if (process.env[k]) env[k] = process.env[k]!;
+  // Every setting you started Forkspace with (FORKSPACE_RECALL=off and the like), and what Claude
+  // needs to reach its model: keys, Bedrock or Vertex, a proxy.
+  const keep = /^(FORKSPACE_|ANTHROPIC_|AWS_|CLOUD_ML_|VERTEX_|CLAUDE_CONFIG_DIR$|CLAUDE_CODE_USE_[A-Z]+$|CLAUDE_CODE_SKIP_[A-Z]+_AUTH$|GOOGLE_APPLICATION_CREDENTIALS$|HTTPS?_PROXY$|NO_PROXY$|https?_proxy$|no_proxy$)/;
+  for (const [k, v] of Object.entries(process.env)) if (v && keep.test(k) && k !== 'FORKSPACE_PORT') env[k] = v;
   const envXml = Object.entries(env)
     .map(([k, v]) => `      <key>${esc(k)}</key><string>${esc(v)}</string>`)
     .join('\n');

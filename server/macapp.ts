@@ -7,13 +7,15 @@ import { promisify } from 'node:util';
 import { ENTRY, INSTALL_DIR } from './service.ts';
 import { HOME } from './store.ts';
 
-// The Mac app: a native window around this page that chimes and notifies by itself. Built here,
-// on your Mac, into ~/Applications/Forkspace.app from the program in mac/ (so nothing is
-// downloaded and macOS doesn't block it). Updates to Forkspace refresh it on the next start.
+// The Mac app: a native window around this page that chimes and notifies by itself. Put together
+// on your Mac in ~/Applications/Forkspace.app and signed here, so macOS doesn't block it. With
+// Xcode's command line tools it is compiled from mac/Forkspace.swift; without them it uses
+// mac/Forkspace, the copy mac/build.sh built from that file. Updates refresh it on the next start.
 
 const run = promisify(execFile);
 const SRC = path.join(INSTALL_DIR, 'mac');
 const BIN = path.join(SRC, 'Forkspace');
+const SWIFT = path.join(SRC, 'Forkspace.swift');
 const ICON = path.join(SRC, 'AppIcon.icns');
 export const MAC_APP = path.join(os.homedir(), 'Applications', 'Forkspace.app');
 const PLIST = path.join(MAC_APP, 'Contents', 'Info.plist');
@@ -37,6 +39,7 @@ const version = () => {
 function stamp(port: number) {
   const h = crypto.createHash('sha256');
   h.update(fs.readFileSync(BIN));
+  if (fs.existsSync(SWIFT)) h.update(fs.readFileSync(SWIFT));
   h.update(fs.readFileSync(ICON));
   h.update(JSON.stringify([port, process.execPath, ENTRY, HOME, process.env.PATH]));
   return h.digest('hex').slice(0, 16);
@@ -85,6 +88,20 @@ ${body}
 `;
 }
 
+/** Compile mac/Forkspace.swift for this Mac. False when there's no compiler or it fails. */
+async function compile(out: string) {
+  if (!fs.existsSync(SWIFT)) return false;
+  // Checked first: on a Mac without the tools, swiftc would pop up an installer.
+  if (!(await run('xcode-select', ['-p']).then(() => true, () => false))) return false;
+  try {
+    await run('xcrun', ['swiftc', '-O', '-swift-version', '5', '-o', out, SWIFT], { timeout: 300_000 });
+    return true;
+  } catch {
+    fs.rmSync(out, { force: true });
+    return false;
+  }
+}
+
 /** Build the app into ~/Applications (replacing an older one). Opens it when asked. */
 export async function installMacApp(port: number, open = true) {
   const st = macAppStatus();
@@ -93,7 +110,7 @@ export async function installMacApp(port: number, open = true) {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(path.join(tmp, 'Contents', 'MacOS'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'Contents', 'Resources'), { recursive: true });
-  fs.copyFileSync(BIN, path.join(tmp, 'Contents', 'MacOS', 'Forkspace'));
+  if (!(await compile(path.join(tmp, 'Contents', 'MacOS', 'Forkspace')))) fs.copyFileSync(BIN, path.join(tmp, 'Contents', 'MacOS', 'Forkspace'));
   fs.chmodSync(path.join(tmp, 'Contents', 'MacOS', 'Forkspace'), 0o755);
   fs.copyFileSync(ICON, path.join(tmp, 'Contents', 'Resources', 'AppIcon.icns'));
   fs.writeFileSync(path.join(tmp, 'Contents', 'Info.plist'), infoPlist(port));

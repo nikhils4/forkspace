@@ -1216,8 +1216,11 @@ server.listen(PORT, HOST, () => {
         }
       })
       .catch(() => {});
-  poll();
-  setInterval(poll, Number(process.env.FORKSPACE_UPDATE_POLL_MS) || 15 * 60_000).unref();
+  // FORKSPACE_UPDATE_CHECK=off: no fetch from GitHub on its own; Settings can still check.
+  if (process.env.FORKSPACE_UPDATE_CHECK !== 'off') {
+    poll();
+    setInterval(poll, Number(process.env.FORKSPACE_UPDATE_POLL_MS) || 15 * 60_000).unref();
+  }
   // Threads from before titles existed get one, quietly, one at a time.
   setTimeout(async () => {
     for (const n of state.nodes) {

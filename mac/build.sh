@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the Mac app's program (Apple silicon + Intel) into mac/Forkspace. Needs Xcode's command
-# line tools. The built file is checked in, so installing the app never needs a compiler.
+# line tools. The built file is checked in for Macs without them; with them, installing the app
+# compiles Forkspace.swift on the spot.
 set -e
 cd "$(dirname "$0")"
 for arch in arm64 x86_64; do
