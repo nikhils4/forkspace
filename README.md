@@ -118,7 +118,7 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 
 ## Pull requests it chases
 
-A thread keeps an eye on its pull requests until each is merged or you close the thread. A thread can have several, say a planned series opened one by one, and each is chased on its own. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). You can also paste a link.
+A thread keeps an eye on its pull requests until each is merged or you close the thread. A thread can have several, say a planned series opened one by one, and each is chased on its own. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). A pull request it finds is linked only when it's in this project's own GitHub repo and is your work: you opened it, or its branch is in your repo. Reading someone else's (a library's fix, say) links nothing. You can also paste any link.
 
 Each pull request shows under its agent in the sidebar: failing checks, new comments, checks running, ready or merged. New failing checks, review comments, bug finders' threads or conflicts start a fix on their own:
 

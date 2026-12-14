@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.146.1
+
+- **Only your own pull requests get linked.** An agent reading someone else's pull request (a library's fix, an upstream issue) no longer links it to the thread. A pull request it finds must be in the project's own GitHub repo and be your work: you opened it, or its branch is in your repo. Ones linked wrongly before drop off on their own. Links you paste stay
+
 ## 0.146.0
 
 - **Several pull requests per thread.** A thread that opens a planned series one by one keeps every pull request, not just the last. Each shows under its agent in the sidebar and is chased on its own, with its own 3 tries. A fix is told which git branch its pull request merges from

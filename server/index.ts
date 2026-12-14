@@ -908,7 +908,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return;
     }
     case 'linkPr':
-      return (await linkPr(msg.branchId, msg.url, typeof msg.drop === 'string' ? msg.drop : undefined)) ?? null;
+      return (await linkPr(msg.branchId, msg.url, typeof msg.drop === 'string' ? msg.drop : undefined, true)) ?? null;
     case 'refreshPr':
       return (await refreshPr(msg.branchId, typeof msg.url === 'string' ? msg.url : undefined)) ?? null;
     case 'setTitle': {

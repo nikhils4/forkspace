@@ -311,6 +311,11 @@ export interface PrInfo {
   error?: string;
   /** The git branch it merges from, so a fix checks out the right one. */
   head?: string;
+  /** Who opened it (GitHub login). */
+  author?: string;
+  /** You linked it yourself: kept even if it isn't this repo's or yours. Otherwise Forkspace found it
+   * and keeps it only while it's this project's and your work. */
+  byYou?: boolean;
   /** Outside Team mode: the agent chasing this pull request until it's merged. */
   chase?: PrChase;
 }

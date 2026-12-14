@@ -144,7 +144,46 @@ export async function readPr(url: string, cwd: string): Promise<PrInfo> {
     items: items.slice(0, 40),
     checkedAt: Date.now(),
     head: pr.headRefName || undefined,
+    author: pr.author?.login || undefined,
   };
+}
+
+// ---- is it this thread's work? ----
+// An agent reads other people's pull requests all the time (a library's fix, an upstream issue).
+// Printing one doesn't make it the thread's. Found ones are kept only when they're in this
+// project's own GitHub repo and are your work: you opened them, or their branch is in your repo.
+
+let viewer: string | null | undefined;
+let viewerAt = 0;
+/** The GitHub login gh is signed in as (null when it can't tell). */
+async function me() {
+  if (viewer !== undefined && Date.now() - viewerAt < 3_600_000) return viewer;
+  viewerAt = Date.now();
+  viewer = await run('gh', ['api', 'user', '--jq', '.login'], { timeout: 15_000 }).then(
+    (r) => r.stdout.trim().toLowerCase() || null,
+    () => null,
+  );
+  return viewer;
+}
+
+/** owner/repo of every GitHub remote of the folder (origin, upstream, a fork…), lower case. */
+async function repos(cwd: string) {
+  const out = await g.git(cwd, 'remote', '-v').catch(() => '');
+  const set = new Set<string>();
+  for (const m of out.matchAll(/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\s/g)) set.add(`${m[1]}/${m[2]}`.toLowerCase());
+  return set;
+}
+
+/** yes / no, or null when it can't tell (offline, gh signed out): then nothing is dropped. */
+async function ours(b: Branch, p: PrInfo): Promise<boolean | null> {
+  const ref = parsePrUrl(p.url);
+  if (!ref) return false;
+  const mine = await repos(b.cwd);
+  if (!mine.has(`${ref.owner}/${ref.repo}`.toLowerCase())) return false;
+  if (p.head && (await g.git(b.cwd, 'rev-parse', '--verify', '--quiet', `refs/heads/${p.head}`).then(() => true, () => false))) return true;
+  const who = await me();
+  if (!who || !p.author) return null;
+  return p.author.toLowerCase() === who;
 }
 
 const open = (p: PrInfo) => p.state !== 'MERGED' && p.state !== 'CLOSED';
@@ -172,7 +211,7 @@ export function refocus(b: Branch) {
 function put(b: Branch, url: string, next: PrInfo) {
   const list = prsOf(b);
   const i = list.findIndex((p) => p.url === url);
-  const merged = { ...next, chase: list[i]?.chase ?? next.chase };
+  const merged = { ...next, chase: list[i]?.chase ?? next.chase, byYou: list[i]?.byYou ?? next.byYou };
   if (i < 0) list.push(merged);
   else list[i] = merged;
   b.prs = list;
@@ -184,7 +223,8 @@ const busy = new Set<string>();
 export async function refreshPr(branchId: string, url?: string) {
   const b = getBranch(branchId);
   if (!b || !prsOf(b).length) return b?.pr;
-  const which = prsOf(b).filter((p) => (url ? p.url === url : open(p)));
+  // Open ones, plus any found before ownership was checked (no author yet), read once to check it.
+  const which = prsOf(b).filter((p) => (url ? p.url === url : open(p) || (!p.byYou && !p.author)));
   if (!(await haveGh())) {
     // Say so instead of quietly showing what was read last time.
     for (const p of which) put(b, p.url, { ...p, error: 'The GitHub CLI is not signed in here. Run "gh auth login", then Check now.' });
@@ -197,7 +237,14 @@ export async function refreshPr(branchId: string, url?: string) {
     if (busy.has(key)) continue;
     busy.add(key);
     try {
-      put(b, p.url, await readPr(p.url, b.cwd));
+      const next = await readPr(p.url, b.cwd);
+      // Found on its own and not this project's or your work (a library's PR the agent read): drop it.
+      if (!p.byYou && (await ours(b, next)) === false) {
+        b.prs = prsOf(b).filter((x) => x.url !== p.url);
+        refocus(b);
+        continue;
+      }
+      put(b, p.url, { ...next, byYou: p.byYou });
       good = true;
     } catch (e: any) {
       // Keep when it was last read right, so the panel doesn't claim a fresh read.
@@ -213,7 +260,8 @@ export async function refreshPr(branchId: string, url?: string) {
 }
 
 /** Add a pull request to a branch, then read it. null unlinks `drop`, or every one. */
-export async function linkPr(branchId: string, url: string | null, drop?: string) {
+/** byYou: you pasted it, so it stays whatever it is. Found ones must be this project's and your work. */
+export async function linkPr(branchId: string, url: string | null, drop?: string, byYou = false) {
   const b = getBranch(branchId);
   if (!b) throw new Error('Branch not found');
   if (!url) {
@@ -227,7 +275,18 @@ export async function linkPr(branchId: string, url: string | null, drop?: string
   if (!ref) throw new Error('Paste a link like https://github.com/owner/repo/pull/12');
   if (!(await haveGh())) throw new Error('Install the GitHub CLI (gh) and run "gh auth login" so Forkspace can read pull requests.');
   // A new one joins the list (a planned series opens one by one) with its own chase.
-  if (!prsOf(b).some((p) => p.url === ref.url)) put(b, ref.url, { url: ref.url, number: ref.number, chase: { handled: [], fixes: 0 } });
+  const had = prsOf(b).find((p) => p.url === ref.url);
+  if (had) {
+    if (byYou && !had.byYou) had.byYou = true;
+  } else {
+    // Found on its own: check it's this thread's before showing it at all.
+    if (!byYou) {
+      if (!(await repos(b.cwd)).has(`${ref.owner}/${ref.repo}`.toLowerCase())) return b.pr;
+      const first = await readPr(ref.url, b.cwd).catch(() => null);
+      if (!first || (await ours(b, first)) !== true) return b.pr;
+    }
+    put(b, ref.url, { url: ref.url, number: ref.number, byYou: byYou || undefined, chase: { handled: [], fixes: 0 } });
+  }
   push(b);
   return refreshPr(branchId, ref.url);
 }
@@ -297,7 +356,7 @@ async function find(b: Branch, pushed = false) {
   if (!(await haveGh())) return;
   const head = (await g.git(b.cwd, 'rev-parse', '--abbrev-ref', 'HEAD').catch(() => '')).trim();
   if (!head || head === 'HEAD' || DEFAULTS.has(head)) return;
-  const out = await gh(b.cwd, 'pr', 'list', '--head', head, '--state', 'open', '--limit', '1', '--json', 'url').catch(() => '[]');
+  const out = await gh(b.cwd, 'pr', 'list', '--head', head, '--author', '@me', '--state', 'open', '--limit', '1', '--json', 'url').catch(() => '[]');
   const url = JSON.parse(out || '[]')?.[0]?.url;
   if (url && !prsOf(b).some((p) => p.url === url)) await linkPr(b.id, url).catch(() => {});
 }
@@ -315,9 +374,16 @@ async function poll() {
   polling = true;
   try {
     for (const b of [...state.branches]) {
-      if (b.closed || done(b) || (!recent(b.id) && !prsOf(b).length)) continue;
+      const unchecked = prsOf(b).filter((p) => !p.byYou && !p.author);
+      // A closed or finished thread isn't chased, but a link found before ownership was checked is
+      // still read once, so a wrong one drops off.
+      if (b.closed || done(b)) {
+        for (const p of unchecked) await refreshPr(b.id, p.url);
+        continue;
+      }
+      if (!recent(b.id) && !prsOf(b).length) continue;
       if (!prsOf(b).length) await find(b).catch(() => {});
-      else if (prsOf(b).some(open)) await refreshPr(b.id);
+      else if (unchecked.length || prsOf(b).some(open)) await refreshPr(b.id);
     }
   } finally {
     polling = false;
