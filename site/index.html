@@ -174,7 +174,7 @@ npm start                             <span class="c"># then open localhost:4747
 <section>
 <h2>Nothing commits until you say so</h2>
 <p>Agents edit files. They don't commit. Keep is the only thing that does, and only when you press it: commit the work, leave it in your folder, or open a pull request.</p>
-<aside class="note">Pushing, merging and deleting on GitHub are refused, whatever mode an agent runs in.</aside>
+<aside class="note">Agents don't push, merge or delete on GitHub. They hand you the commands. Only in Go mode do they push their own branches, after a clean review, and they still ask before anything touches a protected branch.</aside>
 </section>
 
 <h2>A second agent tries to break it</h2>
@@ -185,7 +185,7 @@ npm start                             <span class="c"># then open localhost:4747
 
 <h2>From your phone</h2>
 <p>The iPhone app is a remote for your Mac. Reply to an agent, start a new one, allow or deny what it asks, read its changes, run a command, save something for later. Your Mac does the work and keeps every file. Messages between the two are sealed end to end, so the relay in the middle can't read them.</p>
-<p class="soft">It's in a private beta on TestFlight for now.</p>
+<p class="soft">It's in a private beta for now, on iPhone and Android.</p>
 
 <figure>
   <div class="phones">
@@ -205,9 +205,9 @@ npm start                             <span class="c"># then open localhost:4747
 
 <h2>Recent changes</h2>
 <dl class="changes">
-  <dt>0.131.0</dt><dd>Photos and files from your phone, comments on a diff, branches, and Save for my Mac. Run buttons show Ran or Failed everywhere.</dd>
-  <dt>0.130.0</dt><dd>Team mode stops and waits when it hands you something to do.</dd>
-  <dt>0.129.0</dt><dd>A calmer iPhone app, with tables that read as tables.</dd>
+  <dt>0.147.0</dt><dd>One to-do list for every project.</dd>
+  <dt>0.145.0</dt><dd>Each thread chases its pull requests until they merge. Several per thread, each under its agent in the sidebar.</dd>
+  <dt>0.144.0</dt><dd>Questions first, live notes in colour, and a dated Journal.</dd>
 </dl>
 <p><a href="https://github.com/nikhils4/forkspace/blob/master/CHANGELOG.md">Every change since the first version</a>. Updates install from Settings, and wait until no agent is working.</p>
 </main>

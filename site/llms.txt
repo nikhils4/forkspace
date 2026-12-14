@@ -12,7 +12,7 @@
 ## Key features
 
 - Agents side by side in terminal style panes; split up to three
-- Sidebar sorted by state: needs you, failed, ready, working, idle; chimes when an agent is ready or needs you
+- Sidebar: Home, then each project with its agents; each marks needs you, failed, ready or working; chimes when an agent is ready or needs you
 - Answer permission cards from the keyboard (Y allow, N skip, Esc stop)
 - Branch from any step; each branch gets its own git worktree; nothing commits until you press Keep
 - Work in parallel: send a task beside the one you are reading without losing your place
@@ -23,11 +23,13 @@
 - Journal: those concepts and decisions kept by date, searchable
 - Save any agent response to Notes to review later
 - Connections: claude.ai connectors and MCP servers ready on the first turn; GitHub through the gh CLI
-- Safety guard: pushing, merging and deleting on GitHub are refused; pull request comments ask first
+- Safety guard: agents don't push, merge or delete on GitHub, they hand you the commands; in Go mode they push their own branches after a clean review and ask before protected branches; pull request comments ask first
+- Pull requests: each thread watches its pull requests (several per thread) and fixes failing checks and new comments until they merge; it links only your own pull requests on its own
+- One to-do list across every project
 - Real terminal; Run never blocks on a busy shell
-- Mac app: built on your Mac from Settings; chimes on every finish, notifications when you're away, Dock badge for agents waiting on you
+- Mac app: put together and signed on your Mac from Settings (compiled from source when Xcode's tools are there); chimes on every finish, notifications when you're away, Dock badge for agents waiting on you
 - Local only: the server answers this computer and nothing else
 - Themes, fonts, sounds and a custom.css file agents can edit for you
-- iPhone app (private TestFlight beta): a remote for the Mac through a relay, messages sealed end to end; reply, start agents, allow or deny, read changes, run commands, save notes for the Mac
+- iPhone and Android apps (private beta): a remote for the Mac through a relay, messages sealed end to end; reply, start agents, allow or deny, read changes, run commands, save notes for the Mac
 - Team mode: brief, approve, build, project checks, then an adversary tests each check; up to 3 rounds
 - Import existing Claude Code sessions; one click versioned updates
