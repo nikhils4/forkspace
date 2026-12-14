@@ -521,12 +521,12 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
         {root.baseCommit ? (
           <button onClick={() => onKeep('commit')} title={`Commit its changes, as you. Nothing is committed until you do.\n${checkLine}`}>
             {failed ? <StatusIcon kind="failed" size={13} /> : <Icon name="commit" size={14} />}
-            Commit
+            <span className="hk-lbl">Commit</span>
           </button>
         ) : (
           <button onClick={() => send({ type: 'setCompleted', nodeId: root.id, completed: true })} title={`Close the task. This folder isn't in git, so there's nothing to commit.\n${checkLine}`}>
             <Icon name="check" size={13} />
-            Mark done
+            <span className="hk-lbl">Mark done</span>
           </button>
         )}
         <button className="hk-more" onClick={open} aria-label="More: pull request, leave uncommitted, done, discard" title="Pull request, leave uncommitted, done, discard">

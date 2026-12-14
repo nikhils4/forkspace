@@ -14,8 +14,9 @@ import type { TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
-// The left rail: your projects, then every agent across them, grouped by project. Click an agent
-// to read it, wherever it lives. Pages and settings sit at the bottom.
+// The left rail: one tree. Home first, then your projects in a fixed order, each with its agents
+// under it. Opening something never moves anything: only you fold a project or reorder agents.
+// Pages and settings sit at the bottom.
 
 export { boardHue } from './marks.tsx';
 
@@ -30,7 +31,7 @@ const age = (at: number) => {
 };
 
 type Page = 'board' | 'concepts' | 'notes' | 'work';
-const FOLD_KEY = 'forkspace:sb-projects';
+const OPEN_KEY = 'forkspace:sb-open';
 
 /** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
 export const closeTask = (rootId: string, discard = false) => dispatchEvent(new CustomEvent('forkspace:close-task', { detail: { rootId, discard } }));
@@ -88,7 +89,7 @@ export function Sidebar({
   onBoard: (id: string) => void;
   onPick: (tip: TurnNode) => void;
   onPickBeside: (tip: TurnNode) => void;
-  onNew: () => void;
+  onNew: (boardId?: string) => void;
   onNewBoard: () => void;
   onBoardSettings: (id: string) => void;
   onSearch: () => void;
@@ -239,22 +240,7 @@ export function Sidebar({
   const agentsBox = useRef<HTMLDivElement>(null);
   const flipKey = [...byBoard.entries()].map(([b, l]) => ordered(b, l).map((t) => t.root.id).join()).join('|');
   useFlip(agentsBox, flipKey);
-  const agentBoards = boards.filter((b) => byBoard.has(b.id)).sort((a, b) => (a.id === board?.id ? -1 : b.id === board?.id ? 1 : 0));
-  // The Projects list is folded to the project you're in until you open it. Your choice is kept.
-  const [allProjects, setAllProjectsNow] = useState(() => {
-    try {
-      return localStorage.getItem(FOLD_KEY) === 'all';
-    } catch {
-      return false;
-    }
-  });
-  const setAllProjects = (v: boolean) => {
-    setAllProjectsNow(v);
-    try {
-      localStorage.setItem(FOLD_KEY, v ? 'all' : 'one');
-    } catch {}
-  };
-  // Home sits above the projects, on its own line; the Projects list is everything else.
+  // Home sits first, then the projects, always in the same order.
   const homeB = boards.find((b) => b.home);
   const projects = boards.filter((b) => !b.home);
   const openHome = () =>
@@ -263,12 +249,33 @@ export function Sidebar({
       : request<Board>({ type: 'ensureHome' })
           .then((b) => onBoard(b.id))
           .catch((e) => toast(String(e?.message ?? e), 'error'));
-  // Folding keeps the project you're in; on Home every project shows.
-  const canFold = projects.length > 1 && projects.some((b) => b.id === board?.id);
-  const showAll = allProjects || !canFold;
+  // Which projects are folded: yours to choose, kept. Open unless you fold it.
+  const [folded, setFoldedNow] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}');
+    } catch {
+      return {};
+    }
+  });
+  const setFolded = (id: string, v: boolean) =>
+    setFoldedNow((x) => {
+      const next = { ...x, [id]: v };
+      if (!v) delete next[id];
+      try {
+        localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  // The agent you open is never hidden: its project unfolds. Nothing else moves.
+  const currentBoardId = currentRootId ? rows.find((t) => t.root.id === currentRootId)?.root.boardId : undefined;
+  useEffect(() => {
+    if (currentBoardId && folded[currentBoardId]) setFolded(currentBoardId, false);
+  }, [currentBoardId]);
 
-  const boardRow = (b: Board) => {
+  const boardRow = (b: Board, open: boolean) => {
     const list = byBoard.get(b.id) ?? [];
+    // Open, each agent shows its own state, so the project line stays quiet.
+    const quiet = open && list.length > 0;
     const n = list.filter((t) => t.state === 'needs').length;
     const r = list.filter((t) => t.state === 'ready').length;
     const w = list.filter((t) => t.state === 'working').length;
@@ -278,8 +285,22 @@ export function Sidebar({
         className={`sb-board ${b.id === board?.id ? 'on' : ''}`}
         onClick={() => onBoard(b.id)}
         onContextMenu={(e) => at(e, boardMenu(b))}
-        title={b.cwd}
+        title={b.home ? 'Home: an agent for everything else (files, Chrome, your projects and to-dos)' : b.cwd}
       >
+        <span
+          className={`sb-caret ${list.length ? '' : 'none'} ${open ? 'open' : ''}`}
+          role="button"
+          tabIndex={-1}
+          aria-label={open ? `Fold ${b.name}` : `Show ${b.name}'s agents`}
+          title={list.length ? (open ? 'Fold' : `Show ${list.length} agent${list.length === 1 ? '' : 's'}`) : undefined}
+          onClick={(e) => {
+            if (!list.length) return;
+            e.stopPropagation();
+            setFolded(b.id, open);
+          }}
+        >
+          <Icon name="chevronRight" size={10} strokeWidth={2.4} />
+        </span>
         {b.home ? (
           <span className="sb-home-mark">
             <Icon name="home" size={13} strokeWidth={2} />
@@ -290,8 +311,13 @@ export function Sidebar({
         <span className="sb-name ellipsis">{b.name}</span>
         {/* State and the hover button share one slot, so nothing moves on hover. */}
         <span className="sb-tail">
-          <span className="sb-tail-st">{n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-idle" /> : null}</span>
+          <span className="sb-tail-st">
+            {quiet ? null : n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-count-n">{list.length}</span> : null}
+          </span>
           <span className="sb-tail-acts">
+            <span className="sb-more board" role="button" tabIndex={-1} title={`New agent in ${b.name}`} aria-label={`New agent in ${b.name}`} onClick={(e) => (e.stopPropagation(), onNew(b.id))}>
+              <Icon name="plus" size={12} />
+            </span>
             <span className="sb-more board" role="button" tabIndex={-1} title="More: settings, copy path" aria-label={`More for ${b.name}`} onClick={(e) => more(e, boardMenu(b))}>
               <Icon name="more" size={12} />
             </span>
@@ -398,101 +424,8 @@ export function Sidebar({
               );
   };
 
-  return (
-    <aside className="sb" aria-label="Projects and agents">
-      <div className="sb-head">
-        <span className="sb-mark">
-          <Icon name="branch" size={13} strokeWidth={2.2} />
-        </span>
-        <b>Forkspace</b>
-        <span className="spacer" />
-        <button className="sb-icon" onClick={onSearch} title="Search everything (⌘K)" aria-label="Search">
-          <Icon name="search" size={14} />
-        </button>
-        <button className="sb-icon" onClick={onCollapse} title="Hide sidebar (⌘\)" aria-label="Hide sidebar">
-          <Icon name="sidebar" size={14} />
-        </button>
-      </div>
-
-      <div className="sb-homes">
-        {homeB ? (
-          boardRow(homeB)
-        ) : (
-          <button className="sb-board" onClick={openHome} title="An agent for everything else: files, Chrome, your projects and to-dos">
-            <span className="sb-home-mark">
-              <Icon name="home" size={13} strokeWidth={2} />
-            </span>
-            <span className="sb-name ellipsis">Home</span>
-          </button>
-        )}
-      </div>
-
-      <div className="sb-sec">
-        {canFold ? (
-          <button
-            className="sb-fold"
-            onClick={() => setAllProjects(!allProjects)}
-            aria-expanded={allProjects}
-            title={allProjects ? "Show only the project you're in" : `Show all ${projects.length} projects`}
-          >
-            Projects
-            <Icon name={allProjects ? 'chevronDown' : 'chevronRight'} size={11} />
-            {!allProjects && <span className="sb-group-c">{projects.length}</span>}
-          </button>
-        ) : (
-          <span>Projects</span>
-        )}
-        <button className="sb-icon sm" onClick={onNewBoard} title="Add a project" aria-label="Add a project">
-          <Icon name="plus" size={13} />
-        </button>
-      </div>
-      <div className="sb-boards">
-        {/* Folded, only the project you're in shows. Each row folds on its own, so it stays put when you switch. */}
-        {projects.map((b) => (
-          <Collapse key={b.id} open={showAll || b.id === board?.id}>
-            {boardRow(b)}
-          </Collapse>
-        ))}
-        {!projects.length && (
-          <button className="sb-empty" onClick={onNewBoard}>
-            <Icon name="plus" size={12} /> Add your first project
-          </button>
-        )}
-      </div>
-
-      <div className="sb-sec">
-        <span>
-          Agents
-          {count('needs') > 0 && <em className="sb-sec-n needs" title="Need you">{count('needs')}</em>}
-          {count('ready') > 0 && <em className="sb-sec-n ready" title="Ready for you to look at">{count('ready')}</em>}
-        </span>
-        <button className="sb-icon sm" onClick={onNew} title="New agent (N)" aria-label="New agent" disabled={!board}>
-          <Icon name="plus" size={13} />
-        </button>
-      </div>
-      <div className="sb-agents" ref={agentsBox}>
-        {agentBoards.map((b) => {
-          const all = byBoard.get(b.id) ?? [];
-          // Pinned agents sit as small tiles under the project name, out of the lists below.
-          const pinIds = layout.pins[b.id] ?? [];
-          const pinnedRows = pinIds.map((id) => all.find((t) => t.root.id === id)).filter((t): t is AgentRow => !!t);
-          const mine = all.filter((t) => !pinIds.includes(t.root.id));
-          return (
-            <div key={b.id} className="sb-group">
-              <div className="sb-group-h">
-                {b.home ? (
-                  <span className="sb-home-mark sm">
-                    <Icon name="home" size={10} strokeWidth={2.2} />
-                  </span>
-                ) : (
-                  <ProjectMark board={b} size={14} />
-                )}
-                <span className="sb-group-n ellipsis">{b.name}</span>
-                {all.length > 0 && <span className="sb-group-c">{all.length}</span>}
-              </div>
-              {pinnedRows.length > 0 && (
-                <div className="sb-pins">
-                  {pinnedRows.map((t) => (
+  /** A pinned agent: a small tile under its project. */
+  const pinTile = (t: AgentRow) => (
                     <button
                       key={t.root.id}
                       data-flip={t.root.id}
@@ -520,22 +453,72 @@ export function Sidebar({
                         <Icon name="x" size={10} />
                       </span>
                     </button>
-                  ))}
-                </div>
-              )}
-              {ordered(b.id, mine).map(agentRow)}
-            </div>
-          );
-        })}
-        {!agentBoards.length && (
-          <div className="sb-quiet">
-            No agents running.
-            {board && (
-              <button className="linkish" onClick={onNew}>
-                Start one
-              </button>
-            )}
+  );
+
+  /** A project and, under it, its agents: pinned ones as tiles, then the rest in your order. */
+  const project = (b: Board) => {
+    const all = byBoard.get(b.id) ?? [];
+    const open = !folded[b.id];
+    const pinIds = layout.pins[b.id] ?? [];
+    const pinnedRows = pinIds.map((id) => all.find((t) => t.root.id === id)).filter((t): t is AgentRow => !!t);
+    const mine = all.filter((t) => !pinIds.includes(t.root.id));
+    return (
+      <div key={b.id} className={`sb-proj ${b.home ? 'home' : ''}`}>
+        {boardRow(b, open)}
+        <Collapse open={open && all.length > 0}>
+          <div className="sb-proj-body">
+            {pinnedRows.length > 0 && <div className="sb-pins">{pinnedRows.map(pinTile)}</div>}
+            {ordered(b.id, mine).map(agentRow)}
           </div>
+        </Collapse>
+      </div>
+    );
+  };
+
+  return (
+    <aside className="sb" aria-label="Projects and agents">
+      <div className="sb-head">
+        <span className="sb-mark">
+          <Icon name="branch" size={13} strokeWidth={2.2} />
+        </span>
+        <b>Forkspace</b>
+        <span className="spacer" />
+        <button className="sb-icon" onClick={onSearch} title="Search everything (⌘K)" aria-label="Search">
+          <Icon name="search" size={14} />
+        </button>
+        <button className="sb-icon" onClick={onCollapse} title="Hide sidebar (⌘\)" aria-label="Hide sidebar">
+          <Icon name="sidebar" size={14} />
+        </button>
+      </div>
+
+      <div className="sb-tree" ref={agentsBox}>
+        {homeB ? (
+          project(homeB)
+        ) : (
+          <button className="sb-board" onClick={openHome} title="An agent for everything else: files, Chrome, your projects and to-dos">
+            <span className="sb-caret none" />
+            <span className="sb-home-mark">
+              <Icon name="home" size={13} strokeWidth={2} />
+            </span>
+            <span className="sb-name ellipsis">Home</span>
+          </button>
+        )}
+
+        <div className="sb-sec">
+          <span>
+            Projects
+            {count('needs') > 0 && <em className="sb-sec-n needs" title="Agents that need you">{count('needs')}</em>}
+            {count('ready') > 0 && <em className="sb-sec-n ready" title="Agents ready for you to look at">{count('ready')}</em>}
+          </span>
+          <button className="sb-icon sm" onClick={onNewBoard} title="Add a project" aria-label="Add a project">
+            <Icon name="plus" size={13} />
+          </button>
+        </div>
+        {projects.map(project)}
+        {!projects.length && (
+          <button className="sb-empty" onClick={onNewBoard}>
+            <Icon name="plus" size={12} /> Add your first project
+          </button>
         )}
       </div>
 

@@ -8,7 +8,7 @@ An open source workspace for [Claude Code](https://docs.anthropic.com/en/docs/cl
 [![MIT license](https://img.shields.io/badge/license-MIT-27272a)](LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-3f3f46)](https://nodejs.org)
 
-![Forkspace: agents in tabs, the sidebar sorted by what needs you, and a to-do list](site/assets/desk.webp)
+![Forkspace: agents in tabs, the sidebar with each project's agents, and a to-do list](site/assets/desk.webp)
 
 [Website](https://forkspace-app.netlify.app) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/nikhils4/forkspace/discussions)
 
@@ -36,7 +36,7 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 
 | Part | What it does |
 |---|---|
-| **Sidebar** | Projects, then every agent sorted by what it wants from you: needs you, failed, ready, working, idle. Sub-agents show under their agent while they work. History, Work, Learn, Notes and Settings sit at the bottom. |
+| **Sidebar** | Home, then your projects, each with its agents under it. The order stays put when you switch: fold a project with its arrow, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working, and the Projects heading counts the ones waiting on you. Sub-agents show under their agent while they work. History, Learn, Notes and Settings sit at the bottom. |
 | **Tabs** | One per agent. Drag to reorder, pin the ones you keep coming back to, `←` `→` to move between them. The selected tab and its sidebar row always match. |
 | **Panes** | Each agent reads like a terminal: what you asked on a shaded line, then what it said and did, with each result under it and edits as red and green lines. **Split** puts another agent beside it, up to three. ⌘ click an agent in the sidebar to open it beside the one you're on. |
 | **Status line** | Where you are, how many agents are idle or working, theme, **Terminal** and `⌘K`. |

@@ -881,8 +881,9 @@ export function AgentPane({
           )}
           <ThreadExplainButton nodeId={tip.id} version={`${tip.id}:${tip.status}:${tip.events.length}`} />
           {!live && tip.sessionId && (
-            <button className="px-review" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Have a second agent try to break this work and report what it finds. Fills in the message; you send it.">
-              <Icon name="swords" size={12} /> Adversarial review
+            <button className="px-review" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Adversarial review: a second agent tries to break this work and reports what it finds. Fills in the message; you send it.">
+              <Icon name="swords" size={12} />
+              <span className="px-lbl">Adversarial review</span>
             </button>
           )}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}

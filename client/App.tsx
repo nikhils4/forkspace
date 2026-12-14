@@ -461,11 +461,15 @@ function Shell() {
     if (t !== 'stacks') setOpenIdRaw(null);
     else if (!openId && lastOpen[board.id] && isTurn(store.nodes[lastOpen[board.id]])) setOpenIdRaw(lastOpen[board.id]);
   }
-  const newThread = () => {
+  /** A new agent, in the project you're in or (from a project's + on the left) in that one. */
+  const newThread = (forBoard?: unknown) => {
+    const other = typeof forBoard === 'string' && forBoard !== board?.id ? forBoard : null;
+    const bid = other ?? board?.id;
+    if (other) setBoardId(other);
     setPage('board');
-    if (board) setActiveBy((x) => ({ ...x, [board.id]: 'stacks' }));
+    if (bid) setActiveBy((x) => ({ ...x, [bid]: 'stacks' }));
     setOpenIdRaw(null);
-    if (board) setLastOpen((x) => ({ ...x, [board.id]: '' }));
+    if (bid) setLastOpen((x) => ({ ...x, [bid]: '' }));
     setTargetId(null);
     setTimeout(() => composerFocus.current?.focus(), 60);
   };
@@ -757,7 +761,7 @@ function Shell() {
           }}
           onPick={openTip}
           onPickBeside={openBeside}
-          onNew={() => (setPage('board'), newThread())}
+          onNew={(id) => (setPage('board'), newThread(id))}
           onNewBoard={() => setSheet('new')}
           onBoardSettings={(id) => (setBoardId(id), setSheet('board'))}
           onSearch={() => setPalette(true)}

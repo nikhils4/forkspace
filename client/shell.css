@@ -5167,10 +5167,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   margin-top: 2px;
 }
 
-/* Home: the agent above the projects. */
-.sb-homes {
-  padding: 2px 0 4px;
-}
 .sb-home-mark {
   width: 18px;
   height: 18px;
@@ -5186,4 +5182,110 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   width: 14px;
   height: 14px;
   border-radius: 4px;
+}
+
+/* The left bar is one tree: Home, then projects, each with its agents under it. Fixed order. */
+.sb-tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: 2px -4px 0;
+  padding: 0 4px 8px;
+}
+.sb-tree > .sb-sec {
+  padding-top: 14px;
+}
+.sb-proj + .sb-proj {
+  margin-top: 1px;
+}
+.sb-proj.home {
+  margin-bottom: 2px;
+}
+.sb-tree .sb-board {
+  padding: 0 8px 0 2px;
+  gap: 6px;
+}
+.sb-tree .sb-board .sb-name {
+  flex: 1;
+  font-weight: 520;
+}
+/* Fold arrow: a fixed slot on the left, so names line up whether a project has agents or not. */
+.sb-caret {
+  width: 14px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--text-3);
+  opacity: 0.55;
+  transition: transform 0.16s ease, opacity 0.12s;
+}
+.sb-caret.open {
+  transform: rotate(90deg);
+}
+.sb-caret.none {
+  visibility: hidden;
+}
+.sb-board:hover .sb-caret {
+  opacity: 1;
+}
+.sb-caret:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+/* Agents sit under their project's name. */
+.sb-proj-body {
+  position: relative;
+  padding: 1px 0 4px 22px;
+}
+.sb-proj-body::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 2px;
+  bottom: 6px;
+  width: 1px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+}
+.sb-proj-body .sb-agent {
+  height: 27px;
+  padding: 0 6px 0 8px;
+}
+.sb-proj-body .sb-pins {
+  margin: 2px 0 4px;
+}
+.sb-count-n {
+  min-width: 16px;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Header buttons never wrap. In a pane narrower than about 720px (split view), Explain and Adversarial review
+   fold to their icons (the name is in the tooltip), so the header stays one tidy line. */
+.px-head :is(.px-review, .hk, .hk button, .px-held, .px-saved) {
+  flex: none;
+  white-space: nowrap;
+}
+.px-head .px-lbl {
+  white-space: nowrap;
+}
+@container (max-width: 720px) {
+  .px-head .px-review .px-lbl {
+    display: none;
+  }
+  .px-head .px-review {
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+/* Very narrow panes: Commit / Mark done fold to their icon too, so the close button stays in view. */
+@container (max-width: 380px) {
+  .px-head .hk .hk-lbl {
+    display: none;
+  }
 }

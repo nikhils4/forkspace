@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.142.0
+
+- **A calmer sidebar.** One list: Home, then your projects, each with its agents under it. Nothing moves when you switch projects. Fold a project with its arrow and it stays folded. **+** on a project starts an agent there. Each project shows once, not twice
+- **Thread header on one line.** Explain and Adversarial review fold to their icons in split panes, and Mark done does too in very narrow ones. Hover for the name. Nothing wraps or gets cut off
+- **Home with other trackers.** If your to-do tracker has no way to suggest, Home asks you in chat before adding its own ideas
+
 ## 0.141.2
 
 - **Agents don't make up or mix up past work.** When an agent looks through your other folders, it uses only what it found and says so when it found nothing. It keeps one project's facts out of another and checks the current code before trusting an old chat. It says which folder and date each fact came from

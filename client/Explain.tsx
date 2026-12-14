@@ -186,7 +186,8 @@ export function ThreadExplainButton({ nodeId, version }: { nodeId: string; /** C
         }}
         title="Explain what this agent was asked, what it has done and where it stands"
       >
-        <Icon name="spark" size={12} /> Explain
+        <Icon name="spark" size={12} />
+        <span className="px-lbl">Explain</span>
       </button>
       {at && (
         <div ref={box} className="ex ex-pop" style={{ left: at.x, top: at.y }} role="dialog" aria-label="This agent, explained">
