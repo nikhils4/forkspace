@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.143.0
+
+- **Question options look like buttons.** When an agent asks you something, its options are ordinary buttons in your theme, with the same shape and colours as Skip. The one you pick is marked in your theme's accent
+- **No more buttons that look switched off.** Buttons with a word on them use normal text colour, not the faint grey kept for hints. A button that can't be pressed yet keeps its own colours, faded, so it stays readable in every theme
+- **Cleaner sidebar.** No guide line beside a project's agents and no coloured edge on the open one; it keeps a soft tint
+
 ## 0.142.0
 
 - **A calmer sidebar.** One list: Home, then your projects, each with its agents under it. Nothing moves when you switch projects. Fold a project with its arrow and it stays folded. **+** on a project starts an agent there. Each project shows once, not twice

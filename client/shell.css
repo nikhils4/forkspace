@@ -655,7 +655,7 @@ body {
   padding: 0 6px;
   border-radius: 5px;
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .dock .dock-btn:hover,
 .dock .dock-btn.on {
@@ -1582,7 +1582,7 @@ code {
   background: none;
   font: inherit;
   font-style: italic;
-  color: var(--text-3);
+  color: var(--text-2);
   cursor: pointer;
 }
 .tx-think-text {
@@ -1752,7 +1752,7 @@ code {
   border: 0;
   background: none;
   font: inherit;
-  color: var(--text-3);
+  color: var(--text-2);
   cursor: pointer;
 }
 
@@ -2665,10 +2665,9 @@ code {
   color: var(--err);
 }
 
-/* The agent on screen: an accent bar and tint on its sidebar row, matching the open tab. */
+/* The agent on screen: a soft tint on its sidebar row, matching the open tab. No edge bar. */
 .sb-agent.on {
   background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .sb-agent.on .sb-agent-t {
   color: var(--text) !important;
@@ -5235,19 +5234,10 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   color: var(--text);
   background: var(--surface-3);
 }
-/* Agents sit under their project's name. */
+/* Agents sit under their project's name, indented, with no guide line. */
 .sb-proj-body {
   position: relative;
   padding: 1px 0 4px 22px;
-}
-.sb-proj-body::before {
-  content: '';
-  position: absolute;
-  left: 11px;
-  top: 2px;
-  bottom: 6px;
-  width: 1px;
-  background: color-mix(in srgb, var(--border) 80%, transparent);
 }
 .sb-proj-body .sb-agent {
   height: 27px;
@@ -5288,4 +5278,13 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   .px-head .hk .hk-lbl {
     display: none;
   }
+}
+
+/* An agent's question: each option is an ordinary button (class btn subtle), so every theme draws it
+   like its other buttons. The one you picked is marked in the theme's accent. */
+.perm-opts .perm-opt.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

@@ -202,7 +202,7 @@ export function Permission({ node, p, onReply }: { node: TurnNode; p: PendingPer
                     <button
                       key={j}
                       type="button"
-                      className={`chip ${picked ? 'on' : ''}`}
+                      className={`btn subtle perm-opt ${picked ? 'on' : ''}`}
                       title={o.description}
                       aria-pressed={picked}
                       onClick={(e) => {

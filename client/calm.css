@@ -127,7 +127,7 @@
   height: 30px;
   padding: 0 11px;
   border-radius: 8px;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 13px;
 }
 .topbar .segmented button:hover {

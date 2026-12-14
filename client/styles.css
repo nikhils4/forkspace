@@ -186,9 +186,6 @@ a {
   cursor: default;
 }
 .btn.primary:disabled {
-  opacity: 1;
-  background: var(--surface-3);
-  color: var(--text-3);
   box-shadow: none;
 }
 a.btn {
@@ -1970,7 +1967,7 @@ kbd {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-2);
-  color: var(--text-3);
+  color: var(--text-2);
   font-weight: 500;
   min-width: 190px;
   transition:
@@ -3261,7 +3258,7 @@ kbd {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 12px;
   font-weight: 500;
   align-self: flex-start;
@@ -6496,7 +6493,7 @@ input.thread-title.editing {
   display: flex;
 }
 .cmt-done-chip {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .cmt-add {
   display: inline-flex;
@@ -6507,7 +6504,7 @@ input.thread-title.editing {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 11.5px;
   cursor: pointer;
 }
@@ -7881,7 +7878,7 @@ input.thread-title.editing {
   text-align: right;
 }
 .mi-field.more {
-  color: var(--text-3);
+  color: var(--text-2);
   font-family: inherit;
 }
 .mi-inside {
@@ -9384,7 +9381,7 @@ code.code-ref:hover {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 12px;
   cursor: pointer;
 }
@@ -9924,7 +9921,7 @@ code.code-ref:hover {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   cursor: pointer;
 }
 .theme-pick button:hover {
@@ -10355,7 +10352,7 @@ code.code-ref:hover {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .canvas-bar button:hover {
   background: var(--surface-2);
@@ -10402,7 +10399,7 @@ code.code-ref:hover {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 12px;
   font-weight: 600;
 }
