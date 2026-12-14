@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode } from '../shared/types.ts';
+import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode, type FilesResult } from '../shared/types.ts';
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
@@ -795,7 +795,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'files': {
       const { board, branch } = filesOf(msg.branchId);
       // Home is your whole home folder: there's no codebase to list.
-      if (board.home) return [];
+      if (board.home) return { root: board.cwd, files: [], changed: [], truncated: false, git: false } satisfies FilesResult;
       return listFiles(board, branch);
     }
     case 'readFile': {

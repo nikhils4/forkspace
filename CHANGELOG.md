@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.141.1
+
+- **Fixed: Code view crashed on Home.** Opening the Code view from a Home thread showed an error page. It now opens with an empty file list, since Home has no codebase
+
 ## 0.141.0
 
 - **Home: an agent for everything else.** A new Home line at the top of the left bar, above your projects. It works in your home folder with your files, your Chrome and the terminal, so you can ask it for things that aren't code: tidy a folder, fill in a form, find a file. It is told to stop and ask before anything that submits, sends, buys or deletes. On iPhone and Android it is first in the project list
