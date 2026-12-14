@@ -6,7 +6,7 @@ import { isLive, isTurn, lastText, currentActivity } from './tree.ts';
 // One status for every branch and thread, so the sidebar, the Work page, the details panel and
 // the canvas all say the same thing: what needs you, what's working, what GitHub says.
 
-export { STAGES, STAGE_LABEL, prStage, worst, type Stage } from '../shared/stage.ts';
+export { STAGES, STAGE_LABEL, prStage, prsOf, worst, type Stage } from '../shared/stage.ts';
 import { lineStage, worst, type Stage } from '../shared/stage.ts';
 
 export const turnsOfBranch = (nodes: Record<string, CanvasNode>, branchId: string) =>

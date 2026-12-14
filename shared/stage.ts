@@ -23,6 +23,9 @@ export const STAGE_LABEL: Record<Stage, string> = {
 };
 
 /** What GitHub says, as a stage (undefined when there's no open PR to talk about). */
+/** A branch's pull requests (older state had just one). */
+export const prsOf = (b?: Branch) => b?.prs ?? (b?.pr ? [b.pr] : []);
+
 export function prStage(pr?: PrInfo): Stage | undefined {
   if (!pr?.state) return undefined;
   if (pr.state === 'MERGED') return 'merged';

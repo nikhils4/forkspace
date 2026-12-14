@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Branch, PrInfo, PrItem, ServerMsg, TurnNode } from '../shared/types.ts';
+import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
 import { getBranch, getTurn, save, state } from './store.ts';
 
@@ -62,7 +63,7 @@ const firstLine = (body: string, fallback: string) =>
   clip((body.split('\n').find((l) => l.trim()) ?? fallback).replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '').trim() || fallback, 140);
 
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  number url title state isDraft mergeable reviewDecision author{login}
+  number url title state isDraft mergeable reviewDecision headRefName author{login}
   commits(last:1){nodes{commit{committedDate statusCheckRollup{state contexts(first:100){nodes{
     __typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}}}}}}}
@@ -142,73 +143,117 @@ export async function readPr(url: string, cwd: string): Promise<PrInfo> {
     changesRequested,
     items: items.slice(0, 40),
     checkedAt: Date.now(),
+    head: pr.headRefName || undefined,
   };
 }
 
+const open = (p: PrInfo) => p.state !== 'MERGED' && p.state !== 'CLOSED';
+
+/** How much a pull request needs you: lower first. Ties go to the newest. */
+function rank(p: PrInfo) {
+  if (!open(p)) return 9;
+  if (p.chase?.need) return 0;
+  if ((p.checks?.failing ?? 0) > 0 || p.conflicts) return 1;
+  if ((p.bugs ?? 0) + (p.comments ?? 0) > 0 || p.changesRequested) return 2;
+  if ((p.checks?.pending ?? 0) > 0) return 3;
+  return 4;
+}
+
+/** Point the branch's one pull request (b.pr) at the one in its list that needs you most. */
+export function refocus(b: Branch) {
+  const list = prsOf(b);
+  let best: PrInfo | undefined;
+  for (const p of list) if (!best || rank(p) <= rank(best)) best = p;
+  b.prs = list.length ? list : undefined;
+  b.pr = best;
+}
+
+/** Swap in a fresh read of one pull request, keeping its chase. */
+function put(b: Branch, url: string, next: PrInfo) {
+  const list = prsOf(b);
+  const i = list.findIndex((p) => p.url === url);
+  const merged = { ...next, chase: list[i]?.chase ?? next.chase };
+  if (i < 0) list.push(merged);
+  else list[i] = merged;
+  b.prs = list;
+  refocus(b);
+}
+
 const busy = new Set<string>();
-/** Read the branch's PR again now. */
-export async function refreshPr(branchId: string) {
+/** Read the branch's pull requests again now: just `url`, or every open one. */
+export async function refreshPr(branchId: string, url?: string) {
   const b = getBranch(branchId);
-  if (!b?.pr || busy.has(branchId)) return b?.pr;
+  if (!b || !prsOf(b).length) return b?.pr;
+  const which = prsOf(b).filter((p) => (url ? p.url === url : open(p)));
   if (!(await haveGh())) {
     // Say so instead of quietly showing what was read last time.
-    b.pr = { ...b.pr, error: 'The GitHub CLI is not signed in here. Run "gh auth login", then Check now.' };
+    for (const p of which) put(b, p.url, { ...p, error: 'The GitHub CLI is not signed in here. Run "gh auth login", then Check now.' });
     push(b);
     return b.pr;
   }
-  busy.add(branchId);
-  try {
-    b.pr = await readPr(b.pr.url, b.cwd);
-  } catch (e: any) {
-    // Keep when it was last read right, so the panel doesn't claim a fresh read.
-    b.pr = { ...b.pr, error: clip(String(e?.stderr || e?.message || e).trim(), 200) };
-  } finally {
-    busy.delete(branchId);
+  let good = false;
+  for (const p of which) {
+    const key = `${branchId} ${p.url}`;
+    if (busy.has(key)) continue;
+    busy.add(key);
+    try {
+      put(b, p.url, await readPr(p.url, b.cwd));
+      good = true;
+    } catch (e: any) {
+      // Keep when it was last read right, so the panel doesn't claim a fresh read.
+      put(b, p.url, { ...p, error: clip(String(e?.stderr || e?.message || e).trim(), 200) });
+    } finally {
+      busy.delete(key);
+    }
   }
   save();
   push(b);
-  if (!b.pr?.error) afterRead(b);
+  if (good) afterRead(b);
   return b.pr;
 }
 
-/** Attach a pull request to a branch (or detach with null), then read it. */
-export async function linkPr(branchId: string, url: string | null) {
+/** Add a pull request to a branch, then read it. null unlinks `drop`, or every one. */
+export async function linkPr(branchId: string, url: string | null, drop?: string) {
   const b = getBranch(branchId);
   if (!b) throw new Error('Branch not found');
   if (!url) {
-    b.pr = undefined;
-    b.chase = undefined;
+    b.prs = drop ? prsOf(b).filter((p) => p.url !== drop) : [];
+    refocus(b);
     save();
     push(b);
-    return;
+    return b.pr;
   }
   const ref = parsePrUrl(url);
   if (!ref) throw new Error('Paste a link like https://github.com/owner/repo/pull/12');
   if (!(await haveGh())) throw new Error('Install the GitHub CLI (gh) and run "gh auth login" so Forkspace can read pull requests.');
-  // A different pull request starts its own chase.
-  if (b.pr?.url !== ref.url) b.chase = { handled: [], fixes: 0 };
-  b.pr = { url: ref.url, number: ref.number };
+  // A new one joins the list (a planned series opens one by one) with its own chase.
+  if (!prsOf(b).some((p) => p.url === ref.url)) put(b, ref.url, { url: ref.url, number: ref.number, chase: { handled: [], fixes: 0 } });
   push(b);
-  return refreshPr(branchId);
+  return refreshPr(branchId, ref.url);
 }
 
-/** After a step: if the agent opened or mentioned a pull request, link it to the branch. */
+/** After a step: link every pull request the agent opened or viewed, and read the open ones. */
 export function prAfterStep(node: TurnNode) {
   const b = getBranch(node.branchId);
   if (!b) return;
-  let found: string | undefined;
+  const found: string[] = [];
   // Only from the agent opening or viewing a PR itself: a link it merely read (a changelog, an
   // issue) must not get attached to this branch.
   for (const e of node.events) {
     if (e.t !== 'tool' || e.name !== 'Bash' || e.isError) continue;
-    if (!/\bgh\s+pr\s+(create|view|ready|edit)\b/.test(String((e.input as any)?.command ?? ''))) continue;
-    const ref = parsePrUrl(typeof e.result === 'string' ? e.result : '');
-    if (ref) found = ref.url; // the last one wins
+    if (!OPENED.test(String((e.input as any)?.command ?? ''))) continue;
+    for (const m of (typeof e.result === 'string' ? e.result : '').matchAll(new RegExp(PR_URL, 'g'))) {
+      const url = parsePrUrl(m[0])?.url;
+      if (url && !found.includes(url)) found.push(url);
+    }
   }
-  if (found && found !== b.pr?.url) void linkPr(b.id, found).catch(() => {});
-  else if (b.pr && b.pr.state !== 'MERGED' && b.pr.state !== 'CLOSED') void refreshPr(b.id);
-  // It pushed but opened no PR here: there may already be one for the branch it pushed.
-  else if (!b.pr && node.events.some((e) => e.t === 'tool' && e.name === 'Bash' && !e.isError && PUSHED.test(String((e.input as any)?.command ?? ''))))
+  const fresh = found.filter((u) => !prsOf(b).some((p) => p.url === u));
+  if (fresh.length) void (async () => {
+    for (const u of fresh) await linkPr(b.id, u).catch(() => {});
+  })();
+  else if (prsOf(b).some(open)) void refreshPr(b.id);
+  // It pushed: there may be a pull request for the branch it pushed that isn't linked yet.
+  if (node.events.some((e) => e.t === 'tool' && e.name === 'Bash' && !e.isError && PUSHED.test(String((e.input as any)?.command ?? ''))))
     void find(b, true).catch(() => {});
 }
 
@@ -228,10 +273,10 @@ export function prFromTerminal(branchId: string, tail: string) {
   if (OPENED.test(lines)) {
     const urls = [...lines.matchAll(new RegExp(PR_URL, 'g'))];
     const url = urls.length ? parsePrUrl(urls[urls.length - 1][0])?.url : undefined;
-    if (url && url !== b.pr?.url) return void linkPr(b.id, url).catch(() => {});
+    if (url && !prsOf(b).some((p) => p.url === url)) return void linkPr(b.id, url).catch(() => {});
   }
   // A finished push prints "To <remote>". Once a minute at most.
-  if (!b.pr && PUSHED.test(lines) && /^To\s+\S+/m.test(lines) && Date.now() - (termSeen.get(b.id) ?? 0) > 60_000) {
+  if (PUSHED.test(lines) && /^To\s+\S+/m.test(lines) && Date.now() - (termSeen.get(b.id) ?? 0) > 60_000) {
     termSeen.set(b.id, Date.now());
     setTimeout(() => void find(b, true).catch(() => {}), 3_000).unref();
   }
@@ -254,7 +299,7 @@ async function find(b: Branch, pushed = false) {
   if (!head || head === 'HEAD' || DEFAULTS.has(head)) return;
   const out = await gh(b.cwd, 'pr', 'list', '--head', head, '--state', 'open', '--limit', '1', '--json', 'url').catch(() => '[]');
   const url = JSON.parse(out || '[]')?.[0]?.url;
-  if (url) await linkPr(b.id, url).catch(() => {});
+  if (url && !prsOf(b).some((p) => p.url === url)) await linkPr(b.id, url).catch(() => {});
 }
 
 /** The thread was marked done: stop chasing its pull request. */
@@ -270,9 +315,9 @@ async function poll() {
   polling = true;
   try {
     for (const b of [...state.branches]) {
-      if (b.closed || done(b) || (!recent(b.id) && !b.pr)) continue;
-      if (!b.pr) await find(b).catch(() => {});
-      else if (b.pr.state !== 'MERGED' && b.pr.state !== 'CLOSED') await refreshPr(b.id);
+      if (b.closed || done(b) || (!recent(b.id) && !prsOf(b).length)) continue;
+      if (!prsOf(b).length) await find(b).catch(() => {});
+      else if (prsOf(b).some(open)) await refreshPr(b.id);
     }
   } finally {
     polling = false;

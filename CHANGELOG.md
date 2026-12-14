@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.146.0
+
+- **Several pull requests per thread.** A thread that opens a planned series one by one keeps every pull request, not just the last. Each shows under its agent in the sidebar and is chased on its own, with its own 3 tries. A fix is told which git branch its pull request merges from
+- **Link another pull request** in the pull request panel. Unlink takes off just that one
+- **A stopped step no longer blocks a fix.** The fix continues from the last step that has a session
+
 ## 0.145.0
 
 - **Agents chase their pull requests.** A new failing check, review comment, bug finder's thread or conflict starts a fix on its own, in every thread, not just Team mode. In Go mode it pushes the fix; otherwise it ends with the commands for you to run. It stops when the pull request is merged or you close the thread

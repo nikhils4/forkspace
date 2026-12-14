@@ -118,14 +118,14 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 
 ## Pull requests it chases
 
-A thread keeps an eye on its pull request until it's merged or you close the thread. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). You can also paste a link.
+A thread keeps an eye on its pull requests until each is merged or you close the thread. A thread can have several, say a planned series opened one by one, and each is chased on its own. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). You can also paste a link.
 
 Each pull request shows under its agent in the sidebar: failing checks, new comments, checks running, ready or merged. New failing checks, review comments, bug finders' threads or conflicts start a fix on their own:
 
 - **Go mode:** the agent fixes, commits and pushes, then keeps watching.
 - **Other modes:** the agent fixes and ends with the commit and push commands. Run them, and it keeps watching.
 
-It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. After 3 fixes in a row, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
+It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
 ## Questions first, then live notes
 

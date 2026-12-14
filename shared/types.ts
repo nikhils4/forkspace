@@ -120,10 +120,11 @@ export interface Branch {
   imported?: boolean;
   /** The thread's living note: what it's for, what changed, how it works. */
   note?: ThreadNote;
-  /** The GitHub pull request this branch's work went into, and how it stands. */
+  /** Every pull request this branch's work went into, oldest first (a planned series opens one by one). */
+  prs?: PrInfo[];
+  /** The one of prs that needs you most (failing, then comments, then the newest open). Kept for
+   * everything that shows one pull request: Team mode, the phone, a line's stage. */
   pr?: PrInfo;
-  /** Outside Team mode: the agent chasing its pull request until it's merged. */
-  chase?: PrChase;
   /** What this branch is for, in a few words (shown on the thread's map). */
   purpose?: string;
   /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
@@ -308,6 +309,10 @@ export interface PrInfo {
   items?: PrItem[];
   checkedAt?: number;
   error?: string;
+  /** The git branch it merges from, so a fix checks out the right one. */
+  head?: string;
+  /** Outside Team mode: the agent chasing this pull request until it's merged. */
+  chase?: PrChase;
 }
 
 /** An agent chasing its pull request: new failures and comments start a fix on their own. */
@@ -657,7 +662,7 @@ export type ClientMsg =
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
   | { type: 'sweep'; boardId: string; action: 'run' | 'fix' | 'dismiss' }
-  | { type: 'prFix'; reqId: string; branchId: string }
+  | { type: 'prFix'; reqId: string; branchId: string; /** Which pull request (default: the one that needs you most). */ url?: string }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */
@@ -703,8 +708,8 @@ export type ClientMsg =
   | { type: 'removeShot'; nodeId: string; shotId: string }
   | { type: 'setTitle'; nodeId: string; title: string }
   /** Link a pull request to a branch (null unlinks), or read it again from GitHub now. */
-  | { type: 'linkPr'; reqId: string; branchId: string; url: string | null }
-  | { type: 'refreshPr'; reqId: string; branchId: string }
+  | { type: 'linkPr'; reqId: string; branchId: string; /** null unlinks: just `drop`, or all of them. */ url: string | null; drop?: string }
+  | { type: 'refreshPr'; reqId: string; branchId: string; url?: string }
   | { type: 'mapGet'; reqId: string; boardId: string }
   | { type: 'mapBuild'; reqId: string; boardId: string }
   | { type: 'mapAsk'; reqId: string; boardId: string; question: string; replace?: number }

@@ -31,6 +31,14 @@ function load(): State {
     }
     if (!Array.isArray(s.concepts)) s.concepts = [];
     for (const b of s.branches) if (b.note?.busy) b.note.busy = false;
+    for (const b of s.branches as any[]) {
+      // 0.145 kept one pull request and its chase on the branch: now a list, each with its own chase.
+      if (b.chase && b.pr && !b.pr.chase) b.pr.chase = b.chase;
+      delete b.chase;
+      if (b.pr && !b.prs) b.prs = [b.pr];
+      // pr is one of prs, the same object, so a change to one shows in both.
+      if (b.prs && b.pr) b.pr = b.prs.find((p: any) => p.url === b.pr.url) ?? b.pr;
+    }
     return s;
   } catch (err: any) {
     if (err?.code !== 'ENOENT' && fs.existsSync(FILE)) {

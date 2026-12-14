@@ -3,7 +3,7 @@ import type { Branch, PrInfo, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { branchColor } from './nodes.tsx';
 import { useReady } from './review.ts';
-import { STAGES, STAGE_LABEL, prStage, threadsOf, type Stage, type ThreadRow } from './status.ts';
+import { STAGES, STAGE_LABEL, prStage, prsOf, threadsOf, type Stage, type ThreadRow } from './status.ts';
 import { request, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 
@@ -169,15 +169,37 @@ function WorkRow({ t, b, onGo }: { t: ThreadRow; b: ThreadRow['branches'][number
 
 /** Details panel: the branch's pull request, what's still open on it, and links to it. */
 export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) {
+  const list = prsOf(branch);
+  const [more, setMore] = useState(false);
+  // A link that worked closes the empty form.
+  useEffect(() => setMore(false), [list.length]);
+  if (!list.length) return <PrCard branch={branch} last={last} />;
+  return (
+    <>
+      {list.map((p) => (
+        <PrCard key={p.url} branch={branch} last={last} pr={p} />
+      ))}
+      {more ? (
+        <PrCard branch={branch} last={last} startLinking />
+      ) : (
+        <button className="linkish pr-add" onClick={() => setMore(true)}>
+          <Icon name="branch" size={12} /> Link another pull request
+        </button>
+      )}
+    </>
+  );
+}
+
+/** One pull request: where it stands, what's open on it, and what you can do. */
+function PrCard({ branch, last, pr, startLinking }: { branch: Branch; last: TurnNode; pr?: PrInfo; startLinking?: boolean }) {
   const { nodes } = useStore();
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
-  const [linking, setLinking] = useState(false);
-  const pr = branch.pr;
+  const [linking, setLinking] = useState(!!startLinking);
   // Opening the panel reads the PR again when what's shown is more than half a minute old.
   useEffect(() => {
     if (!pr || pr.state === 'MERGED' || pr.state === 'CLOSED') return;
-    if (Date.now() - (pr.checkedAt ?? 0) > 30_000) request({ type: 'refreshPr', branchId: branch.id }).catch(() => {});
+    if (Date.now() - (pr.checkedAt ?? 0) > 30_000) request({ type: 'refreshPr', branchId: branch.id, url: pr.url }).catch(() => {});
   }, [branch.id, pr?.url]);
   const call = async (msg: object) => {
     setBusy(true);
@@ -232,9 +254,9 @@ export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) 
         {s && <StageChip stage={s} small />}
       </div>
       {pr.error && <div className="ds-quiet">Couldn’t read it: {pr.error}</div>}
-      {branch.chase?.need && (
+      {pr.chase?.need && (
         <div className="pr-need">
-          <Icon name="bell" size={12} /> {branch.chase.need}
+          <Icon name="bell" size={12} /> {pr.chase.need}
         </div>
       )}
       {pr.checks && (
@@ -287,15 +309,15 @@ export function PrSection({ branch, last }: { branch: Branch; last: TurnNode }) 
             className="btn sm"
             disabled={busy}
             title="Send everything open here to the agent: failing checks with their logs, bug reports and comments"
-            onClick={() => call({ type: 'prFix', branchId: branch.id }).then((ok) => ok && toast('Sent to the agent.'))}
+            onClick={() => call({ type: 'prFix', branchId: branch.id, url: pr.url }).then((ok) => ok && toast('Sent to the agent.'))}
           >
             Fix these
           </button>
         )}
-        <button className="btn ghost sm" disabled={busy} onClick={() => call({ type: 'refreshPr', branchId: branch.id })}>
+        <button className="btn ghost sm" disabled={busy} onClick={() => call({ type: 'refreshPr', branchId: branch.id, url: pr.url })}>
           {busy ? <span className="spinner" /> : <Icon name="refresh" size={12} />} Check now
         </button>
-        <button className="btn ghost sm" disabled={busy} onClick={() => call({ type: 'linkPr', branchId: branch.id, url: null })}>
+        <button className="btn ghost sm" disabled={busy} onClick={() => call({ type: 'linkPr', branchId: branch.id, url: null, drop: pr.url })}>
           Unlink
         </button>
       </div>

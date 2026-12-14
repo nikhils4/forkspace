@@ -585,7 +585,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return;
     }
     case 'prFix':
-      await fixPr(msg.branchId);
+      await fixPr(msg.branchId, false, typeof msg.url === 'string' ? msg.url : undefined);
       return;
     case 'unqueue': {
       const n = getTurn(msg.nodeId);
@@ -908,9 +908,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return;
     }
     case 'linkPr':
-      return (await linkPr(msg.branchId, msg.url)) ?? null;
+      return (await linkPr(msg.branchId, msg.url, typeof msg.drop === 'string' ? msg.drop : undefined)) ?? null;
     case 'refreshPr':
-      return (await refreshPr(msg.branchId)) ?? null;
+      return (await refreshPr(msg.branchId, typeof msg.url === 'string' ? msg.url : undefined)) ?? null;
     case 'setTitle': {
       const t = getTurn(msg.nodeId);
       if (!t) throw new Error('Step not found');

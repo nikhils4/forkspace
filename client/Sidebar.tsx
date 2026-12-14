@@ -3,14 +3,14 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
-import { diffTotals, prStage, threadsOf, type ThreadRow } from './status.ts';
+import { diffTotals, prStage, prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { Diff, isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
-import type { Branch, PrInfo, TurnEvent } from '../shared/types.ts';
+import type { PrInfo, TurnEvent } from '../shared/types.ts';
 import { ClaudeMark, ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
@@ -416,11 +416,11 @@ export function Sidebar({
                     </button>
                   );
                 })}
-                {t.branches
-                  .filter((b) => b.branch?.pr && b.branch.pr.state !== 'CLOSED')
-                  .map((b) => (
-                    <PrRow key={b.branchId} branch={b.branch!} pr={b.branch!.pr!} working={t.state === 'working'} onOpen={() => onPick(b.last)} />
-                  ))}
+                {t.branches.flatMap((b) =>
+                  prsOf(b.branch)
+                    .filter((p) => p.state !== 'CLOSED')
+                    .map((p) => <PrRow key={`${b.branchId} ${p.url}`} pr={p} working={isLive(b.last) && b.last.prompt.startsWith(`The pull request #${p.number} `)} onOpen={() => onPick(b.last)} />),
+                )}
                 </div>
               );
   };
@@ -568,18 +568,17 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
 }
 
 /** A pull request the agent is chasing, under its agent like a sub-agent: where it stands, and when it's over to you. */
-function PrRow({ branch, pr, working, onOpen }: { branch: Branch; pr: PrInfo; working: boolean; onOpen: () => void }) {
+function PrRow({ pr, working, onOpen }: { pr: PrInfo; working: boolean; onOpen: () => void }) {
   const st = prStage(pr);
-  const need = branch.chase?.need;
-  const open = (pr.checks?.failing ?? 0) + (pr.bugs ?? 0) + (pr.comments ?? 0) + (pr.conflicts ? 1 : 0);
+  const need = pr.chase?.need;
   const [label, kind] = need
     ? ['Needs you', 'needs']
-    : working && open
+    : working
       ? ['Fixing', 'run']
       : st === 'failing'
         ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
         : st === 'feedback'
-          ? [`${(pr.bugs ?? 0) + (pr.comments ?? 0) || ''} new`.trim(), 'warn']
+          ? [(pr.bugs ?? 0) + (pr.comments ?? 0) ? `${(pr.bugs ?? 0) + (pr.comments ?? 0)} comment${(pr.bugs ?? 0) + (pr.comments ?? 0) === 1 ? '' : 's'}` : 'Changes asked', 'warn']
           : st === 'checking'
             ? ['Checks', 'wait']
             : st === 'ready'
