@@ -479,6 +479,7 @@ private fun toolSummary(items: List<Item>): String {
             "Grep", "Glob" -> "search"
             "WebFetch", "WebSearch" -> "web"
             "TodoWrite" -> "plan"
+            "mcp__forkspace__recall", "mcp__forkspace__read_chat" -> "past"
             else -> "other"
         }
         n[k] = (n[k] ?: 0) + 1
@@ -492,6 +493,7 @@ private fun toolSummary(items: List<Item>): String {
             "search" -> s(c, "searched", "searched # times")
             "web" -> s(c, "looked something up", "looked up # pages")
             "plan" -> "updated the plan"
+            "past" -> s(c, "looked through past work", "looked through past work # times")
             else -> s(c, "used a tool", "used # tools")
         }
     }
@@ -556,7 +558,7 @@ private fun toolIcon(name: String): String = when (name) {
     "Read" -> "doc.text"
     "Edit", "MultiEdit" -> "pencil"
     "Write" -> "doc.badge.plus"
-    "Grep", "Glob" -> "magnifyingglass"
+    "Grep", "Glob", "mcp__forkspace__recall", "mcp__forkspace__read_chat" -> "magnifyingglass"
     "WebFetch", "WebSearch" -> "globe"
     "TodoWrite" -> "checklist"
     "Task", "Agent" -> "person.2"

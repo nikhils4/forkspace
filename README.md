@@ -169,6 +169,8 @@ Every agent also gets three skills from [`agent-plugin/`](agent-plugin):
 - **check-your-work**: run the project's own checks, read the diff, report exactly what ran.
 - **forkspace-look**: change how Forkspace looks by editing `custom.css`, and nothing else.
 
+**Your other projects come along too.** Claude Code keeps memory and chats per folder, so on its own an agent knows nothing about what you did in another folder. Forkspace tells every agent the titles of the memory notes saved in your other folders. It also gives agents a search over those notes and every past chat on this Mac, from Forkspace and from Claude Code alike, and lets them read one chat. Ask about something you built elsewhere and the agent looks it up and says where it found it. Agents can open code and docs in your other Forkspace projects without asking. Config, anything named like a secret, searching and writing there ask as before.
+
 Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (from `⌘K`) turns each prompt into a step you can continue or branch.
 
 ## Shortcuts
@@ -206,6 +208,7 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_REVIEW_MODEL` | the project's model | The review |
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
 | `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |
+| `FORKSPACE_RECALL` | on | `off`: agents don't see or search your other folders' notes and chats |
 
 ## Security
 
@@ -213,6 +216,7 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 - Forkspace only opens on the Mac it runs on. It listens on loopback and turns away anything that isn't a direct local request: a loopback connection with a localhost `Host` header and no proxy headers. Tunnels and other devices get nothing.
 - Every connection also needs an access key, which pages on this Mac read from Forkspace itself. Other web pages in your browser can't.
 - File reads are locked to the project folder.
+- Agents can search your memory notes and past chats in every folder on this Mac without asking, so they know your other projects. Keys and passwords in common forms are hidden from what the search returns. Set `FORKSPACE_RECALL=off` to turn this off.
 
 Forkspace runs agents with your user's permissions. See [SECURITY.md](SECURITY.md).
 

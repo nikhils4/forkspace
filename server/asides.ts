@@ -11,6 +11,7 @@ import { explainCommand } from './tutor.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { THREAD_TOOLS, linesNote, threadTools } from './threads.ts';
+import { RECALL_TOOLS, elsewhereNote, readsElsewhere } from './recall.ts';
 import { ROOT } from './updater.ts';
 
 // Quick side questions: select part of a card's answer, ask "what is this?", read the answer
@@ -158,6 +159,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
       const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches)?.reason;
+      // Reading their own other projects needs no yes, as in the thread.
+      if (!safety && readsElsewhere(toolName, input, [branch.cwd, board.cwd, board.repoRoot ?? board.cwd])) return resolve({ behavior: 'allow', updatedInput: input });
       const p: Waiting = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       w.queue.push(p);
       if (safety)
@@ -257,7 +260,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
           abortController: abort,
           includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + linesNote(node) + SYSTEM },
+          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + elsewhereNote(board) + linesNote(node) + SYSTEM },
           hooks: hooksFor(board.permissionMode, board.protectedBranches),
           settings: NO_CREDIT,
           canUseTool,
@@ -282,6 +285,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
                     ? `Editing ${what}`
                   : b.name === SAVE_NOTE
                     ? 'Saving a note'
+                    : RECALL_TOOLS.includes(b.name)
+                      ? 'Looking through past work'
                     : b.name.startsWith('mcp__forkspace__')
                       ? 'Reading the thread'
                       : `${b.name === 'Read' ? 'Reading' : b.name === 'Grep' ? 'Searching for' : 'Looking for'} ${what}`;

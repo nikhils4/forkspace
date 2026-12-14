@@ -8,9 +8,11 @@ import path from 'node:path';
 // visible from the new folder before we can resume it there.
 
 const CONFIG = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-const PROJECTS = path.join(CONFIG, 'projects');
+export const PROJECTS = path.join(CONFIG, 'projects');
 
-export const projectDir = (cwd: string) => path.join(PROJECTS, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+/** How Claude Code names a folder's place under projects/. */
+export const folderKey = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-');
+export const projectDir = (cwd: string) => path.join(PROJECTS, folderKey(cwd));
 
 function findSession(sessionId: string): string | null {
   let dirs: string[] = [];

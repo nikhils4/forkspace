@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.140.0
+
+- **Agents know what you did in your other folders.** Claude Code keeps memory and chats per folder, so an agent in one project knew nothing about work in another. Now every agent sees the titles of the notes saved in your other folders, and can search those notes and every past chat on this Mac, from Forkspace and Claude Code. Ask "what did we decide about X" from any project and it finds it and says where
+- **Read past chats.** An agent can open one of those chats and read the part about what you asked
+- **No more Allow for reading code in your other projects.** Opening a code or docs file in another of your Forkspace projects no longer asks. Config, anything named like a secret, searching and writing there ask as before
+- **Shown plainly.** These lookups show as "Looked through past work" in the app and on iPhone and Android
+- **Secrets stay out.** Keys and passwords in common forms are hidden from what the search returns. Set FORKSPACE_RECALL=off to turn the search off
+- **Reviews no longer leave chats behind.** The pull request review no longer saves its own runs as chats, so they don't clutter your history or the search
+
 ## 0.139.0
 
 - **Agents can use your Chrome when you ask.** Say "use Chrome" or "my browser" in your message and the agent gets Claude Code's Chrome tools for that thread: your real Chrome, with your tabs and sign-ins. Without those words it has no Chrome tools. Needs the Claude extension in Chrome, signed in to the same Claude account

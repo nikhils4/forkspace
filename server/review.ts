@@ -251,6 +251,8 @@ async function ask(o: ReviewOpts, root: string, label: string, system: string, p
       prompt,
       options: {
         cwd: o.cwd,
+        // A review is never resumed, and its transcript would only clutter past-work search.
+        persistSession: false,
         abortController: ctl,
         permissionMode: 'default',
         canUseTool: readOnly,

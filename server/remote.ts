@@ -641,7 +641,9 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
               ? String(i.url ?? i.query ?? '')
               : e.name === 'TodoWrite'
                 ? 'Updated the plan'
-                : '';
+                : e.name === 'mcp__forkspace__recall' || e.name === 'mcp__forkspace__read_chat'
+                  ? String(i.query ?? i.around ?? i.chat ?? '')
+                  : '';
   const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
   if (full && typeof e.result === 'string' && e.name !== 'TodoWrite' && e.name !== 'Task' && e.name !== 'Agent') item.out = clip(e.result.length > 2000 ? `…${e.result.slice(-2000)}` : e.result, 2200);
   if (full && e.name === 'Edit' && typeof i.old_string === 'string') item.edit = { old: clip(i.old_string, 1500), new: clip(String(i.new_string ?? ''), 1500) };

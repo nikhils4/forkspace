@@ -364,6 +364,7 @@ struct ToolGroup: View {
             case "Grep", "Glob": k = "search"
             case "WebFetch", "WebSearch": k = "web"
             case "TodoWrite": k = "plan"
+            case "mcp__forkspace__recall", "mcp__forkspace__read_chat": k = "past"
             default: k = "other"
             }
             if n[k] == nil { order.append(k) }
@@ -379,6 +380,7 @@ struct ToolGroup: View {
             case "search": return s(c, "searched", "searched # times")
             case "web": return s(c, "looked something up", "looked up # pages")
             case "plan": return "updated the plan"
+            case "past": return s(c, "looked through past work", "looked through past work # times")
             default: return s(c, "used a tool", "used # tools")
             }
         }
@@ -473,7 +475,7 @@ struct ToolRow: View {
         case "Read": "doc.text"
         case "Edit", "MultiEdit": "pencil"
         case "Write": "doc.badge.plus"
-        case "Grep", "Glob": "magnifyingglass"
+        case "Grep", "Glob", "mcp__forkspace__recall", "mcp__forkspace__read_chat": "magnifyingglass"
         case "WebFetch", "WebSearch": "globe"
         case "TodoWrite": "checklist"
         case "Task", "Agent": "person.2"

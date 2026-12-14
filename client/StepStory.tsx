@@ -54,6 +54,8 @@ const KIND: Record<string, [string, string]> = {
   NotebookEdit: ['Edited', 'file'],
   WebFetch: ['Read', 'page'],
   WebSearch: ['Searched the web', 'time'],
+  mcp__forkspace__recall: ['Looked through past work', 'time'],
+  mcp__forkspace__read_chat: ['Looked through past work', 'time'],
 };
 function toolSummary(list: Tool[]) {
   const counts = new Map<string, { verb: string; noun: string; n: number }>();
