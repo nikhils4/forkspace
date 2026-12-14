@@ -65,7 +65,6 @@ data class Todo(
 data class Project(
     val id: String,
     val name: String = "Project",
-    val home: Boolean? = null,
     val path: String? = null,
     val git: Boolean? = null,
     val permissionMode: String? = null,
@@ -75,6 +74,8 @@ data class Project(
     val autoFix: Boolean? = null,
     val protectedBranches: List<String>? = null,
     @Serializable(with = LossyTodos::class) val todos: List<Todo>? = null,
+    /** The Home agent's project (first in the list). */
+    val home: Boolean? = null,
 )
 
 @Serializable
