@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.143.1
+
+- **Fast typing on iPhone and Android.** Typing a reply in a long chat could lag, because every letter redrew the whole chat. Now only the reply box redraws, and your draft saves when you pause
+- **Sent words stay gone.** After you tap send, the keyboard sometimes wrote your words back into the box. The box now spots its own sent words coming back and clears them, however slow the phone is
+
 ## 0.143.0
 
 - **Question options look like buttons.** When an agent asks you something, its options are ordinary buttons in your theme, with the same shape and colours as Skip. The one you pick is marked in your theme's accent

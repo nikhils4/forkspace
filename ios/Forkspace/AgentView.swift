@@ -14,8 +14,8 @@ struct AgentView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     let id: String
-    @State private var text = ""
-    @State private var sentAt = Date.distantPast
+    /// Text picked in the chat to quote in your reply. The reply box adds it.
+    @State private var quoted: Quote?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var noting = false
@@ -30,7 +30,6 @@ struct AgentView: View {
     @State private var confirmTeamOff = false
     @State private var challenging = false
     @State private var focus = ""
-    @FocusState private var typing: Bool
     @State private var asking: AskTarget?
     @State private var running: RunTarget?
     @State private var sheet: AgentSheet?
@@ -105,14 +104,8 @@ struct AgentView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
         .toolbar(.hidden, for: .tabBar)
         .fsBars()
-        .onChange(of: text) { _, t in
-            // Right after a send, more than one letter arriving at once is the keyboard writing the old words back, not typing.
-            if t.count > 1, Date().timeIntervalSince(sentAt) < 0.3 { text = ""; return }
-            Drafts.set(id, t)
-        }
         .onAppear {
             link.watch(id)
-            if text.isEmpty { text = Drafts.get(id) }
             #if DEBUG
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "-section"), i + 1 < args.count {
@@ -445,27 +438,84 @@ struct AgentView: View {
     /// Reply with quote: the picked text goes into your reply as a quote, ready to answer.
     private func quote(_ picked: String) {
         let q = picked.components(separatedBy: "\n").map { "> \($0)" }.joined(separator: "\n")
-        text = text.isEmpty ? "\(q)\n\n" : "\(text)\n\n\(q)\n\n"
-        typing = true
+        quoted = Quote(text: q)
     }
+
+    private var composer: some View {
+        ReplyBox(id: id, agent: agent, busy: busy, tray: tray, quoted: quoted)
+    }
+}
+
+struct Quote: Equatable {
+    let text: String
+    let n = UUID()
+}
+
+/// The reply box, in its own view: typing redraws only this box, never the chat above it (on a long
+/// chat that was the lag). Drafts are saved when you pause, not on every letter.
+struct ReplyBox: View {
+    @Environment(Link.self) private var link
+    let id: String
+    let agent: Agent?
+    let busy: Bool
+    let tray: Tray
+    let quoted: Quote?
+    @State private var text = ""
+    /// What was just sent, for a moment: if the keyboard writes those words back, they're cleared.
+    @State private var sent: (text: String, at: Date)?
+    @State private var saving: Task<Void, Never>?
+    @FocusState private var typing: Bool
 
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty }
 
-    private var composer: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-        TrayRow(tray: tray)
-        HStack(alignment: .bottom, spacing: 4) {
-            AttachButton(tray: tray).padding(.bottom, 5)
-            TextField(agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…", text: $text, axis: .vertical)
-                .font(.fs(.body))
-                .lineLimit(1...6)
-                .focused($typing)
-                .padding(.leading, 16).padding(.trailing, 44).padding(.vertical, 11)
-                .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
-                .overlay(alignment: .bottomTrailing) { send.padding(5) }
+            TrayRow(tray: tray)
+            HStack(alignment: .bottom, spacing: 4) {
+                AttachButton(tray: tray).padding(.bottom, 5)
+                TextField(agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…", text: $text, axis: .vertical)
+                    .font(.fs(.body))
+                    .lineLimit(1...6)
+                    .focused($typing)
+                    .padding(.leading, 16).padding(.trailing, 44).padding(.vertical, 11)
+                    .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
+                    .overlay(alignment: .bottomTrailing) { send.padding(5) }
+            }
         }
+        .onAppear { if text.isEmpty { text = Drafts.get(id) } }
+        .onDisappear {
+            saving?.cancel()
+            Drafts.set(id, text)
         }
+        .onChange(of: text) { _, t in
+            if let s = sent {
+                if Date().timeIntervalSince(s.at) > 2 { sent = nil }
+                else if Self.echo(t, of: s.text) { text = ""; return }
+            }
+            saving?.cancel()
+            saving = Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { Drafts.set(id, t) }
+            }
+        }
+        .onChange(of: quoted) { _, q in
+            guard let q else { return }
+            text = text.isEmpty ? "\(q.text)\n\n" : "\(text)\n\n\(q.text)\n\n"
+            typing = true
+        }
+    }
+
+    /// Words arriving right after a send that are the sent words again (whole, or with a spelling
+    /// fix applied): the keyboard writing them back, not you typing. You type one letter at a time.
+    static func echo(_ t: String, of s: String) -> Bool {
+        let a = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let b = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard a.count > 1, !b.isEmpty else { return false }
+        if a == b { return true }
+        // A spelling fix changes the last word or so: the start still matches.
+        let head = min(a.count, b.count, 12)
+        return head >= 2 && a.prefix(head) == b.prefix(head) && abs(a.count - b.count) <= max(4, b.count / 4)
     }
 
     @ViewBuilder private var send: some View {
@@ -486,11 +536,12 @@ struct AgentView: View {
                 let files = tray.ready
                 link.reply(id, t, files: files) { [tray] in
                     // The Mac said no: put the words (and files) back.
-                    sentAt = .distantPast
+                    sent = nil
                     if text.isEmpty { text = t }
                     if tray.isEmpty { tray.restore(files) }
                 }
-                sentAt = Date()
+                sent = (t, Date())
+                saving?.cancel()
                 text = ""
                 Drafts.set(id, "")
                 tray.clear()

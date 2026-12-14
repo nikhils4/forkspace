@@ -141,9 +141,8 @@ private fun AgentPage(id: String) {
     val link = LocalLink.current
     val router = LocalRouter.current
     val clipboard = LocalClipboardManager.current
-    var field by remember { val t = Drafts.get(id); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
-    val text = field.text
-    fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)); Drafts.set(id, t) }
+    // Text picked in the chat to quote in your reply. The reply box adds it.
+    var quoted by remember { mutableStateOf<Quote?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var noting by remember { mutableStateOf(false) }
@@ -158,8 +157,6 @@ private fun AgentPage(id: String) {
     var confirmTeamOff by remember { mutableStateOf(false) }
     var challenging by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
-    var typing by remember { mutableStateOf(false) }
-    val typingFocus = remember { FocusRequester() }
     var asking by remember { mutableStateOf<AskTarget?>(null) }
     var running by remember { mutableStateOf<RunTarget?>(null) }
     var sheet by remember { mutableStateOf<AgentSheet?>(null) }
@@ -199,8 +196,7 @@ private fun AgentPage(id: String) {
     /** Reply with quote: the picked text goes into your reply as a quote, ready to answer. */
     fun quote(picked: String) {
         val q = picked.split("\n").joinToString("\n") { "> $it" }
-        setText(if (text.isEmpty()) "$q\n\n" else "$text\n\n$q\n\n")
-        runCatching { typingFocus.requestFocus() }
+        quoted = Quote(q)
     }
 
     // MARK: header
@@ -376,8 +372,6 @@ private fun AgentPage(id: String) {
 
     // MARK: bottom: approvals, queued messages, composer
 
-    val empty = text.isBlank() && tray.ready.isEmpty()
-
     @Composable
     fun reopenBar() {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -390,70 +384,7 @@ private fun AgentPage(id: String) {
     }
 
     @Composable
-    fun send() {
-        if (empty && agent?.state == "working" && tray.isEmpty) {
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(C.raised).clickable { link.stop(id) }.semantics { contentDescription = "Stop" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(sym("stop.fill"), null, Modifier.size(14.dp), tint = C.text) }
-        } else {
-            val off = empty || tray.uploading
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(if (empty) C.raised else C.accent)
-                    .clickable(enabled = !off) {
-                        val t = text.trim()
-                        if ((t.isEmpty() && tray.ready.isEmpty()) || tray.uploading) return@clickable
-                        val files = tray.ready
-                        link.reply(id, t, files, failed = {
-                            // The Mac said no: put the words (and files) back.
-                            if (field.text.isEmpty()) setText(t)
-                            if (tray.isEmpty) tray.restore(files)
-                        })
-                        setText("")
-                        Drafts.set(id, "")
-                        tray.clear()
-                    }
-                    .semantics { contentDescription = "Send" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(sym("arrow.up"), null, Modifier.size(18.dp), tint = if (empty) C.dim else MaterialTheme.colorScheme.onPrimary) }
-        }
-    }
-
-    @Composable
-    fun composer() {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrayRow(tray)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.padding(bottom = 5.dp)) { AttachButton(tray) }
-                Box(Modifier.weight(1f)) {
-                    val shape = RoundedCornerShape(22.dp)
-                    BasicTextField(
-                        value = field,
-                        onValueChange = { field = it; Drafts.set(id, it.text) },
-                        textStyle = fs(Fs.body).copy(color = C.text),
-                        cursorBrush = SolidColor(C.accent),
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth()
-                            .focusRequester(typingFocus)
-                            .onFocusChanged { typing = it.isFocused }
-                            .background(C.panel, shape)
-                            .border(1.dp, if (typing) C.accent.copy(alpha = 0.6f) else C.line, shape)
-                            .padding(start = 16.dp, end = 44.dp, top = 11.dp, bottom = 11.dp),
-                        decorationBox = { inner ->
-                            Box {
-                                if (field.text.isEmpty()) Text(
-                                    if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
-                                    style = fs(Fs.body), color = C.tertiary, maxLines = 1,
-                                )
-                                inner()
-                            }
-                        },
-                    )
-                    Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { send() }
-                }
-            }
-        }
-    }
+    fun composer() { ReplyBox(id = id, agent = agent, busy = busy, tray = tray, quoted = quoted) }
 
     @Composable
     fun bottom() {
@@ -980,4 +911,117 @@ private fun Modifier.aboveKeyboard(): Modifier {
     return this
         .onGloballyPositioned { c -> below = (view.rootView.height - c.boundsInWindow().bottom).toInt().coerceAtLeast(0) }
         .padding(bottom = with(density) { pad.toDp() })
+}
+
+/** Text picked in the chat, to quote in a reply. Each pick is new, even of the same words. */
+internal class Quote(val text: String)
+
+/** Words arriving right after a send that are the sent words again (whole, or with a spelling fix
+ *  applied): the keyboard writing them back. You type one letter at a time. */
+internal fun isEcho(t: String, s: String): Boolean {
+    val a = t.trim().lowercase()
+    val b = s.trim().lowercase()
+    if (a.length < 2 || b.isEmpty()) return false
+    if (a == b) return true
+    val head = minOf(a.length, b.length, 12)
+    return head >= 2 && a.take(head) == b.take(head) && kotlin.math.abs(a.length - b.length) <= maxOf(4, b.length / 4)
+}
+
+/** The reply box, on its own: typing recomposes only this box, never the chat above it. Drafts
+ *  are saved when you pause, not on every letter. */
+@Composable
+private fun ReplyBox(id: String, agent: Agent?, busy: Boolean, tray: Tray, quoted: Quote?) {
+    val link = LocalLink.current
+    var field by remember(id) { val t = Drafts.get(id); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
+    val text = field.text
+    fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)) }
+    var sent by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    var typing by remember { mutableStateOf(false) }
+    val typingFocus = remember { FocusRequester() }
+    val empty = text.isBlank() && tray.ready.isEmpty()
+    LaunchedEffect(text) {
+        kotlinx.coroutines.delay(500)
+        Drafts.set(id, text)
+    }
+    val latest by androidx.compose.runtime.rememberUpdatedState(text)
+    DisposableEffect(id) { onDispose { Drafts.set(id, latest) } }
+    LaunchedEffect(quoted) {
+        val q = quoted ?: return@LaunchedEffect
+        setText(if (text.isEmpty()) "${q.text}\n\n" else "$text\n\n${q.text}\n\n")
+        runCatching { typingFocus.requestFocus() }
+    }
+
+    @Composable
+    fun send() {
+        if (empty && agent?.state == "working" && tray.isEmpty) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(C.raised).clickable { link.stop(id) }.semantics { contentDescription = "Stop" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(sym("stop.fill"), null, Modifier.size(14.dp), tint = C.text) }
+        } else {
+            val off = empty || tray.uploading
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(if (empty) C.raised else C.accent)
+                    .clickable(enabled = !off) {
+                        val t = text.trim()
+                        if ((t.isEmpty() && tray.ready.isEmpty()) || tray.uploading) return@clickable
+                        val files = tray.ready
+                        link.reply(id, t, files, failed = {
+                            // The Mac said no: put the words (and files) back.
+                            sent = null
+                            if (field.text.isEmpty()) setText(t)
+                            if (tray.isEmpty) tray.restore(files)
+                        })
+                        sent = t to System.currentTimeMillis()
+                        setText("")
+                        Drafts.set(id, "")
+                        tray.clear()
+                    }
+                    .semantics { contentDescription = "Send" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(sym("arrow.up"), null, Modifier.size(18.dp), tint = if (empty) C.dim else MaterialTheme.colorScheme.onPrimary) }
+        }
+    }
+
+    @Composable
+    fun composer() {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TrayRow(tray)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.padding(bottom = 5.dp)) { AttachButton(tray) }
+                Box(Modifier.weight(1f)) {
+                    val shape = RoundedCornerShape(22.dp)
+                    BasicTextField(
+                        value = field,
+                        onValueChange = { v ->
+                            // Right after a send, the sent words arriving again are the keyboard writing them back, not you.
+                            val s = sent
+                            field = if (s != null && System.currentTimeMillis() - s.second < 2000 && isEcho(v.text, s.first)) TextFieldValue("") else v
+                        },
+                        textStyle = fs(Fs.body).copy(color = C.text),
+                        cursorBrush = SolidColor(C.accent),
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                            .focusRequester(typingFocus)
+                            .onFocusChanged { typing = it.isFocused }
+                            .background(C.panel, shape)
+                            .border(1.dp, if (typing) C.accent.copy(alpha = 0.6f) else C.line, shape)
+                            .padding(start = 16.dp, end = 44.dp, top = 11.dp, bottom = 11.dp),
+                        decorationBox = { inner ->
+                            Box {
+                                if (field.text.isEmpty()) Text(
+                                    if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
+                                    style = fs(Fs.body), color = C.tertiary, maxLines = 1,
+                                )
+                                inner()
+                            }
+                        },
+                    )
+                    Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { send() }
+                }
+            }
+        }
+    }
+
+    composer()
 }
