@@ -694,9 +694,14 @@ export interface State {
   conceptsV2?: boolean;
   /** You removed the Home agent: don't add it back on start. Adding it again clears this. */
   noHome?: boolean;
+  /** Learn mode for all of Forkspace: live notes and diagrams in the chat. Absent means on. */
+  learnOff?: boolean;
   /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */
   todos?: Todo[];
 }
+
+/** Is Learn mode on for this project? The main switch first, then the project's own. */
+export const learnOn = (state: Pick<State, 'learnOff'>, board: Pick<Board, 'learn'> | undefined) => !state.learnOff && board?.learn?.on !== false;
 
 // ---- wire protocol ----
 
@@ -714,6 +719,8 @@ export type ClientMsg =
     }
   | { type: 'journal'; reqId: string; boardId?: string; q?: string }
   | { type: 'deleteJournal'; id: string }
+  /** Learn mode for all of Forkspace, on or off. */
+  | { type: 'learnMode'; on: boolean }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
   | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
@@ -833,6 +840,7 @@ export type ServerMsg =
   /** An agent noted a concept or decision: it's in the journal now. */
   | { type: 'journal'; entry: JournalEntry }
   | { type: 'journalDeleted'; id: string }
+  | { type: 'learnMode'; on: boolean }
   /** ~/.forkspace/custom.css was saved: load it again. */
   | { type: 'customCss'; at: number }
   /** The phone link changed (a phone paired or went online, the relay connected). Ask again with 'phone'. */

@@ -223,6 +223,7 @@ export function NewBoard({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 export function BoardSettings({ board, onClose }: { board: Board; onClose: () => void }) {
+  const { learnOff } = useStore();
   const [name, setName] = useState(board.name);
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
@@ -288,12 +289,12 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
         <div className="field learn-field">
           <div className="setting-row">
             <div className="setting-text">
-              <b>Live notes and diagrams while agents work</b>
-              <span>Agents note what they're doing and why, the concepts they use and the decisions they make, in colour in the chat. They draw how the code fits together too. Concepts, decisions and diagrams are kept in the Journal.</span>
+              <b>Learn mode in this project</b>
+              <span>{learnOff ? 'Learn mode is off for all of Forkspace. Turn it on in Settings, under General.' : 'Agents explain what they do and why, and draw how the code fits together, in the chat. Concepts, decisions and diagrams are kept in the Journal.'}</span>
             </div>
-            <Switch on={learn.on} onChange={(on) => update({ learn: { ...learn, on } })} />
+            {!learnOff && <Switch on={learn.on} onChange={(on) => update({ learn: { ...learn, on } })} />}
           </div>
-          <div className="setting-row">
+          {!learnOff && learn.on && <div className="setting-row">
             <div className="setting-text">
               <b>Explain it for</b>
             </div>
@@ -306,7 +307,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
                 { value: 'expert', label: 'Expert' },
               ]}
             />
-          </div>
+          </div>}
           <div className="setting-row">
             <div className="setting-text">
               <b>New tabs start with Team mode</b>

@@ -5,8 +5,8 @@
 
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { TurnEvent, TurnNode } from '../shared/types.ts';
-import { getBranch, state } from './store.ts';
+import { learnOn, type TurnEvent, type TurnNode } from '../shared/types.ts';
+import { getBoard, getBranch, state } from './store.ts';
 import { APP_TOOLS, appTools } from './apptools.ts';
 import { reviewTool } from './review.ts';
 import { REVIEW_TOOL } from './reviewlens.ts';
@@ -146,8 +146,8 @@ export function threadTools(me: TurnNode, extra: any[] = []) {
       ...recallTools(() => new Set([me.sessionId, ...pathTo(me.id).map((t) => t.sessionId)].filter((x): x is string => !!x))),
       ...appTools(me),
       ...homeTools(me),
-      noteTool(me),
-      diagramTool(me),
+      // Learn mode off: the agent doesn't have these at all, so the chat stays plain.
+      ...(learnOn(state, getBoard(me.boardId)) ? [noteTool(me), diagramTool(me)] : []),
       ...extra,
     ],
   });

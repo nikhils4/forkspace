@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import type { Attachment, Diagram, NoteKind, TurnEvent, TurnNode } from '../shared/types.ts';
+import { learnOn, type Attachment, type Diagram, type NoteKind, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { DiagramCard, asDiagram } from './Diagram.tsx';
 import { Icon } from './icons.tsx';
 import { Md, ToolLine } from './nodes.tsx';
 import { RunButton, RunScope, RunSince } from './RunBox.tsx';
 import { ToolDiff, editsOf } from './ToolDiff.tsx';
 import { ShotThumb, openShots } from './Shots.tsx';
+import { useStore } from './store.ts';
 import { isLive } from './tree.ts';
 
 // A step told as a story: where it landed, where it's heading (its plan), and how it thought its
@@ -22,7 +23,14 @@ export function planOf(node: TurnNode) {
   return todos.map((t: any) => ({ text: String(t.content ?? t.activeForm ?? ''), status: String(t.status ?? 'pending'), now: String(t.activeForm ?? t.content ?? '') }));
 }
 
-export function beatsOf(node: TurnNode) {
+/** Is Learn mode on for this step's project? */
+export function useLearn(node: TurnNode) {
+  const s = useStore();
+  return learnOn(s, s.boards.find((b) => b.id === node.boardId));
+}
+
+/** The step, part by part. Without `learn`, live notes and diagrams are left out: the plain chat. */
+export function beatsOf(node: TurnNode, learn = true) {
   const out: Beat[] = [];
   const lastPlan = node.events.findLastIndex((e) => e.t === 'tool' && e.name === 'TodoWrite');
   node.events.forEach((e, i) => {
@@ -36,6 +44,8 @@ export function beatsOf(node: TurnNode) {
       if (i === lastPlan) out.push({ k: 'plan' });
     } else if (e.name === 'mcp__forkspace__track_tasks') {
       // Shown on the tab's task card, not in the chat.
+    } else if (!learn && (e.name === 'mcp__forkspace__note' || e.name === 'mcp__forkspace__diagram')) {
+      // Learn mode is off.
     } else if (e.name === 'mcp__forkspace__note') {
       // A live note from the agent: its own coloured callout.
       const a = (e.input ?? {}) as { kind?: string; text?: string; concept?: string; files?: unknown };
@@ -170,7 +180,7 @@ export function Plan({ node }: { node: TurnNode }) {
  * it, and the tools it used as one quiet line between them. */
 export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
   const live = isLive(node);
-  const beats = beatsOf(node);
+  const beats = beatsOf(node, useLearn(node));
   return (
     <RunSince.Provider value={node.createdAt}>
       <div className="sy-flow">

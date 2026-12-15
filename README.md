@@ -140,7 +140,9 @@ While it works, the agent drops short notes in the chat, each in its own colour:
 - **Decision**: what it picked and what it gave up
 - **How it looks**: what someone will see or do
 
-Pick how they're pitched (new to code, new to this project, or expert), or turn them off, in project settings. The phone apps show them too.
+Pick how they're pitched (new to code, new to this project, or expert) in project settings. The phone apps show them too.
+
+This is **Learn mode**, and it's on by default. Turn it off in Settings → General for a plain chat everywhere, or in one project's settings for just that project. Notes and diagrams already in a chat are hidden while it's off and come back when you turn it on.
 
 ### Live diagrams
 

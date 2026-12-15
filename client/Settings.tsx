@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './icons.tsx';
-import { getToken, request, toast } from './store.ts';
+import { getToken, request, send, toast } from './store.ts';
 import { Switch } from './ui.tsx';
 import { UpdateSection } from './Updates.tsx';
 import { StartCommand } from './Gate.tsx';
@@ -150,6 +150,25 @@ function LookSection() {
 }
 
 /** A chime when an agent finishes while you're away from it, and another when it needs you. */
+/** Learn mode: the chat teaches you the work as it happens, or stays plain. */
+function LearnSection() {
+  const { learnOff } = useStore();
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="cap" size={16} /> Learn mode
+      </h3>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Teach me while agents work</b>
+          <span>Agents explain what they do and why, and draw how the code fits together, right in the chat. Turn it off for a plain chat. Notes and diagrams already there are hidden, and come back when you turn it on.</span>
+        </div>
+        <Switch on={!learnOff} onChange={(on) => send({ type: 'learnMode', on })} />
+      </div>
+    </section>
+  );
+}
+
 function SoundSection() {
   const p = useSoundPrefs();
   const row = (kind: SoundKind, title: string, hint: string) => (
@@ -412,6 +431,7 @@ export function Settings() {
 
       {tab === 'general' && (
         <>
+          <LearnSection />
           <section className="card-section">
             <h3>
               <Icon name="bell" size={16} /> Mac app

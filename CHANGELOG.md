@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.153.0
+
+- **Learn mode, on or off.** Settings → General has one switch for the live notes and diagrams. It's on by default. Turn it off and every chat goes back to plain: agents stop writing notes and drawing, and the ones already there are hidden. Turn it on and they come back
+- A single project can still turn it off in its own settings
+- The phone apps follow the same switch
+
 ## 0.152.0
 
 - **Live diagrams in the chat.** While an agent builds, it can draw how the code fits together, right where it makes the change. Every diagram says why it's built that way, and what it didn't do when there was a real choice. There are five kinds:

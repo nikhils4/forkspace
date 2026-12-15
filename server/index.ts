@@ -824,6 +824,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'journal':
       return journalOf(typeof msg.boardId === 'string' ? msg.boardId : undefined, typeof msg.q === 'string' ? msg.q : undefined);
+    case 'learnMode':
+      state.learnOff = msg.on ? undefined : true;
+      save();
+      broadcast({ type: 'learnMode', on: !state.learnOff });
+      return { ok: true };
     case 'deleteJournal':
       deleteEntry(String(msg.id));
       return { ok: true };

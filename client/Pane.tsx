@@ -12,7 +12,7 @@ import { KeepButton, KeepSheet, stepLabel, type KeepMode } from './Reader.tsx';
 import { useReady } from './review.ts';
 import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
-import { NoteCallout, ShotRow, beatsOf, planOf, type Tool } from './StepStory.tsx';
+import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -401,7 +401,7 @@ function StepBlock({
 }) {
   const { branches } = useStore();
   const live = isLive(node);
-  const beats = beatsOf(node);
+  const beats = beatsOf(node, useLearn(node));
   const said = [...node.events].reverse().find((e) => e.t === 'text' && e.text.trim());
   return (
     <RunSince.Provider value={node.createdAt}>

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { finishedStage, lineStage, worst } from '../shared/stage.ts';
-import type { Board, Diagram, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
+import { learnOn, type Board, type Diagram, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { phoneShot } from './shots.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
@@ -771,6 +771,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
   for (let n: TurnNode | undefined = tip; n; n = n.parentId ? getTurn(n.parentId) : undefined) pathNodes.unshift(n);
   const cwd = getBranch(tip.branchId)?.cwd ?? getBoard(root.boardId)?.cwd ?? '';
   const shown = pathNodes.slice(-(10 + more));
+  const learn = learnOn(state, getBoard(root.boardId));
   const out = shown.map((s) => {
     const items: (Record<string, unknown> & { k?: string; out?: string; edit?: unknown; text?: string })[] = [];
     for (const e of s.events) {
@@ -780,7 +781,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
         else items.push({ k: 'said', text: e.text });
       } else if (e.t === 'you') items.push({ k: 'you', text: clip(e.text, 4000) });
       else if (e.t === 'thinking' && e.text.trim()) items.push({ k: 'think', text: clip(e.text, 1500) });
-      else if (e.t === 'tool') items.push(toolItem(e, cwd, full));
+      else if (e.t === 'tool' && (learn || (e.name !== NOTE_TOOL && e.name !== DIAGRAM_TOOL))) items.push(toolItem(e, cwd, full));
     }
     for (const it of items) if (it.k === 'said' && typeof it.text === 'string') it.text = clip(it.text.replace(/```forkspace-(brief|evidence|handoff)[\s\S]*?(```|$)/g, '').trimEnd(), 12000);
     return {
@@ -1171,11 +1172,15 @@ export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
     }
   } else if (msg.type === 'nodesDeleted') for (const id of msg.ids) pendingGone.add(id);
   else if (msg.type === 'board' || msg.type === 'boardDeleted') projectsChanged = true;
+  // Learn mode switched: the open agent's notes and diagrams show or hide.
+  if (msg.type === 'learnMode' || msg.type === 'board') {
+    for (const p of peers.values()) if (p.watching) pendingRows.add(p.watching);
+  }
   // A run started or ended: the open agent's Run buttons may read differently now.
-  else if (msg.type === 'runs') for (const p of peers.values()) {
+  if (msg.type === 'runs') for (const p of peers.values()) {
     if (p.watching) pendingRows.add(p.watching);
   }
-  else return;
+  if (!['node', 'branch', 'nodesDeleted', 'board', 'boardDeleted', 'learnMode', 'runs'].includes(msg.type)) return;
   if (!flushTimer) flushTimer = setTimeout(flush, 300);
 }
 

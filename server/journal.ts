@@ -4,7 +4,8 @@ import path from 'node:path';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 import type { Board, Diagram, JournalEntry, NoteKind, ServerMsg, TurnNode } from '../shared/types.ts';
-import { HOME } from './store.ts';
+import { learnOn } from '../shared/types.ts';
+import { HOME, state } from './store.ts';
 
 // Live notes and the journal. While it codes, an agent drops short notes in the chat: what it's
 // doing and why, a concept it is using, a decision it made. They show in their own colour so you
@@ -217,12 +218,12 @@ const LEVEL: Record<string, string> = {
 /** Told to a coding agent: keep the person in the loop with live notes while it works. */
 export function liveNote(board: Board) {
   if (board.home) return '';
-  // Screenshots show in the chat whether or not live notes are on.
+  // Screenshots show in the chat whether or not Learn mode is on.
   const shots = `
 
 # Screenshots show in the chat
 Any image a tool returns to you (a browser screenshot, an image file you Read) appears in the person's chat at that point, so they see what you see. When you save a screenshot to a file with a script, Read the file once so it shows (and so you check it yourself).`;
-  if (board.learn?.on === false) return shots;
+  if (!learnOn(state, board)) return shots;
   return `${shots}
 
 # Keep the person in the loop
