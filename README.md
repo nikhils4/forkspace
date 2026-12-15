@@ -127,7 +127,7 @@ Each pull request shows under its agent in the sidebar: failing checks, new comm
 - **Go mode:** the agent fixes, commits and pushes, then keeps watching.
 - **Other modes:** the agent fixes and ends with the commit and push commands. Run them, and it keeps watching.
 
-It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request (10 for comments from people), or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
+It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. When it isn't sure, or you have to decide, the pull request shows **Needs you** with the question; answer in the chat. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request (10 for comments from people), or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
 ## Questions first, then live notes
 

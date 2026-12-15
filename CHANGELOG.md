@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.155.0
+
+- **Needs you when the agent isn't sure.** If a comment on a pull request needs your decision or reply, or the agent changed nothing for it, the pull request now shows **Needs you** with the question. Answer in the chat and it clears. Before, the question was only in the chat
+- The lines added and removed are gone from the tabs at the top. They're still in the chat's header
+
 ## 0.154.0
 
 - **Waiting messages aren't lost when you press Stop.** Stopping an agent, from the Mac or a phone, now sends the message you had waiting. Before, it stayed on the card unsent

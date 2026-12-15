@@ -4,7 +4,7 @@ import type { Board, CanvasNode, PermissionMode, TurnNode } from '../shared/type
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
-import { diffTotals, STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
+import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
 import { getSnapshot, send, toast, useStore } from './store.ts';
 import { ask, timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isTurn, pathTo } from './tree.ts';
@@ -205,7 +205,6 @@ export function TaskTabs({
   const history = threads.filter(isFinished).sort((a, b) => (b.root.discarded ?? b.root.kept?.at ?? b.at) - (a.root.discarded ?? a.root.kept?.at ?? a.at));
   const alerts = new Map(open.map((t) => [t.root.id, alertOf(t, ready, nodes)]));
   // Lines each agent has changed, shown git-style on its tab.
-  const diffs = useMemo(() => diffTotals(nodes), [nodes]);
   const strip = useRef<HTMLDivElement>(null);
   // Tabs slide over when one opens, closes, moves or is pinned.
   useFlip(strip, open.map((t) => t.root.id + (pinned(t) ? '*' : '')).join());
@@ -480,7 +479,6 @@ export function TaskTabs({
                     ) : (
                       <TabTitle text={t.title} />
                     )}
-                    {on && !pinned(t) && diffs.get(t.root.id) && <Diff d={diffs.get(t.root.id)!} className="tk-diff" />}
                     <TabState kind={statusKind(t)} ready={alert === 'ready'} />
                   </span>
                 </button>

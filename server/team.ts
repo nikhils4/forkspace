@@ -7,7 +7,7 @@ import { isGo, safetyHooks } from './guard.ts';
 import { prKey, refocus } from './github.ts';
 import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
-import { emitBranch, isRunning, notifyNode, startTurn, stop } from './runner.ts';
+import { emitBranch, isRunning, lastAgentText, notifyNode, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { learn, ruleHit, rulesNote } from './teamlearn.ts';
 import { WRITES, briefText, mustFix, review } from './review.ts';
@@ -627,7 +627,7 @@ async function prPrompt(branch: Branch, pr: PrInfo, items: PrItem[], mode?: Perm
             : `Fix what is right to fix. You can't push here: end with the exact commands for the person to run (commit and push to this pull request's branch), filled in with real values. ${
                 unpushed(pr) ? 'Your last fix is not on GitHub yet. ' : ''
               }These commands replace any you gave before, so first check git status and which commits aren't pushed, then give one set that covers everything from this thread that isn't on GitHub yet, earlier fixes included. Skip what is already committed or pushed, and leave out files this thread didn't change.`
-        } If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post on GitHub yourself; the person replies. Forkspace keeps watching the pull request after the push.`,
+        } If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post on GitHub yourself; the person replies. When you aren't sure something should change, or the person has to decide or reply, don't guess: do the rest, and add one line of its own that starts with "Needs you:" and says in one short sentence what you need from them. Leave that line out when you need nothing (commands to push don't count), and never ask again what they already answered in this chat. Forkspace keeps watching the pull request after the push.`,
   ].join('\n\n');
 }
 
@@ -715,6 +715,23 @@ function unpushed(pr: PrInfo) {
   return !!(n && f.sha && f.sha === pr.sha && n.status === 'done' && n.diffStat?.files);
 }
 
+const FIX_PROMPT = /^The pull request #\d+/;
+/** What the last fix needs you to decide. Over once you write in the chat, or nothing is open on the pull request. */
+function asks(pr: PrInfo, head: TurnNode | undefined): string | undefined {
+  const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
+  if (!n || n.status !== 'done' || !(pr.items ?? []).some((i) => i.kind !== 'changes')) return;
+  // Anything after it that isn't another fix is you, answering.
+  let at = head;
+  while (at && at.id !== n.id) {
+    if (!FIX_PROMPT.test(at.prompt)) return;
+    at = at.parentId ? getTurn(at.parentId) : undefined;
+  }
+  if (!at) return;
+  const said = [...lastAgentText(n).matchAll(/^[\s>*_-]*Needs you:[*_]*\s*(.+)$/gim)].pop()?.[1].replace(/[*_]+$/, '').trim();
+  if (said) return said.slice(0, 300);
+  if (!n.diffStat?.files && pr.chase!.fix!.sha === pr.sha) return 'It changed nothing for what is still open. Read its answer in the chat and decide.';
+}
+
 /** The thread's first step. */
 function rootOf(n: TurnNode | undefined) {
   while (n?.parentId) n = getTurn(n.parentId);
@@ -745,7 +762,9 @@ function chase(branch: Branch) {
   /** Nothing new to send: is the last fix waiting on you? */
   const rest = (pr: PrInfo) => {
     const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
-    if (!isGo(board.permissionMode) && unpushed(pr)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of the chat.', true);
+    const ask = asks(pr, head);
+    if (ask) setNeed(pr, ask);
+    else if (!isGo(board.permissionMode) && unpushed(pr)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of the chat.', true);
     else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error. Fix these tries again.');
     else setNeed(pr, undefined);
   };

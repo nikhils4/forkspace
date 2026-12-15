@@ -812,7 +812,7 @@ async function prune() {
 }
 
 /** The agent's last words in a step: its own summary of what it did. */
-function lastAgentText(node: TurnNode) {
+export function lastAgentText(node: TurnNode) {
   for (let i = node.events.length - 1; i >= 0; i--) {
     const e = node.events[i];
     if (e.t === 'text' && !e.partial && e.text.trim()) return e.text;

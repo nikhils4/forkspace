@@ -4624,8 +4624,7 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
-/* Git-style line counts: on tabs, on an agent's header. */
-.tk-diff,
+/* Git-style line counts, on an agent's header. */
 .px-diff {
   display: inline-flex;
   align-items: center;
@@ -4636,21 +4635,11 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
-.tk-diff .add,
 .px-diff .add {
   color: var(--ok);
 }
-.tk-diff .del,
 .px-diff .del {
   color: var(--err);
-}
-.tk-diff {
-  margin-left: 4px;
-  opacity: 0.75;
-}
-.tk.on .tk-diff,
-.tk:hover .tk-diff {
-  opacity: 1;
 }
 .px-diff {
   height: 22px;
