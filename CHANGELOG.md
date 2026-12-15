@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.151.0
+
+- **Download Forkspace for Mac.** A signed app for Apple silicon Macs, from the website or the GitHub release. No Node or git needed: it carries everything inside. Drag it to Applications (it offers to move itself)
+- It uses your Claude Code login, or an `ANTHROPIC_API_KEY` from your shell profile. Agents get the same PATH as your Terminal
+- Build it yourself with `npm run mac-app`
+
 ## 0.150.0
 
 - **The iPhone reply box clears when you send.** It's now a native text box the app controls. Sending empties it and tells the keyboard. If the keyboard tries to write the sent words back (a late spelling fix), they're refused. The Ask box works the same way

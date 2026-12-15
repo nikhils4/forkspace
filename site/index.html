@@ -69,6 +69,13 @@
   p { margin: 0 0 16px; }
   .soft { color: var(--soft); }
 
+  a.download {
+    display: inline-block; margin: 0 0 8px; padding: 11px 20px;
+    background: var(--ink); color: var(--paper, #fff); border-radius: 6px;
+    font-size: 17px; text-decoration: none;
+  }
+  a.download:hover { opacity: 0.88; }
+  .download-note { margin: 0 0 28px; }
   pre.install {
     position: relative;
     margin: 0 0 12px;
@@ -145,9 +152,12 @@
 <main>
 <h1>Forkspace</h1>
 <p class="lede">A desk for Claude Code agents. Run a few at once on your Mac, see which one needs you, and keep only the work you like.</p>
-<p class="meta">Free and open source. Runs on your own computer. Version 0.131.0, December 12, 2026.</p>
+<p class="meta">Free and open source. Runs on your own computer. Version 0.151.0, December 14, 2026.</p>
 
-<div class="install-head"><span>Install</span><button class="copy" type="button">copy</button></div>
+<a class="download" href="https://github.com/nikhils4/forkspace/releases/latest/download/Forkspace-arm64.dmg">Download for Mac</a>
+<p class="soft download-note">For Apple silicon Macs on macOS 13.5 or newer. Open it, drag Forkspace to Applications, and it uses your Claude Code login or an Anthropic API key.</p>
+
+<div class="install-head"><span>Or install from source</span><button class="copy" type="button">copy</button></div>
 <pre class="install">git clone https://github.com/nikhils4/forkspace && cd forkspace
 npm install
 export ANTHROPIC_API_KEY=sk-ant-...   <span class="c"># from console.anthropic.com</span>

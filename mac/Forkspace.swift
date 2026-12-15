@@ -15,29 +15,37 @@ let base = URL(string: env["FORKSPACE_URL"] ?? (info["ForkspaceURL"] as? String)
 let resources = Bundle.main.resourceURL
 let bundledNode = resources.map { $0.appendingPathComponent("node").path }.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
 
-/// The PATH your Terminal has. An app opened from Finder gets a bare one, and agents need git,
-/// gh, npm and the rest. Asked of your login shell once, with a time limit.
-func loginPath() -> String {
+/// What your Terminal has that Forkspace needs: PATH (an app opened from Finder gets a bare one,
+/// and agents need git, gh, npm and the rest) and how Claude reaches its model (an API key, Bedrock,
+/// Vertex, a proxy). Asked of your login shell once, with a time limit. Nothing else is kept.
+func loginEnv() -> [String: String] {
   let fallback = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  var out = ["PATH": fallback]
   let p = Process()
   p.executableURL = URL(fileURLWithPath: env["SHELL"] ?? "/bin/zsh")
-  p.arguments = ["-ilc", "printf '__FSPATH__%s__FSPATH__' \"$PATH\""]
-  let out = Pipe()
-  p.standardOutput = out
+  p.arguments = ["-ilc", "printf '__FSENV__'; /usr/bin/env -0; printf '__FSENV__'"]
+  let pipe = Pipe()
+  p.standardOutput = pipe
   p.standardError = FileHandle.nullDevice
   p.standardInput = FileHandle.nullDevice
-  guard (try? p.run()) != nil else { return fallback }
+  guard (try? p.run()) != nil else { return out }
   var data = Data()
   let done = DispatchSemaphore(value: 0)
   DispatchQueue.global().async {
-    data = out.fileHandleForReading.readDataToEndOfFile()
+    data = pipe.fileHandleForReading.readDataToEndOfFile()
     done.signal()
   }
-  if done.wait(timeout: .now() + 6) == .timedOut { p.terminate(); return fallback }
-  let text = String(decoding: data, as: UTF8.self)
-  let parts = text.components(separatedBy: "__FSPATH__")
-  guard parts.count >= 3, parts[1].contains("/") else { return fallback }
-  return parts[1] + ":" + fallback
+  if done.wait(timeout: .now() + 6) == .timedOut { p.terminate(); return out }
+  let parts = String(decoding: data, as: UTF8.self).components(separatedBy: "__FSENV__")
+  guard parts.count >= 3 else { return out }
+  let keep = try! NSRegularExpression(pattern: "^(ANTHROPIC_|AWS_|CLOUD_ML_|VERTEX_|CLAUDE_CONFIG_DIR$|CLAUDE_CODE_USE_[A-Z]+$|CLAUDE_CODE_SKIP_[A-Z]+_AUTH$|GOOGLE_APPLICATION_CREDENTIALS$|HTTPS?_PROXY$|NO_PROXY$|https?_proxy$|no_proxy$)")
+  for line in parts[1].split(separator: "\0") {
+    guard let eq = line.firstIndex(of: "=") else { continue }
+    let k = String(line[..<eq]), v = String(line[line.index(after: eq)...])
+    if k == "PATH", v.contains("/") { out["PATH"] = v + ":" + fallback }
+    else if keep.firstMatch(in: k, range: NSRange(k.startIndex..., in: k)) != nil { out[k] = v }
+  }
+  return out
 }
 
 @MainActor
@@ -393,10 +401,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         p.standardError = log
       }
     } else { return }
-    // The downloaded app asks your shell for its PATH, which can take a moment: not on the main thread.
+    // The downloaded app asks your shell for its PATH and Claude settings, which can take a moment: not on the main thread.
     let askShell = bundledNode != nil && info["ForkspacePath"] == nil && p.executableURL?.path == bundledNode
     DispatchQueue.global().async {
-      if askShell { p.environment?["PATH"] = loginPath() }
+      if askShell { p.environment?.merge(loginEnv()) { _, shell in shell } }
       try? p.run()
     }
     // Let it try again later if this attempt dies.

@@ -14,7 +14,9 @@ An open source workspace for [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Quick start
 
-You need Node 20+, git and an Anthropic API key. macOS or Linux. The GitHub CLI (`gh`, signed in) is optional; pull request watching needs it.
+**On a Mac with Apple silicon:** [download Forkspace for Mac](https://github.com/nikhils4/forkspace/releases/latest/download/Forkspace-arm64.dmg) (macOS 13.5 or newer). Open it and drag Forkspace to Applications. It carries everything it needs, and uses your Claude Code login or an `ANTHROPIC_API_KEY` from your shell profile.
+
+**From source** (macOS or Linux): you need Node 20+, git and an Anthropic API key. macOS or Linux. The GitHub CLI (`gh`, signed in) is optional; pull request watching needs it.
 
 ```bash
 git clone https://github.com/nikhils4/forkspace && cd forkspace
