@@ -923,6 +923,8 @@ internal fun isEcho(t: String, s: String): Boolean {
     val b = s.trim().lowercase()
     if (a.length < 2 || b.isEmpty()) return false
     if (a == b) return true
+    // A piece of what was sent, several letters at once: written back, not typed.
+    if (a.length >= 4 && b.contains(a)) return true
     val head = minOf(a.length, b.length, 12)
     return head >= 2 && a.take(head) == b.take(head) && kotlin.math.abs(a.length - b.length) <= maxOf(4, b.length / 4)
 }

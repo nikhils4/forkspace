@@ -461,10 +461,8 @@ struct ReplyBox: View {
     let tray: Tray
     let quoted: Quote?
     @State private var text = ""
-    /// What was just sent, for a moment: if the keyboard writes those words back, they're cleared.
-    @State private var sent: (text: String, at: Date)?
     @State private var saving: Task<Void, Never>?
-    @FocusState private var typing: Bool
+    @State private var typing = false
 
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty }
 
@@ -473,10 +471,7 @@ struct ReplyBox: View {
             TrayRow(tray: tray)
             HStack(alignment: .bottom, spacing: 4) {
                 AttachButton(tray: tray).padding(.bottom, 5)
-                TextField(agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…", text: $text, axis: .vertical)
-                    .font(.fs(.body))
-                    .lineLimit(1...6)
-                    .focused($typing)
+                ComposerField(text: $text, focused: $typing, placeholder: agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…")
                     .padding(.leading, 16).padding(.trailing, 44).padding(.vertical, 11)
                     .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
@@ -489,10 +484,6 @@ struct ReplyBox: View {
             Drafts.set(id, text)
         }
         .onChange(of: text) { _, t in
-            if let s = sent {
-                if Date().timeIntervalSince(s.at) > 2 { sent = nil }
-                else if Self.echo(t, of: s.text) { text = ""; return }
-            }
             saving?.cancel()
             saving = Task {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -506,18 +497,6 @@ struct ReplyBox: View {
         }
     }
 
-    /// Words arriving right after a send that are the sent words again (whole, or with a spelling
-    /// fix applied): the keyboard writing them back, not you typing. You type one letter at a time.
-    static func echo(_ t: String, of s: String) -> Bool {
-        let a = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let b = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard a.count > 1, !b.isEmpty else { return false }
-        if a == b { return true }
-        // A spelling fix changes the last word or so: the start still matches.
-        let head = min(a.count, b.count, 12)
-        return head >= 2 && a.prefix(head) == b.prefix(head) && abs(a.count - b.count) <= max(4, b.count / 4)
-    }
-
     @ViewBuilder private var send: some View {
         if empty && agent?.state == "working" && tray.isEmpty {
             Button { link.stop(id) } label: {
@@ -529,24 +508,7 @@ struct ReplyBox: View {
             }
             .accessibilityLabel("Stop")
         } else {
-            Button {
-                Keyboard.settle()
-                let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !t.isEmpty || !tray.ready.isEmpty, !tray.uploading else { return }
-                let files = tray.ready
-                link.reply(id, t, files: files) { [tray] in
-                    // The Mac said no: put the words (and files) back.
-                    sent = nil
-                    if text.isEmpty { text = t }
-                    if tray.isEmpty { tray.restore(files) }
-                }
-                sent = (t, Date())
-                saving?.cancel()
-                text = ""
-                Drafts.set(id, "")
-                tray.clear()
-                Keyboard.wipe { text.isEmpty }
-            } label: {
+            Button(action: submit) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(empty ? Color.fsDim : Color.white)
@@ -555,7 +517,23 @@ struct ReplyBox: View {
             }
             .disabled(empty || tray.uploading)
             .accessibilityLabel("Send")
+            .onReceive(NotificationCenter.default.publisher(for: Composer.testSend)) { _ in submit() }
         }
+    }
+
+    private func submit() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty || !tray.ready.isEmpty, !tray.uploading else { return }
+        let files = tray.ready
+        link.reply(id, t, files: files) { [tray] in
+            // The Mac said no: put the words (and files) back.
+            if text.isEmpty { text = t }
+            if tray.isEmpty { tray.restore(files) }
+        }
+        saving?.cancel()
+        text = ""
+        Drafts.set(id, "")
+        tray.clear()
     }
 }
 
@@ -796,44 +774,3 @@ struct QuestionCard: View {
     }
 }
 
-/// Tapping send while the keyboard still has a spelling fix pending lets it write the old words
-/// back into the box after it was cleared. This makes the keyboard finish that fix first.
-@MainActor enum Keyboard {
-    private static weak var found: UIResponder?
-    static func settle() {
-        found = nil
-        UIApplication.shared.sendAction(#selector(UIResponder.fsFind), to: nil, from: nil, for: nil)
-        guard let field = found as? UIResponder & UITextInput else { return }
-        // A word still being composed (autocorrect, dictation, other keyboards) is committed now,
-        // not after the box is cleared.
-        if field.markedTextRange != nil { field.unmarkText() }
-        field.inputDelegate?.selectionWillChange(field)
-        field.inputDelegate?.selectionDidChange(field)
-    }
-    /// After a send: the box's own text can lag behind (the keyboard commits a word late, and the
-    /// view keeps it while our copy is empty, so nothing changes to tell us). Look at the real text
-    /// view a few times and empty it, as long as you haven't started typing again.
-    static func wipe(while stillEmpty: @escaping () -> Bool) {
-        found = nil
-        UIApplication.shared.sendAction(#selector(UIResponder.fsFind), to: nil, from: nil, for: nil)
-        // Only the box you sent from, even if you've moved to another one since.
-        weak var box = found
-        for delay in [0.05, 0.3, 0.8] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard stillEmpty() else { return }
-                if let view = box as? UITextView, !view.text.isEmpty {
-                    view.text = ""
-                    view.delegate?.textViewDidChange?(view)
-                } else if let field = box as? UITextField, !(field.text ?? "").isEmpty {
-                    field.text = ""
-                    field.sendActions(for: .editingChanged)
-                }
-            }
-        }
-    }
-    fileprivate static func take(_ r: UIResponder) { found = r }
-}
-
-private extension UIResponder {
-    @objc func fsFind() { Keyboard.take(self) }
-}

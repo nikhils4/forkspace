@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Observation
+import os
 import UIKit
 import UserNotifications
 
@@ -89,7 +90,11 @@ final class Link {
     var onPaired: (() -> Void)?
 
     private var task: URLSessionWebSocketTask?
-    private var keys: Crypto.Keys?
+    private var keys: Crypto.Keys? { didSet { let k = keys; wireKeys.withLock { $0 = k } } }
+    /// The same keys, for opening messages off the main thread.
+    @ObservationIgnored private let wireKeys = OSAllocatedUnfairLock<Crypto.Keys?>(initialState: nil)
+    /// The badge last set, so it isn't set again three times a second while an agent works.
+    @ObservationIgnored private var badgeSet: Int?
     private(set) var watching: String?
     /// The open agent was deleted on the Mac: its page says so instead of spinning.
     private(set) var lost: String?
@@ -255,13 +260,22 @@ final class Link {
 
     private func receive(_ t: URLSessionWebSocketTask) {
         t.receive { [weak self] result in
+            // A chat page can be a few hundred KB, three times a second while an agent works:
+            // open and read it here, off the main thread, and hand the screen only the result.
+            var opened: Opened?
+            if case let .success(.string(s)) = result, let keys = self?.wireKeys.withLock({ $0 }) {
+                opened = Self.open(Data(s.utf8), keys)
+            } else if case let .success(.string(s)) = result {
+                opened = Self.open(Data(s.utf8), nil)
+            }
+            let message = opened
             Task { @MainActor in
                 guard let self else { return }
                 switch result {
                 case .failure:
                     self.dropped(t)
-                case let .success(msg):
-                    if case let .string(s) = msg { self.handle(Data(s.utf8)) }
+                case .success:
+                    if let message { self.handle(message) }
                     self.receive(t)
                 }
             }
@@ -273,8 +287,43 @@ final class Link {
         return try? JSONSerialization.data(withJSONObject: v, options: .fragmentsAllowed)
     }
 
-    private func handle(_ raw: Data) {
-        guard let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return }
+    /// A message from the Mac, opened and read off the main thread.
+    struct Opened: @unchecked Sendable {
+        var envelope: [String: Any]
+        var body: Data?
+        var inner: [String: Any]?
+        var detail: Detail?
+        var order: [String]?
+        var rows: [Agent]?
+        var projects: [Project]?
+    }
+
+    private struct OpWire: Decodable { let op: String? }
+    private struct DetailWire: Decodable { let data: Detail; let order: [String]? }
+    private struct AgentsWire: Decodable { let agents: Lossy<Agent>?; let projects: Lossy<Project>? }
+
+    nonisolated private static func open(_ raw: Data, _ keys: Crypto.Keys?) -> Opened? {
+        guard let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
+        var o = Opened(envelope: obj)
+        guard let keys, let n = obj["n"] as? String, let c = obj["c"] as? String, let body = try? Crypto.open(keys.inn, n: n, c: c) else { return o }
+        o.body = body
+        // Big pages are read straight into the model: no second pass through a dictionary.
+        let op = (try? JSONDecoder().decode(OpWire.self, from: body))?.op
+        if op == "detail" || op == "detailPatch" {
+            o.inner = ["op": op!]
+            if let w = try? JSONDecoder().decode(DetailWire.self, from: body) { o.detail = w.data; o.order = w.order }
+            return o
+        }
+        o.inner = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        if o.inner?["op"] as? String == "agents", let w = try? JSONDecoder().decode(AgentsWire.self, from: body) {
+            o.rows = w.agents?.items ?? []
+            o.projects = w.projects?.items
+        }
+        return o
+    }
+
+    private func handle(_ m: Opened) {
+        let obj = m.envelope
         if obj["t"] as? String == "mac" {
             if obj["on"] as? Bool == true {
                 status = .online
@@ -294,20 +343,29 @@ final class Link {
             }
             return
         }
-        guard let keys, let n = obj["n"] as? String, let c = obj["c"] as? String, let body = try? Crypto.open(keys.inn, n: n, c: c),
-              let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return }
+        guard let body = m.body, let o = m.inner else { return }
         switch o["op"] as? String {
         case "ack":
             guard let re = o["re"] as? String, let i = outbox.firstIndex(where: { $0.id == re }) else { return }
             let item = outbox.remove(at: i)
             item.done(Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: Self.sub(o, "data"), raw: body))
         case "agents":
-            let rows = Self.sub(o, "agents").flatMap { try? JSONDecoder().decode(Lossy<Agent>.self, from: $0) }?.items ?? []
             let gone = o["gone"] as? [String] ?? []
-            if let p = Self.sub(o, "projects").flatMap({ try? JSONDecoder().decode(Lossy<Project>.self, from: $0) })?.items { mergeProjects(p) }
-            merge(rows, gone: gone)
+            if let p = m.projects, p != projects { mergeProjects(p) }
+            merge(m.rows ?? [], gone: gone)
         case "detail":
-            if let d = (Self.sub(o, "data") ?? body).flatMap({ try? JSONDecoder().decode(Detail.self, from: $0) }), d.agent.id == watching { detail = d }
+            let d = m.detail ?? (try? JSONDecoder().decode(Detail.self, from: body))
+            if let d, d.agent.id == watching { detail = d }
+        case "detailPatch":
+            // Only the steps that changed, and the order of all of them: the rest are the ones we hold.
+            guard let d = m.detail, d.agent.id == watching, let order = m.order else { return }
+            var have = Dictionary((detail?.agent.id == d.agent.id ? detail?.steps ?? [] : []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for s in d.steps { have[s.id] = s }
+            let steps = order.compactMap { have[$0] }
+            guard steps.count == order.count else { watchNow(d.agent.id); return }
+            var next = d
+            next.steps = steps
+            detail = next
         case "alert":
             let a = Alert(kind: o["kind"] as? String ?? "done", title: o["title"] as? String ?? "", body: o["body"] as? String ?? "", agent: o["agent"] as? String ?? "")
             if a.agent != watching { alert = a }
@@ -348,8 +406,12 @@ final class Link {
             old[g] = nil
             if g == watching { lost = g }
         }
-        agents = live.values.sorted(by: Self.order)
-        history = old.values.sorted { $0.at > $1.at }
+        // Rows come three times a second while an agent works, mostly unchanged: setting the same
+        // list again would redraw every list on screen.
+        let a = live.values.sorted(by: Self.order)
+        let h = old.values.sorted { $0.at > $1.at }
+        if a != agents { agents = a }
+        if h != history { history = h }
         applyBadge()
     }
 
@@ -409,7 +471,10 @@ final class Link {
 
     private func applyBadge() {
         guard !demo else { return }
-        UNUserNotificationCenter.current().setBadgeCount(Macs.shared?.needsTotal ?? needsCount)
+        let n = Macs.shared?.needsTotal ?? needsCount
+        guard n != badgeSet else { return }
+        badgeSet = n
+        UNUserNotificationCenter.current().setBadgeCount(n)
     }
 
     static func order(_ a: Agent, _ b: Agent) -> Bool {
@@ -533,7 +598,7 @@ final class Link {
     }
 
     private func watchNow(_ agent: String, then: ((Detail) -> Void)? = nil) {
-        var body: [String: Any] = ["op": "watch", "agent": agent, "more": more]
+        var body: [String: Any] = ["op": "watch", "agent": agent, "more": more, "delta": true]
         if let onBranch { body["branch"] = onBranch }
         send(body) { [weak self] r in
             guard let self, self.watching == agent else { return }

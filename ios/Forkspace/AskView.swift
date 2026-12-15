@@ -44,16 +44,25 @@ struct SelectableText: UIViewRepresentable {
     }
 
     func updateUIView(_ v: UITextView, context: Context) {
-        context.coordinator.actions = actions
+        let c = context.coordinator
+        c.actions = actions
         v.tintColor = Look.shared.ui(\.accent)
-        let out = render()
-        if v.attributedText != out { v.attributedText = out }
+        // Drawn again on every page update: build the styled text only when something it shows changed.
+        let key = Look.shared.uiFont(style, bold: bold, mono: mono).description + "|\(dim)|\(scheme == .dark)"
+        guard c.shown != text || c.shownKey != key else { return }
+        c.shown = text
+        c.shownKey = key
+        c.sized = nil
+        v.attributedText = render()
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context _: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         let w = proposal.width ?? uiView.window?.bounds.width ?? 360
+        if let s = context.coordinator.sized, s.width == w { return s }
         let s = uiView.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude))
-        return CGSize(width: w, height: ceil(s.height))
+        let out = CGSize(width: w, height: ceil(s.height))
+        context.coordinator.sized = out
+        return out
     }
 
     /// Markdown's inline marks (bold, italic, code, links) in the app's fonts and colours.
@@ -89,6 +98,10 @@ struct SelectableText: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var actions: SelectionActions?
+        /// What the view shows now, and its measured size at the last width.
+        var shown: AttributedString?
+        var shownKey = ""
+        var sized: CGSize?
 
         func textView(_ tv: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard let actions, range.length > 0 else { return UIMenu(children: suggestedActions) }
@@ -131,7 +144,7 @@ struct AskSheet: View {
     @State private var question = ""
     @State private var sending = false
     @State private var confirmDrop = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     private var thread: [SideQ] {
         guard let root else { return [] }
@@ -235,11 +248,9 @@ struct AskSheet: View {
     }
 
     private func send() {
-        Keyboard.settle()
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !sending else { return }
         question = ""
-        Keyboard.wipe { question.isEmpty }
         sending = true
         link.askAside(step: target.step, quote: target.quote, question: q, root: root, failed: { if question.isEmpty { question = q } }) { id in
             sending = false
@@ -249,9 +260,7 @@ struct AskSheet: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(root == nil ? "What do you want to know?" : "Follow up…", text: $question, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($focused)
+            ComposerField(text: $question, focused: $focused, placeholder: root == nil ? "What do you want to know?" : "Follow up…", maxLines: 5)
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Button(action: send) {

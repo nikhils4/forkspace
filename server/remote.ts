@@ -257,6 +257,10 @@ interface Peer {
   watching?: string;
   /** The last page sent, so an unchanged one isn't sent again. */
   lastDetail?: string;
+  /** The phone takes just the steps that changed (newer phones say so when they open a page). */
+  delta?: boolean;
+  /** Each step of the last page sent, as sent, so the next update can leave out the same ones. */
+  sentSteps?: Map<string, string>;
   /** The branch of that agent the phone is on. Unset: the one that ran last. */
   branch?: string;
   /** Earlier steps the phone asked to see, beyond the last 10. */
@@ -739,6 +743,11 @@ function fit(page: ReturnType<typeof buildDetail>) {
 
 const detail = (rootId: string, branchId?: string, more = 0) => fit(buildDetail(rootId, branchId, more));
 
+/** Each step of a page as JSON, by id: what the phone now holds. */
+function stepsSent(page: ReturnType<typeof detail>) {
+  return page ? new Map(page.steps.map((s) => [s.id, JSON.stringify(s)])) : undefined;
+}
+
 /** One agent's page: its path from the first step to the latest, newest last. */
 function buildDetail(rootId: string, branchId?: string, more = 0) {
   const root = getTurn(rootId);
@@ -882,8 +891,10 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (p.watching !== needRoot().id) p.more = 0;
       if (typeof m.more === 'number') p.more = Math.max(0, Math.min(90, Math.floor(m.more)));
       p.watching = needRoot().id;
+      p.delta = m.delta === true;
       const page = detail(p.watching, p.branch, p.more);
       p.lastDetail = JSON.stringify(page);
+      p.sentSteps = stepsSent(page);
       return { data: page };
     case 'unwatch':
       p.watching = undefined;
@@ -917,6 +928,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const node = made?.id ? getTurn(made.id) : undefined;
       if (node) p.branch = node.branchId;
       p.lastDetail = undefined;
+      p.sentSteps = undefined;
       return { note: 'Branched. The first line stays as it was.', data: { branch: node?.branchId } };
     }
     case 'explain': {
@@ -1155,10 +1167,19 @@ function flush() {
     if (!p.keys) continue;
     tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}) });
     if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) {
-      const page = JSON.stringify(detail(p.watching, p.branch, p.more));
+      const built = detail(p.watching, p.branch, p.more);
+      const page = JSON.stringify(built);
       if (page !== p.lastDetail) {
         p.lastDetail = page;
-        tell(peer, { op: 'detail', data: JSON.parse(page) });
+        const before = p.sentSteps;
+        p.sentSteps = stepsSent(built);
+        if (built && before && p.delta) {
+          // While an agent works this goes out about three times a second. Most of the page is
+          // earlier steps that haven't moved: send only the steps that changed, and the order.
+          const now = p.sentSteps!;
+          const steps = built.steps.filter((s) => before.get(s.id) !== now.get(s.id));
+          tell(peer, { op: 'detailPatch', order: built.steps.map((s) => s.id), data: { ...built, steps } });
+        } else tell(peer, { op: 'detail', data: JSON.parse(page) });
       }
     }
   }

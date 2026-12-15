@@ -142,7 +142,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private val main = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
     private var task: WebSocket? = null
-    private var keys: Crypto.Keys? = null
+    /** Read on the socket's thread too, where messages are opened. */
+    @Volatile private var keys: Crypto.Keys? = null
     var watching by mutableStateOf<String?>(null); private set
     /** The open agent was deleted on the Mac: its page says so instead of spinning. */
     var lost by mutableStateOf<String?>(null); private set
@@ -296,7 +297,12 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         status = Status.connecting
         lateinit var t: WebSocket
         t = http.newWebSocket(Request.Builder().url(relayHttp("${p.relay}/phone?room=${p.room}")).build(), object : WebSocketListener() {
-            override fun onMessage(webSocket: WebSocket, text: String) { ui { if (task === webSocket) handle(text) } }
+            // A chat page can be a few hundred KB, three times a second while an agent works:
+            // open and read it here, on the socket's thread, and hand the screen only the result.
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val m = unseal(text, keys) ?: return
+                ui { if (task === webSocket) handle(m) }
+            }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { ui { dropped(webSocket) } }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ui { dropped(webSocket) } }
         })
@@ -321,8 +327,38 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         main.postDelayed({ if (wantOnline && task == null) connect() }, (wait * 1000).toLong())
     }
 
-    private fun handle(raw: String) {
-        val obj = runCatching { Wire.parseToJsonElement(raw) as JsonObject }.getOrNull() ?: return
+    /** A message from the Mac, opened and read off the main thread. */
+    private class Opened(
+        val envelope: JsonObject,
+        val body: JsonObject? = null,
+        val detail: Detail? = null,
+        val order: List<String>? = null,
+        val rows: List<Agent>? = null,
+        val projects: List<Project>? = null,
+    )
+
+    private fun unseal(raw: String, k: Crypto.Keys?): Opened? {
+        val obj = runCatching { Wire.parseToJsonElement(raw) as JsonObject }.getOrNull() ?: return null
+        val n = obj.s("n"); val c = obj.s("c")
+        if (k == null || n == null || c == null) return Opened(obj)
+        val body = runCatching { Wire.parseToJsonElement(Crypto.open(k.inn, n, c).decodeToString()) as JsonObject }.getOrNull() ?: return Opened(obj)
+        return when (body.s("op")) {
+            "detail", "detailPatch" -> Opened(
+                obj, body,
+                detail = Detail.parse(body["data"]?.takeIf { it !is JsonNull } ?: body),
+                order = (body["order"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+            )
+            "agents" -> Opened(
+                obj, body,
+                rows = body["agents"]?.let { runCatching { Wire.decodeFromJsonElement(LossyAgents, it) }.getOrNull() } ?: emptyList(),
+                projects = body["projects"]?.takeIf { it !is JsonNull }?.let { p -> runCatching { Wire.decodeFromJsonElement(LossyProjects, p) }.getOrNull() },
+            )
+            else -> Opened(obj, body)
+        }
+    }
+
+    private fun handle(m: Opened) {
+        val obj = m.envelope
         if (obj.s("t") == "mac") {
             if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else status = Status.macAway
             return
@@ -336,10 +372,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             }
             return
         }
-        val k = keys ?: return
-        val n = obj.s("n") ?: return
-        val c = obj.s("c") ?: return
-        val body = runCatching { Wire.parseToJsonElement(Crypto.open(k.inn, n, c).decodeToString()) as JsonObject }.getOrNull() ?: return
+        val body = m.body ?: return
         when (body.s("op")) {
             "ack" -> {
                 val re = body.s("re") ?: return
@@ -349,14 +382,24 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                 item.done(Reply(body.b("ok") == true, body.s("note"), body.s("error"), body["data"]?.takeIf { it !is JsonNull }, body))
             }
             "agents" -> {
-                val rows = body["agents"]?.let { runCatching { Wire.decodeFromJsonElement(LossyAgents, it) }.getOrNull() } ?: emptyList()
                 val gone = (body["gone"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
-                body["projects"]?.takeIf { it !is JsonNull }?.let { p -> runCatching { Wire.decodeFromJsonElement(LossyProjects, p) }.getOrNull()?.let { mergeProjects(it) } }
-                merge(rows, gone)
+                m.projects?.let { if (it != projects) mergeProjects(it) }
+                merge(m.rows ?: emptyList(), gone)
             }
             "detail" -> {
-                val d = Detail.parse(body["data"]?.takeIf { it !is JsonNull } ?: body)
+                val d = m.detail
                 if (d != null && d.agent.id == watching) detail = d
+            }
+            "detailPatch" -> {
+                // Only the steps that changed, and the order of all of them: the rest are the ones we hold.
+                val d = m.detail ?: return
+                val order = m.order ?: return
+                if (d.agent.id != watching) return
+                val have = (if (detail?.agent?.id == d.agent.id) detail?.steps.orEmpty() else emptyList()).associateBy { it.id }.toMutableMap()
+                for (st in d.steps) have[st.id] = st
+                val steps = order.mapNotNull { have[it] }
+                if (steps.size != order.size) { watchNow(d.agent.id); return }
+                detail = d.copy(steps = steps)
             }
             "alert" -> {
                 val a = Alert(body.s("kind") ?: "done", body.s("title") ?: "", body.s("body") ?: "", body.s("agent") ?: "")
@@ -390,8 +433,12 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             live.remove(g); old.remove(g)
             if (g == watching) lost = g
         }
-        agents = live.values.sortedWith(order)
-        history = old.values.sortedByDescending { it.at }
+        // Rows come three times a second while an agent works, mostly unchanged: setting the same
+        // list again would redraw every list on screen.
+        val a = live.values.sortedWith(order)
+        val h = old.values.sortedByDescending { it.at }
+        if (a != agents) agents = a
+        if (h != history) history = h
     }
 
     /** Finished while you weren't on it: Ready until you open it. Working again, or done: not. */
@@ -542,7 +589,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
 
     private fun watchNow(agent: String, then: ((Detail) -> Unit)? = null) {
-        val body = mutableMapOf<String, Any?>("op" to "watch", "agent" to agent, "more" to more)
+        val body = mutableMapOf<String, Any?>("op" to "watch", "agent" to agent, "more" to more, "delta" to true)
         onBranch?.let { body["branch"] = it }
         send(body) { r ->
             if (watching != agent) return@send

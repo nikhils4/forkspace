@@ -31,7 +31,7 @@ struct ChatList: View {
                             .buttonStyle(.plain)
                             .frame(maxWidth: .infinity)
                         }
-                        ForEach(detail.steps) { s in StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, onAsk: onAsk, onQuote: onQuote) }
+                        ForEach(detail.steps) { s in StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, onAsk: onAsk, onQuote: onQuote).equatable() }
                         Color.clear.frame(height: 1).id("end")
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: EndY.self, value: g.frame(in: .named("chat")).minY)
@@ -108,10 +108,28 @@ extension EnvironmentValues {
 enum PrLink {
     static func apply(_ text: String, _ pr: PrSummary?) -> String {
         guard let pr, pr.url.hasPrefix("https://"), text.contains("#\(pr.number)"),
-              let re = try? NSRegularExpression(pattern: "(?<![\\w#/\\[])((?:PR|pull request) )?#\(pr.number)(?![\\w\\]])", options: .caseInsensitive),
-              let fence = try? NSRegularExpression(pattern: "```[\\s\\S]*?(?:```|$)"),
-              let skip = try? NSRegularExpression(pattern: "`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*\\)")
+              let re = number(pr.number), let fence, let skip
         else { return text }
+        let key = "\(pr.number)|\(pr.url)|\(text)"
+        if let hit = memo[key] { return hit }
+        let out = link(text, pr, re, fence, skip)
+        memo[key] = out
+        return out
+    }
+
+    // Built once, not for every reply on every update.
+    private static let memo = Memo<String>()
+    private static let fence = try? NSRegularExpression(pattern: "```[\\s\\S]*?(?:```|$)")
+    private static let skip = try? NSRegularExpression(pattern: "`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*\\)")
+    private static var numbers: [Int: NSRegularExpression] = [:]
+    private static func number(_ n: Int) -> NSRegularExpression? {
+        if let r = numbers[n] { return r }
+        let r = try? NSRegularExpression(pattern: "(?<![\\w#/\\[])((?:PR|pull request) )?#\(n)(?![\\w\\]])", options: .caseInsensitive)
+        numbers[n] = r
+        return r
+    }
+
+    private static func link(_ text: String, _ pr: PrSummary, _ re: NSRegularExpression, _ fence: NSRegularExpression, _ skip: NSRegularExpression) -> String {
         let url = NSRegularExpression.escapedTemplate(for: pr.url)
         // Link the plain stretches only: outside code fences, inline code and links.
         func plain(_ s: String, _ keep: NSRegularExpression, _ inside: (String) -> String) -> String {
@@ -153,7 +171,12 @@ enum ListItems {
     }
 }
 
-struct StepView: View {
+struct StepView: View, Equatable {
+    /// A finished step whose words haven't changed isn't drawn again when the page updates.
+    static func == (a: StepView, b: StepView) -> Bool {
+        a.agent == b.agent && a.step == b.step && a.last == b.last && (a.onAsk == nil) == (b.onAsk == nil)
+    }
+
     @Environment(Router.self) private var router
     @Environment(Link.self) private var link
     @Environment(\.stepActions) private var stepActions

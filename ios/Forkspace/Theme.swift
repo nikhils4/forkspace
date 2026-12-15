@@ -143,7 +143,18 @@ struct Markdown: View {
         case rule
     }
 
+    /// A reply is drawn again whenever its page updates, which is three times a second while an
+    /// agent works. Its words rarely change: parse each text once and keep the result.
     static func blocks(_ text: String) -> [Block] {
+        if let hit = blockMemo[text] { return hit }
+        let b = parse(text)
+        blockMemo[text] = b
+        return b
+    }
+    private static let blockMemo = Memo<[Block]>()
+    private static let inlineMemo = Memo<AttributedString>()
+
+    private static func parse(_ text: String) -> [Block] {
         var out: [Block] = []
         var para: [String] = []
         var quote: [String] = []
@@ -250,10 +261,19 @@ struct Markdown: View {
 
     /// Inline marks, with code in the code font on a soft panel and links in the accent.
     static func inline(_ s: String, size: Font.TextStyle = .callout) -> AttributedString {
+        let code = Look.shared.font(smaller(size), mono: true)
+        let key = "\(size)|\(code.hashValue)|\(Color.fsRaised.hashValue)|\(Color.fsAccent.hashValue)|\(s)"
+        if let hit = inlineMemo[key] { return hit }
+        let a = marks(s, size: size, code: code)
+        inlineMemo[key] = a
+        return a
+    }
+
+    private static func marks(_ s: String, size: Font.TextStyle, code: Font) -> AttributedString {
         var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
         for run in a.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
-                a[run.range].font = Look.shared.font(smaller(size), mono: true)
+                a[run.range].font = code
                 a[run.range].backgroundColor = Color.fsRaised
             }
             if run.link != nil { a[run.range].foregroundColor = Color.fsAccent }
@@ -444,5 +464,19 @@ struct HScroll<Content: View>: View {
             content.frame(minWidth: width, alignment: .leading)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// A small keep-what-you-worked-out store: the system empties it when memory runs low.
+final class Memo<V>: @unchecked Sendable {
+    private final class Box { let v: V; init(_ v: V) { self.v = v } }
+    private let store: NSCache<NSString, Box> = {
+        let c = NSCache<NSString, Box>()
+        c.countLimit = 600
+        return c
+    }()
+    subscript(key: String) -> V? {
+        get { store.object(forKey: key as NSString)?.v }
+        set { if let newValue { store.setObject(Box(newValue), forKey: key as NSString) } else { store.removeObject(forKey: key as NSString) } }
     }
 }

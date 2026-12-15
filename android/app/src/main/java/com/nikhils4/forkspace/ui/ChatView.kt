@@ -202,10 +202,12 @@ val LocalPrLink = compositionLocalOf<com.nikhils4.forkspace.PrSummary?> { null }
 object PrLink {
     private val fence = Regex("```[\\s\\S]*?(?:```|$)")
     private val skip = Regex("`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*\\)")
+    // Built once per pull request, not for every reply on every update.
+    private val numbers = HashMap<Int, Regex>()
 
     fun apply(text: String, pr: com.nikhils4.forkspace.PrSummary?): String {
         if (pr == null || !pr.url.startsWith("https://") || !text.contains("#${pr.number}")) return text
-        val re = Regex("(?<![\\w#/\\[])((?:PR|pull request) )?#${pr.number}(?![\\w\\]])", RegexOption.IGNORE_CASE)
+        val re = numbers.getOrPut(pr.number) { Regex("(?<![\\w#/\\[])((?:PR|pull request) )?#${pr.number}(?![\\w\\]])", RegexOption.IGNORE_CASE) }
         fun plain(s: String, keep: Regex, inside: (String) -> String): String {
             val out = StringBuilder(); var at = 0
             for (m in keep.findAll(s)) { out.append(inside(s.substring(at, m.range.first))).append(m.value); at = m.range.last + 1 }
@@ -359,7 +361,7 @@ private fun Footer(agent: String, step: Step, stepActions: StepActions?, router:
 private fun More(agent: String, step: Step, a: StepActions) {
     val link = LocalLink.current
     val ctx = LocalContext.current
-    val said = step.items.filter { it.k == "said" }.mapNotNull { it.text }.joinToString("\n\n")
+    val said = remember(step.items) { step.items.filter { it.k == "said" }.mapNotNull { it.text }.joinToString("\n\n") }
     val items = remember(said) { ListItems.of(said) }
     val menu = buildList {
         add(MenuItem("Branch from here", "arrow.triangle.branch") { a.branch(step, false) })
@@ -404,7 +406,11 @@ fun YouBubble(text: String) {
 fun ItemView(item: Item) {
     var open by remember { mutableStateOf(false) }
     when (item.k) {
-        "said" -> Markdown(PrLink.apply(item.text ?: "", LocalPrLink.current))
+        "said" -> {
+            val pr = LocalPrLink.current
+            val text = item.text ?: ""
+            Markdown(remember(text, pr) { PrLink.apply(text, pr) })
+        }
         "you" -> YouBubble(item.text ?: "")
         "think" -> Column(
             Modifier.fillMaxWidth().animateContentSize().clickable(remember { MutableInteractionSource() }, null) { open = !open },

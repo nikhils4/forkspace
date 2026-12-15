@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.150.0
+
+- **The iPhone reply box clears when you send.** It's now a native text box the app controls. Sending empties it and tells the keyboard. If the keyboard tries to write the sent words back (a late spelling fix), they're refused. The Ask box works the same way
+- **Smoother phones while an agent works.** The Mac used to send the whole chat page about three times a second. Now it sends only the steps that changed (an older phone still gets the whole page). Both phones:
+  - read each update off the main thread
+  - skip steps that didn't change
+  - cache each reply's formatted text
+  - only touch the agent list when something in it changed
+
 ## 0.149.0
 
 - **Nothing destructive without your yes, in any mode.** Every agent, Home included, now stops and asks first before something that can't be undone. That holds in Go mode and Full access too:
