@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.148.0
+
+- **Connections you can fix.** Settings → Connections:
+  - Pick a project to see exactly what its agents get
+  - Each connection opens to show its tools, where it's set up, and the error when it fails
+  - Buttons on each one: Sign in, Reconnect, Turn off in this project, Remove
+  - Add one: Linear, Notion, Sentry, Jira and Confluence, Vercel, Supabase or Stripe in one click (it opens their sign-in), or your own web address or command
+  - New rows for the Claude account agents run on, and for Chrome
+- It all goes through Claude Code's own settings, so it works in Claude Code too
+- The old "Linear isn't connected" note is gone
+
 ## 0.147.4
 
 - **iPhone: the reply box always clears after you send.** A word the keyboard was still composing could stay in the box after sending. It's now committed before the send, and the box itself is emptied, not just the app's copy of it. Same for Ask

@@ -2950,6 +2950,122 @@ code {
   font-size: 11.5px;
 }
 
+.cn-project {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.cn-project select {
+  max-width: 260px;
+}
+.cn-item {
+  border-bottom: 1px solid var(--border);
+}
+.cn-item .cn-row {
+  border-bottom: none;
+}
+.cn-head {
+  width: 100%;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.cn-head:hover {
+  background: var(--surface-2);
+}
+.cn-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 4px 12px 24px;
+  font-size: 12.5px;
+}
+.cn-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+}
+.cn-meta code {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+.cn-error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--err-soft);
+  color: var(--err);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cn-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 120px;
+  overflow: auto;
+  padding: 2px;
+}
+.cn-tools span {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.cn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cn-add-head {
+  display: flex;
+  align-items: center;
+}
+.cn-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.cn-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cn-form input,
+.cn-form textarea,
+.cn-form select {
+  width: 100%;
+}
+
 /* The terminal + button: no inherited button padding, so the icon sits dead centre on hover. */
 .term-new {
   padding: 0 !important;
@@ -5285,4 +5401,7 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   flex: none;
   margin-top: 2px;
   color: var(--warn);
+}
+.btn.danger {
+  color: var(--err);
 }

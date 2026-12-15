@@ -661,7 +661,16 @@ export interface State {
 
 export type ClientMsg =
   | { type: 'ensureHome'; reqId: string }
-  | { type: 'connections'; reqId: string; fresh?: boolean }
+  | { type: 'connections'; reqId: string; fresh?: boolean; boardId?: string }
+  | {
+      type: 'connection';
+      reqId: string;
+      boardId?: string;
+      action: 'reconnect' | 'on' | 'off' | 'signIn' | 'cancelSignIn' | 'signOut' | 'remove' | 'add';
+      name?: string;
+      scope?: string;
+      add?: { name: string; scope: 'user' | 'local' | 'project'; url?: string; transport?: 'http' | 'sse'; command?: string; env?: string[]; headers?: string[] };
+    }
   | { type: 'journal'; reqId: string; boardId?: string; q?: string }
   | { type: 'deleteJournal'; id: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }

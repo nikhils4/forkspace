@@ -150,7 +150,16 @@ Hover anything an agent says (or a sub-agent's report) and click **Save**. It go
 
 ## Connections
 
-Agents use your claude.ai connectors (Linear, Gmail, Calendar and so on) and any MCP servers you added to Claude Code. Forkspace waits for them to connect, so the tools are there on the first turn. **Settings → Connections** shows what agents can use, what needs a sign in, and how to add what's missing.
+Agents use your claude.ai connectors (Linear, Gmail, Calendar and so on) and any MCP servers you added to Claude Code. Forkspace waits for them to connect, so the tools are there on the first turn.
+
+**Settings → Connections** shows what agents can use in each project, and fixes it:
+
+- The Claude account agents run on, GitHub through `gh`, and whether Chrome is set up.
+- Every connector and MCP server, with its tools, where it's set up, and the error when it fails.
+- **Sign in**, **Reconnect**, **Turn off** in one project, **Remove**.
+- **Add a connection**: one click for Linear, Notion, Sentry, Jira and Confluence, Vercel, Supabase or Stripe (it opens their sign-in), or your own web address or command, for every project or just one.
+
+It all goes through Claude Code's own settings, the same as `claude mcp add`, so what you set up here works in Claude Code too.
 
 Agents can also use your own Chrome, with your tabs and sign-ins, but only when you ask: say "use Chrome" or "my browser" in your message. It works through Claude Code's Chrome connection, so Chrome needs the Claude extension, signed in to the same Claude account. A thread where you never asked has no Chrome tools.
 

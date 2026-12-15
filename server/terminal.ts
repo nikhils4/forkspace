@@ -71,7 +71,7 @@ export const setTerminalEmitter = (f: Emit) => (emit = f);
 
 // node-pty is optional: Linux needs build tools for it. Without it, the terminal says so.
 let ptyLib: { spawn: (file: string, args: string[], opts: object) => Pty } | null | undefined;
-function loadPty() {
+export function loadPty() {
   if (ptyLib !== undefined) return ptyLib;
   try {
     const require = createRequire(import.meta.url);

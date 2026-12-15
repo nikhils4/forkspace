@@ -32,7 +32,10 @@ import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
 import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
-import { connections } from './connections.ts';
+import { addServer, cancelSignIn, connections, forget, removeServer, sessionAction, signIn, signOut } from './connections.ts';
+
+/** The folder a Connections check runs in: the picked project, else the first project, else Home. */
+const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) => b.id === boardId)?.cwd) || (state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd);
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
@@ -784,7 +787,36 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'keepNote':
       return keepNote(msg.branchId);
     case 'connections':
-      return connections(state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd, !!msg.fresh);
+      return connections(connectionsCwd(msg.boardId), !!msg.fresh);
+    case 'connection': {
+      const cwd = connectionsCwd(msg.boardId);
+      const name = String(msg.name ?? '');
+      switch (msg.action) {
+        case 'reconnect':
+        case 'on':
+        case 'off':
+          return sessionAction(cwd, name, msg.action);
+        case 'signIn': {
+          const r = await signIn(cwd, name);
+          forget(cwd);
+          return r;
+        }
+        case 'cancelSignIn':
+          cancelSignIn();
+          return { ok: true };
+        case 'signOut':
+          await signOut(cwd, name);
+          return connections(cwd, true);
+        case 'remove':
+          await removeServer(cwd, name, String(msg.scope ?? ''));
+          return connections(cwd, true);
+        case 'add':
+          if (!msg.add) throw new Error('Nothing to add.');
+          await addServer(cwd, msg.add);
+          return connections(cwd, true);
+      }
+      throw new Error('Unknown action.');
+    }
     case 'journal':
       return journalOf(typeof msg.boardId === 'string' ? msg.boardId : undefined, typeof msg.q === 'string' ? msg.q : undefined);
     case 'deleteJournal':
