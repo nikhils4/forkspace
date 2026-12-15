@@ -12,7 +12,8 @@ import { KeepButton, KeepSheet, stepLabel, type KeepMode } from './Reader.tsx';
 import { useReady } from './review.ts';
 import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
-import { NoteCallout, beatsOf, planOf, type Tool } from './StepStory.tsx';
+import { NoteCallout, ShotRow, beatsOf, planOf, type Tool } from './StepStory.tsx';
+import { DiagramCard } from './Diagram.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
@@ -464,6 +465,10 @@ function StepBlock({
             <PlanList key={i} node={node} />
           ) : b.k === 'note' ? (
             <NoteCallout key={i} b={b} />
+          ) : b.k === 'diagram' ? (
+            <DiagramCard key={i} d={b.d} src={{ branchId: node.branchId, cwd }} />
+          ) : b.k === 'shots' ? (
+            <ShotRow key={i} ids={b.ids} label={b.label} />
           ) : (
             <div key={i} className="tx-tools">
               {b.list.map((e) => (

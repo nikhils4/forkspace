@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import type { Attachment, NoteKind, TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Attachment, Diagram, NoteKind, TurnEvent, TurnNode } from '../shared/types.ts';
+import { DiagramCard, asDiagram } from './Diagram.tsx';
 import { Icon } from './icons.tsx';
 import { Md, ToolLine } from './nodes.tsx';
 import { RunButton, RunScope, RunSince } from './RunBox.tsx';
 import { ToolDiff, editsOf } from './ToolDiff.tsx';
+import { ShotThumb, openShots } from './Shots.tsx';
 import { isLive } from './tree.ts';
 
 // A step told as a story: where it landed, where it's heading (its plan), and how it thought its
 // way there. The tools it used shrink to one quiet line between thoughts; open it for the detail.
 
 export type Tool = Extract<TurnEvent, { t: 'tool' }>;
-export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] };
+export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] } | { k: 'diagram'; d: Diagram } | { k: 'shots'; ids: string[]; label: string };
 
 /** The latest plan it wrote (TodoWrite), if any. */
 export function planOf(node: TurnNode) {
@@ -40,13 +42,35 @@ export function beatsOf(node: TurnNode) {
       const kind = (['why', 'concept', 'decision', 'look'] as const).find((k) => k === a.kind) ?? 'why';
       if (typeof a.text === 'string' && a.text.trim())
         out.push({ k: 'note', kind, text: a.text, concept: typeof a.concept === 'string' ? a.concept : undefined, files: Array.isArray(a.files) ? a.files.filter((f): f is string => typeof f === 'string') : [] });
+    } else if (e.name === 'mcp__forkspace__diagram' && e.result != null && !e.isError && asDiagram(e.input)) {
+      // A live diagram: drawn in place, once the tool has checked its input.
+      out.push({ k: 'diagram', d: asDiagram(e.input)! });
     } else {
       const prev = out.at(-1);
       if (prev?.k === 'tools') prev.list.push(e);
       else out.push({ k: 'tools', list: [e] });
+      // A screenshot it took or an image it read: shown right there, not hidden in the tool line.
+      if (e.shots?.length) out.push({ k: 'shots', ids: e.shots, label: shotLabel(e) });
     }
   });
   return out;
+}
+
+function shotLabel(e: Tool) {
+  const i = (e.input ?? {}) as Record<string, unknown>;
+  const where = typeof i.file_path === 'string' ? i.file_path.split('/').pop() : typeof i.url === 'string' ? i.url : '';
+  return where ? `Screenshot: ${where}` : 'Screenshot the agent took';
+}
+
+/** Screenshots in the chat, where the agent took them. Click to open big. */
+export function ShotRow({ ids, label }: { ids: string[]; label: string }) {
+  return (
+    <div className="dg-shots">
+      {ids.map((id, i) => (
+        <ShotThumb key={id} id={id} className="dg-shot" onOpen={() => openShots(ids.map((x) => ({ id: x, label })), i)} />
+      ))}
+    </div>
+  );
 }
 
 const KIND: Record<string, [string, string]> = {
@@ -168,6 +192,10 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
           <Plan key={i} node={node} />
         ) : b.k === 'note' ? (
           <NoteCallout key={i} b={b} />
+        ) : b.k === 'diagram' ? (
+          <DiagramCard key={i} d={b.d} src={{ branchId: node.branchId, cwd }} />
+        ) : b.k === 'shots' ? (
+          <ShotRow key={i} ids={b.ids} label={b.label} />
         ) : (
           <Tools key={i} list={b.list} cwd={cwd} live={live} />
         ),

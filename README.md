@@ -142,9 +142,23 @@ While it works, the agent drops short notes in the chat, each in its own colour:
 
 Pick how they're pitched (new to code, new to this project, or expert), or turn them off, in project settings. The phone apps show them too.
 
+### Live diagrams
+
+When the shape of the code matters, the agent draws it in the chat as it builds that part:
+
+- **Call flow**: which function calls which, across files
+- **Data model**: tables or types, with added, changed and removed fields marked
+- **Files**: which file does what, by layer, and what uses what
+- **Request**: method, path, auth, headers and why each is there, body and responses
+- **Sequence**: who talks to whom over time
+
+Each one says why it's built that way. Click a box that names a file to see its code, with what the thread changed marked (on your computer; the phones show the diagram only).
+
+Screenshots show in the chat too: any image a tool returns to the agent appears where it happened.
+
 ## Journal
 
-Every concept and decision an agent notes is kept in the **Journal**, by date, with its project and the files it was about. Search it, filter by project or kind, and jump back to the step it came from. Lessons from the old Learn tab moved in as older entries.
+Every concept, decision and diagram an agent makes is kept in the **Journal**, by date, with its project and the files it was about. Search it, filter by project or kind, and jump back to the step it came from. Lessons from the old Learn tab moved in as older entries.
 
 ## Save a response for later
 

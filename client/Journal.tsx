@@ -5,11 +5,13 @@ import { Md } from './nodes.tsx';
 import { putJournal, request, send, toast, useStore } from './store.ts';
 import { openStep } from './saved.ts';
 import { useTick } from './ui.tsx';
+import { DiagramCard, asDiagram } from './Diagram.tsx';
 
 // The journal: concepts and decisions the agents noted while they coded, kept by date.
+// Live diagrams are kept too, so you can come back to how a piece fits together.
 // Old Learn lessons sit in here too, as older entries.
 
-const KIND: Record<JournalEntry['kind'], string> = { concept: 'Concept', decision: 'Decision', lesson: 'Lesson' };
+const KIND: Record<JournalEntry['kind'], string> = { concept: 'Concept', decision: 'Decision', lesson: 'Lesson', diagram: 'Diagram' };
 
 function dayOf(at: number) {
   const d = new Date(at);
@@ -54,7 +56,7 @@ export function JournalPage(_: { board?: Board }) {
   const projects = boards.filter((b) => !b.home && journal?.some((e) => e.boardId === b.id));
   const gone = !!journal?.some((e) => !boards.some((b) => b.id === e.boardId));
   const nameOf = (id: string) => boards.find((b) => b.id === id)?.name ?? 'A removed project';
-  const kinds = (['concept', 'decision', 'lesson'] as const).filter((k) => journal?.some((e) => e.kind === k));
+  const kinds = (['concept', 'decision', 'diagram', 'lesson'] as const).filter((k) => journal?.some((e) => e.kind === k));
 
   return (
     <div className="jr-page">
@@ -100,8 +102,10 @@ export function JournalPage(_: { board?: Board }) {
         <section key={day} className="jr-day">
           <h3>{day}</h3>
           {list.map((e) => {
-            const long = e.kind === 'lesson' || e.text.length > 360;
+            const d = e.kind === 'diagram' ? asDiagram(e.diagram) : null;
+            const long = !!d || e.kind === 'lesson' || e.text.length > 360;
             const isOpen = !long || open[e.id];
+            const step = e.nodeId ? nodes[e.nodeId] : undefined;
             return (
               <article key={e.id} className={`jr-entry k-${e.kind}`}>
                 <div className="jr-top">
@@ -122,14 +126,19 @@ export function JournalPage(_: { board?: Board }) {
                     {timeOf(e.at)}
                   </span>
                 </div>
-                {isOpen ? (
+                {isOpen && d ? (
+                  <DiagramCard d={d} src={step?.kind === 'turn' ? { branchId: step.branchId, cwd: boards.find((b) => b.id === e.boardId)?.cwd } : undefined} />
+                ) : isOpen ? (
                   <div className="jr-text">
                     <Md text={e.text} />
                   </div>
                 ) : (
-                  <button className="jr-more" onClick={() => setOpen({ ...open, [e.id]: true })}>
-                    Read
-                  </button>
+                  <>
+                    {d && <div className="jr-text faint">{e.text}</div>}
+                    <button className="jr-more" onClick={() => setOpen({ ...open, [e.id]: true })}>
+                      {d ? 'Show the diagram' : 'Read'}
+                    </button>
+                  </>
                 )}
                 {e.files.length > 0 && (
                   <div className="jr-files">

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode, type FilesResult } from '../shared/types.ts';
+import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode, type TurnEvent, type FilesResult } from '../shared/types.ts';
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
@@ -306,6 +306,11 @@ const dropShots = (ids: Iterable<string>) => {
     const n = getNode(id);
     for (const s of (n?.kind === 'turn' ? n.shots : n?.images) ?? []) deleteShot(s);
     if (n?.kind === 'turn') for (const a of n.attachments ?? []) a.kind === 'image' ? deleteShot(a.id) : deleteAttachment(a);
+    // Screenshots the agent took while working, in its own calls and its sub-agents' calls.
+    const inEvents = (list: TurnEvent[] = []): void => {
+      for (const e of list) if (e.t === 'tool') (e.shots?.forEach(deleteShot), inEvents(e.sub));
+    };
+    if (n?.kind === 'turn') inEvents(n.events);
   }
 };
 

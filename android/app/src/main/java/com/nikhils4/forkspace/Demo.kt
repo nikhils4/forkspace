@@ -99,6 +99,7 @@ object Demo {
                 Step("s3", "Move sessions from memory to Redis.", "done", ago(30.0), 120000.0, 0.2, role = "brief", items = listOf(Item(k = "said", text = "Brief ready for you to approve."))),
                 Step("s3b", "", "done", ago(22.0), 600000.0, 0.4, diff = DiffStat(7, 212, 90), role = "build", items = listOf(
                     Item(k = "tool", name = "Task", what = "Write the Redis store", sub = SubAgent("completed", "Write src/session/redis.ts", null, 14, "Wrote the store with TTL and a fallback for local runs.", 210000.0)),
+                    *diagrams.map { Item(k = "tool", id = "dg-${it.kind}", name = "mcp__forkspace__diagram", what = it.title, dg = it) }.toTypedArray(),
                     Item(k = "said", text = "Built. Handing it to the adversary."),
                 )),
             ), queued = listOf(Queued("q1", "Also add a health check for Redis")), team = Team("challenging", null, 3,
@@ -109,6 +110,7 @@ object Demo {
                 ), listOf(Evidence("c2", "pass", "84 passed"))))
             "a4" -> Detail(agent = a, steps = listOf(
                 Step("s4", "Make the pricing page work on phones.", "done", ago(50.0), 300000.0, 0.31, diff = DiffStat(2, 54, 18), items = listOf(
+                    Item(k = "tool", name = "mcp__chrome__take_screenshot", what = "localhost:3000/pricing at 390 px", shots = listOf("demoShot01")),
                     Item(k = "said", text = "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| Small phone | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| Tablet | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
                 )),
                 Step("s4b", "Answer the review threads and fix what they ask.", "done", ago(14.0), 120000.0, 0.12, diff = DiffStat(2, 9, 3), items = listOf(
@@ -120,6 +122,77 @@ object Demo {
             ), canKeep = true)
             else -> Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "The network was down. Try again.")))
         }
+    }
+
+    /** One of each kind of live diagram, as an agent moving sessions to Redis would draw them. */
+    private val diagrams = listOf(
+        Diagram("files", "Where sessions live now", "The store sits behind one small interface, so routes never know whether it is Redis or memory.",
+            "Calling Redis straight from each route: fewer files, but every route would need changing again to swap stores.",
+            files = listOf(
+                DgFile("src/routes/auth.ts", "api", "changed", "Login and logout call the store"),
+                DgFile("src/session/store.ts", "logic", "new", "The interface: get, set, drop"),
+                DgFile("src/session/redis.ts", "data", "new", "Redis with a 7 day TTL"),
+                DgFile("src/session/memory.ts", "data", "changed", "Kept for tests"),
+                DgFile("src/config.ts", "config", null, "REDIS_URL"),
+            ),
+            links = listOf(DgLink("src/routes/auth.ts", "src/session/store.ts", "get / set / drop"), DgLink("src/session/store.ts", "src/session/redis.ts", "in production"), DgLink("src/session/store.ts", "src/session/memory.ts", "in tests"))),
+        Diagram("model", "A session in Redis", "One key per session with its own TTL, so Redis forgets old sessions by itself.",
+            entities = listOf(
+                DgEntity("session:<id>", "src/session/redis.ts", "RedisStore", "new", "A JSON value under one key", listOf(
+                    DgField("userId", "string"), DgField("createdAt", "number"), DgField("expiresAt", "number", "new", "Mirrors the key's TTL"), DgField("csrf", "string", "changed"),
+                ), listOf(DgEntityLink("User", "belongs to"))),
+            )),
+        Diagram("flow", "Logging in", "The cookie only carries the id; everything else stays on the server.",
+            steps = listOf(
+                DgStep("LoginForm submit", "web/LoginForm.tsx", "onSubmit", via = "POST /api/login"),
+                DgStep("login route", "src/routes/auth.ts", "login", "changed", via = "store.set(id, session)"),
+                DgStep("RedisStore.set", "src/session/redis.ts", "set", "new", "SET with EX 604800"),
+            )),
+        Diagram("request", "Logging out", "Logout must delete the key; clearing only the cookie left the old session usable.",
+            request = DgRequest("DELETE", "/api/session", "src/routes/auth.ts", "logout", "The session cookie (HttpOnly, SameSite=Lax)",
+                headers = listOf(DgHeader("Cookie", "sid=…", "request", "Says which session to end"), DgHeader("X-CSRF-Token", "…", "request", "Stops other sites logging you out"), DgHeader("Set-Cookie", "sid=; Max-Age=0", "response", "Tells the browser to forget the cookie")),
+                responses = listOf(DgResponse(204, "Logged out", null), DgResponse(403, "CSRF token missing or wrong", "{ error: string }")))),
+        Diagram("sequence", "A request after login", "Every request looks the session up again, so logging out on one server counts everywhere.",
+            actors = listOf("Browser", "Server", "Redis"),
+            messages = listOf(
+                DgMessage("Browser", "Server", "GET /account with the sid cookie"),
+                DgMessage("Server", "Redis", "GET session:<id>"),
+                DgMessage("Redis", "Server", "The session, or nothing", "Nothing means expired or logged out"),
+                DgMessage("Server", "Browser", "200 with the page, or 401"),
+            )),
+    )
+
+    /** A made-up screenshot of the pricing page on a phone, drawn on the spot. */
+    fun shot(@Suppress("UNUSED_PARAMETER") id: String): ByteArray {
+        val w = 390; val h = 760
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        c.drawColor(0xFFF7F5F0.toInt())
+        p.color = 0xFF1F1D1A.toInt(); p.textSize = 26f; p.isFakeBoldText = true
+        c.drawText("Pricing", 24f, 56f, p)
+        p.isFakeBoldText = false; p.textSize = 15f; p.color = 0xFF6B675F.toInt()
+        c.drawText("Pick the plan that fits.", 24f, 82f, p)
+        val plans = listOf("Starter" to "\$9", "Team" to "\$29", "Business" to "\$79")
+        plans.forEachIndexed { i, (name, price) ->
+            val top = 108f + i * 210f
+            p.color = if (i == 1) 0xFF4F5BD5.toInt() else 0xFFFFFFFF.toInt()
+            c.drawRoundRect(24f, top, w - 24f, top + 190f, 18f, 18f, p)
+            p.color = if (i == 1) 0xFFFFFFFF.toInt() else 0xFF1F1D1A.toInt(); p.textSize = 18f; p.isFakeBoldText = true
+            c.drawText(name, 44f, top + 40f, p)
+            p.textSize = 34f
+            c.drawText(price, 44f, top + 88f, p)
+            val after = 44f + p.measureText(price) + 8f
+            p.isFakeBoldText = false; p.textSize = 14f; p.color = if (i == 1) 0xCCFFFFFF.toInt() else 0xFF6B675F.toInt()
+            c.drawText("per month", after, top + 88f, p)
+            p.color = if (i == 1) 0xFFFFFFFF.toInt() else 0xFF1F1D1A.toInt()
+            c.drawRoundRect(44f, top + 120f, w - 44f, top + 164f, 22f, 22f, p)
+            p.color = if (i == 1) 0xFF4F5BD5.toInt() else 0xFFFFFFFF.toInt(); p.textSize = 15f
+            c.drawText("Choose $name", 64f, top + 148f, p)
+        }
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+        return out.toByteArray()
     }
 
     fun explained(scope: String): Explained = when (scope) {

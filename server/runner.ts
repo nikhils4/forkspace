@@ -9,7 +9,7 @@ import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
 import { archiveNote } from './threadnotes.ts';
-import { capture } from './shots.ts';
+import { capture, saveShot } from './shots.ts';
 import { ensureSessionAt } from './sessions.ts';
 import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { ROOT } from './updater.ts';
@@ -531,6 +531,23 @@ function clip(s: string, n = 6000) {
   return s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more chars)` : s;
 }
 
+/** Images a tool returned (a browser screenshot, an image file it read): kept as screenshots so the
+ * chat shows what the agent saw. At most four per call. */
+function toolShots(content: unknown): string[] | undefined {
+  if (!Array.isArray(content)) return undefined;
+  const ids: string[] = [];
+  for (const c of content as any[]) {
+    if (ids.length >= 4) break;
+    if (c?.type !== 'image' || c.source?.type !== 'base64' || typeof c.source.data !== 'string') continue;
+    try {
+      ids.push(saveShot(Buffer.from(c.source.data, 'base64')));
+    } catch {
+      // Not an image we can keep (too big, unknown kind): the chat just won't show it.
+    }
+  }
+  return ids.length ? ids : undefined;
+}
+
 function toolResultText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content))
@@ -568,6 +585,7 @@ function handleSub(node: TurnNode, msg: any) {
       if (ev) {
         ev.result = clip(toolResultText(b.content));
         ev.isError = !!b.is_error;
+        if (ev.t === 'tool' && !ev.shots) ev.shots = toolShots(b.content);
       }
     }
   } else return;
@@ -671,6 +689,7 @@ function handle(node: TurnNode, msg: any) {
         if (ev && ev.t === 'tool') {
           ev.result = clip(toolResultText(b.content));
           ev.isError = !!b.is_error;
+          if (!ev.shots) ev.shots = toolShots(b.content);
           if (ev.sub) ev.subEnd = Date.now();
         }
       }

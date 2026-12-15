@@ -205,6 +205,7 @@ final class Link {
 
     func startDemo() {
         demo = true
+        ShotStore.shared.demo = Demo.shots()
         status = .online
         apply(Demo.snapshot())
         activity = Demo.activity()
@@ -637,6 +638,14 @@ final class Link {
             done(r.decode(Attachment.self), r.ok ? nil : (r.error ?? "That didn't upload."))
         }
     }
+    /// One of an agent's screenshots, phone-sized, as image bytes (nil if it couldn't come).
+    func shot(agent: String, id: String, done: @escaping (Data?) -> Void) {
+        if demo { done(nil); return }
+        send(["op": "shot", "agent": agent, "shot": id]) { r in
+            struct Shot: Decodable { let data: String }
+            done(r.ok ? r.decode(Shot.self).flatMap { Data(base64Encoded: $0.data) } : nil)
+        }
+    }
     /// Plain words on where an agent stands, what a change does, or what one file's change does.
     func explain(_ agent: String, scope: String, file: String? = nil, step: String? = nil, fresh: Bool = false, done: @escaping (Explained?, String?) -> Void) {
         if demo { done(Demo.explained(scope), nil); return }
@@ -672,7 +681,7 @@ final class Link {
     func keep(_ agent: String, commit: Bool, message: String) { act(["op": "keep", "agent": agent, "mode": commit ? "commit" : "folder", "text": message]) }
     func rename(_ agent: String, _ title: String) { act(["op": "rename", "agent": agent, "text": title]) }
     func memo(_ agent: String, _ text: String) { act(["op": "memo", "agent": agent, "text": text]) }
-    func unqueue(_ agent: String, _ id: String) { act(["op": "unqueue", "agent": agent, "id": id]) }
+    func unqueue(_ agent: String, _ id: String) { act(["op": "unqueue", "agent": agent, "item": id]) }
     func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }
     func team(_ agent: String, _ action: String, parallel: Bool = false) { act(["op": "team", "agent": agent, "action": action, "parallel": parallel]) }
     func pr(_ agent: String, _ action: String, quiet: Bool = false, then: ((Reply) -> Void)? = nil) { act(["op": "pr", "agent": agent, "action": action], quiet: quiet, then: then) }
@@ -716,9 +725,9 @@ final class Link {
         }
     }
     func answerAside(step: String, id: String, requestId: String, decision: String) {
-        act(["op": "asideAnswer", "step": step, "id": id, "requestId": requestId, "decision": decision])
+        act(["op": "asideAnswer", "step": step, "item": id, "requestId": requestId, "decision": decision])
     }
-    func dropAside(step: String, id: String) { act(["op": "dropAside", "step": step, "id": id]) }
+    func dropAside(step: String, id: String) { act(["op": "dropAside", "step": step, "item": id]) }
 
     /// Run a command in the agent's own terminal on the Mac (the desktop's Run button).
     /// `started` gets the terminal and how many commands had finished there before this one.

@@ -5264,6 +5264,8 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .jr-entry.k-concept { --lv: #0e9f8e; }
 .jr-entry.k-decision { --lv: #c27a0e; }
 .jr-entry.k-lesson { --lv: var(--text-3); }
+.jr-entry.k-diagram { --lv: #4f7cff; }
+.jr-entry .dg { margin-top: 8px; }
 .jr-top {
   display: flex;
   align-items: baseline;
@@ -5415,3 +5417,335 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .btn.danger {
   color: var(--err);
 }
+
+/* Live diagrams: how the code fits together, drawn by the agent in the chat as it builds.
+   Each kind has its own soft colour; what this work added or changed is marked. */
+.dg {
+  --dg: #4f7cff;
+  margin: 8px 0;
+  border-radius: var(--r-sm, 8px);
+  background: color-mix(in srgb, var(--dg) 5%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--dg) 22%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+.dg.k-model { --dg: #c27a0e; }
+.dg.k-files { --dg: #0e9f8e; }
+.dg.k-request { --dg: #1f9d55; }
+.dg.k-sequence { --dg: #9b5de5; }
+.dg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 12px 0;
+}
+.dg-kind {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--dg) 80%, var(--text));
+}
+.dg-title {
+  font-size: 13px;
+  color: var(--text);
+}
+.dg-body {
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.dg-why {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--dg) 14%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+.dg-sub {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-right: 4px;
+}
+.dg-body .dg-sub { display: block; margin: 8px 0 4px; }
+.dg-note {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.dg-faint { color: var(--text-3); }
+.dg-pad { padding: 4px 10px 0; }
+.dg-where {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+/* Marks: what this work did. */
+.dg-mark {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 999px;
+  line-height: 16px;
+}
+.dg-mark.m-new { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.dg-mark.m-changed { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.dg-mark.m-removed { color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
+.dg-box.m-new, .dg-entity.m-new { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.dg-box.m-changed, .dg-entity.m-changed { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.dg-box.m-removed, .dg-entity.m-removed { border-style: dashed; opacity: 0.75; }
+.dg-field.m-removed .dg-fname, .dg-box.m-removed b { text-decoration: line-through; }
+/* A box: a function, a file, a step. */
+.dg-box {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  color: var(--text);
+  font: inherit;
+}
+.dg-box-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dg-box-top b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dg-link { cursor: pointer; }
+.dg-link:hover { border-color: color-mix(in srgb, var(--dg) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dg) 12%, transparent); }
+.dg-link:focus-visible { outline: 2px solid var(--dg); outline-offset: 1px; }
+/* flow */
+.dg-flow { display: flex; flex-direction: column; max-width: 520px; }
+.dg-arrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  padding-left: 18px;
+}
+.dg-arrow-line {
+  position: relative;
+  width: 1.5px;
+  align-self: stretch;
+  min-height: 20px;
+  background: color-mix(in srgb, var(--dg) 55%, transparent);
+}
+.dg-arrow-line::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: -3.5px;
+  border: 4px solid transparent;
+  border-top: 5px solid color-mix(in srgb, var(--dg) 70%, transparent);
+  border-bottom: 0;
+}
+.dg-arrow code, .dg-linkrow code {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dg) 10%, transparent);
+  color: var(--text-2);
+}
+/* model */
+.dg-model {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.dg-entity {
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  overflow: hidden;
+}
+.dg-entity-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--dg) 9%, transparent);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.dg-entity-head .dg-where { margin-left: auto; }
+.dg-fields { display: flex; flex-direction: column; padding: 4px 0; }
+.dg-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 2px 10px;
+}
+.dg-req .dg-field { padding: 2px 0; }
+.dg-fname { font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
+.dg-ftype { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.dg-fnote { grid-column: 1 / -1; font-size: 11.5px; }
+.dg-field.m-new .dg-fname { color: var(--ok); }
+.dg-field.m-changed .dg-fname { color: var(--warn); }
+.dg-elinks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 10px 7px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+}
+/* files */
+.dg-lanes { display: grid; gap: 8px; align-items: start; min-width: min(100%, 420px); }
+.dg-lane { display: flex; flex-direction: column; gap: 5px; min-width: 120px; }
+.dg-lane-head {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lane, var(--text-3));
+  padding: 0 2px;
+}
+.dg-lane.l-screen { --lane: #d4458f; }
+.dg-lane.l-api { --lane: #1f9d55; }
+.dg-lane.l-logic { --lane: #5a6cf0; }
+.dg-lane.l-data { --lane: #c27a0e; }
+.dg-lane.l-shared { --lane: #9b5de5; }
+.dg-lane.l-config, .dg-lane.l-test { --lane: var(--text-3); }
+.dg-file { border-left: 3px solid var(--lane, var(--border-2)); }
+.dg-lit .dg-box { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dg) 30%, transparent); }
+.dg-dim { opacity: 0.4; transition: opacity 0.12s; }
+.dg-links { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; }
+.dg-linkrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; transition: opacity 0.12s; }
+/* request */
+.dg-req { display: flex; flex-direction: column; gap: 2px; }
+.dg-req-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.dg-req-line .dg-where { margin-left: auto; }
+.dg-method {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 5px;
+  color: #fff;
+  background: #5a6cf0;
+}
+.dg-method.v-get { background: #1f9d55; }
+.dg-method.v-post { background: #c27a0e; }
+.dg-method.v-put, .dg-method.v-patch { background: #5a6cf0; }
+.dg-method.v-delete { background: #d64545; }
+.dg-path { font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; }
+.dg-auth { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-2); }
+.dg-hcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.dg-header { display: flex; flex-direction: column; padding: 2px 0; }
+.dg-header code { font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
+.dg-resp { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
+.dg-status { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.dg-status.s-ok { color: var(--ok); }
+.dg-status.s-redirect { color: var(--text-2); }
+.dg-status.s-warn { color: var(--warn); }
+.dg-status.s-err { color: var(--err); }
+.dg-shape { font-size: 11px; color: var(--text-2); overflow-wrap: anywhere; }
+/* sequence */
+.dg-seq { position: relative; min-width: calc(var(--n) * 110px); }
+.dg-seq-lives span {
+  position: absolute;
+  top: 26px;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px dashed color-mix(in srgb, var(--text-3) 45%, transparent);
+}
+.dg-seq-grid { position: relative; display: grid; row-gap: 4px; }
+.dg-actor {
+  justify-self: center;
+  max-width: 100%;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--ac) 55%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 4px;
+}
+.a-0 { --ac: #5a6cf0; } .a-1 { --ac: #1f9d55; } .a-2 { --ac: #c27a0e; } .a-3 { --ac: #d4458f; } .a-4 { --ac: #0e9f8e; } .a-5 { --ac: #9b5de5; }
+.dg-msg {
+  grid-row: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--inset, 0);
+  text-align: center;
+}
+.dg-msg-label {
+  font-size: 12px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--dg) 5%, var(--surface));
+  padding: 0 4px;
+  position: relative;
+}
+.dg-msg-line {
+  position: relative;
+  align-self: stretch;
+  height: 1.5px;
+  margin: 2px 0 1px;
+  background: var(--ac);
+}
+.dg-msg-line::after {
+  content: '';
+  position: absolute;
+  top: -3.5px;
+  right: -1px;
+  border: 4px solid transparent;
+  border-left: 6px solid var(--ac);
+  border-right: 0;
+}
+.dg-msg.back .dg-msg-line::after { right: auto; left: -1px; border-left: 0; border-right: 6px solid var(--ac); }
+.dg-msg.self .dg-msg-label { border: 1px dashed var(--border-2); border-radius: 6px; padding: 1px 6px; }
+.dg-msg .dg-note { position: relative; background: color-mix(in srgb, var(--dg) 5%, var(--surface)); padding: 0 4px; }
+/* Screenshots the agent took, in the chat where it took them. */
+.dg-shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
+.dg-shots .dg-shot { width: 220px; height: 138px; border-radius: 8px; }
+.dg-shots .dg-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+/* The code behind a box. */
+.sheet.dg-code { width: min(980px, 100%); height: min(820px, 90dvh); }
+.sheet.dg-code .sheet-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; padding-bottom: 14px; }
+.dg-code-title { font-size: 14px; font-weight: 500; }
+.dg-code-title code { font-size: 13px; }
+.dg-code-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 20px; font-size: 12.5px; }
+.dg-code-bar label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.dg-code-ed { position: relative; flex: 1; min-height: 0; border: 1px solid var(--border-2); border-radius: 8px; overflow: hidden; }
+.dg-code-ed > * { height: 100%; }

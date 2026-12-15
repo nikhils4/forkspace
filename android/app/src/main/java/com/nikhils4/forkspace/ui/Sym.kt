@@ -21,6 +21,7 @@ fun sym(name: String): ImageVector = when (name) {
     "arrow.triangle.merge" -> Icons.Rounded.MergeType
     "arrow.triangle.pull" -> Icons.Rounded.AltRoute
     "arrow.turn.down.right" -> Icons.Rounded.SubdirectoryArrowRight
+    "arrow.right" -> Icons.AutoMirrored.Rounded.ArrowForward
     "arrow.up" -> Icons.Rounded.ArrowUpward
     "arrow.up.right", "arrow.up.right.square" -> Icons.AutoMirrored.Rounded.OpenInNew
     "arrow.uturn.backward" -> Icons.AutoMirrored.Rounded.Undo
@@ -91,7 +92,9 @@ fun sym(name: String): ImageVector = when (name) {
     "qrcode.viewfinder" -> Icons.Rounded.QrCodeScanner
     "questionmark.bubble", "questionmark.bubble.fill" -> Icons.Rounded.LiveHelp
     "questionmark.folder" -> Icons.Rounded.FolderOff
+    "photo" -> Icons.Rounded.Image
     "safari" -> Icons.Rounded.Explore
+    "square.and.arrow.up" -> Icons.Rounded.Share
     "shield.lefthalf.filled" -> Icons.Rounded.Shield
     "sidebar.left" -> Icons.Rounded.Menu
     "sparkle", "sparkles" -> Icons.Rounded.AutoAwesome

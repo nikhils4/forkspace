@@ -67,6 +67,33 @@ export function shotPath(id: string): string | null {
 export function deleteShot(id: string) {
   if (!ID.test(id)) return;
   for (const ext of Object.keys(TYPES)) fs.rmSync(path.join(SHOTS, `${id}.${ext}`), { force: true });
+  fs.rmSync(path.join(PHONE, `${id}.jpg`), { force: true });
+}
+
+// ---- smaller copies for the phone ----
+
+/** The relay caps a message at 2 MB, and phone screens don't need more than this. */
+const PHONE = path.join(SHOTS, 'phone');
+const PHONE_MAX = 700_000;
+
+/** A screenshot sized for a phone: a JPEG at most 1400 px wide (made once, then kept).
+ * Uses macOS's own sips; elsewhere small originals go as they are. */
+export async function phoneShot(id: string): Promise<{ type: string; bytes: Buffer }> {
+  const src = shotPath(id);
+  if (!src) throw new Error('That screenshot is gone from your Mac.');
+  const out = path.join(PHONE, `${id}.jpg`);
+  if (fs.existsSync(out)) return { type: 'image/jpeg', bytes: fs.readFileSync(out) };
+  if (process.platform === 'darwin') {
+    fs.mkdirSync(PHONE, { recursive: true });
+    for (const q of [70, 50]) {
+      await run('/usr/bin/sips', ['-Z', '1400', '-s', 'format', 'jpeg', '-s', 'formatOptions', String(q), src, '--out', out], { timeout: 20_000 }).catch(() => {});
+      if (fs.existsSync(out) && fs.statSync(out).size <= PHONE_MAX) return { type: 'image/jpeg', bytes: fs.readFileSync(out) };
+    }
+    fs.rmSync(out, { force: true });
+  }
+  const own = readShot(id)!;
+  if (own.bytes.length <= PHONE_MAX) return own;
+  throw new Error('That screenshot is too big for the phone. Open it on your Mac.');
 }
 
 // ---- automatic: headless Chrome (or Edge, Brave, Chromium) ----

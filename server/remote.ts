@@ -1,4 +1,4 @@
-import { NOTE_TOOL } from './journal.ts';
+import { DIAGRAM_TOOL, NOTE_TOOL, diagramProblem } from './journal.ts';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { finishedStage, lineStage, worst } from '../shared/stage.ts';
-import type { Board, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Board, Diagram, ServerMsg, TurnEvent, TurnNode } from '../shared/types.ts';
+import { phoneShot } from './shots.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
 import { runsFor } from './runs.ts';
@@ -406,7 +407,7 @@ function onPeer(peer: string, d: string) {
     (out) => {
       tellDesk(m, out);
       const reply = { op: 'ack', re: m.id, ok: true, ...(out ?? {}) };
-      if (!['hello', 'watch', 'diff', 'models'].includes(m.op)) remember(m.id, reply);
+      if (!['hello', 'watch', 'diff', 'models', 'shot'].includes(m.op)) remember(m.id, reply);
       tell(peer, reply);
     },
     (err) => {
@@ -660,6 +661,15 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
     item.open = undefined;
     return item;
   }
+  // A live diagram: the phone draws it natively (older apps show a plain tool row with its title).
+  if (e.name === DIAGRAM_TOOL) {
+    item.what = clip(String(i.title ?? 'Diagram'), 120);
+    if (e.result !== undefined && !e.isError && !diagramProblem(i as Diagram)) item.dg = i;
+    item.open = undefined;
+    return item;
+  }
+  // Screenshots it took or images it read: the phone fetches each with the 'shot' op.
+  if (e.shots?.length) item.shots = e.shots;
   if (full && typeof e.result === 'string' && e.name !== 'TodoWrite' && e.name !== 'Task' && e.name !== 'Agent') item.out = clip(e.result.length > 2000 ? `…${e.result.slice(-2000)}` : e.result, 2200);
   if (full && e.name === 'Edit' && typeof i.old_string === 'string') item.edit = { old: clip(i.old_string, 1500), new: clip(String(i.new_string ?? ''), 1500) };
   if (full && e.name === 'Write' && typeof i.content === 'string') item.edit = { old: '', new: clip(i.content, 2000) };
@@ -874,6 +884,12 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     if (!root || root.parentId) throw new Error('That agent is gone from your Mac.');
     return root;
   };
+  // What the command is about: a waiting message or a side question. Not m.id, which is the message's
+  // own id (phones before 0.152 sent it there, where it was overwritten).
+  const needItem = () => {
+    if (typeof m.item !== 'string' || !m.item) throw new Error('Update Forkspace on your phone to do that.');
+    return m.item;
+  };
   const dev = cfg.devices.find((d) => d.id === p.dev);
   switch (m.op) {
     case 'hello':
@@ -913,6 +929,15 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!data?.length) throw new Error('That file was empty.');
       if (data.length > 1_000_000) throw new Error('That file is too big to send from the phone.');
       return { data: saveAttachment(data, String(m.name ?? 'photo.jpg').slice(0, 120)) };
+    }
+    case 'shot': {
+      // One screenshot from a step, phone-sized. Only shots of the agent being watched.
+      const id = String(m.shot ?? ''); // m.id is the message's own id
+      const r = needRoot();
+      const owns = (list: TurnEvent[]): boolean => list.some((e) => e.t === 'tool' && (!!e.shots?.includes(id) || owns(e.sub ?? [])));
+      if (!stepsOf(r).some((s) => s.shots?.includes(id) || owns(s.events))) throw new Error('That screenshot is not part of this agent.');
+      const shot = await phoneShot(id);
+      return { data: { id, type: shot.type, data: shot.bytes.toString('base64') } };
     }
     case 'branch': {
       // A new line from an earlier step. The original stays as it is.
@@ -1041,7 +1066,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'unqueue':
     case 'sendQueued': {
       const tip = headOf(needRoot(), p.branch);
-      await desk?.(m.op === 'unqueue' ? { type: 'unqueue', nodeId: tip.id, id: String(m.id) } : { type: 'sendQueued', nodeId: tip.id });
+      await desk?.(m.op === 'unqueue' ? { type: 'unqueue', nodeId: tip.id, id: needItem() } : { type: 'sendQueued', nodeId: tip.id });
       return { note: m.op === 'unqueue' ? 'Removed.' : 'Sending now.' };
     }
     case 'team': {
@@ -1098,11 +1123,11 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'asideAnswer': {
       const decision = ['allow', 'always', 'deny', 'skip', 'self'].includes(m.decision) ? m.decision : null;
       if (!decision) throw new Error('Unknown answer.');
-      await desk?.({ type: 'asideAnswer', nodeId: String(m.step), id: String(m.id), requestId: String(m.requestId), decision, message: text || undefined });
+      await desk?.({ type: 'asideAnswer', nodeId: String(m.step), id: needItem(), requestId: String(m.requestId), decision, message: text || undefined });
       return { note: decision === 'deny' ? 'Denied.' : 'Allowed.' };
     }
     case 'dropAside':
-      await desk?.({ type: 'dropAside', nodeId: String(m.step), id: String(m.id) });
+      await desk?.({ type: 'dropAside', nodeId: String(m.step), id: needItem() });
       return { note: 'Removed.' };
     case 'bye': {
       cfg.devices = cfg.devices.filter((d) => d.id !== p.dev);

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Sample agents for trying the app without a Mac (and for App Review). Nothing leaves the phone.
 @MainActor
@@ -104,6 +105,7 @@ enum Demo {
                 Step(id: "s3", prompt: "Move sessions from memory to Redis.", status: "done", at: ago(30), ms: 120000, cost: 0.2, role: "brief", items: [Item(k: "said", text: "Brief ready for you to approve.")]),
                 Step(id: "s3b", prompt: "", status: "done", at: ago(22), ms: 600000, cost: 0.4, diff: DiffStat(files: 7, add: 212, del: 90), role: "build", items: [
                     Item(k: "tool", name: "Task", what: "Write the Redis store", sub: SubAgent(state: "completed", task: "Write src/session/redis.ts", tools: 14, report: "Wrote the store with TTL and a fallback for local runs.", ms: 210000)),
+                ] + diagrams + [
                     Item(k: "said", text: "Built. Handing it to the adversary."),
                 ]),
             ], pending: nil, queued: [Queued(id: "q1", text: "Also add a health check for Redis")], plan: [], team: Team(stage: "challenging", note: nil, maxRounds: 3, brief: Brief(goal: "Sessions survive a restart and work across two servers.", approach: ["Store sessions in Redis with a 7 day TTL", "Keep the memory store for tests"], checks: [BriefCheck(id: "c1", text: "Log in, restart, still logged in"), BriefCheck(id: "c2", text: "npm test passes")], outOfScope: ["Moving carts"], questions: [], parts: nil), rounds: [
@@ -113,6 +115,7 @@ enum Demo {
         case "a4":
             return Detail(agent: a, steps: [
                 Step(id: "s4", prompt: "Make the pricing page work on phones.", status: "done", at: ago(50), ms: 300000, cost: 0.31, diff: DiffStat(files: 2, add: 54, del: 18), items: [
+                    Item(k: "tool", name: "mcp__chrome__take_screenshot", what: "localhost:5173/pricing at 390 px", shots: ["demo-shot-1"]),
                     Item(k: "said", text: "Done. The cards stack under 640px and the table scrolls sideways.\n\n| Screen | Before | After | Notes |\n|---|---|---|---|\n| Small phone | Cards overflow the screen and the price is cut off | Cards stack, full price shows | Checked in Safari and Chrome |\n| Tablet | Fine | Fine | No change |\n| Desktop | Fine | Fine | No change |\n\n```css\n@media (max-width: 640px) {\n  .plans { flex-direction: column; }\n}\n```\n\nI opened **PR #128**."),
                 ]),
                 Step(id: "s4b", prompt: "Answer the review threads and fix what they ask.", status: "done", at: ago(14), ms: 120000, cost: 0.12, diff: DiffStat(files: 2, add: 9, del: 3), items: [
@@ -127,6 +130,68 @@ enum Demo {
                 Step(id: "s5", prompt: "Update the README badges.", status: "error", at: ago(45), error: "The network was down. Try again.", items: []),
             ], pending: nil, queued: [], plan: [], team: nil, prItems: [])
         }
+    }
+
+    /// One live diagram of each kind, as the agent would draw them while building.
+    static let diagrams: [Item] = {
+        func dg(_ d: Diagram) -> Item { Item(k: "tool", name: "mcp__forkspace__diagram", what: d.title, dg: d) }
+        // Screenshots of one kind: `-dg flow` keeps only that diagram.
+        let args = CommandLine.arguments
+        let only = args.firstIndex(of: "-dg").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        let all = [
+            dg(Diagram(kind: "flow", title: "Logging in", why: "The route only checks the password; the session store owns where sessions live, so swapping memory for Redis touched one file.", steps: [
+                .init(label: "Log in button", file: "src/pages/Login.tsx", symbol: "onSubmit", via: "POST /api/login"),
+                .init(label: "Check the password", file: "src/routes/auth.ts", symbol: "login"),
+                .init(label: "Save the session", file: "src/session/redis.ts", symbol: "RedisStore.set", mark: "new", via: "SET sess:<id> EX 604800"),
+                .init(label: "Old memory store", file: "src/session/memory.ts", symbol: "MemoryStore.set", mark: "removed"),
+            ])),
+            dg(Diagram(kind: "model", title: "A session in Redis", why: "One key per session with a TTL, so Redis deletes old ones by itself.", instead: "A Postgres table: needs a cleanup job and is slower on every request.", entities: [
+                .init(name: "Session", file: "src/session/types.ts", mark: "changed", fields: [
+                    .init(name: "id", type: "string"), .init(name: "userId", type: "string"),
+                    .init(name: "expiresAt", type: "Date", mark: "removed", note: "Redis TTL does this now"),
+                    .init(name: "ip", type: "string", mark: "new"),
+                ], links: [.init(to: "User", label: "belongs to")]),
+            ])),
+            dg(Diagram(kind: "files", title: "Where sessions live now", why: "Each layer only talks to the one below it.", files: [
+                .init(path: "src/pages/Login.tsx", layer: "screen", role: "The form"),
+                .init(path: "src/routes/auth.ts", layer: "api", mark: "changed", role: "Log in and log out"),
+                .init(path: "src/session/redis.ts", layer: "data", mark: "new", role: "Reads and writes session keys"),
+                .init(path: "src/config.ts", layer: "config", mark: "changed", role: "REDIS_URL"),
+            ], links: [.init(from: "src/pages/Login.tsx", to: "src/routes/auth.ts", label: "POST /api/login"), .init(from: "src/routes/auth.ts", to: "src/session/redis.ts", label: "set, destroy")])),
+            dg(Diagram(kind: "request", title: "POST /api/login", why: "The cookie is httpOnly so page scripts can't read it, and SameSite stops other sites sending it.", request: .init(method: "POST", path: "/api/login", file: "src/routes/auth.ts", symbol: "login", auth: "None: this is where you get a session", headers: [
+                .init(name: "Content-Type", value: "application/json", side: "request"),
+                .init(name: "Set-Cookie", value: "sid=…; HttpOnly; Secure; SameSite=Lax", side: "response", why: "Carries the session id back on every request"),
+            ], body: [.init(name: "email", type: "string"), .init(name: "password", type: "string")], responses: [
+                .init(status: 200, when: "Signed in", shape: "{ user: { id, name } }"), .init(status: 401, when: "Wrong email or password"), .init(status: 429, when: "Too many tries"),
+            ]))),
+            dg(Diagram(kind: "sequence", title: "A request after restart", why: "The session is in Redis, not the server's memory, so a restart doesn't log anyone out.", actors: ["Browser", "Server", "Redis"], messages: [
+                .init(from: "Browser", to: "Server", label: "GET /account + cookie sid"),
+                .init(from: "Server", to: "Redis", label: "GET sess:<sid>"),
+                .init(from: "Redis", to: "Server", label: "the session", note: "Still there after the restart"),
+                .init(from: "Server", to: "Browser", label: "200 the account page"),
+            ])),
+        ]
+        return all.filter { only == nil || $0.dg?.kind == only }
+    }()
+
+    /// The demo's screenshots, drawn on the phone so the demo never fetches.
+    @MainActor static func shots() -> [String: UIImage] {
+        let size = CGSize(width: 390, height: 640)
+        let img = UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor(white: 0.97, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(white: 0.12, alpha: 1).setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 390, height: 56))
+            let head: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 22), .foregroundColor: UIColor.black]
+            ("Pricing" as NSString).draw(at: CGPoint(x: 24, y: 76), withAttributes: head)
+            for (i, (name, price)) in [("Starter", "$9"), ("Team", "$29"), ("Business", "$79")].enumerated() {
+                let r = CGRect(x: 24, y: 126 + CGFloat(i) * 160, width: 342, height: 140)
+                UIColor.white.setFill(); UIBezierPath(roundedRect: r, cornerRadius: 14).fill()
+                UIColor(white: 0.85, alpha: 1).setStroke(); UIBezierPath(roundedRect: r, cornerRadius: 14).stroke()
+                (name as NSString).draw(at: CGPoint(x: r.minX + 18, y: r.minY + 18), withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: UIColor.darkGray])
+                (price as NSString).draw(at: CGPoint(x: r.minX + 18, y: r.minY + 52), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.black])
+                UIColor.systemIndigo.setFill(); UIBezierPath(roundedRect: CGRect(x: r.maxX - 118, y: r.maxY - 52, width: 100, height: 36), cornerRadius: 18).fill()
+            }
+        }
+        return ["demo-shot-1": img]
     }
 
     static func explained(_ scope: String) -> Explained {

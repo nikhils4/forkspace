@@ -370,11 +370,50 @@ export interface JournalEntry {
   boardId: string;
   /** The step it came from. */
   nodeId?: string;
-  /** lesson: brought in from the old Learn tab. */
-  kind: 'concept' | 'decision' | 'lesson';
+  /** lesson: brought in from the old Learn tab. diagram: a live diagram; text is its why. */
+  kind: 'concept' | 'decision' | 'lesson' | 'diagram';
   title: string;
   text: string;
   files: string[];
+  diagram?: Diagram;
+}
+
+/** What a live diagram draws. */
+export type DiagramKind = 'flow' | 'model' | 'files' | 'request' | 'sequence';
+/** What this work did to a part: added it, changed it, removed it, or left it as it was. */
+export type DiagramMark = 'new' | 'changed' | 'removed' | 'same';
+export type DiagramLayer = 'screen' | 'api' | 'logic' | 'data' | 'shared' | 'config' | 'test';
+
+/** A live diagram an agent draws in the chat while it works, so you can follow how the code fits
+ * together: a call flow, a data model, the files by layer, a request on the wire, or a sequence. */
+export interface Diagram {
+  kind: DiagramKind;
+  title: string;
+  /** Why it is built this way. */
+  why: string;
+  /** The option it didn't take, and why not. */
+  instead?: string;
+  /** flow: one call after another, top to bottom. */
+  steps?: { label: string; file?: string; symbol?: string; mark?: DiagramMark; note?: string; /** How this step reaches the next: "POST /api/orders", "emits 'saved'". */ via?: string }[];
+  /** model: tables or types with their fields. */
+  entities?: { name: string; file?: string; symbol?: string; mark?: DiagramMark; note?: string; fields: { name: string; type?: string; mark?: DiagramMark; note?: string }[]; links?: { to: string; label?: string }[] }[];
+  /** files: the files involved, by layer, and what uses what. */
+  files?: { path: string; layer: DiagramLayer; mark?: DiagramMark; role?: string }[];
+  links?: { from: string; to: string; label?: string }[];
+  /** request: one HTTP call as it goes over the wire. */
+  request?: {
+    method: string;
+    path: string;
+    file?: string;
+    symbol?: string;
+    auth?: string;
+    headers?: { name: string; value?: string; side: 'request' | 'response'; why?: string }[];
+    body?: { name: string; type?: string; mark?: DiagramMark; note?: string }[];
+    responses?: { status: number; when: string; shape?: string }[];
+  };
+  /** sequence: who talks to whom, in order. */
+  actors?: string[];
+  messages?: { from: string; to: string; label: string; note?: string }[];
 }
 
 export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
@@ -404,6 +443,8 @@ export type TurnEvent =
       subTools?: number;
       /** Its final report (for a background sub-agent, the call's own result is only a placeholder). */
       subReport?: string;
+      /** Images the call returned (a screenshot it took, an image it read), saved as step screenshots. */
+      shots?: string[];
     };
 
 export interface PendingPermission {

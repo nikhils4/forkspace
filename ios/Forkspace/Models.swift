@@ -163,6 +163,10 @@ struct Item: Codable, Hashable {
     /// A live note from the agent (Forkspace 0.144): why, concept, decision or look.
     var nk: String?
     var concept: String?
+    /// A live diagram from the agent (Forkspace 0.152): drawn as a card.
+    var dg: Diagram?
+    /// Screenshots this call returned (Forkspace 0.152), fetched with the "shot" op.
+    var shots: [String]?
 }
 
 struct DiffStat: Codable, Hashable { let files: Int; let add: Int; let del: Int }

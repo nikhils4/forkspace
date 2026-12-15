@@ -250,16 +250,19 @@ private fun String.trimWs(): String = trim { it == ' ' || it == '\t' || (it.isWh
 private sealed class Part {
     data class One(val item: Item) : Part()
     data class Tools(val list: List<Item>) : Part()
+    /** Screenshots a call took, right after it. */
+    data class Shots(val ids: List<String>) : Part()
 }
 
 private fun partsOf(step: Step): List<Part> {
     val out = mutableListOf<Part>()
     for (it in step.items) {
-        val tool = it.k !in listOf("said", "you", "think", "changed") && it.sub == null && it.nk == null
+        val tool = it.k !in listOf("said", "you", "think", "changed") && it.sub == null && it.nk == null && it.dg == null
         val prev = out.lastOrNull()
         if (tool && prev is Part.Tools) out[out.size - 1] = Part.Tools(prev.list + it)
         else if (tool) out.add(Part.Tools(listOf(it)))
         else out.add(Part.One(it))
+        it.shots?.takeIf { s -> s.isNotEmpty() }?.let { s -> out.add(Part.Shots(s)) }
     }
     return out
 }
@@ -294,6 +297,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                 for (p in parts) when (p) {
                     is Part.One -> ItemView(p.item)
                     is Part.Tools -> if (p.list.size == 1) ToolRow(p.list[0], Modifier.boxed()) else ToolGroup(p.list)
+                    is Part.Shots -> ShotStrip(agent, p.ids)
                 }
             }
             if (onAsk != null) AsideMarks(step, onAsk)
@@ -428,7 +432,9 @@ fun ItemView(item: Item) {
         "changed" -> DiffChip(item.add ?: 0, item.del ?: 0, item.files)
         else -> {
             val sub = item.sub
+            val dg = item.dg
             if (item.nk != null) NoteCallout(item)
+            else if (dg != null) DiagramCard(dg)
             else if (sub != null) SubAgentView(item, sub) else ToolRow(item, Modifier.boxed())
         }
     }

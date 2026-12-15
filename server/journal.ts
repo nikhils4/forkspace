@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
-import type { Board, JournalEntry, NoteKind, ServerMsg, TurnNode } from '../shared/types.ts';
+import type { Board, Diagram, JournalEntry, NoteKind, ServerMsg, TurnNode } from '../shared/types.ts';
 import { HOME } from './store.ts';
 
 // Live notes and the journal. While it codes, an agent drops short notes in the chat: what it's
@@ -123,8 +123,90 @@ export function noteTool(me: TurnNode) {
   );
 }
 
+export const DIAGRAM_TOOL = 'mcp__forkspace__diagram';
+
+const MARK = z.enum(['new', 'changed', 'removed', 'same']).optional().describe('new, changed or removed by this work; same (or left out) if untouched');
+const ref = {
+  file: z.string().max(300).optional().describe('File, relative to the project'),
+  symbol: z.string().max(120).optional().describe('Function, component, class or type name in that file, exactly as written in the code'),
+};
+
+/** What's missing for a diagram of this kind to draw, or '' if it can. */
+export function diagramProblem(d: Diagram): string {
+  switch (d.kind) {
+    case 'flow':
+      return (d.steps?.length ?? 0) >= 2 ? '' : 'A flow needs `steps`: at least two, in the order they run.';
+    case 'model':
+      return d.entities?.length ? '' : 'A model needs `entities`, each with its `fields`.';
+    case 'files':
+      return d.files?.length ? '' : 'A files diagram needs `files`, each with its `layer` (and `links` for what uses what).';
+    case 'request':
+      return d.request?.method && d.request.path ? '' : 'A request needs `request` with at least `method` and `path`.';
+    case 'sequence':
+      return (d.actors?.length ?? 0) >= 2 && d.messages?.length ? '' : 'A sequence needs `actors` (two or more) and `messages` between them, in order.';
+  }
+}
+
+/** The diagram tool for an agent working on step `me`. */
+export function diagramTool(me: TurnNode) {
+  return tool(
+    'diagram',
+    `Draw a small live diagram in the chat so the person sees how the code fits together, at the moment you build it. Kinds:
+- flow: what calls what, in order, from a click or a request down to the data (steps, each with file + symbol; via = how it reaches the next, e.g. "POST /api/orders").
+- model: tables or types with their fields and links (entities).
+- files: the files involved by layer (screen, api, logic, data, shared, config, test) and what uses what (files + links).
+- request: one HTTP call on the wire: method, path, auth, headers and why each is there (CORS, security, caching), body fields, responses.
+- sequence: who talks to whom over time (actors + messages), for handshakes, webhooks, background jobs, sockets.
+Mark what this work adds or changes (mark: new/changed/removed). Always say why it is built this way; add instead when there was a real alternative. Keep it small: at most about 8 boxes. Name real files and symbols so the person can click through to the code.`,
+    {
+      kind: z.enum(['flow', 'model', 'files', 'request', 'sequence']),
+      title: z.string().min(1).max(100).describe('What this shows, in a few words, e.g. "Saving an order"'),
+      why: z.string().min(1).max(600).describe('Why it is built this way, in one or two plain sentences'),
+      instead: z.string().max(400).optional().describe('The real alternative you did not take, and why not'),
+      steps: z.array(z.object({ label: z.string().max(120), ...ref, mark: MARK, note: z.string().max(200).optional(), via: z.string().max(120).optional() })).max(12).optional(),
+      entities: z
+        .array(
+          z.object({
+            name: z.string().max(80),
+            ...ref,
+            mark: MARK,
+            note: z.string().max(200).optional(),
+            fields: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(24),
+            links: z.array(z.object({ to: z.string().max(80), label: z.string().max(80).optional() })).max(8).optional(),
+          }),
+        )
+        .max(8)
+        .optional(),
+      files: z.array(z.object({ path: z.string().max(300), layer: z.enum(['screen', 'api', 'logic', 'data', 'shared', 'config', 'test']), mark: MARK, role: z.string().max(140).optional() })).max(14).optional(),
+      links: z.array(z.object({ from: z.string().max(300), to: z.string().max(300), label: z.string().max(80).optional() })).max(20).optional(),
+      request: z
+        .object({
+          method: z.string().max(10),
+          path: z.string().max(200),
+          ...ref,
+          auth: z.string().max(200).optional().describe('How the caller proves who it is, if at all'),
+          headers: z.array(z.object({ name: z.string().max(80), value: z.string().max(200).optional(), side: z.enum(['request', 'response']), why: z.string().max(200).optional() })).max(14).optional(),
+          body: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(20).optional(),
+          responses: z.array(z.object({ status: z.number().int(), when: z.string().max(160), shape: z.string().max(300).optional() })).max(8).optional(),
+        })
+        .optional(),
+      actors: z.array(z.string().max(40)).max(6).optional(),
+      messages: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), label: z.string().max(140), note: z.string().max(160).optional() })).max(16).optional(),
+    },
+    async (a) => {
+      const d = a as Diagram;
+      const problem = diagramProblem(d);
+      if (problem) return { content: [{ type: 'text' as const, text: `Not drawn. ${problem}` }], isError: true };
+      const files = [...new Set([...(d.steps ?? []).map((s) => s.file), ...(d.entities ?? []).map((e) => e.file), ...(d.files ?? []).map((f) => f.path), d.request?.file].filter((f): f is string => !!f))].slice(0, 12);
+      keep({ id: nanoid(10), at: Date.now(), boardId: me.boardId, nodeId: me.id, kind: 'diagram', title: d.title.slice(0, 120), text: d.why, files, diagram: d });
+      return { content: [{ type: 'text' as const, text: 'Drawn.' }] };
+    },
+    { alwaysLoad: true },
+  );
+}
+
 /** The note tool on its own server, for agents that don't get the thread tools. */
-export const noteServer = (me: TurnNode) => createSdkMcpServer({ name: 'forkspace', version: '1.0.0', tools: [noteTool(me)] });
+export const noteServer = (me: TurnNode) => createSdkMcpServer({ name: 'forkspace', version: '1.0.0', tools: [noteTool(me), diagramTool(me)] });
 
 const LEVEL: Record<string, string> = {
   new: 'They are new to programming: name each idea in everyday words and say what it is the first time.',
@@ -134,8 +216,14 @@ const LEVEL: Record<string, string> = {
 
 /** Told to a coding agent: keep the person in the loop with live notes while it works. */
 export function liveNote(board: Board) {
-  if (board.home || board.learn?.on === false) return '';
-  return `
+  if (board.home) return '';
+  // Screenshots show in the chat whether or not live notes are on.
+  const shots = `
+
+# Screenshots show in the chat
+Any image a tool returns to you (a browser screenshot, an image file you Read) appears in the person's chat at that point, so they see what you see. When you save a screenshot to a file with a script, Read the file once so it shows (and so you check it yourself).`;
+  if (board.learn?.on === false) return shots;
+  return `${shots}
 
 # Keep the person in the loop
 The person codes alongside you and wants to understand the work as it happens. Use ${NOTE_TOOL} at the moments that matter, not on every step:
@@ -143,5 +231,13 @@ The person codes alongside you and wants to understand the work as it happens. U
 - concept: when the code uses an idea worth knowing (a pattern, a library feature, a technique), as you use it. Name it in \`concept\`.
 - decision: when you pick between real options. Say what you picked and what you gave up.
 - look: when the change affects what someone sees or does, how it will look or behave.
-${LEVEL[board.learn?.level ?? 'growing']} One to three plain sentences each, no filler. A small task needs one or two notes; a big one maybe six to ten. Don't repeat a note in your final message.`;
+${LEVEL[board.learn?.level ?? 'growing']} One to three plain sentences each, no filler. A small task needs one or two notes; a big one maybe six to ten. Don't repeat a note in your final message.
+
+The person used to write all of this by hand and wants to understand it as well as if they had: how the pieces connect, which function calls which, what the data looks like, what goes over the wire, and why it is built this way, well enough to answer anyone's question about it. So also draw with ${DIAGRAM_TOOL} when the shape of the code matters, right as you build that part:
+- flow: you wire a path through several functions or files (a button to an endpoint to the database).
+- model: you add or change a table, schema or important type.
+- files: a change spans several files or layers; show which file does what and what uses what.
+- request: you add or change an endpoint or an outgoing API call; show method, path, auth, the headers and why each is there (CORS, security, caching), body and responses.
+- sequence: steps happen over time between parties (login, OAuth, webhooks, queues, sockets).
+Draw from the code you actually wrote or read, with real file paths and symbol names, marking what is new or changed. One diagram per idea; a small fix needs none, a feature maybe two to four. Don't draw the same thing twice in a step.`;
 }

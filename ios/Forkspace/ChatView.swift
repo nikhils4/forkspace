@@ -194,14 +194,17 @@ struct StepView: View, Equatable {
     }
 
     /// Runs of tool calls fold into one line; what it said stays as it is.
-    private enum Part { case item(Item), tools([Item]) }
+    /// A call that returned screenshots stands on its own, with them right under it.
+    private enum Part { case item(Item), tools([Item]), shots([String]) }
     private var parts: [Part] {
         var out: [Part] = []
         for it in step.items {
-            let tool = !["said", "you", "think", "changed"].contains(it.k) && it.sub == nil && it.nk == nil
-            if tool, case let .tools(list)? = out.last { out[out.count - 1] = .tools(list + [it]) }
+            let tool = !["said", "you", "think", "changed"].contains(it.k) && it.sub == nil && it.nk == nil && it.dg?.drawable != true
+            let shots = it.shots ?? []
+            if tool, shots.isEmpty, case let .tools(list)? = out.last { out[out.count - 1] = .tools(list + [it]) }
             else if tool { out.append(.tools([it])) }
             else { out.append(.item(it)) }
+            if !shots.isEmpty { out.append(.shots(shots)) }
         }
         return out
     }
@@ -223,9 +226,11 @@ struct StepView: View, Equatable {
                 switch p {
                 case let .item(it): ItemView(item: it)
                 case let .tools(list): if list.count == 1 { ToolRow(item: list[0]).boxed() } else { ToolGroup(items: list) }
+                case let .shots(ids): ShotStrip(ids: ids)
                 }
             }
             .environment(\.selectionActions, actions)
+            .environment(\.agentId, agent)
             if let onAsk { AsideMarks(step: step, open: onAsk) }
             if step.status == "running" && !(step.items.last.map { $0.open == true } ?? false) {
                 HStack(spacing: 8) {
@@ -363,6 +368,7 @@ struct ItemView: View {
             DiffChip(add: item.add ?? 0, del: item.del ?? 0, files: item.files)
         default:
             if item.nk != nil { NoteCallout(item: item) }
+            else if let d = item.dg, d.drawable { DiagramCard(d: d).equatable() }
             else if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { ToolRow(item: item).boxed() }
         }
     }

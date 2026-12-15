@@ -151,7 +151,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     /** Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once. */
     private val outbox = mutableStateListOf<Out>()
     /** Things you did that haven't reached the Mac yet (they go when it's back). */
-    val waiting: Int get() = outbox.count { (it.body["op"] as? String ?: "") !in listOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain") }
+    val waiting: Int get() = outbox.count { (it.body["op"] as? String ?: "") !in listOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot") }
     private var retry = 0
     private var wantOnline = false
     /** Said once that the Mac doesn't know this phone, not on every reconnect. */
@@ -628,6 +628,16 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             done(r.decode(Attachment.serializer()), if (r.ok) null else (r.error ?: "That didn't upload."))
         }
     }
+    /** One screenshot from the watched agent's steps, phone-sized: its bytes, or why not. */
+    fun shot(agent: String, id: String, done: (ByteArray?, String?) -> Unit) {
+        if (demo) { done(Demo.shot(id), null); return }
+        send(mapOf("op" to "shot", "agent" to agent, "shot" to id)) { r ->
+            val bytes = r.str("data")?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() }
+            done(bytes, if (bytes != null) null else (r.error ?: "Open it on your Mac."))
+        }
+    }
+    /** Where screenshots are kept between launches. */
+    val shotDir: java.io.File get() = java.io.File(ctx.cacheDir, "shots").apply { mkdirs() }
     /** Plain words on where an agent stands, what a change does, or what one file's change does. */
     fun explain(agent: String, scope: String, file: String? = null, step: String? = null, fresh: Boolean = false, done: (Explained?, String?) -> Unit) {
         if (demo) { done(Demo.explained(scope), null); return }
@@ -658,7 +668,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun keep(agent: String, commit: Boolean, message: String) = act(mapOf("op" to "keep", "agent" to agent, "mode" to if (commit) "commit" else "folder", "text" to message))
     fun rename(agent: String, title: String) = act(mapOf("op" to "rename", "agent" to agent, "text" to title))
     fun memo(agent: String, text: String) = act(mapOf("op" to "memo", "agent" to agent, "text" to text))
-    fun unqueue(agent: String, id: String) = act(mapOf("op" to "unqueue", "agent" to agent, "id" to id))
+    fun unqueue(agent: String, id: String) = act(mapOf("op" to "unqueue", "agent" to agent, "item" to id))
     fun sendQueued(agent: String) = act(mapOf("op" to "sendQueued", "agent" to agent))
     fun team(agent: String, action: String, parallel: Boolean = false) = act(mapOf("op" to "team", "agent" to agent, "action" to action, "parallel" to parallel))
     fun pr(agent: String, action: String, quiet: Boolean = false, then: ((Reply) -> Unit)? = null) = act(mapOf("op" to "pr", "agent" to agent, "action" to action), quiet, then)
@@ -722,8 +732,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         }
     }
     fun answerAside(step: String, id: String, requestId: String, decision: String) =
-        act(mapOf("op" to "asideAnswer", "step" to step, "id" to id, "requestId" to requestId, "decision" to decision))
-    fun dropAside(step: String, id: String) = act(mapOf("op" to "dropAside", "step" to step, "id" to id))
+        act(mapOf("op" to "asideAnswer", "step" to step, "item" to id, "requestId" to requestId, "decision" to decision))
+    fun dropAside(step: String, id: String) = act(mapOf("op" to "dropAside", "step" to step, "item" to id))
 
     /** Run a command in the agent's own terminal on the Mac (the desktop's Run button).
      *  `started` gets the terminal and how many commands had finished there before this one. */

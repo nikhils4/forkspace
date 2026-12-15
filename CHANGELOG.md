@@ -3,6 +3,20 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.152.0
+
+- **Live diagrams in the chat.** While an agent builds, it can draw how the code fits together, right where it makes the change. Every diagram says why it's built that way, and what it didn't do when there was a real choice. There are five kinds:
+  - call flow: which function calls which, across files
+  - data model: tables or types, with added, changed and removed fields marked
+  - files: which file does what, by layer, and what uses what
+  - request: method, path, auth, headers and why each is there, body and responses
+  - sequence: who talks to whom, for logins, webhooks and jobs
+- **Click a box to see its code.** It opens the file at that function, with what the thread changed marked
+- Diagrams are kept in the Journal. The same project setting as live notes turns them on or off
+- **Screenshots show where the agent took them.** Any image a tool returns now appears in the chat. Click it to open it big. Before, you only saw the word `[image]`
+- iPhone and Android show both too
+- Fixed on both phones: removing a waiting message, removing a side question, and allowing or denying a side question's request. Those buttons did nothing. Update both the phone app and the Mac
+
 ## 0.151.0
 
 - **Download Forkspace for Mac.** A signed app for Apple silicon Macs, from the website or the GitHub release. No Node or git needed: it carries everything inside. Drag it to Applications (it offers to move itself)

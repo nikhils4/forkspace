@@ -36,6 +36,13 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shots"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shot_paths" />
+        </provider>
         <!-- Started by hand in Push.kt, from firebase.properties, not from a google-services file. -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     </application>

@@ -193,7 +193,79 @@ data class Item(
     /** A live note from the agent (Forkspace 0.144): why, concept, decision or look. */
     val nk: String? = null,
     val concept: String? = null,
+    /** A live diagram from the agent (Forkspace 0.152). Unreadable ones are left out, never the whole item. */
+    @Serializable(with = LossyDiagram::class) val dg: Diagram? = null,
+    /** Screenshots this call took or images it read, fetched one by one with the "shot" op. */
+    val shots: List<String>? = null,
 )
+
+/** A live diagram: a call flow, a data model, the files by layer, a request on the wire, or a sequence.
+ * Same shape as Diagram in the Mac's shared/types.ts. */
+@Serializable
+data class Diagram(
+    val kind: String,
+    val title: String,
+    val why: String,
+    val instead: String? = null,
+    @Serializable(with = LossyDgSteps::class) val steps: List<DgStep> = emptyList(),
+    @Serializable(with = LossyDgEntities::class) val entities: List<DgEntity> = emptyList(),
+    @Serializable(with = LossyDgFiles::class) val files: List<DgFile> = emptyList(),
+    @Serializable(with = LossyDgLinks::class) val links: List<DgLink> = emptyList(),
+    val request: DgRequest? = null,
+    val actors: List<String> = emptyList(),
+    @Serializable(with = LossyDgMessages::class) val messages: List<DgMessage> = emptyList(),
+) {
+    /** Kinds this app knows how to draw, with enough in them to draw. */
+    val drawable: Boolean get() = when (kind) {
+        "flow" -> steps.size >= 2
+        "model" -> entities.isNotEmpty()
+        "files" -> files.isNotEmpty()
+        "request" -> request != null
+        "sequence" -> actors.size >= 2 && messages.isNotEmpty()
+        else -> false
+    }
+}
+@Serializable data class DgStep(val label: String, val file: String? = null, val symbol: String? = null, val mark: String? = null, val note: String? = null, val via: String? = null)
+@Serializable data class DgField(val name: String, val type: String? = null, val mark: String? = null, val note: String? = null)
+@Serializable data class DgEntity(val name: String, val file: String? = null, val symbol: String? = null, val mark: String? = null, val note: String? = null, @Serializable(with = LossyDgFields::class) val fields: List<DgField> = emptyList(), @Serializable(with = LossyDgLinks2::class) val links: List<DgEntityLink> = emptyList())
+@Serializable data class DgEntityLink(val to: String, val label: String? = null)
+@Serializable data class DgFile(val path: String, val layer: String = "logic", val mark: String? = null, val role: String? = null)
+@Serializable data class DgLink(val from: String, val to: String, val label: String? = null)
+@Serializable data class DgHeader(val name: String, val value: String? = null, val side: String = "request", val why: String? = null)
+@Serializable data class DgResponse(val status: Int = 200, val `when`: String = "", val shape: String? = null)
+@Serializable
+data class DgRequest(
+    val method: String = "GET",
+    val path: String = "",
+    val file: String? = null,
+    val symbol: String? = null,
+    val auth: String? = null,
+    @Serializable(with = LossyDgHeaders::class) val headers: List<DgHeader> = emptyList(),
+    @Serializable(with = LossyDgFields::class) val body: List<DgField> = emptyList(),
+    @Serializable(with = LossyDgResponses::class) val responses: List<DgResponse> = emptyList(),
+)
+@Serializable data class DgMessage(val from: String, val to: String, val label: String, val note: String? = null)
+
+object LossyDgSteps : Lossy<DgStep>(DgStep.serializer())
+object LossyDgEntities : Lossy<DgEntity>(DgEntity.serializer())
+object LossyDgFiles : Lossy<DgFile>(DgFile.serializer())
+object LossyDgLinks : Lossy<DgLink>(DgLink.serializer())
+object LossyDgLinks2 : Lossy<DgEntityLink>(DgEntityLink.serializer())
+object LossyDgFields : Lossy<DgField>(DgField.serializer())
+object LossyDgHeaders : Lossy<DgHeader>(DgHeader.serializer())
+object LossyDgResponses : Lossy<DgResponse>(DgResponse.serializer())
+object LossyDgMessages : Lossy<DgMessage>(DgMessage.serializer())
+
+/** A diagram if it can be read and drawn; otherwise null, and the item shows as a plain tool row. */
+object LossyDiagram : KSerializer<Diagram?> {
+    override val descriptor: SerialDescriptor = Diagram.serializer().descriptor
+    override fun serialize(encoder: Encoder, value: Diagram?) { if (value != null) Diagram.serializer().serialize(encoder, value) }
+    override fun deserialize(decoder: Decoder): Diagram? {
+        val d = decoder as? JsonDecoder ?: return null
+        val el = d.decodeJsonElement()
+        return runCatching { d.json.decodeFromJsonElement(Diagram.serializer(), el) }.getOrNull()?.takeIf { it.drawable }
+    }
+}
 
 @Serializable data class DiffStat(val files: Int, val add: Int, val del: Int)
 
