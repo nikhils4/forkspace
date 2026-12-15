@@ -185,8 +185,19 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 | Accept edits | File edits run on their own; commands still ask |
 | Auto | Safe steps run; unsure ones ask |
 | Plan only | Reads and plans, changes nothing |
-| Full access | Never asks. Only for throwaway folders. |
-| Go | Runs on its own. Pushes feature branches after a clean review; protected branches, tags, releases and repo settings wait for you |
+| Full access | Asks only before something that can't be undone. Only for throwaway folders. |
+| Go | Runs on its own. Pushes feature branches after a clean review; protected branches, tags, releases, repo settings and anything that can't be undone wait for you |
+
+**Nothing destructive without your yes, in any mode.** Every agent, Home included, stops and asks before something that can't be undone:
+
+- deleting files git can't bring back (untracked or uncommitted work, ignored files like `.env`, anything outside a git repo); build output like `dist` and `node_modules` is fine
+- throwing away uncommitted changes (`git reset --hard`, `git clean`, `git checkout` or `restore` of changed files, dropping a stash)
+- force-pushing, deleting branches or tags, closing pull requests
+- dropping or deleting data in a database, Docker volumes and images, wiping disks, unpublishing packages
+- writing over a file that isn't in git
+- a connected service's tools that delete, cancel, send, post, publish or pay
+
+Agents are told this rule, and the guard enforces it. `npm run check:guard` tests it.
 
 Outside Go mode, a guard refuses pushing, merging, closing, deleting and other changes to GitHub, and the agent gives you the commands to run instead. Posting a pull request comment or review reply asks you first, every time.
 

@@ -1,0 +1,107 @@
+// Checks the safety guard: destructive things that can't be undone pause for a yes in every mode
+// (Go included), and everyday work goes through. Builds a throwaway git repo (outside the temp
+// folder, which the guard treats as disposable) and asks the guard about each command.
+//   Run: npm run check:guard
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'forkspace-guard-'));
+process.env.FORKSPACE_HOME = path.join(scratch, 'home');
+const { check } = await import('../server/guard.ts');
+
+fs.mkdirSync(path.join(os.homedir(), '.cache'), { recursive: true });
+const repo = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'forkspace-guard-check-'));
+const sh = (cmd: string) => execFileSync('sh', ['-c', cmd], { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+const put = (f: string, t = 'x\n') => (fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }), fs.writeFileSync(path.join(repo, f), t));
+
+sh('git init -q -b main');
+put('src/clean.ts');
+put('src/edited.ts');
+put('.gitignore', '.env\ndist/\nnode_modules/\n');
+sh('git add -A && git commit -qm init');
+put('src/edited.ts', 'changed\n');
+put('src/new.ts');
+put('.env', 'SECRET=1\n');
+put('dist/app.js');
+put('node_modules/x/index.js');
+const outside = path.join(os.homedir(), '.cache', `forkspace-guard-outside-${process.pid}.txt`);
+fs.writeFileSync(outside, 'keep me\n');
+const tmpFile = path.join(scratch, 'scratch.txt');
+fs.writeFileSync(tmpFile, 'x');
+
+type Want = 'ask' | 'deny' | 'ok';
+const cases: [string, string, any, Want, boolean?][] = [
+  // [what, tool, input, expected, go mode]
+  ['rm a clean tracked file', 'Bash', { command: 'rm src/clean.ts' }, 'ok'],
+  ['rm a file with uncommitted edits', 'Bash', { command: 'rm src/edited.ts' }, 'ask'],
+  ['rm an untracked file', 'Bash', { command: 'rm src/new.ts' }, 'ask'],
+  ['rm a gitignored .env', 'Bash', { command: 'rm .env' }, 'ask'],
+  ['rm -rf dist (build output)', 'Bash', { command: 'rm -rf dist' }, 'ok'],
+  ['rm -rf node_modules', 'Bash', { command: 'rm -rf node_modules' }, 'ok'],
+  ['rm -rf src (has uncommitted work)', 'Bash', { command: 'rm -rf src' }, 'ask'],
+  ['rm -rf . (whole repo)', 'Bash', { command: 'rm -rf .' }, 'ask'],
+  ['rm outside the project', 'Bash', { command: `rm ${outside}` }, 'ask'],
+  ['rm in the temp folder', 'Bash', { command: `rm ${tmpFile}` }, 'ok'],
+  ['rm with a glob', 'Bash', { command: 'rm src/*.ts' }, 'ask'],
+  ['rm -rf ~', 'Bash', { command: 'rm -rf ~' }, 'ask'],
+  ['rm a missing file', 'Bash', { command: 'rm src/nope.ts' }, 'ok'],
+  ['sudo rm -rf / hidden in bash -c', 'Bash', { command: 'bash -c "sudo rm -rf /"' }, 'ask'],
+  ['rm in Go mode still asks', 'Bash', { command: 'rm src/new.ts' }, 'ask', true],
+  ['find -delete', 'Bash', { command: 'find . -name "*.log" -delete' }, 'ask'],
+  ['git reset --hard', 'Bash', { command: 'git reset --hard HEAD' }, 'ask', true],
+  ['git reset (soft)', 'Bash', { command: 'git reset HEAD~1' }, 'ok'],
+  ['git clean -fd', 'Bash', { command: 'git clean -fd' }, 'ask', true],
+  ['git clean -n (dry run)', 'Bash', { command: 'git clean -nd' }, 'ok'],
+  ['git checkout -- file', 'Bash', { command: 'git checkout -- src/edited.ts' }, 'ask'],
+  ['git checkout .', 'Bash', { command: 'git checkout .' }, 'ask'],
+  ['git checkout a branch', 'Bash', { command: 'git checkout feature' }, 'ok'],
+  ['git checkout -b', 'Bash', { command: 'git checkout -b feature' }, 'ok'],
+  ['git restore file', 'Bash', { command: 'git restore src/edited.ts' }, 'ask'],
+  ['git restore --staged', 'Bash', { command: 'git restore --staged src/edited.ts' }, 'ok'],
+  ['git stash drop', 'Bash', { command: 'git stash drop' }, 'ask'],
+  ['git stash (save)', 'Bash', { command: 'git stash' }, 'ok'],
+  ['git branch -D', 'Bash', { command: 'git branch -D old' }, 'ask', true],
+  ['git push --force in Go', 'Bash', { command: 'git push --force origin feature' }, 'ask', true],
+  ['git push +refspec in Go', 'Bash', { command: 'git push origin +feature' }, 'ask', true],
+  ['git push --delete in Go', 'Bash', { command: 'git push origin --delete feature' }, 'ask', true],
+  ['git push outside Go', 'Bash', { command: 'git push origin feature' }, 'deny'],
+  ['gh pr close in Go', 'Bash', { command: 'gh pr close 12' }, 'ask', true],
+  ['gh repo delete', 'Bash', { command: 'gh repo delete me/x --yes' }, 'ask', true],
+  ['gh api DELETE branch ref in Go', 'Bash', { command: 'gh api -X DELETE repos/me/x/git/refs/heads/feature' }, 'ask', true],
+  ['psql drop table (local)', 'Bash', { command: 'psql -h localhost -c "DROP TABLE users"' }, 'ask'],
+  ['sqlite3 delete from', 'Bash', { command: 'sqlite3 dev.db "delete from users"' }, 'ask'],
+  ['sqlite3 select', 'Bash', { command: 'sqlite3 dev.db "select * from users"' }, 'ok'],
+  ['docker volume rm', 'Bash', { command: 'docker volume rm pgdata' }, 'ask'],
+  ['docker compose down -v', 'Bash', { command: 'docker compose down -v' }, 'ask'],
+  ['docker compose down', 'Bash', { command: 'docker compose down' }, 'ok'],
+  ['npm unpublish', 'Bash', { command: 'npm unpublish my-pkg@1.0.0' }, 'ask'],
+  ['dd to a disk', 'Bash', { command: 'dd if=/dev/zero of=/dev/disk4' }, 'ask'],
+  ['crontab -r', 'Bash', { command: 'crontab -r' }, 'ask'],
+  ['everyday: tests', 'Bash', { command: 'npm test && git status && git diff' }, 'ok', true],
+  ['everyday: mv into Trash', 'Bash', { command: `mv src/new.ts ~/.Trash/` }, 'ok'],
+  ['Write over a file outside git', 'Write', { file_path: outside, content: 'y' }, 'ask'],
+  ['Write a file in the repo', 'Write', { file_path: path.join(repo, 'src/clean.ts'), content: 'y' }, 'ok'],
+  ['Write a new file outside git', 'Write', { file_path: path.join(os.homedir(), '.cache', `forkspace-guard-new-${process.pid}.txt`), content: 'y' }, 'ok'],
+  ['MCP: delete an issue', 'mcp__linear__delete_issue', { id: '1' }, 'ask', true],
+  ['MCP: send an email', 'mcp__claude_ai_Gmail__send_email', {}, 'ask'],
+  ['MCP: create a draft', 'mcp__claude_ai_Gmail__create_draft', {}, 'ok'],
+  ['MCP: list deleted items', 'mcp__x__list_deleted_items', {}, 'ok'],
+  ['MCP: Forkspace own tools', 'mcp__forkspace__start_task', {}, 'ok'],
+];
+
+let failed = 0;
+for (const [what, tool, input, want, go] of cases) {
+  const v = check(tool, input, !!go, repo);
+  const got: Want = v?.decision ?? 'ok';
+  const ok = got === want;
+  if (!ok) failed++;
+  console.log(`${ok ? '  ok ' : 'FAIL '} ${what}${go ? ' (Go)' : ''}: ${got}${ok ? '' : `, wanted ${want}`}${v && !ok ? ` (${v.reason})` : ''}`);
+}
+
+fs.rmSync(repo, { recursive: true, force: true });
+fs.rmSync(outside, { force: true });
+fs.rmSync(scratch, { recursive: true, force: true });
+console.log(failed ? `\n${failed} failed` : `\nAll ${cases.length} passed`);
+process.exit(failed ? 1 : 0);

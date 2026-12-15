@@ -3,6 +3,19 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.149.0
+
+- **Nothing destructive without your yes, in any mode.** Every agent, Home included, now stops and asks first before something that can't be undone. That holds in Go mode and Full access too:
+  - deleting files git can't bring back
+  - throwing away uncommitted changes
+  - force-pushing, deleting branches or tags, closing pull requests
+  - deleting database data or Docker volumes, wiping disks, unpublishing packages
+  - writing over a file that isn't in git
+  - a connected service's tools that delete, cancel, send, post or pay
+
+  Build output like `dist` and `node_modules`, and files git still has, go ahead as before. `npm run check:guard` tests 55 cases
+- **To-do panel header fixed.** Its title and buttons were stacked down the side since 0.144
+
 ## 0.148.0
 
 - **Connections you can fix.** Settings → Connections:

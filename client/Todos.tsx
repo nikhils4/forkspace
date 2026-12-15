@@ -527,7 +527,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
 
   return (
     <aside className="td v-list" aria-label="To-do">
-      <header className="lp-head td-head">
+      <header className="td-head">
         <Icon name="list" size={14} />
         <b className="td-title">To-do</b>
         <span className="spacer" />
