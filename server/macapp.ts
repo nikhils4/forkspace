@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { APP_BUNDLE } from './bundle.ts';
 import { ENTRY, INSTALL_DIR } from './service.ts';
 import { HOME } from './store.ts';
 
@@ -52,6 +53,7 @@ function stamp(port: number) {
 export function macAppStatus(): MacAppStatus {
   const base = { path: MAC_APP };
   if (process.platform !== 'darwin') return { ...base, supported: false, installed: false, reason: 'Only on a Mac.' };
+  if (APP_BUNDLE) return { ...base, supported: false, installed: false, reason: 'You are using the Forkspace app.' };
   if (!fs.existsSync(BIN)) return { ...base, supported: false, installed: false, reason: 'This copy of Forkspace has no Mac app in it. Update Forkspace first.' };
   return { ...base, supported: true, installed: fs.existsSync(PLIST) };
 }

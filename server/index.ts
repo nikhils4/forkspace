@@ -10,7 +10,7 @@ import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
 import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
-import { applyUpdate, checkForUpdate, currentBuild } from './updater.ts';
+import { applyUpdate, checkForUpdate, clearOldApp, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
 import { phoneAction, phoneHear, phoneNotify, phoneStatus, setPhoneHandler, setPhoneStatusHook, startPhoneLink } from './remote.ts';
 import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './macapp.ts';
@@ -1235,6 +1235,7 @@ server.listen(PORT, HOST, () => {
   console.log(`\n  Forkspace → http://localhost:${PORT}\n`);
   // An update may have brought a new Mac app: rebuild the installed one to match.
   refreshMacApp(PORT).catch(() => {});
+  clearOldApp();
   // Check for updates in the background now and every few hours.
   // Look for new releases every 15 minutes and tell every open screen when something changes.
   let seen = '';

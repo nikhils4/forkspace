@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { APP_BUNDLE } from './bundle.ts';
 import { HOME } from './store.ts';
 
 // "Keep running in the background": a macOS login item (launchd agent) that starts
@@ -31,7 +32,7 @@ export interface ServiceStatus {
   startCommand: string;
 }
 
-export const startCommand = () => `cd ${JSON.stringify(INSTALL_DIR)} && npm start`;
+export const startCommand = () => (APP_BUNDLE ? `open ${JSON.stringify(APP_BUNDLE)}` : `cd ${JSON.stringify(INSTALL_DIR)} && npm start`);
 
 export async function serviceStatus(): Promise<ServiceStatus> {
   const base = { startCommand: startCommand() };

@@ -10,6 +10,35 @@ import WebKit
 let info = Bundle.main.infoDictionary ?? [:]
 let env = ProcessInfo.processInfo.environment
 let base = URL(string: env["FORKSPACE_URL"] ?? (info["ForkspaceURL"] as? String) ?? "http://localhost:4747")!
+/// The downloaded app carries its own Node and Forkspace in Resources. The app built by a git
+/// install has neither, and points at that install instead (ForkspaceNode / ForkspaceEntry).
+let resources = Bundle.main.resourceURL
+let bundledNode = resources.map { $0.appendingPathComponent("node").path }.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
+
+/// The PATH your Terminal has. An app opened from Finder gets a bare one, and agents need git,
+/// gh, npm and the rest. Asked of your login shell once, with a time limit.
+func loginPath() -> String {
+  let fallback = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: env["SHELL"] ?? "/bin/zsh")
+  p.arguments = ["-ilc", "printf '__FSPATH__%s__FSPATH__' \"$PATH\""]
+  let out = Pipe()
+  p.standardOutput = out
+  p.standardError = FileHandle.nullDevice
+  p.standardInput = FileHandle.nullDevice
+  guard (try? p.run()) != nil else { return fallback }
+  var data = Data()
+  let done = DispatchSemaphore(value: 0)
+  DispatchQueue.global().async {
+    data = out.fileHandleForReading.readDataToEndOfFile()
+    done.signal()
+  }
+  if done.wait(timeout: .now() + 6) == .timedOut { p.terminate(); return fallback }
+  let text = String(decoding: data, as: UTF8.self)
+  let parts = text.components(separatedBy: "__FSPATH__")
+  guard parts.count >= 3, parts[1].contains("/") else { return fallback }
+  return parts[1] + ":" + fallback
+}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UNUserNotificationCenterDelegate {
@@ -57,8 +86,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     center.delegate = self
     center.requestAuthorization(options: [.alert, .badge]) { _, _ in }
 
+    if offerMove() { return }
     load()
     listen()
+  }
+
+  /// The downloaded app, opened from the disk image or Downloads: offer to move it to Applications,
+  /// where it can update itself and stay put for the background service.
+  func offerMove() -> Bool {
+    guard bundledNode != nil else { return false }
+    let here = Bundle.main.bundleURL
+    let home = NSHomeDirectory()
+    if here.path.hasPrefix("/Applications/") || here.path.hasPrefix(home + "/Applications/") { return false }
+    if UserDefaults.standard.bool(forKey: "ForkspaceStayPut") { return false }
+    let a = NSAlert()
+    a.messageText = "Move Forkspace to Applications?"
+    a.informativeText = "Forkspace needs to be in your Applications folder to keep itself up to date."
+    a.addButton(withTitle: "Move to Applications")
+    a.addButton(withTitle: "Not Now")
+    a.showsSuppressionButton = true
+    a.suppressionButton?.title = "Don't ask again"
+    NSApp.activate(ignoringOtherApps: true)
+    let answer = a.runModal()
+    if a.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: "ForkspaceStayPut") }
+    guard answer == .alertFirstButtonReturn else { return false }
+    let fm = FileManager.default
+    for dir in ["/Applications", home + "/Applications"] {
+      let dest = URL(fileURLWithPath: dir).appendingPathComponent("Forkspace.app")
+      do {
+        try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        // An older copy goes to the Trash, not away for good.
+        if fm.fileExists(atPath: dest.path) { try fm.trashItem(at: dest, resultingItemURL: nil) }
+        try fm.copyItem(at: here, to: dest)
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = ["-n", dest.path]
+        try open.run()
+        NSApp.terminate(nil)
+        return true
+      } catch { continue }
+    }
+    let fail = NSAlert()
+    fail.messageText = "Couldn't move Forkspace"
+    fail.informativeText = "Drag Forkspace into your Applications folder yourself, then open it from there."
+    fail.runModal()
+    return false
   }
 
   func load() { web.load(URLRequest(url: base)) }
@@ -279,7 +351,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let waited = Date().timeIntervalSince(waitingSince!)
     let msg = waited < 40
       ? "Starting Forkspace…"
-      : "Forkspace didn't start. See ~/.forkspace/server.log, or start it with npm start in the Forkspace folder."
+      : bundledNode != nil
+        ? "Forkspace didn't start. See ~/.forkspace/server.log."
+        : "Forkspace didn't start. See ~/.forkspace/server.log, or start it with npm start in the Forkspace folder."
     w.loadHTMLString("""
       <meta name="color-scheme" content="light dark"><body style="font:15px -apple-system,system-ui;display:grid;place-items:center;height:90vh;margin:0;color:#888">\(msg)</body>
       """, baseURL: nil)
@@ -299,7 +373,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     if FileManager.default.fileExists(atPath: plist) {
       p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
       p.arguments = ["kickstart", "gui/\(uid)/dev.forkspace"]
-    } else if let node = info["ForkspaceNode"] as? String, let entry = info["ForkspaceEntry"] as? String {
+    } else if let node = bundledNode ?? info["ForkspaceNode"] as? String,
+              let entry = bundledNode != nil ? resources?.appendingPathComponent("app/build/server/index.js").path : info["ForkspaceEntry"] as? String {
       p.executableURL = URL(fileURLWithPath: node)
       p.arguments = [entry]
       p.currentDirectoryURL = URL(fileURLWithPath: entry).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -318,7 +393,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         p.standardError = log
       }
     } else { return }
-    try? p.run()
+    // The downloaded app asks your shell for its PATH, which can take a moment: not on the main thread.
+    let askShell = bundledNode != nil && info["ForkspacePath"] == nil && p.executableURL?.path == bundledNode
+    DispatchQueue.global().async {
+      if askShell { p.environment?["PATH"] = loginPath() }
+      try? p.run()
+    }
     // Let it try again later if this attempt dies.
     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.starting = false }
   }

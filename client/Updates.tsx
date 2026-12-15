@@ -89,7 +89,7 @@ export function UpdateSection() {
 
   const latest = info?.releases[0];
   const blocked = !!info?.conflicts.length;
-  const ready = !!info && info.channel === 'git' && !info.error && (!!latest || info.restartPending);
+  const ready = !!info && info.channel !== 'none' && !info.error && (!!latest || info.restartPending);
   const label = latest ? `Update to ${latest.version}` : 'Restart to finish';
 
   return (
@@ -106,7 +106,7 @@ export function UpdateSection() {
           <span>
             {!info
               ? 'Checking for updates…'
-              : info.channel !== 'git'
+              : info.channel === 'none'
                 ? 'Installed without git. Update with your package manager.'
                 : info.error
                   ? info.error
@@ -117,7 +117,7 @@ export function UpdateSection() {
                       : 'You have the latest version.'}
           </span>
         </div>
-        {info?.channel === 'git' && !ready && (
+        {info && info.channel !== 'none' && !ready && (
           <button className="btn sm" onClick={check} disabled={checking}>
             {checking ? <span className="spinner" /> : <Icon name="refresh" size={13} />} Check
           </button>
@@ -182,7 +182,7 @@ export function UpdateSection() {
 /** Sidebar nudge when an update is waiting. */
 export function UpdatePill({ onOpen }: { onOpen: () => void }) {
   const info = useUpdate();
-  if (!info || info.channel !== 'git' || (!info.releases.length && !info.restartPending)) return null;
+  if (!info || info.channel === 'none' || (!info.releases.length && !info.restartPending)) return null;
   return (
     <button className="side-link update-pill" onClick={onOpen}>
       <span className="update-dot" /> {info.releases.length ? `Update to ${info.releases[0].version}` : 'Restart to update'}

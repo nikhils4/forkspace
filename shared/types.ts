@@ -842,8 +842,9 @@ export interface Release {
 }
 
 export interface UpdateInfo {
-  /** 'git' when installed from a git clone; otherwise updates go through your package manager. */
-  channel: 'git' | 'none';
+  /** 'git' when installed from a git clone; 'app' for the downloaded Mac app (updates from GitHub
+   *  releases); otherwise updates go through your package manager. */
+  channel: 'git' | 'app' | 'none';
   /** Version that is running right now. */
   version: string;
   commit?: string;

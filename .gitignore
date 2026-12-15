@@ -5,3 +5,4 @@ build
 
 # Local Netlify folder
 .netlify
+dist-mac/
