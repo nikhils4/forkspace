@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import type { Board, Branch, PermissionMode, PrInfo, PrItem, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
 import { isGo, safetyHooks } from './guard.ts';
-import { refocus } from './github.ts';
+import { prKey, refocus } from './github.ts';
 import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
 import { emitBranch, isRunning, notifyNode, startTurn, stop } from './runner.ts';
@@ -576,8 +576,15 @@ async function partSettled(branchId: string) {
 
 // ---------- the pull request: failing checks and review comments ----------
 
-const prKey = (it: PrItem) => `${it.kind}|${it.url ?? ''}|${it.title}`;
+/** Keys saved before conflicts and checks were tied to a commit: what's still there is handled on this commit, the rest is forgotten. */
+const rekey = (handled: string[], pr: PrInfo) => {
+  if (!pr.sha) return handled;
+  const now = new Map((pr.items ?? []).map((i) => [prKey(i), prKey(i, pr.sha)]));
+  return handled.flatMap((k) => (/^(conflict|check)\|/.test(k) && !/@[0-9a-f]{40}$/.test(k) ? (now.has(k) ? [now.get(k)!] : []) : [k]));
+};
 const MAX_PR_FIXES = 3;
+/** A person's comment is worth another try, but some review bots post as people. */
+const MAX_PEOPLE_FIXES = 10;
 
 /** Why a failing GitHub Actions job failed, from its log. Other CI: just the link. */
 async function failedLog(it: PrItem, cwd: string) {
@@ -617,7 +624,9 @@ async function prPrompt(branch: Branch, pr: PrInfo, items: PrItem[], mode?: Perm
       : `${
           mode && isGo(mode)
             ? "Fix what is right to fix, then commit and push to this pull request's branch. Never force-push."
-            : "Fix what is right to fix. You can't push here: end with the exact commands for the person to run (commit and push to this pull request's branch), filled in with real values."
+            : `Fix what is right to fix. You can't push here: end with the exact commands for the person to run (commit and push to this pull request's branch), filled in with real values. ${
+                unpushed(pr) ? 'Your last fix is not on GitHub yet. ' : ''
+              }These commands replace any you gave before, so first check git status and which commits aren't pushed, then give one set that covers everything from this thread that isn't on GitHub yet, earlier fixes included. Skip what is already committed or pushed, and leave out files this thread didn't change.`
         } If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post on GitHub yourself; the person replies. Forkspace keeps watching the pull request after the push.`,
   ].join('\n\n');
 }
@@ -634,7 +643,7 @@ export async function fixPr(branchId: string, auto = false, url?: string) {
   const t = branch.team;
   const all = (pr.items ?? []).filter((i) => i.kind !== 'changes');
   const done = t?.brief ? t.prHandled : pr.chase?.handled;
-  const items = auto ? all.filter((i) => !done?.includes(prKey(i))) : all;
+  const items = auto ? all.filter((i) => !rekey(done ?? [], pr).includes(prKey(i, pr.sha))) : all;
   if (!items.length) throw new Error('Nothing on the pull request needs fixing.');
   const prompt = await prPrompt(branch, pr, items, board.permissionMode);
 
@@ -647,7 +656,7 @@ export async function fixPr(branchId: string, auto = false, url?: string) {
     set(branch, {
       stage: 'fixing',
       note: undefined,
-      prHandled: [...new Set([...(t.prHandled ?? []), ...all.map(prKey)])].slice(-200),
+      prHandled: [...new Set([...rekey(t.prHandled ?? [], pr), ...all.map((i) => prKey(i, pr.sha))])].slice(-200),
       prFixes: (t.prFixes ?? 0) + (auto ? 1 : 0),
       maxRounds: t.rounds.length + MAX_ROUNDS,
       startCommit: t.startCommit ?? head.baseCommit,
@@ -661,9 +670,17 @@ export async function fixPr(branchId: string, auto = false, url?: string) {
     while (from && !from.sessionId && from.parentId) from = getTurn(from.parentId);
     if (!from?.sessionId) throw new Error('Nothing to continue from yet.');
     const c = pr.chase ?? { handled: [], fixes: 0 };
-    await startTurn(board.id, from.id, prompt, below(head));
+    const node = await startTurn(board.id, from.id, prompt, below(head));
     // Marked handled only once the fix is under way.
-    pr.chase = { handled: [...new Set([...c.handled, ...all.map(prKey)])].slice(-200), fixes: c.fixes + (auto ? 1 : 0) };
+    // A person's comment, or you sending it, starts a fresh count of tries.
+    const person = items.some((i) => i.kind === 'comment');
+    pr.chase = {
+      handled: [...new Set([...rekey(c.handled, pr), ...all.map((i) => prKey(i, pr.sha))])].slice(-200),
+      fixes: auto ? (person ? 1 : c.fixes + 1) : 0,
+      people: auto ? (c.people ?? 0) + (person ? 1 : 0) : 0,
+      from: c.from,
+      fix: { nodeId: node.id, sha: pr.sha },
+    };
     save();
     emitBranch(branch);
   }
@@ -677,7 +694,7 @@ export function onPrRead(branch: Branch) {
   if (!t?.brief) return chase(branch);
   if (!board?.team || board.autoFix === false || !t?.brief || !pr || pr.error || pr.state !== 'OPEN') return;
   if (t.stage !== 'done' || t.partOf) return;
-  const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !t.prHandled?.includes(prKey(i)));
+  const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !rekey(t.prHandled ?? [], pr).includes(prKey(i, pr.sha)));
   if (!fresh.length) return;
   if ((t.prFixes ?? 0) >= MAX_PR_FIXES) {
     const note = `The pull request has ${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'}, and the team already fixed it ${MAX_PR_FIXES} times on its own. Over to you: Fix these on the pull request sends them.`;
@@ -689,6 +706,13 @@ export function onPrRead(branch: Branch) {
     return;
   }
   void fixPr(branch.id, true).catch(() => {});
+}
+
+/** The last fix changed files, and GitHub still has the commit it started from. */
+function unpushed(pr: PrInfo) {
+  const f = pr.chase?.fix;
+  const n = f && getTurn(f.nodeId);
+  return !!(n && f.sha && f.sha === pr.sha && n.status === 'done' && n.diffStat?.files);
 }
 
 /** The thread's first step. */
@@ -711,11 +735,19 @@ function chase(branch: Branch) {
   const gone = branch.closed || !head || !root || root.completed;
   let changed = false;
   let started = false;
-  const setNeed = (pr: PrInfo, need: string | undefined) => {
+  const setNeed = (pr: PrInfo, need: string | undefined, push = false) => {
     if (pr.chase?.need === need) return;
-    pr.chase = { handled: pr.chase?.handled ?? [], fixes: pr.chase?.fixes ?? 0, need };
+    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined };
     changed = true;
-    if (need && head) notifyNode(head, 'waiting');
+    // A finished fix already told you so itself.
+    if (need && !push && head) notifyNode(head, 'waiting');
+  };
+  /** Nothing new to send: is the last fix waiting on you? */
+  const rest = (pr: PrInfo) => {
+    const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
+    if (!isGo(board.permissionMode) && unpushed(pr)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of the chat.', true);
+    else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error. Fix these tries again.');
+    else setNeed(pr, undefined);
   };
   // Each pull request on its own: a thread can open a planned series one by one.
   for (const pr of prsOf(branch)) {
@@ -727,24 +759,34 @@ function chase(branch: Branch) {
     // Linked before chasing existed: what's already on it counts as seen, so an update doesn't start
     // a fix on every old pull request at once. Only what comes in from now on is chased.
     if (!pr.chase) {
-      pr.chase = { handled: (pr.items ?? []).map(prKey).slice(-200), fixes: 0 };
+      pr.chase = { handled: (pr.items ?? []).map((i) => prKey(i, pr.sha)).slice(-200), fixes: 0, from: Date.now() };
       changed = true;
       continue;
     }
+    const keys = rekey(pr.chase.handled, pr);
+    if (!pr.chase.from || keys.length !== pr.chase.handled.length || keys.some((k, i) => k !== pr.chase!.handled[i])) {
+      pr.chase = { ...pr.chase, handled: keys, from: pr.chase.from ?? Date.now() };
+      changed = true;
+    }
     // Clean again: nothing is over to you, and the next problem gets a fresh 3 tries.
     if (!(pr.items ?? []).some((i) => i.kind !== 'changes')) {
-      if (pr.chase.fixes) (pr.chase.fixes = 0), (changed = true);
-      setNeed(pr, undefined);
+      if (pr.chase.fixes || pr.chase.people) (pr.chase.fixes = 0), (pr.chase.people = 0), (changed = true);
+      rest(pr);
       continue;
     }
-    const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !pr.chase!.handled.includes(prKey(i)));
-    if (!fresh.length) continue;
+    const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !pr.chase!.handled.includes(prKey(i, pr.sha)));
+    if (!fresh.length) {
+      rest(pr);
+      continue;
+    }
     if (board.autoFix === false) {
       setNeed(pr, `${fresh.length} new on the pull request. Fixing on its own is off for this project: Fix these sends them.`);
       continue;
     }
-    if (pr.chase.fixes >= MAX_PR_FIXES) {
-      setNeed(pr, `${fresh.length} new on the pull request, and it already fixed it ${MAX_PR_FIXES} times on its own. Over to you: Fix these sends them.`);
+    const person = fresh.some((i) => i.kind === 'comment');
+    const tries = person ? (pr.chase.people ?? 0) : pr.chase.fixes;
+    if (tries >= (person ? MAX_PEOPLE_FIXES : MAX_PR_FIXES)) {
+      setNeed(pr, `${fresh.length} new on the pull request, and it already fixed it ${tries} times on its own. Over to you: Fix these sends them.`);
       continue;
     }
     // One fix at a time on a thread. Busy with you, or already started one: the next read tries again.

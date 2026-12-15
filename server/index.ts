@@ -533,7 +533,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       closeBoardTerminals(msg.id);
       const ids = state.nodes.filter((n) => n.boardId === msg.id).map((n) => n.id);
       dropShots(ids);
-      ids.forEach(stop);
+      ids.forEach((id) => stop(id));
       state.nodes = state.nodes.filter((n) => n.boardId !== msg.id);
       await pruneBranches();
       if (getBoard(msg.id)?.home) state.noHome = true;
@@ -546,7 +546,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const board = getBoard(msg.id);
       if (!board) throw new Error('Board not found');
       const ids = state.nodes.filter((n) => n.boardId === msg.id).map((n) => n.id);
-      ids.forEach(stop);
+      ids.forEach((id) => stop(id));
       dropShots(ids);
       state.nodes = state.nodes.filter((n) => n.boardId !== msg.id);
       board.links = [];
@@ -572,7 +572,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return { id: node.id };
     }
     case 'stop':
-      stop(msg.nodeId);
+      stop(msg.nodeId, true);
       return;
     case 'team':
       await teamAction(msg.branchId, msg.action, msg.parallel === true);

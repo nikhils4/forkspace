@@ -240,7 +240,7 @@ function QueuedList({ node, live }: { node: TurnNode; live: boolean }) {
       <div className="queued-head">
         <Icon name="clock" size={12} />
         {live ? (
-          <span>{list.length === 1 ? 'Goes next, when the agent finishes' : `${list.length} messages go next, together, when the agent finishes`}</span>
+          <span>{list.length === 1 ? 'Goes next, when the agent finishes or you stop it' : `${list.length} messages go next, together, when the agent finishes or you stop it`}</span>
         ) : (
           <>
             <span>{node.status === 'done' ? 'Waiting to send' : `Not sent: the agent ${node.status === 'error' ? 'failed' : 'was stopped'}`}</span>

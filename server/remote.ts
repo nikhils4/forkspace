@@ -984,8 +984,9 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'stop': {
       const steps = stepsOf(needRoot()).filter((s) => s.status === 'running' || s.status === 'waiting');
       if (!steps.length) return { note: 'It had already stopped.' };
-      for (const s of steps) stop(s.id);
-      return { note: 'Stopped.' };
+      const next = steps.some((s) => s.queued?.length);
+      for (const s of steps) stop(s.id, true);
+      return { note: next ? 'Stopped. Sending your message.' : 'Stopped.' };
     }
     case 'answer': {
       const step = getTurn(String(m.step));

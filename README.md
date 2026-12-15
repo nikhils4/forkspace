@@ -127,7 +127,7 @@ Each pull request shows under its agent in the sidebar: failing checks, new comm
 - **Go mode:** the agent fixes, commits and pushes, then keeps watching.
 - **Other modes:** the agent fixes and ends with the commit and push commands. Run them, and it keeps watching.
 
-It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
+It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request (10 for comments from people), or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
 ## Questions first, then live notes
 
@@ -251,7 +251,7 @@ Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (
 | `1` `2` `3` | Agents, Code, Map |
 | `←` `→` | Previous or next tab |
 | `Y` `N` `A` | Allow, skip, always (on a question) |
-| `Esc` | Stop the agent |
+| `Esc` | Stop the agent. A message you had waiting is sent next |
 | `]` | Open or close Changes |
 | `⌘\` | Show or hide the sidebar |
 | `` Ctrl+` `` | Terminal |

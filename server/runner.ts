@@ -124,6 +124,8 @@ interface Running {
   abort: AbortController;
   queue: Pending[];
   showNext: () => void;
+  /** You stopped it: messages waiting on it go next. (Not when Forkspace stops it, say for a delete.) */
+  sendNext?: boolean;
   /** Hand it a message while it works. False once it has finished taking messages. */
   say?: (text: string, attachments: Attachment[]) => boolean;
 }
@@ -149,6 +151,9 @@ function userContent(text: string, attachments: Attachment[]) {
 export const sayTo = (node: TurnNode, text: string, attachments: Attachment[] = []) => running.get(node.id)?.say?.(text, attachments) ?? false;
 
 const running = new Map<string, Running>();
+
+/** How long a background shell may keep a finished answer's run open. */
+const SHELL_WAIT = Number(process.env.FORKSPACE_SHELL_WAIT_MS) || 10 * 60_000;
 
 type Activity = (node: TurnNode, final?: boolean) => void;
 let activityFn: Activity = () => {};
@@ -405,6 +410,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       // Imported cards share one transcript; resume it exactly where this card ended.
       ...(parent?.resumeAt ? { resumeSessionAt: parent.resumeAt } : {}),
       abortController: r.abort,
+      // Forkspace does the waiting on background shells itself (SHELL_WAIT), so Claude Code needn't wait again.
+      env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '5000' },
       permissionMode: sdkMode(board.permissionMode),
       // Team mode's first step only reads and writes a brief. Go mode never stops to ask a question.
       ...(readOnlyStep(node) ? { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'] } : isGo(board.permissionMode) ? { disallowedTools: ['AskUserQuestion'] } : {}),
@@ -433,10 +440,21 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
 
   qRef = q as any;
   // Background sub-agents keep a run going after its first answer: the input stays open until
-  // every one of them has reported back and the agent has answered again. Only sub-agents: a
-  // background shell (a dev server, a watcher) may never end, and must not keep the run, and its
-  // spinner, going forever.
+  // every one of them has reported back and the agent has answered again.
   const background = new Set<string>();
+  // A background shell (a watcher, a dev server) keeps the run alive too, so messages must still get
+  // in: the input stays open while one runs. It may never end, so only for SHELL_WAIT after the last answer.
+  let shells = 0;
+  let atRest = false;
+  let rest: NodeJS.Timeout | undefined;
+  const settle = () => {
+    clearTimeout(rest);
+    if (!atRest || background.size || results < need) return;
+    if (!shells) return release();
+    rest = setTimeout(() => {
+      if (atRest && results >= need) release();
+    }, SHELL_WAIT);
+  };
   const kinds = new Map<string, string>();
   const isAgent = (id: string, type?: string) => (type ?? kinds.get(id)) === 'local_agent';
   try {
@@ -453,16 +471,27 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
         if (m.subtype === 'background_tasks_changed' && Array.isArray(m.tasks)) {
           background.clear();
           for (const t of m.tasks) if (t.task_type === 'local_agent' && !t.ambient) background.add(t.task_id);
+          shells = m.tasks.filter((t: any) => t.task_type !== 'local_agent' && !t.ambient).length;
+          // The last shell ended after the agent answered. It usually answers once more: that result settles it.
+          if (atRest && !shells) {
+            clearTimeout(rest);
+            rest = setTimeout(settle, 3000);
+          }
         }
       }
-      if (m.type === 'result') results++;
-      if (m.type === 'result' && background.size === 0 && results >= need) release();
+      if (m.type === 'assistant' || m.type === 'stream_event') atRest = false;
+      if (m.type === 'result') {
+        results++;
+        atRest = true;
+        settle();
+      }
     }
     if (node.status !== 'error') node.status = r.abort.signal.aborted ? 'stopped' : 'done';
   } catch (err: any) {
     node.status = r.abort.signal.aborted ? 'stopped' : 'error';
     if (node.status === 'error') node.error = String(err?.message ?? err);
   } finally {
+    clearTimeout(rest);
     release();
     // Whatever way it ended, no sub-agent is still running.
     settleSubs(node.events, node.status !== 'done');
@@ -491,8 +520,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
         }
       });
     // You sent more while it worked: that goes next, in the same thread, without waiting for you.
-    // (Stopped or failed: the messages stay on the card until you send or drop them.)
-    const goesOn = node.status === 'done' && !!node.queued?.length;
+    // You pressed Stop: the same, so stopping a long wait sends what you wrote instead of losing it.
+    // (Failed: the messages stay on the card until you send or drop them.)
+    const goesOn = (node.status === 'done' || (node.status === 'stopped' && !!r.sendNext)) && !!node.queued?.length;
     // Team steps say so themselves once the team has decided what happens next.
     if (!node.teamRole && ((node.status === 'done' && !goesOn) || node.status === 'error')) notifyFn(node, 'finished');
     // Every finished step counts for the thread's notes, stopped or failed ones too.
@@ -737,9 +767,11 @@ export function answer(nodeId: string, requestId: string, decision: 'allow' | 'a
   r.showNext();
 }
 
-export function stop(nodeId: string) {
+/** byYou: you pressed Stop, so messages waiting on this step are sent once it has stopped. */
+export function stop(nodeId: string, byYou = false) {
   const r = running.get(nodeId);
   if (!r) return;
+  if (byYou) r.sendNext = true;
   for (const p of [...r.queue]) answer(nodeId, p.requestId, 'deny');
   r.abort.abort();
 }

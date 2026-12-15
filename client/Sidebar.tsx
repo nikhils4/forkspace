@@ -572,7 +572,7 @@ function PrRow({ pr, working, onOpen }: { pr: PrInfo; working: boolean; onOpen: 
   const st = prStage(pr);
   const need = pr.chase?.need;
   const [label, kind] = need
-    ? ['Needs you', 'needs']
+    ? [pr.chase?.push ? 'Push it' : 'Needs you', 'needs']
     : working
       ? ['Fixing', 'run']
       : st === 'failing'

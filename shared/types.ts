@@ -312,6 +312,8 @@ export interface PrInfo {
   error?: string;
   /** The git branch it merges from, so a fix checks out the right one. */
   head?: string;
+  /** The newest commit GitHub has on it. */
+  sha?: string;
   /** Who opened it (GitHub login). */
   author?: string;
   /** You linked it yourself: kept even if it isn't this repo's or yours. Otherwise Forkspace found it
@@ -325,8 +327,16 @@ export interface PrInfo {
 export interface PrChase {
   /** Items already sent to the agent, so each is fixed once. */
   handled: string[];
-  /** Fixes started on its own so far (it stops at 3 and hands over). */
+  /** Fixes started on its own since a person last commented (it stops at 3 and hands over). */
   fixes: number;
+  /** Fixes started by people's comments (it stops at 10 and hands over). */
+  people?: number;
+  /** Chased since: comments made after this count until they're handled, even if a later commit is dated after them. */
+  from?: number;
+  /** The last fix: its step, and the commit GitHub had when it started. */
+  fix?: { nodeId: string; sha?: string };
+  /** The last fix is done here but not on GitHub yet: you push it. */
+  push?: boolean;
   /** Over to you: why it stopped chasing. Cleared when the pull request is clean again. */
   need?: string;
 }

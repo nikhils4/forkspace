@@ -493,7 +493,7 @@ function StepBlock({
             <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}… (<Since at={node.createdAt} />
             {node.status === 'waiting' && node.pending && node.pending.toolName !== 'AskUserQuestion' ? ' · y allow · n skip' : ''})
             {node.status !== 'waiting' && (
-              <button onClick={() => send({ type: 'stop', nodeId: node.id })} title="Stop it here. You can carry on with a new message">
+              <button onClick={() => send({ type: 'stop', nodeId: node.id })} title={node.queued?.length ? 'Stop it here and send your waiting message' : 'Stop it here. You can carry on with a new message'}>
                 esc to stop
               </button>
             )}
@@ -728,7 +728,7 @@ export function AgentPane({
       if (e.key === 'Escape' && live && live.status === 'running' && (!inField || ourEmptyBox)) {
         e.preventDefault();
         send({ type: 'stop', nodeId: live.id });
-        toast('Stopped. Send a message to carry on.');
+        toast(live.queued?.length ? 'Stopping. Your waiting message goes next.' : 'Stopped. Send a message to carry on.');
         return;
       }
       const p = pending?.pending;

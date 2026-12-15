@@ -3,6 +3,16 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.154.0
+
+- **Waiting messages aren't lost when you press Stop.** Stopping an agent, from the Mac or a phone, now sends the message you had waiting. Before, it stayed on the card unsent
+- **A background command no longer locks you out.** When an agent has answered but a watcher or dev server is still running, your message goes straight in and the command keeps running. Before, it waited for the command to end. After 10 quiet minutes the run closes, as a dev server may never end
+- **Pull requests: a second conflict is picked up.** Once a conflict had been handled, a later one on the same pull request was missed. The same goes for outside checks that keep one link
+- **The commands you get cover everything.** If you haven't pushed the last fix when the next one starts, the agent is told to give one set of commands for both
+- **Push it.** When a fix is done and waiting for your push, the pull request says so in the sidebar. It clears once GitHub has the new commit
+- A reviewer's reply inside an existing thread now starts a fix, and a comment that came in while the agent was working isn't skipped
+- Comments from people get up to 10 fixes in a row, separate from the 3 for checks, bots and conflicts
+
 ## 0.153.0
 
 - **Learn mode, on or off.** Settings → General has one switch for the live notes and diagrams. It's on by default. Turn it off and every chat goes back to plain: agents stop writing notes and drawing, and the ones already there are hidden. Turn it on and they come back

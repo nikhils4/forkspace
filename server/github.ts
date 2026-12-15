@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import type { Branch, PrInfo, PrItem, ServerMsg, TurnNode } from '../shared/types.ts';
 import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
-import { getBranch, getTurn, save, state } from './store.ts';
+import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 
 // Each branch can carry the GitHub pull request its work went into. Forkspace finds it on its own
 // (a PR link the agent printed, or an open PR for the worktree's git branch), or you paste one.
@@ -63,16 +63,23 @@ const firstLine = (body: string, fallback: string) =>
   clip((body.split('\n').find((l) => l.trim()) ?? fallback).replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '').trim() || fallback, 140);
 
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  number url title state isDraft mergeable reviewDecision headRefName author{login}
+  number url title state isDraft mergeable reviewDecision headRefName headRefOid author{login}
   commits(last:1){nodes{commit{committedDate statusCheckRollup{state contexts(first:100){nodes{
     __typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}}}}}}}
-  reviewThreads(first:100){nodes{isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url}}}}
+  reviewThreads(first:100){nodes{isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url}} latest:comments(last:10){nodes{author{__typename login} body url createdAt}}}}
   comments(last:40){nodes{author{__typename login} body url createdAt}}
 }}}`;
 
-/** Read a pull request from GitHub and boil it down to what still needs doing. */
-export async function readPr(url: string, cwd: string): Promise<PrInfo> {
+const isBot = (a: any) => a?.__typename === 'Bot' || /\bbot\b|\[bot\]$/i.test(a?.login ?? '');
+
+/** What makes an item the same one next time. A conflict or a failing check belongs to the commit it
+ * was seen on, so the same trouble on a newer commit is new trouble. */
+export const prKey = (it: PrItem, sha?: string) => `${it.kind}|${it.url ?? ''}|${it.title}${sha && (it.kind === 'conflict' || it.kind === 'check') ? `@${sha}` : ''}`;
+
+/** Read a pull request from GitHub and boil it down to what still needs doing. prev: the last read,
+ * so a conflict GitHub is still working out and comments nobody has handled yet aren't dropped. */
+export async function readPr(url: string, cwd: string, prev?: PrInfo): Promise<PrInfo> {
   const ref = parsePrUrl(url);
   if (!ref) throw new Error('That is not a GitHub pull request link.');
   const raw = await gh(cwd, 'api', 'graphql', '-f', `query=${QUERY}`, '-f', `o=${ref.owner}`, '-f', `r=${ref.repo}`, '-F', `n=${ref.number}`);
@@ -107,25 +114,37 @@ export async function readPr(url: string, cwd: string): Promise<PrInfo> {
 
   let bugs = 0;
   let comments = 0;
+  const since = last?.committedDate ? Date.parse(last.committedDate) : 0;
   for (const t of pr.reviewThreads?.nodes ?? []) {
-    if (t.isResolved || t.isOutdated) continue;
-    const c = t.comments?.nodes?.[0];
-    if (!c) continue;
-    const bot = c.author?.__typename === 'Bot' || /\bbot\b|\[bot\]$/i.test(c.author?.login ?? '');
+    if (t.isResolved) continue;
+    const first = t.comments?.nodes?.[0];
+    if (!first) continue;
+    // Someone answered in the thread ("still not right"): that reply is the newest thing to deal with.
+    const reply = ((t.latest?.nodes ?? []) as any[]).filter((x) => x.url !== first.url && x.author?.login !== pr.author?.login && !isBot(x.author)).pop();
+    // The lines changed since: only a reply made after that still counts.
+    if (t.isOutdated && !(reply && Date.parse(reply.createdAt) > since)) continue;
+    const c = reply ?? first;
+    const bot = isBot(c.author);
     bot ? bugs++ : comments++;
     const body = tidy(c.body ?? '');
-    items.push({ kind: bot ? 'bug' : 'comment', title: firstLine(body, 'Review comment'), body: clip(body, 1500), path: t.path, line: t.line ?? undefined, url: c.url, who: c.author?.login });
+    const full = reply ? `${clip(body, 900)}\n(In reply to ${first.author?.login ?? 'a reviewer'}: ${clip(tidy(first.body ?? ''), 500)})` : body;
+    items.push({ kind: bot ? 'bug' : 'comment', title: firstLine(body, 'Review comment'), body: clip(full, 1500), path: t.path, line: t.line ?? undefined, url: c.url, who: c.author?.login });
   }
   // Comments on the PR itself (not on a line) from people, since the last push. Bots' status posts
   // (deploy previews and the like) are left out; your own comments too.
-  const since = last?.committedDate ? Date.parse(last.committedDate) : 0;
   for (const c of pr.comments?.nodes ?? []) {
-    if (c.author?.__typename === 'Bot' || c.author?.login === pr.author?.login || Date.parse(c.createdAt) <= since) continue;
-    comments++;
+    if (c.author?.__typename === 'Bot' || c.author?.login === pr.author?.login) continue;
     const body = tidy(c.body ?? '');
-    items.push({ kind: 'comment', title: firstLine(body, 'Comment'), body: clip(body, 1500), url: c.url, who: c.author?.login });
+    const item: PrItem = { kind: 'comment', title: firstLine(body, 'Comment'), body: clip(body, 1500), url: c.url, who: c.author?.login };
+    // Older than the last commit: dealt with, unless it came in while being chased and never reached the agent.
+    const at = Date.parse(c.createdAt);
+    const missed = !!prev?.chase?.from && at > prev.chase.from && !prev.chase.handled.includes(prKey(item));
+    if (at <= since && !missed) continue;
+    comments++;
+    items.push(item);
   }
-  const conflicts = pr.mergeable === 'CONFLICTING';
+  // Right after a push GitHub says UNKNOWN while it works it out: on the same commit, what it last said stands.
+  const conflicts = pr.mergeable === 'CONFLICTING' || (pr.mergeable === 'UNKNOWN' && pr.state === 'OPEN' && !!prev?.conflicts && prev.sha === pr.headRefOid);
   const changesRequested = pr.reviewDecision === 'CHANGES_REQUESTED';
   if (conflicts) items.unshift({ kind: 'conflict', title: 'Merge conflicts with the base branch' });
   if (changesRequested) items.unshift({ kind: 'changes', title: 'A reviewer asked for changes' });
@@ -144,6 +163,7 @@ export async function readPr(url: string, cwd: string): Promise<PrInfo> {
     items: items.slice(0, 40),
     checkedAt: Date.now(),
     head: pr.headRefName || undefined,
+    sha: pr.headRefOid || undefined,
     author: pr.author?.login || undefined,
   };
 }
@@ -237,7 +257,8 @@ export async function refreshPr(branchId: string, url?: string) {
     if (busy.has(key)) continue;
     busy.add(key);
     try {
-      const next = await readPr(p.url, b.cwd);
+      // Where fixing on its own is off, nothing would ever mark a missed comment as handled.
+      const next = await readPr(p.url, b.cwd, getBoard(b.boardId)?.autoFix === false ? { ...p, chase: undefined } : p);
       // Found on its own and not this project's or your work (a library's PR the agent read): drop it.
       if (!p.byYou && (await ours(b, next)) === false) {
         b.prs = prsOf(b).filter((x) => x.url !== p.url);
@@ -285,7 +306,7 @@ export async function linkPr(branchId: string, url: string | null, drop?: string
       const first = await readPr(ref.url, b.cwd).catch(() => null);
       if (!first || (await ours(b, first)) !== true) return b.pr;
     }
-    put(b, ref.url, { url: ref.url, number: ref.number, byYou: byYou || undefined, chase: { handled: [], fixes: 0 } });
+    put(b, ref.url, { url: ref.url, number: ref.number, byYou: byYou || undefined, chase: { handled: [], fixes: 0, from: Date.now() } });
   }
   push(b);
   return refreshPr(branchId, ref.url);
@@ -337,7 +358,11 @@ export function prFromTerminal(branchId: string, tail: string) {
   // A finished push prints "To <remote>". Once a minute at most.
   if (PUSHED.test(lines) && /^To\s+\S+/m.test(lines) && Date.now() - (termSeen.get(b.id) ?? 0) > 60_000) {
     termSeen.set(b.id, Date.now());
-    setTimeout(() => void find(b, true).catch(() => {}), 3_000).unref();
+    setTimeout(() => {
+      void find(b, true).catch(() => {});
+      // The ones already linked just changed too: read them now, not at the next round.
+      if (prsOf(b).some(open)) void refreshPr(b.id).catch(() => {});
+    }, 3_000).unref();
   }
 }
 
