@@ -57,3 +57,36 @@ try {
   console.log('  (No GitHub release made: gh is missing or not signed in. The tag is enough for updates.)');
 }
 console.log(`\n  Released ${next}. Everyone gets it from Settings → Update.\n`);
+
+// The downloadable Mac app goes with every release: the website's Download button and the app's own
+// updates read the newest release, so a release without it would leave the button pointing nowhere.
+// Needs a Developer ID certificate in the keychain and a notarytool profile (FORKSPACE_NOTARY_PROFILE,
+// default "forkspace"). Without them (a fork, another machine) this step is skipped with a note.
+if (process.platform === 'darwin') {
+  const identity = (() => {
+    try {
+      return sh('security', ['find-identity', '-v', '-p', 'codesigning']).match(/"(Developer ID Application: [^"]+)"/)?.[1];
+    } catch {
+      return undefined;
+    }
+  })();
+  const profile = process.env.FORKSPACE_NOTARY_PROFILE || 'forkspace';
+  const notary = (() => {
+    try {
+      sh('xcrun', ['notarytool', 'history', '--keychain-profile', profile], { stdio: ['ignore', 'pipe', 'pipe'] });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  if (!identity || !notary) {
+    console.log(`  Mac app not built: ${!identity ? 'no Developer ID Application certificate in the keychain' : `no notarytool profile "${profile}"`}. Build it later with npm run mac-app -- --sign "<Developer ID>" --notary <profile> --upload\n`);
+  } else {
+    console.log('  Building the Mac app (Apple checks it, usually a few minutes)…');
+    try {
+      execFileSync('node', ['scripts/mac-app.mjs', '--sign', identity, '--notary', profile, '--upload'], { stdio: 'inherit' });
+    } catch {
+      die(`The Mac app didn't build. The release is out; attach the app later with npm run mac-app -- --sign "${identity}" --notary ${profile} --upload`);
+    }
+  }
+}

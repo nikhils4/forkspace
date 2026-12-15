@@ -23,7 +23,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#161512" media="(prefers-color-scheme: dark)" />
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Forkspace","url":"https://forkspace-app.netlify.app/","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.131.0","codeRepository":"https://github.com/nikhils4/forkspace","author":{"@type":"Person","name":"nikhils4","url":"https://github.com/nikhils4"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Forkspace","url":"https://forkspace-app.netlify.app/","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/nikhils4/forkspace","author":{"@type":"Person","name":"nikhils4","url":"https://github.com/nikhils4"}}</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -152,7 +152,7 @@
 <main>
 <h1>Forkspace</h1>
 <p class="lede">A desk for Claude Code agents. Run a few at once on your Mac, see which one needs you, and keep only the work you like.</p>
-<p class="meta">Free and open source. Runs on your own computer. Version 0.151.0, December 14, 2026.</p>
+<p class="meta">Free and open source. Runs on your own computer.</p>
 
 <a class="download" href="https://github.com/nikhils4/forkspace/releases/latest/download/Forkspace-arm64.dmg">Download for Mac</a>
 <p class="soft download-note">For Apple silicon Macs on macOS 13.5 or newer. Open it, drag Forkspace to Applications, and it uses your Claude Code login or an Anthropic API key.</p>
@@ -209,12 +209,15 @@ npm start                             <span class="c"># then open localhost:4747
 <ul class="plain">
   <li>Made by Anthropic. It runs Claude Code through Anthropic's Agent SDK, with your <code>~/.claude</code> settings, MCP servers and skills.</li>
   <li>A hosted service. There are no accounts and no analytics. It only answers the computer it runs on.</li>
-  <li>Free to run. Forkspace costs nothing, but model calls go to Anthropic on your own API key.</li>
+  <li>Free to run. Forkspace costs nothing, but model calls go to Anthropic on your own API key or Claude plan.</li>
   <li>On Windows.</li>
 </ul>
 
 <h2>Recent changes</h2>
 <dl class="changes">
+  <dt>0.151.0</dt><dd>Download Forkspace for Mac. No Node or git needed.</dd>
+  <dt>0.150.0</dt><dd>Smoother phones while agents work, and a reply box that clears.</dd>
+  <dt>0.149.0</dt><dd>Nothing that can't be undone happens without your yes, in any mode.</dd>
   <dt>0.147.0</dt><dd>One to-do list for every project.</dd>
   <dt>0.145.0</dt><dd>Each thread chases its pull requests until they merge. Several per thread, each under its agent in the sidebar.</dd>
   <dt>0.144.0</dt><dd>Questions first, live notes in colour, and a dated Journal.</dd>
