@@ -13,7 +13,7 @@ import { isLive } from './tree.ts';
 // way there. The tools it used shrink to one quiet line between thoughts; open it for the detail.
 
 export type Tool = Extract<TurnEvent, { t: 'tool' }>;
-export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] } | { k: 'diagram'; d: Diagram } | { k: 'shots'; ids: string[]; label: string };
+export type Beat = { k: 'you'; text: string; attachments?: Attachment[] } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] } | { k: 'diagram'; d: Diagram; e: Tool } | { k: 'shots'; ids: string[]; label: string };
 
 /** The latest plan it wrote (TodoWrite), if any. */
 export function planOf(node: TurnNode) {
@@ -54,7 +54,7 @@ export function beatsOf(node: TurnNode, learn = true) {
         out.push({ k: 'note', kind, text: a.text, concept: typeof a.concept === 'string' ? a.concept : undefined, files: Array.isArray(a.files) ? a.files.filter((f): f is string => typeof f === 'string') : [] });
     } else if (e.name === 'mcp__forkspace__diagram' && e.result != null && !e.isError && asDiagram(e.input)) {
       // A live diagram: drawn in place, once the tool has checked its input.
-      out.push({ k: 'diagram', d: asDiagram(e.input)! });
+      out.push({ k: 'diagram', d: asDiagram(e.input)!, e });
     } else {
       const prev = out.at(-1);
       if (prev?.k === 'tools') prev.list.push(e);
@@ -204,7 +204,7 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
         ) : b.k === 'note' ? (
           <NoteCallout key={i} b={b} />
         ) : b.k === 'diagram' ? (
-          <DiagramCard key={i} d={b.d} src={{ branchId: node.branchId, cwd }} />
+          <DiagramCard key={i} d={b.d} src={{ branchId: node.branchId, cwd }} card={{ nodeId: node.id, e: b.e }} />
         ) : b.k === 'shots' ? (
           <ShotRow key={i} ids={b.ids} label={b.label} />
         ) : (

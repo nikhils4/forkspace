@@ -390,10 +390,12 @@ export interface JournalEntry {
   text: string;
   files: string[];
   diagram?: Diagram;
+  /** got: you said you understood it. lost: you asked for it another way. Agents are told both. */
+  mark?: 'got' | 'lost';
 }
 
 /** What a live diagram draws. */
-export type DiagramKind = 'flow' | 'model' | 'files' | 'request' | 'sequence';
+export type DiagramKind = 'flow' | 'model' | 'files' | 'request' | 'sequence' | 'states';
 /** What this work did to a part: added it, changed it, removed it, or left it as it was. */
 export type DiagramMark = 'new' | 'changed' | 'removed' | 'same';
 export type DiagramLayer = 'screen' | 'api' | 'logic' | 'data' | 'shared' | 'config' | 'test';
@@ -403,12 +405,20 @@ export type DiagramLayer = 'screen' | 'api' | 'logic' | 'data' | 'shared' | 'con
 export interface Diagram {
   kind: DiagramKind;
   title: string;
+  /** The one sentence to keep: how to think about it. Cards from before 0.164 have none. */
+  remember?: string;
+  /** Under the hood: what happens, in order, with the real names and values. */
+  how?: { text: string; file?: string; symbol?: string }[];
+  /** What would break it, or what to watch for when changing it. */
+  breaks?: string;
+  /** A question to check you followed, and its answer. */
+  check?: { q: string; a: string };
   /** Why it is built this way. */
   why: string;
   /** The option it didn't take, and why not. */
   instead?: string;
   /** flow: one call after another, top to bottom. */
-  steps?: { label: string; file?: string; symbol?: string; mark?: DiagramMark; note?: string; /** How this step reaches the next: "POST /api/orders", "emits 'saved'". */ via?: string }[];
+  steps?: { label: string; file?: string; symbol?: string; mark?: DiagramMark; note?: string; /** How this step reaches the next: "POST /api/orders", "emits 'saved'". */ via?: string; /** The way out when it doesn't go on: when, and what happens then. */ else?: { when: string; then: string } }[];
   /** model: tables or types with their fields. */
   entities?: { name: string; file?: string; symbol?: string; mark?: DiagramMark; note?: string; fields: { name: string; type?: string; mark?: DiagramMark; note?: string }[]; links?: { to: string; label?: string }[] }[];
   /** files: the files involved, by layer, and what uses what. */
@@ -428,6 +438,9 @@ export interface Diagram {
   /** sequence: who talks to whom, in order. */
   actors?: string[];
   messages?: { from: string; to: string; label: string; note?: string }[];
+  /** states: what something can be, and what moves it from one to the next. */
+  states?: { name: string; mark?: DiagramMark; note?: string; file?: string; symbol?: string }[];
+  moves?: { from: string; to: string; when: string; mark?: DiagramMark }[];
 }
 
 export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
@@ -459,6 +472,8 @@ export type TurnEvent =
       subReport?: string;
       /** Images the call returned (a screenshot it took, an image it read), saved as step screenshots. */
       shots?: string[];
+      /** A learning card: whether you got it, and the other explanation you asked for. */
+      learn?: { mark?: 'got' | 'lost'; again?: string };
     };
 
 export interface PendingPermission {
@@ -796,6 +811,8 @@ export type ClientMsg =
     }
   | { type: 'journal'; reqId: string; boardId?: string; q?: string }
   | { type: 'deleteJournal'; id: string }
+  /** A learning card in the chat: got it (or take that back), or explain it another way. */
+  | { type: 'learnCard'; reqId: string; nodeId: string; eventId: string; what: 'got' | 'clear' | 'again' }
   /** Learn mode for all of Forkspace, on or off. */
   | { type: 'learnMode'; on: boolean }
   /** Whether agents cut off by a restart carry on by themselves. */

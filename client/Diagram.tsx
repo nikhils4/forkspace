@@ -2,7 +2,9 @@ import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import type { Diagram, DiagramKind, DiagramLayer, DiagramMark, FileResult } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { request } from './store.ts';
+import { Md } from './nodes.tsx';
+import { request, toast } from './store.ts';
+import type { Tool } from './StepStory.tsx';
 import { Sheet } from './ui.tsx';
 
 // Live diagrams: drawn by the agent in the chat as it builds, so you can follow how the code fits
@@ -12,7 +14,7 @@ import { Sheet } from './ui.tsx';
 
 const CodeEditor = lazy(() => import('./CodeEditor.tsx'));
 
-const KIND_LABEL: Record<DiagramKind, string> = { flow: 'Call flow', model: 'Data model', files: 'Files', request: 'Request', sequence: 'Sequence' };
+const KIND_LABEL: Record<DiagramKind, string> = { flow: 'Call flow', model: 'Data model', files: 'Files', request: 'Request', sequence: 'Sequence', states: 'States' };
 const LAYERS: DiagramLayer[] = ['screen', 'api', 'logic', 'data', 'shared', 'config', 'test'];
 const LAYER_LABEL: Record<DiagramLayer, string> = { screen: 'Screens', api: 'API', logic: 'Logic', data: 'Data', shared: 'Shared', config: 'Config', test: 'Tests' };
 const MARK_LABEL: Record<Exclude<DiagramMark, 'same'>, string> = { new: 'new', changed: 'changed', removed: 'removed' };
@@ -39,6 +41,8 @@ export function asDiagram(input: unknown): Diagram | null {
       return d.request?.method && d.request.path ? d : null;
     case 'sequence':
       return (d.actors?.length ?? 0) >= 2 && d.messages?.length ? d : null;
+    case 'states':
+      return (d.states?.length ?? 0) >= 2 && d.moves?.length ? d : null;
     default:
       return null;
   }
@@ -82,6 +86,12 @@ function Flow({ d, open }: { d: Diagram; open?: Open }) {
             <Where file={s.file} symbol={s.symbol} />
             {s.note && <span className="dg-note">{s.note}</span>}
           </Ref>
+          {s.else && (
+            <div className="dg-else">
+              <span className="dg-else-when">{s.else.when}</span>
+              <span className="dg-else-then">{s.else.then}</span>
+            </div>
+          )}
           {i < steps.length - 1 && (
             <div className="dg-arrow">
               <span className="dg-arrow-line" />
@@ -301,8 +311,139 @@ function Sequence({ d }: { d: Diagram }) {
   );
 }
 
+/** Each state as a box, with every way out of it beside it. */
+function States({ d, open }: { d: Diagram; open?: Open }) {
+  const states = d.states ?? [];
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const hue = (name: string) => states.findIndex((s) => same(s.name, name)) % 6;
+  // A move can name a state the list left out: it still gets its row.
+  const extra = [...new Set((d.moves ?? []).map((m) => m.from))].filter((n) => !states.some((s) => same(s.name, n))).map((name) => ({ name }) as NonNullable<Diagram['states']>[number]);
+  return (
+    <div className="dg-states">
+      {[...states, ...extra].map((s, i) => {
+        const out = (d.moves ?? []).filter((m) => same(m.from, s.name));
+        return (
+          <div key={i} className="dg-state-row">
+            <Ref file={s.file} symbol={s.symbol} open={open} className={`dg-box dg-state a-${hue(s.name)} ${markOf(s.mark) ? `m-${s.mark}` : ''}`}>
+              <span className="dg-box-top">
+                <b>{s.name}</b>
+                <Mark m={s.mark} />
+              </span>
+              {s.note && <span className="dg-note">{s.note}</span>}
+            </Ref>
+            <div className="dg-outs">
+              {out.length ? (
+                out.map((m, j) => (
+                  <div key={j} className="dg-out">
+                    <span className="dg-out-when">{m.when}</span>
+                    <Icon name="chevronRight" size={11} />
+                    <span className={`dg-chip a-${hue(m.to)}`}>{m.to}</span>
+                    <Mark m={m.mark} />
+                  </div>
+                ))
+              ) : (
+                <span className="dg-faint">ends here</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What's under a learning card: how it works, what breaks it, a question to check yourself, and whether you got it. */
+function Deeper({ d, open, card }: { d: Diagram; open?: Open; card?: CardRef }) {
+  const [how, setHow] = useState(false);
+  const [quiz, setQuiz] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const learn = card?.e.learn;
+  const act = (what: 'got' | 'clear' | 'again') => {
+    if (!card) return;
+    if (what === 'again') setBusy(true);
+    request({ type: 'learnCard', nodeId: card.nodeId, eventId: card.e.id, what })
+      .catch((e: Error) => toast(e.message, 'error'))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="dg-deep">
+      <div className="dg-acts">
+        <button className={how ? 'on' : ''} aria-expanded={how} onClick={() => setHow(!how)}>
+          Under the hood
+        </button>
+        {d.check && (
+          <button className={quiz ? 'on' : ''} aria-expanded={quiz} onClick={() => setQuiz(!quiz)}>
+            Quick check
+          </button>
+        )}
+        {card && (
+          <span className="dg-acts-r">
+            <button disabled={busy || !!learn?.again} onClick={() => act('again')} title="The same thing, explained with one worked example">
+              {busy ? 'Writing…' : 'Explain another way'}
+            </button>
+            <button className={learn?.mark === 'got' ? 'got' : ''} aria-pressed={learn?.mark === 'got'} onClick={() => act(learn?.mark === 'got' ? 'clear' : 'got')} title="Agents won't explain this to you again">
+              <Icon name="check" size={11} /> Got it
+            </button>
+          </span>
+        )}
+      </div>
+      {how && (
+        <div className="dg-how">
+          <ol>
+            {(d.how ?? []).map((h, i) => (
+              <li key={i}>
+                <Inline text={h.text} />
+                {h.file && (
+                  <Ref file={h.file} symbol={h.symbol} open={open} className="dg-at">
+                    <Where file={h.file} symbol={h.symbol} />
+                  </Ref>
+                )}
+              </li>
+            ))}
+          </ol>
+          <p>
+            <b>Why this way.</b> <Inline text={d.why} />
+          </p>
+          {d.instead && (
+            <p>
+              <b>Instead of.</b> <Inline text={d.instead} />
+            </p>
+          )}
+          {d.breaks && (
+            <p className="dg-breaks">
+              <b>What breaks it.</b> <Inline text={d.breaks} />
+            </p>
+          )}
+        </div>
+      )}
+      {quiz && d.check && (
+        <div className="dg-quiz">
+          <b><Inline text={d.check.q} /></b>
+          {shown ? (
+            <p><Inline text={d.check.a} /></p>
+          ) : (
+            <button onClick={() => setShown(true)}>Show the answer</button>
+          )}
+        </div>
+      )}
+      {learn?.again && (
+        <div className="dg-again">
+          <div className="dg-sub">Another way</div>
+          <Md text={learn.again} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Text with `code` in it. */
+const Inline = ({ text }: { text: string }) => <>{text.split(/(`[^`]+`)/).map((t, i) => (i % 2 ? <code key={i}>{t.slice(1, -1)}</code> : t))}</>;
+
+type CardRef = { nodeId: string; e: Tool };
+
 /** A live diagram in the chat. `src` lets its boxes open code; without it they're plain. */
-export function DiagramCard({ d, src }: { d: Diagram; src?: CodeSource }) {
+export function DiagramCard({ d, src, card }: { d: Diagram; src?: CodeSource; card?: CardRef }) {
   const [code, setCode] = useState<{ file: string; symbol?: string; find?: string } | null>(null);
   const open: Open | undefined = src ? (file, symbol, find) => setCode({ file, symbol, find }) : undefined;
   return (
@@ -311,9 +452,17 @@ export function DiagramCard({ d, src }: { d: Diagram; src?: CodeSource }) {
         <span className="dg-kind">{KIND_LABEL[d.kind]}</span>
         <b className="dg-title">{d.title}</b>
       </div>
+      {d.remember && (
+        <p className="dg-remember">
+          <Inline text={d.remember} />
+        </p>
+      )}
       <div className="dg-body">
-        {d.kind === 'flow' ? <Flow d={d} open={open} /> : d.kind === 'model' ? <Model d={d} open={open} /> : d.kind === 'files' ? <Files d={d} open={open} /> : d.kind === 'request' ? <Request d={d} open={open} /> : <Sequence d={d} />}
+        {d.kind === 'flow' ? <Flow d={d} open={open} /> : d.kind === 'model' ? <Model d={d} open={open} /> : d.kind === 'files' ? <Files d={d} open={open} /> : d.kind === 'request' ? <Request d={d} open={open} /> : d.kind === 'states' ? <States d={d} open={open} /> : <Sequence d={d} />}
       </div>
+      {d.how?.length ? (
+        <Deeper d={d} open={open} card={card} />
+      ) : (
       <div className="dg-why">
         <div>
           <span className="dg-sub">Why this way</span> {d.why}
@@ -324,6 +473,7 @@ export function DiagramCard({ d, src }: { d: Diagram; src?: CodeSource }) {
           </div>
         )}
       </div>
+      )}
       {code && src && createPortal(<CodeSheet src={src} {...code} onClose={() => setCode(null)} />, document.body)}
     </div>
   );

@@ -163,7 +163,7 @@ function onMessage(msg: ServerMsg) {
       set({ concepts: msg.concepts });
       break;
     case 'journal':
-      if (snap.journal && !snap.journal.some((e) => e.id === msg.entry.id)) set({ journal: [msg.entry, ...snap.journal] });
+      if (snap.journal) set({ journal: snap.journal.some((e) => e.id === msg.entry.id) ? snap.journal.map((e) => (e.id === msg.entry.id ? msg.entry : e)) : [msg.entry, ...snap.journal] });
       break;
     case 'journalDeleted':
       if (snap.journal) set({ journal: snap.journal.filter((e) => e.id !== msg.id) });

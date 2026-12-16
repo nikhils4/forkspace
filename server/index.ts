@@ -22,7 +22,7 @@ import { runList, setRunsEmit } from './runs.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint, world } from './runner.ts';
 import { stepDiff, threadFiles, threadView } from './changes.ts';
-import { explain } from './explain.ts';
+import { explain, learnCard } from './explain.ts';
 import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
@@ -738,6 +738,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!['changes', 'file', 'thread'].includes(msg.scope)) throw new Error('Unknown kind of explanation');
       return explain(String(msg.nodeId), msg.scope, typeof msg.file === 'string' ? msg.file : undefined, msg.fresh === true);
     }
+    case 'learnCard':
+      if (!['got', 'clear', 'again'].includes(msg.what)) throw new Error('Unknown action');
+      return learnCard(String(msg.nodeId), String(msg.eventId), msg.what);
     case 'listSessions': {
       const board = getBoard(msg.boardId);
       if (!board) throw new Error('Board not found');
@@ -871,6 +874,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'readFile': {
       const { board, branch } = filesOf(msg.branchId);
+      // A card can name a file in another of your projects (the Home agent works across them): read it from there.
+      const other = path.isAbsolute(msg.path) && state.boards.filter((b) => !b.home && msg.path.startsWith(b.cwd + path.sep)).sort((a, b) => b.cwd.length - a.cwd.length)[0];
+      if (other) return readFile(other, { id: '', boardId: other.id, cwd: other.cwd }, path.relative(other.cwd, msg.path));
       return readFile(board, branch, msg.path);
     }
     case 'ping':

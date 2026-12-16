@@ -192,6 +192,8 @@ data class SubAgent(
     val ms: Double? = null,
 )
 
+@Serializable data class CardLearn(val mark: String? = null, val again: String? = null)
+
 @Serializable
 data class Item(
     /** said, you, think or tool */
@@ -214,6 +216,8 @@ data class Item(
     val concept: String? = null,
     /** A live diagram from the agent (Forkspace 0.152). Unreadable ones are left out, never the whole item. */
     @Serializable(with = LossyDiagram::class) val dg: Diagram? = null,
+    /** Whether you got that card, and the other explanation you asked for (Forkspace 0.164). */
+    val learn: CardLearn? = null,
     /** Screenshots this call took or images it read, fetched one by one with the "shot" op. */
     val shots: List<String>? = null,
 )
@@ -233,6 +237,13 @@ data class Diagram(
     val request: DgRequest? = null,
     val actors: List<String> = emptyList(),
     @Serializable(with = LossyDgMessages::class) val messages: List<DgMessage> = emptyList(),
+    // Learning cards (Forkspace 0.164).
+    val remember: String? = null,
+    @Serializable(with = LossyDgHow::class) val how: List<DgHow> = emptyList(),
+    val breaks: String? = null,
+    val check: DgCheck? = null,
+    @Serializable(with = LossyDgStates::class) val states: List<DgState> = emptyList(),
+    @Serializable(with = LossyDgMoves::class) val moves: List<DgMove> = emptyList(),
 ) {
     /** Kinds this app knows how to draw, with enough in them to draw. */
     val drawable: Boolean get() = when (kind) {
@@ -241,10 +252,16 @@ data class Diagram(
         "files" -> files.isNotEmpty()
         "request" -> request != null
         "sequence" -> actors.size >= 2 && messages.isNotEmpty()
+        "states" -> states.size >= 2 && moves.isNotEmpty()
         else -> false
     }
 }
-@Serializable data class DgStep(val label: String, val file: String? = null, val symbol: String? = null, val mark: String? = null, val note: String? = null, val via: String? = null)
+@Serializable data class DgStep(val label: String, val file: String? = null, val symbol: String? = null, val mark: String? = null, val note: String? = null, val via: String? = null, val `else`: DgExit? = null)
+@Serializable data class DgExit(val `when`: String = "", val then: String = "")
+@Serializable data class DgHow(val text: String, val file: String? = null, val symbol: String? = null)
+@Serializable data class DgCheck(val q: String = "", val a: String = "")
+@Serializable data class DgState(val name: String, val mark: String? = null, val note: String? = null)
+@Serializable data class DgMove(val from: String, val to: String, val `when`: String = "", val mark: String? = null)
 @Serializable data class DgField(val name: String, val type: String? = null, val mark: String? = null, val note: String? = null)
 @Serializable data class DgEntity(val name: String, val file: String? = null, val symbol: String? = null, val mark: String? = null, val note: String? = null, @Serializable(with = LossyDgFields::class) val fields: List<DgField> = emptyList(), @Serializable(with = LossyDgLinks2::class) val links: List<DgEntityLink> = emptyList())
 @Serializable data class DgEntityLink(val to: String, val label: String? = null)
@@ -266,6 +283,9 @@ data class DgRequest(
 @Serializable data class DgMessage(val from: String, val to: String, val label: String, val note: String? = null)
 
 object LossyDgSteps : Lossy<DgStep>(DgStep.serializer())
+object LossyDgHow : Lossy<DgHow>(DgHow.serializer())
+object LossyDgStates : Lossy<DgState>(DgState.serializer())
+object LossyDgMoves : Lossy<DgMove>(DgMove.serializer())
 object LossyDgEntities : Lossy<DgEntity>(DgEntity.serializer())
 object LossyDgFiles : Lossy<DgFile>(DgFile.serializer())
 object LossyDgLinks : Lossy<DgLink>(DgLink.serializer())

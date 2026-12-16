@@ -6,7 +6,12 @@ import UIKit
 // Everything decodes leniently: a part that can't be read is left out, never the whole step.
 
 struct Diagram: Codable, Hashable {
-    struct FlowStep: Codable, Hashable { var label = ""; var file: String?; var symbol: String?; var mark: String?; var note: String?; var via: String? }
+    struct FlowStep: Codable, Hashable { var label = ""; var file: String?; var symbol: String?; var mark: String?; var note: String?; var via: String?; var `else`: Exit? }
+    struct Exit: Codable, Hashable { var when = ""; var then = "" }
+    struct How: Codable, Hashable { var text = ""; var file: String?; var symbol: String? }
+    struct Check: Codable, Hashable { var q = ""; var a = "" }
+    struct StateBox: Codable, Hashable { var name = ""; var mark: String?; var note: String? }
+    struct Move: Codable, Hashable { var from = ""; var to = ""; var when = ""; var mark: String? }
     struct Field: Codable, Hashable { var name = ""; var type: String?; var mark: String?; var note: String? }
     struct EntityLink: Codable, Hashable { var to = ""; var label: String? }
     struct Entity: Codable, Hashable {
@@ -53,8 +58,15 @@ struct Diagram: Codable, Hashable {
     var request: Request?
     var actors: [String] = []
     var messages: [Message] = []
+    // Learning cards (Forkspace 0.164).
+    var remember: String?
+    var how: [How] = []
+    var breaks: String?
+    var check: Check?
+    var states: [StateBox] = []
+    var moves: [Move] = []
 
-    enum CodingKeys: String, CodingKey { case kind, title, why, instead, steps, entities, files, links, request, actors, messages }
+    enum CodingKeys: String, CodingKey { case kind, title, why, instead, steps, entities, files, links, request, actors, messages, remember, how, breaks, check, states, moves }
 
     init(kind: String, title: String, why: String, instead: String? = nil, steps: [FlowStep] = [], entities: [Entity] = [], files: [FileRow] = [], links: [Link] = [], request: Request? = nil, actors: [String] = [], messages: [Message] = []) {
         self.kind = kind; self.title = title; self.why = why; self.instead = instead; self.steps = steps; self.entities = entities
@@ -71,6 +83,8 @@ struct Diagram: Codable, Hashable {
         steps = c.list(.steps); entities = c.list(.entities); files = c.list(.files); links = c.list(.links)
         request = c.maybe(.request)
         actors = c.list(.actors); messages = c.list(.messages)
+        remember = c.maybe(.remember); how = c.list(.how); breaks = c.maybe(.breaks); check = c.maybe(.check)
+        states = c.list(.states); moves = c.list(.moves)
     }
 
     /// Something this app knows how to draw.
@@ -81,6 +95,7 @@ struct Diagram: Codable, Hashable {
         case "files": !files.isEmpty
         case "request": request != nil
         case "sequence": actors.count >= 2 && !messages.isEmpty
+        case "states": states.count >= 2 && !moves.isEmpty
         default: false
         }
     }
@@ -91,6 +106,7 @@ struct Diagram: Codable, Hashable {
         case "model": "DATA MODEL"
         case "files": "FILES"
         case "request": "REQUEST"
+        case "states": "STATES"
         default: "SEQUENCE"
         }
     }
@@ -130,6 +146,17 @@ private func short(_ p: String) -> String { p.split(separator: "/").last.map(Str
 /// A diagram as a card in the chat: what it shows, the drawing, then why it's built this way.
 struct DiagramCard: View, Equatable {
     let d: Diagram
+    /// The call that drew it, for "Got it" and "Explain another way".
+    var item: String? = nil
+    var learn: CardLearn? = nil
+    @Environment(Link.self) private var link
+    @Environment(\.agentId) private var agent
+    // -deep: open from the start, for screenshots.
+    @State private var how = CommandLine.arguments.contains("-deep")
+    @State private var quiz = CommandLine.arguments.contains("-deep")
+    @State private var answer = CommandLine.arguments.contains("-deep")
+
+    static func == (a: DiagramCard, b: DiagramCard) -> Bool { a.d == b.d && a.item == b.item && a.learn == b.learn }
 
     var body: some View {
         let hue = Color.fsAccent
@@ -138,23 +165,90 @@ struct DiagramCard: View, Equatable {
                 Text(d.label).font(.fs(.caption2).weight(.semibold)).tracking(0.5).foregroundStyle(hue)
                 Text(d.title).font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText)
             }
+            if let r = d.remember, !r.isEmpty {
+                Text(Markdown.inline(r, size: .body)).font(.fs(.body).weight(.medium)).foregroundStyle(Color.fsText).lineSpacing(2).textSelection(.enabled)
+            }
             switch d.kind {
             case "flow": FlowBody(steps: d.steps)
             case "model": ModelBody(entities: d.entities)
             case "files": FilesBody(files: d.files, links: d.links)
             case "request": if let r = d.request { RequestBody(r: r) }
+            case "states": StatesBody(states: d.states, moves: d.moves)
             default: SequenceBody(actors: d.actors, messages: d.messages)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                footnote("Why", d.why)
-                if let i = d.instead, !i.isEmpty { footnote("Instead", i) }
+            if d.how.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    footnote("Why", d.why)
+                    if let i = d.instead, !i.isEmpty { footnote("Instead", i) }
+                }
+                .padding(.top, 2)
+            } else {
+                deeper
             }
-            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(hue.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hue.opacity(0.2)))
+    }
+
+    /// How it works, what breaks it, a question to check yourself, and whether you got it.
+    private var deeper: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                pill("Under the hood", on: how) { withAnimation(.snappy) { how.toggle() } }
+                if d.check != nil { pill("Quick check", on: quiz) { withAnimation(.snappy) { quiz.toggle() } } }
+            }
+            if how {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(d.how.enumerated()), id: \.offset) { i, h in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("\(i + 1)").font(.fsMono(.caption)).foregroundStyle(Color.fsAccent).frame(width: 14, alignment: .trailing)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Markdown.inline(h.text, size: .footnote)).font(.fs(.footnote)).foregroundStyle(Color.fsText).lineSpacing(2).textSelection(.enabled)
+                                whereLine(h.file, h.symbol)
+                            }
+                        }
+                    }
+                    footnote("Why this way", d.why)
+                    if let i = d.instead, !i.isEmpty { footnote("Instead of", i) }
+                    if let b = d.breaks, !b.isEmpty { footnote("What breaks it", b) }
+                }
+            }
+            if quiz, let c = d.check {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(Markdown.inline(c.q, size: .footnote)).font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText)
+                    if answer { Text(Markdown.inline(c.a, size: .footnote)).font(.fs(.footnote)).foregroundStyle(Color.fsText).lineSpacing(2).textSelection(.enabled) } else { pill("Show the answer", on: false) { withAnimation(.snappy) { answer = true } } }
+                }
+            }
+            if let t = learn?.again, !t.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("ANOTHER WAY").font(.fs(.caption2).weight(.semibold)).tracking(0.5).foregroundStyle(Color.fsDim)
+                    Markdown(text: t).font(.fs(.footnote))
+                }
+            }
+            if let item, let agent {
+                HStack(spacing: 8) {
+                    if (learn?.again ?? "").isEmpty { pill("Explain another way", on: false) { link.act(["op": "card", "agent": agent, "item": item, "what": "again"]) } }
+                    pill("Got it", icon: "checkmark", on: learn?.mark == "got") { link.act(["op": "card", "agent": agent, "item": item, "what": learn?.mark == "got" ? "clear" : "got"], quiet: true) }
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func pill(_ t: String, icon: String? = nil, on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.system(size: 10, weight: .bold)) }
+                Text(t).font(.fs(.caption).weight(.medium))
+            }
+            .foregroundStyle(on ? Color.fsAccent : Color.fsText)
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(on ? Color.fsAccent.opacity(0.12) : Color.fsPanel, in: Capsule())
+            .overlay(Capsule().strokeBorder(on ? Color.fsAccent.opacity(0.35) : Color.fsLine))
+        }
+        .buttonStyle(.plain)
     }
 
     private func footnote(_ label: String, _ text: String) -> some View {
@@ -199,6 +293,13 @@ private struct FlowBody: View {
                         whereLine(s.file, s.symbol)
                         if let n = s.note, !n.isEmpty { Text(n).font(.fs(.caption)).foregroundStyle(Color.fsDim) }
                     }
+                }
+                if let e = s.else, !e.when.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "arrow.turn.down.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.fsDel)
+                        (Text(e.when).foregroundColor(Color.fsDel).fontWeight(.medium) + Text("  \(e.then)").foregroundColor(Color.fsDim)).font(.fs(.caption))
+                    }
+                    .padding(.leading, 22).padding(.top, 5)
                 }
                 if i < steps.count - 1 {
                     HStack(spacing: 6) {
@@ -353,6 +454,33 @@ private struct RequestBody: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.fs(.caption2).weight(.semibold)).tracking(0.4).foregroundStyle(Color.fsDim)
                 c()
+            }
+        }
+    }
+}
+
+/// Each state as a box, with every way out of it under its name.
+private struct StatesBody: View {
+    let states: [Diagram.StateBox]
+    let moves: [Diagram.Move]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(states.enumerated()), id: \.offset) { _, s in
+                let out = moves.filter { $0.from.lowercased() == s.name.lowercased() }
+                Box(mark: s.mark) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(s.name).font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText)
+                            Spacer(minLength: 4)
+                            Mark.tag(s.mark)
+                        }
+                        if let n = s.note, !n.isEmpty { Text(n).font(.fs(.caption)).foregroundStyle(Color.fsDim) }
+                        ForEach(Array(out.enumerated()), id: \.offset) { _, m in
+                            (Text(m.when).foregroundColor(Color.fsText) + Text("  →  ").foregroundColor(Color.fsDim) + Text(m.to).foregroundColor(Color.fsAccent).fontWeight(.semibold)).font(.fs(.caption))
+                        }
+                        if out.isEmpty { Text("Ends here").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
+                    }
+                }
             }
         }
     }

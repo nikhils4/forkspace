@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Explained, TurnNode } from '../shared/types.ts';
+import type { Diagram, Explained, TurnNode } from '../shared/types.ts';
 import { threadDiff } from './changes.ts';
-import { world } from './runner.ts';
-import { HOME, getBranch, getTurn } from './store.ts';
+import { DIAGRAM_TOOL, markEntry } from './journal.ts';
+import { touch, world } from './runner.ts';
+import { HOME, getBoard, getBranch, getTurn } from './store.ts';
 import { ask, describe } from './tutor.ts';
 
 // Explain, on a click: what a thread changed and why, what one file's change does, or where an
@@ -168,5 +169,61 @@ export async function explain(nodeId: string, scope: 'changes' | 'file' | 'threa
     return await job;
   } finally {
     busy.delete(key);
+  }
+}
+
+// ---- a learning card: got it, or explain it another way ----
+
+const AGAIN = `A developer read a short explanation of how a piece of their own code works, and it didn't land. Explain the same thing another way.
+
+- Walk through one concrete case from start to end, with made-up but realistic values: "Asha clicks Pay at 10:02. The server...". Follow the data.
+- Plain words, short sentences. Explain every technical term in a few words the first time.
+- Use only what the card and the code show. Where the card and the code disagree, trust the code.
+- Don't repeat the card's sentences. No comparison with everyday objects unless it is exact.
+- 90 to 160 words, as 3 to 6 short numbered steps, then one last line that says the idea in a new way. Markdown, no heading.`;
+
+/** The code the card points at: some lines from each place it names. */
+function cardCode(d: Diagram, cwd: string) {
+  const refs = [...(d.how ?? []), ...(d.steps ?? []), ...(d.entities ?? []), ...(d.states ?? []), ...(d.request ? [d.request] : []), ...(d.files ?? []).map((f) => ({ file: f.path, symbol: undefined }))];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const { file, symbol } of refs) {
+    const key = `${file} ${symbol ?? ''}`;
+    if (!file || seen.has(key) || out.length >= 8) continue;
+    seen.add(key);
+    try {
+      const abs = path.resolve(cwd, file);
+      if (fs.statSync(abs).size > 2_000_000) continue;
+      const text = fs.readFileSync(abs, 'utf8').split('\n');
+      const name = symbol?.replace(/[(<].*$/s, '').split(/[.#:\s/]+/).filter(Boolean).pop();
+      const at = name ? Math.max(0, text.findIndex((l) => l.includes(name))) : 0;
+      out.push(`${file}${symbol ? ` (${symbol})` : ''}:\n${clip(text.slice(Math.max(0, at - 2), at + 50).join('\n'), 3500)}`);
+    } catch {}
+  }
+  return out.join('\n\n---\n\n');
+}
+
+const againBusy = new Set<string>();
+export async function learnCard(nodeId: string, eventId: string, what: 'got' | 'clear' | 'again') {
+  const turn = getTurn(nodeId);
+  const e = turn?.events.find((x) => x.t === 'tool' && x.id === eventId);
+  if (!turn || !e || e.t !== 'tool' || e.name !== DIAGRAM_TOOL) throw new Error('That card is gone.');
+  const d = e.input as Diagram;
+  const put = (x: NonNullable<typeof e.learn>) => {
+    e.learn = { ...e.learn, ...x };
+    markEntry(nodeId, d.title, e.learn.mark);
+    touch(turn);
+  };
+  if (what !== 'again') return put({ mark: what === 'got' ? 'got' : undefined });
+  if (e.learn?.again) return put({ mark: 'lost' });
+  if (againBusy.has(eventId)) throw new Error('Already writing it.');
+  againBusy.add(eventId);
+  try {
+    const cwd = getBranch(turn.branchId)?.cwd ?? getBoard(turn.boardId)?.cwd ?? HOME;
+    const out = await ask<{ text: string }>(`The card:\n${JSON.stringify(d, null, 1)}\n\nThe code it is about:\n\n${cardCode(d, cwd) || '(not readable now)'}`, AGAIN, { type: 'object', properties: { text }, required: ['text'] }, cwd, MODEL);
+    if (!out?.text) throw new Error("Couldn't write another explanation. Try again.");
+    put({ mark: 'lost', again: out.text });
+  } finally {
+    againBusy.delete(eventId);
   }
 }

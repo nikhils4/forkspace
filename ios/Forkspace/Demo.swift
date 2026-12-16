@@ -135,11 +135,23 @@ enum Demo {
 
     /// One live diagram of each kind, as the agent would draw them while building.
     static let diagrams: [Item] = {
-        func dg(_ d: Diagram) -> Item { Item(k: "tool", name: "mcp__forkspace__diagram", what: d.title, dg: d) }
+        func dg(_ d: Diagram) -> Item { Item(k: "tool", id: "dg-\(d.kind)", name: "mcp__forkspace__diagram", what: d.title, dg: d) }
         // Screenshots of one kind: `-dg flow` keeps only that diagram.
         let args = CommandLine.arguments
         let only = args.firstIndex(of: "-dg").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        var card = Diagram(kind: "states", title: "Life of a held order", why: "Taking the stock at the start is the only way two people can't both reach the payment page for one ring.", instead: "A timer per order: simple, but every hold is lost when the server restarts.")
+        card.remember = "Take the stock when checkout starts, and give it back when the hold runs out unpaid."
+        card.how = [
+            .init(text: "`startCheckout` checks the stock and takes it with nothing in between, so a second buyer can only look after the first has it.", file: "src/checkout.ts", symbol: "startCheckout"),
+            .init(text: "The hold lasts 35 minutes. The payment page lives 30, and the extra 5 covers a slow webhook.", file: "src/checkout.ts", symbol: "HOLD_MINUTES"),
+            .init(text: "`releaseExpired` runs at the start of every checkout and gives back what nobody paid for.", file: "src/checkout.ts", symbol: "releaseExpired"),
+        ]
+        card.breaks = "Any wait placed between checking the stock and taking it lets two buyers through again."
+        card.check = .init(q: "Someone pays at minute 40 and the ring has been sold since. What happens?", a: "The hold ended at 35, so the order is marked as needing a refund instead of selling the ring twice.")
+        card.states = [.init(name: "Open", mark: "changed", note: "The stock is held"), .init(name: "Paid", note: "The hold becomes a sale"), .init(name: "Expired", mark: "new", note: "The stock went back")]
+        card.moves = [.init(from: "Open", to: "Paid", when: "The payment arrives in time"), .init(from: "Open", to: "Expired", when: "35 minutes pass", mark: "new")]
         let all = [
+            dg(card),
             dg(Diagram(kind: "flow", title: "Logging in", why: "The route only checks the password; the session store owns where sessions live, so swapping memory for Redis touched one file.", steps: [
                 .init(label: "Log in button", file: "src/pages/Login.tsx", symbol: "onSubmit", via: "POST /api/login"),
                 .init(label: "Check the password", file: "src/routes/auth.ts", symbol: "login"),
@@ -249,7 +261,7 @@ enum Demo {
         case "deleteRepeat":
             link.repeats?.removeAll { $0.id == body["item"] as? String }
             return done("Deleted. (Demo)")
-        case "runRepeat": return done("Running. (Demo)")
+        case "runRepeat", "card": return done(body["op"] as? String == "card" ? "Noted. (Demo)" : "Running. (Demo)")
         case "shelf":
             let to = body["to"] as? String ?? "active"
             if var a = link.agent(id) {

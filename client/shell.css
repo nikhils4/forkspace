@@ -4772,6 +4772,91 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .dg-msg.self .dg-msg-label { border: 1px dashed var(--border-2); border-radius: 6px; padding: 1px 6px; }
 .dg-msg .dg-note { position: relative; background: color-mix(in srgb, var(--dg) 5%, var(--surface)); padding: 0 4px; }
 /* Screenshots the agent took, in the chat where it took them. */
+/* Cards are for reading: the app's own font, not the chat's. */
+.dg { font-family: var(--font); }
+/* Learning cards: one line to keep, the picture, and the depth on a click. */
+.dg.k-states { --dg: #c2417f; }
+.dg-remember {
+  margin: 4px 12px 2px;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 550;
+  color: var(--text);
+  text-wrap: pretty;
+}
+.dg-remember code, .dg-how code:not(.dg-where), .dg-quiz code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dg) 10%, transparent);
+}
+.dg-else {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 4px 0 0 22px;
+  padding: 3px 0 3px 10px;
+  border-left: 2px dashed color-mix(in srgb, var(--err) 45%, transparent);
+}
+.dg-else-when { color: var(--err); font-weight: 550; }
+.dg-else-then { color: var(--text-2); }
+.dg-states { display: flex; flex-direction: column; gap: 8px; }
+.dg-state-row { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr); gap: 12px; align-items: center; }
+.dg-outs { display: flex; flex-direction: column; gap: 4px; }
+.dg-out { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-3); }
+.dg-out-when { color: var(--text); }
+.dg-state, .dg-chip { --ac: #5a6cf0; }
+.dg-state.a-1, .dg-chip.a-1 { --ac: #0e9f8e; }
+.dg-state.a-2, .dg-chip.a-2 { --ac: #c27a0e; }
+.dg-state.a-3, .dg-chip.a-3 { --ac: #d4458f; }
+.dg-state.a-4, .dg-chip.a-4 { --ac: #9b5de5; }
+.dg-state.a-5, .dg-chip.a-5 { --ac: #1f9d55; }
+.dg-state { border-left: 3px solid var(--ac); }
+.dg-chip {
+  padding: 0 8px;
+  line-height: 20px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--ac) 75%, var(--text));
+  background: color-mix(in srgb, var(--ac) 14%, transparent);
+}
+.dg-deep { border-top: 1px solid color-mix(in srgb, var(--dg) 14%, transparent); padding: 8px 12px 10px; font-size: 13px; color: var(--text); }
+.dg-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dg-acts-r { display: flex; gap: 6px; margin-left: auto; }
+.dg-acts button, .dg-quiz button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--dg) 22%, transparent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.dg-acts button:hover:not(:disabled), .dg-quiz button:hover { color: var(--text); border-color: color-mix(in srgb, var(--dg) 55%, transparent); }
+.dg-acts button:focus-visible, .dg-quiz button:focus-visible { outline: 2px solid var(--dg); outline-offset: 1px; }
+.dg-acts button.on { color: color-mix(in srgb, var(--dg) 80%, var(--text)); background: color-mix(in srgb, var(--dg) 12%, var(--surface)); }
+.dg-acts button.got { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
+.dg-acts button:disabled { opacity: 0.55; cursor: default; }
+.dg-how ol { margin: 10px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; }
+.dg-how li::marker { color: color-mix(in srgb, var(--dg) 80%, var(--text)); font-weight: 650; }
+.dg-how p { margin: 6px 0 0; max-width: 75ch; }
+.dg-how li { max-width: 75ch; padding-left: 2px; }
+.dg-at { display: block; margin-top: 1px; padding: 0; text-align: left; border: 0; background: none; font: inherit; }
+.dg-at.dg-link:hover { box-shadow: none; }
+.dg-at.dg-link:hover .dg-where { color: var(--text); text-decoration: underline; }
+.dg-breaks { padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--warn) 60%, transparent); }
+.dg-quiz { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 75ch; }
+.dg-quiz p { margin: 0; }
+.dg-again { margin-top: 12px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--dg) 30%, transparent); max-width: 75ch; }
+
 .dg-shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
 .dg-shots .dg-shot { width: 220px; height: 138px; border-radius: 8px; }
 .dg-shots .dg-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }

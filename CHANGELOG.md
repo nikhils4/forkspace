@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.164.0
+
+- **Learn mode teaches now.** Diagrams became learning cards: one line to remember, a picture, and the depth under a click. **Under the hood** walks through what really happens with the real names and values, why it's built that way and what would break it. **Quick check** asks you a "what happens if" question
+- **Got it** and **Explain another way** on every new card. Agents don't repeat what you've got, and come at it differently when something wasn't clear. The Journal lists what's not clear yet
+- **Agents no longer forget to teach.** Forkspace reminds an agent that changed a fair amount of code without showing how it works. Small changes still get nothing
+- Bug fixes show how it went wrong, and "how does this work?" gets a picture too
+- New picture: the states something moves through, like an order from open to paid or expired. Call flows show the way out when a step fails
+- Files and names on a card are checked against your code before it shows
+- **Learn mode works in Home**, when the work there is on code
+- All of it on iPhone and Android too
+
 ## 0.163.0
 
 - **Work on a pull request no longer lands in the chat you're reading.** A failing check, a conflict or new comments now open a branch of that agent called PR #12, with its own copy of the code. Your chat, your folder and your git branch stay as they are. It starts even while the main chat is busy

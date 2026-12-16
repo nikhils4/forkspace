@@ -169,6 +169,8 @@ struct SubAgent: Codable, Hashable {
     var ms: Double?
 }
 
+struct CardLearn: Codable, Hashable { var mark: String?; var again: String? }
+
 struct Item: Codable, Hashable {
     /// said, you, think or tool
     let k: String
@@ -190,6 +192,8 @@ struct Item: Codable, Hashable {
     var concept: String?
     /// A live diagram from the agent (Forkspace 0.152): drawn as a card.
     var dg: Diagram?
+    /// Whether you got that card, and the other explanation you asked for (Forkspace 0.164).
+    var learn: CardLearn?
     /// Screenshots this call returned (Forkspace 0.152), fetched with the "shot" op.
     var shots: [String]?
 }

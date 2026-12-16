@@ -1,11 +1,11 @@
-import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import { createSdkMcpServer, tool, type HookCallbackMatcher } from '@anthropic-ai/claude-agent-sdk';
 import fs from 'node:fs';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 import type { Board, Diagram, JournalEntry, NoteKind, ServerMsg, TurnNode } from '../shared/types.ts';
 import { learnOn } from '../shared/types.ts';
-import { HOME, state } from './store.ts';
+import { HOME, getBranch, state } from './store.ts';
 
 // Live notes and the journal. While it codes, an agent drops short notes in the chat: what it's
 // doing and why, a concept it is using, a decision it made. They show in their own colour so you
@@ -71,7 +71,7 @@ export function journalOf(boardId?: string, q?: string): JournalEntry[] {
     .filter((e) => !boardId || e.boardId === boardId)
     .filter((e) => {
       if (!words.length) return true;
-      const hay = `${e.title}\n${e.text}\n${e.files.join(' ')}`.toLowerCase();
+      const hay = `${e.title}\n${e.text}\n${e.diagram?.remember ?? ''}\n${e.files.join(' ')}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     })
     .sort((a, b) => b.at - a.at)
@@ -88,6 +88,15 @@ export function deleteEntry(id: string) {
 function keep(e: JournalEntry) {
   entries.push(e);
   if (entries.length > MAX) entries = entries.sort((a, b) => b.at - a.at).slice(0, MAX);
+  persist();
+  emit({ type: 'journal', entry: e });
+}
+
+/** You said you got a card, or asked for it another way: kept, and told to the next agents. */
+export function markEntry(nodeId: string, title: string, mark: JournalEntry['mark']) {
+  const e = entries.findLast((x) => x.nodeId === nodeId && x.kind === 'diagram' && x.title === title.slice(0, 120));
+  if (!e) return;
+  e.mark = mark;
   persist();
   emit({ type: 'journal', entry: e });
 }
@@ -145,26 +154,63 @@ export function diagramProblem(d: Diagram): string {
       return d.request?.method && d.request.path ? '' : 'A request needs `request` with at least `method` and `path`.';
     case 'sequence':
       return (d.actors?.length ?? 0) >= 2 && d.messages?.length ? '' : 'A sequence needs `actors` (two or more) and `messages` between them, in order.';
+    case 'states':
+      return (d.states?.length ?? 0) >= 2 && d.moves?.length ? '' : 'A states diagram needs `states` (two or more) and `moves` between them, each with `when`.';
+    default:
+      return 'Unknown kind.';
   }
+}
+
+/** Names on a card that aren't in the code, so a person never learns something that isn't there. A part
+ * marked new or removed may not be in the file (yet, or any more). */
+function wrongRefs(d: Diagram, cwd: string): string[] {
+  const refs: { file?: string; symbol?: string; mark?: string }[] = [...(d.steps ?? []), ...(d.entities ?? []), ...(d.states ?? []), ...(d.how ?? []), ...(d.request ? [d.request] : []), ...(d.files ?? []).map((f) => ({ file: f.path, mark: f.mark }))];
+  const bad = new Set<string>();
+  for (const { file, symbol, mark } of refs) {
+    if (!file || mark === 'new' || mark === 'removed') continue;
+    let text: string;
+    try {
+      const abs = path.resolve(cwd, file);
+      if (fs.statSync(abs).size > 2_000_000) continue;
+      text = fs.readFileSync(abs, 'utf8');
+    } catch {
+      // The Home agent works across projects: name the full path it meant, so the link to the code is kept.
+      const meant = state.boards.filter((b) => !b.home).flatMap((b) => [path.join(b.cwd, file), path.join(path.dirname(b.cwd), file)]).find((f) => fs.existsSync(f));
+      bad.add(meant ? `write ${file} as its full path, ${meant}` : `there is no file ${file}`);
+      continue;
+    }
+    const name = symbol?.replace(/[(<].*$/s, '').split(/[.#:\s/]+/).filter(Boolean).pop();
+    if (name && /^[\w$]+$/.test(name) && !text.includes(name)) bad.add(`"${name}" is not in ${file}`);
+  }
+  return [...bad];
 }
 
 /** The diagram tool for an agent working on step `me`. */
 export function diagramTool(me: TurnNode) {
   return tool(
     'diagram',
-    `Draw a small live diagram in the chat so the person sees how the code fits together, at the moment you build it. Kinds:
+    `Show the person a learning card in the chat: one picture of how a piece of the code works, one sentence to remember, and the detail underneath. Kinds:
 - flow: what calls what, in order, from a click or a request down to the data (steps, each with file + symbol; via = how it reaches the next, e.g. "POST /api/orders").
 - model: tables or types with their fields and links (entities).
 - files: the files involved by layer (screen, api, logic, data, shared, config, test) and what uses what (files + links).
 - request: one HTTP call on the wire: method, path, auth, headers and why each is there (CORS, security, caching), body fields, responses.
 - sequence: who talks to whom over time (actors + messages), for handshakes, webhooks, background jobs, sockets.
+- states: what something can be (an order, a job, a screen) and what moves it from one to the next (states + moves).
 Mark what this work adds or changes (mark: new/changed/removed). Always say why it is built this way; add instead when there was a real alternative. Keep it small: at most about 8 boxes. Name real files and symbols so the person can click through to the code.`,
     {
-      kind: z.enum(['flow', 'model', 'files', 'request', 'sequence']),
+      kind: z.enum(['flow', 'model', 'files', 'request', 'sequence', 'states']),
       title: z.string().min(1).max(100).describe('What this shows, in a few words, e.g. "Saving an order"'),
+      remember: z.string().min(1).max(220).describe('The one sentence they should still know next month: the idea, in everyday words, e.g. "Stock is held before payment, so two people can never buy the last one."'),
+      how: z
+        .array(z.object({ text: z.string().min(1).max(320), ...ref }))
+        .min(2)
+        .max(6)
+        .describe('Under the hood, in the order it happens: what each part really does, with the real names and values. Not a repeat of the labels in the picture.'),
+      breaks: z.string().max(400).optional().describe('What would break this, or the trap for the next person who changes it. Concrete.'),
+      check: z.object({ q: z.string().max(240), a: z.string().max(400) }).optional().describe('A question they can only answer if they followed: "what happens if...", never "what is the name of..."'),
       why: z.string().min(1).max(600).describe('Why it is built this way, in one or two plain sentences'),
       instead: z.string().max(400).optional().describe('The real alternative you did not take, and why not'),
-      steps: z.array(z.object({ label: z.string().max(120), ...ref, mark: MARK, note: z.string().max(200).optional(), via: z.string().max(120).optional() })).max(12).optional(),
+      steps: z.array(z.object({ label: z.string().max(120), ...ref, mark: MARK, note: z.string().max(200).optional(), via: z.string().max(120).optional(), else: z.object({ when: z.string().max(120), then: z.string().max(160) }).optional().describe('The way out when it stops here: when, and what happens then') })).max(12).optional(),
       entities: z
         .array(
           z.object({
@@ -193,12 +239,16 @@ Mark what this work adds or changes (mark: new/changed/removed). Always say why 
         .optional(),
       actors: z.array(z.string().max(40)).max(6).optional(),
       messages: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), label: z.string().max(140), note: z.string().max(160).optional() })).max(16).optional(),
+      states: z.array(z.object({ name: z.string().max(60), ...ref, mark: MARK, note: z.string().max(160).optional() })).max(10).optional(),
+      moves: z.array(z.object({ from: z.string().max(60), to: z.string().max(60), when: z.string().max(140), mark: MARK })).max(18).optional(),
     },
     async (a) => {
       const d = a as Diagram;
       const problem = diagramProblem(d);
       if (problem) return { content: [{ type: 'text' as const, text: `Not drawn. ${problem}` }], isError: true };
-      const files = [...new Set([...(d.steps ?? []).map((s) => s.file), ...(d.entities ?? []).map((e) => e.file), ...(d.files ?? []).map((f) => f.path), d.request?.file].filter((f): f is string => !!f))].slice(0, 12);
+      const wrong = wrongRefs(d, getBranch(me.branchId)?.cwd ?? process.cwd());
+      if (wrong.length) return { content: [{ type: 'text' as const, text: `Not shown: ${wrong.join('; ')}. Look at the code and call this again with what is really there` }], isError: true };
+      const files = [...new Set([...(d.steps ?? []).map((s) => s.file), ...(d.entities ?? []).map((e) => e.file), ...(d.states ?? []).map((e) => e.file), ...(d.how ?? []).map((h) => h.file), ...(d.files ?? []).map((f) => f.path), d.request?.file].filter((f): f is string => !!f))].slice(0, 12);
       keep({ id: nanoid(10), at: Date.now(), boardId: me.boardId, nodeId: me.id, kind: 'diagram', title: d.title.slice(0, 120), text: d.why, files, diagram: d });
       return { content: [{ type: 'text' as const, text: 'Drawn.' }] };
     },
@@ -215,29 +265,107 @@ const LEVEL: Record<string, string> = {
   expert: 'They are an experienced engineer: be brief and precise, the design and the trade-offs.',
 };
 
-/** Told to a coding agent: keep the person in the loop with live notes while it works. */
+/** Told to a coding agent: teach while it works, with learning cards and short notes. */
 export function liveNote(board: Board) {
   // Screenshots show in the chat whether or not Learn mode is on.
   const shots = `
 
 # Screenshots show in the chat
 Any image a tool returns to you (a browser screenshot, an image file you Read) appears in the person's chat at that point, so they see what you see. When you save a screenshot to a file with a script, Read the file once so it shows (and so you check it yourself).`;
-  if (board.home || !learnOn(state, board)) return shots;
+  if (!learnOn(state, board)) return shots;
   return `${shots}
 
-# Keep the person in the loop
-The person codes alongside you and wants to understand the work as it happens. Use ${NOTE_TOOL} at the moments that matter, not on every step:
-- why: right before a real move (a new file, a rewrite, a change in approach), what you're about to do and why. Write it before the edit, not after.
-- concept: when the code uses an idea worth knowing (a pattern, a library feature, a technique), as you use it. Name it in \`concept\`.
-- decision: when you pick between real options. Say what you picked and what you gave up.
-- look: when the change affects what someone sees or does, how it will look or behave.
-${LEVEL[board.learn?.level ?? 'growing']} One to three plain sentences each, no filler. A small task needs one or two notes; a big one maybe six to ten. Don't repeat a note in your final message.
+# Teach while you build
+The person used to write all of this by hand. They want to understand the code you write as well as if they had: able to explain it to a colleague, fix it at night, and say why it is built this way. Agents that just finish the job cost them that. So whenever you work on code, teach as you go, in the chat, at the moment it matters.${board.home ? ' (Only for work on code. Errands and questions about other things need none of this.)' : ''}
 
-The person used to write all of this by hand and wants to understand it as well as if they had: how the pieces connect, which function calls which, what the data looks like, what goes over the wire, and why it is built this way, well enough to answer anyone's question about it. So also draw with ${DIAGRAM_TOOL} when the shape of the code matters, right as you build that part:
-- flow: you wire a path through several functions or files (a button to an endpoint to the database).
-- model: you add or change a table, schema or important type.
-- files: a change spans several files or layers; show which file does what and what uses what.
-- request: you add or change an endpoint or an outgoing API call; show method, path, auth, the headers and why each is there (CORS, security, caching), body and responses.
-- sequence: steps happen over time between parties (login, OAuth, webhooks, queues, sockets).
-Draw from the code you actually wrote or read, with real file paths and symbol names, marking what is new or changed. One diagram per idea; a small fix needs none, a feature maybe two to four. Don't draw the same thing twice in a step.`;
+${DIAGRAM_TOOL}: a learning card. One picture, one sentence to remember, and the detail underneath.
+- Show one when you build or change how something works: a path through several functions, data that changes shape, an endpoint, something with states, parts that talk over time. Show it when that part works, not at the very end. A feature is two to four cards, one idea each. A change you could explain in one sentence needs none.
+- Fixing a bug: show how it went wrong. Draw the path and say at which step it broke, and why, so they would recognise it next time.
+- Asked how something works: answer with a card too, then keep the words short.
+- Teach the idea, not the diff. What is going on underneath: what runs first, who holds the data, what happens when two come at once, when it fails, when it's slow. Not "added a function to file X".
+- \`remember\` is the line they keep. Everyday words, one idea, true without the code in front of them.
+- \`how\` is for the one who wants to really get it: the real order, names and values ("holds it for 35 minutes, Stripe's page lives 30"). Explain a term the first time you use it.
+- \`breaks\` and \`check\` whenever there is a real trap or a real "what happens if". Never a quiz on names.
+- Pick the picture that answers the question they would ask. In a flow, show the way out (\`else\`) where things can fail.
+- Draw from code you have read. Real paths and names: they are checked against the files, and each one opens that code on a click.${board.home ? ' Write files in other projects as full paths.' : ''}
+
+${NOTE_TOOL}: one to three plain sentences, between the cards.
+- why: right before a real move, what you're about to do and why.
+- concept: an idea worth knowing that the code uses (a pattern, a library feature), as you use it: what it is, and why here.
+- decision: you picked between real options. What you picked and what you gave up.
+- look: what someone will see or do differently.
+
+${LEVEL[board.learn?.level ?? 'growing']} No filler, nothing twice, and don't repeat a card in your final message.`;
+}
+
+// ---- what they know already, and not forgetting to teach ----
+
+const list = (xs: string[]) => xs.map((x) => `"${x}"`).join(', ');
+/** What was explained before, so an agent builds on it, and what didn't land, so it tries again. */
+function knownNote(board: Board): string {
+  const mine = entries.filter((e) => e.kind !== 'lesson' && (e.kind === 'concept' || board.home || e.boardId === board.id)).sort((a, b) => b.at - a.at);
+  const names = (f: (e: JournalEntry) => boolean, n: number) => [...new Set(mine.filter(f).map((e) => e.title))].slice(0, n);
+  const lost = names((e) => e.mark === 'lost', 6);
+  const got = names((e) => e.mark === 'got', 15);
+  const seen = names((e) => !e.mark && e.kind !== 'decision', 15);
+  return [
+    got.length && `They said they understand: ${list(got)}. Don't explain these again; build on them by name.`,
+    seen.length && `Already shown to them: ${list(seen)}. Don't show the same thing again unless it changed.`,
+    lost.length && `These didn't land the first time: ${list(lost)}. If your work touches one, explain it a different way.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** In front of an agent's first message: what the person has been taught so far. */
+export function taughtNote(node: TurnNode, board: Board): string {
+  if (node.parentId || !learnOn(state, board)) return '';
+  const known = knownNote(board);
+  return known && `[Forkspace, for your learning cards: ${known}]\n\n`;
+}
+
+const CODE = /\.(tsx?|jsx?|mjs|cjs|py|go|rs|swift|kts?|java|rb|php|vue|svelte|astro|sql|prisma|graphql|sh|c|cc|cpp|h|hpp|m|cs|css|scss|html|exs?|dart|scala|lua|tf)$/i;
+/** A command that writes files: a here-document, sed -i, a script that opens one to write, a patch. */
+const WRITES = /\bsed\s+(-\w+\s+)*-i|\btee\b|\bgit apply\b|\bpatch\b|writeFile|write_text|open\([^)]*['"][wa]['"]|>\s*['"]?[\w./~-]+\.\w+/;
+const lines = (s: unknown) => (typeof s === 'string' ? s.split('\n').length : 0);
+
+/** Agents forget to teach once they're deep in the work. When a real amount of code has changed with
+ * no card, say so, right after that edit. A card starts the count again; at most three times a step. */
+export function learnHook(board: Board): HookCallbackMatcher {
+  let files = new Set<string>();
+  let size = 0;
+  let told = 0;
+  return {
+    matcher: `Edit|Write|MultiEdit|Bash|${DIAGRAM_TOOL}`,
+    hooks: [
+      async (input: any) => {
+        if (!learnOn(state, board)) return {};
+        if (input.tool_name === DIAGRAM_TOOL) {
+          if (!/Not (shown|drawn)/.test(JSON.stringify(input.tool_response ?? ''))) (files = new Set()), (size = 0);
+          return {};
+        }
+        const i = input.tool_input ?? {};
+        if (input.tool_name === 'Bash') {
+          const cmd = String(i.command ?? '');
+          const named = WRITES.test(cmd) ? [...new Set(cmd.match(/[\w./~-]+\.\w+/g) ?? [])].filter((f) => CODE.test(f)) : [];
+          if (!named.length) return {};
+          for (const f of named) files.add(path.basename(f));
+        } else if (!CODE.test(String(i.file_path ?? ''))) return {};
+        else files.add(path.basename(i.file_path));
+        size += (input.tool_name === 'Bash' ? lines(i.command) : 0) + lines(i.content) + lines(i.new_string) + (Array.isArray(i.edits) ? i.edits.reduce((n: number, e: any) => n + lines(e?.new_string), 0) : 0);
+        // A sub-agent has no card tool: its edits count, and the agent itself hears about them.
+        if (input.agent_id || told >= 3 || (files.size < 2 && size < 40)) return {};
+        told++;
+        const n = files.size;
+        files = new Set();
+        size = 0;
+        return {
+          hookSpecificOutput: {
+            hookEventName: 'PostToolUse' as const,
+            additionalContext: `Forkspace: you've changed ${n === 1 ? 'a fair amount of code' : `${n} code files`} and the person hasn't been shown how it works yet. As soon as this part works, and before your final message, show a learning card (${DIAGRAM_TOOL}) of what is going on underneath. Skip it only if the change holds no idea worth knowing.`,
+          },
+        };
+      },
+    ],
+  };
 }

@@ -1,6 +1,6 @@
 import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
-import { liveNote } from './journal.ts';
+import { learnHook, liveNote, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
@@ -316,7 +316,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (node.baseCommit) node.snap = true;
   }
 
-  let promptText = mainNote(node) + teamPrefix(node, board, branch, parent) + node.prompt;
+  let promptText = mainNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.repeat) promptText += repeatNote(node);
   // A repeating task can start each run without the chat's earlier messages.
@@ -449,7 +449,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       ...(chrome ? { extraArgs: { chrome: null } } : {}),
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
-      hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode, board.protectedBranches),
+      hooks: readOnlyStep(node) ? briefHooks : { ...hooksFor(board.permissionMode, board.protectedBranches), PostToolUse: [learnHook(board)] },
       settings: NO_CREDIT,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },

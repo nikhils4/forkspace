@@ -477,7 +477,7 @@ function StepBlock({
           ) : b.k === 'note' ? (
             <NoteCallout key={i} b={b} />
           ) : b.k === 'diagram' ? (
-            <DiagramCard key={i} d={b.d} src={{ branchId: node.branchId, cwd }} />
+            <DiagramCard key={i} d={b.d} src={{ branchId: node.branchId, cwd }} card={{ nodeId: node.id, e: b.e }} />
           ) : b.k === 'shots' ? (
             <ShotRow key={i} ids={b.ids} label={b.label} />
           ) : (

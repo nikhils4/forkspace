@@ -458,7 +458,7 @@ struct ItemView: View {
             DiffChip(add: item.add ?? 0, del: item.del ?? 0, files: item.files)
         default:
             if item.nk != nil { NoteCallout(item: item) }
-            else if let d = item.dg, d.drawable { DiagramCard(d: d).equatable() }
+            else if let d = item.dg, d.drawable { DiagramCard(d: d, item: item.id, learn: item.learn).equatable() }
             else if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { ToolRow(item: item).boxed() }
         }
     }

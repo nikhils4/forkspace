@@ -699,6 +699,7 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
   if (e.name === DIAGRAM_TOOL) {
     item.what = clip(String(i.title ?? 'Diagram'), 120);
     if (e.result !== undefined && !e.isError && !diagramProblem(i as Diagram)) item.dg = i;
+    if (e.learn) item.learn = e.learn;
     item.open = undefined;
     return item;
   }
@@ -1099,6 +1100,19 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'deleteRepeat':
       await desk?.({ type: 'deleteRepeat', reqId: '', id: needItem() });
       return { note: 'Deleted.' };
+    // A learning card: got it, take that back, or explain it another way (which takes a moment: the page updates by itself).
+    case 'card': {
+      const step = stepsOf(needRoot(), kidsIndex()).find((s) => s.events.some((e) => e.t === 'tool' && e.id === needItem()));
+      if (!step) throw new Error('That card is gone.');
+      const what = m.what === 'again' ? 'again' : m.what === 'got' ? 'got' : 'clear';
+      const job = desk?.({ type: 'learnCard', reqId: '', nodeId: step.id, eventId: needItem(), what });
+      if (what !== 'again') {
+        await job;
+        return { note: what === 'got' ? "Got it. Agents won't explain this again." : 'Marked as not clear yet.' };
+      }
+      void Promise.resolve(job).catch((err: any) => emitOut({ type: 'toast', level: 'error', text: String(err?.message ?? err) }));
+      return { note: 'Writing it another way…' };
+    }
     case 'runRepeat':
       await desk?.({ type: 'runRepeat', reqId: '', id: needItem() });
       return { note: 'Running.' };

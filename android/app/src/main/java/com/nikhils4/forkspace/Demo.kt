@@ -127,6 +127,18 @@ object Demo {
 
     /** One of each kind of live diagram, as an agent moving sessions to Redis would draw them. */
     private val diagrams = listOf(
+        Diagram("states", "Life of a held order", "Taking the stock at the start is the only way two people can't both reach the payment page for one ring.",
+            "A timer per order: simple, but every hold is lost when the server restarts.",
+            remember = "Take the stock when checkout starts, and give it back when the hold runs out unpaid.",
+            how = listOf(
+                DgHow("`startCheckout` checks the stock and takes it with nothing in between, so a second buyer can only look after the first has it.", "src/checkout.ts", "startCheckout"),
+                DgHow("The hold lasts 35 minutes. The payment page lives 30, and the extra 5 covers a slow webhook.", "src/checkout.ts", "HOLD_MINUTES"),
+                DgHow("`releaseExpired` runs at the start of every checkout and gives back what nobody paid for.", "src/checkout.ts", "releaseExpired"),
+            ),
+            breaks = "Any wait placed between checking the stock and taking it lets two buyers through again.",
+            check = DgCheck("Someone pays at minute 40 and the ring has been sold since. What happens?", "The hold ended at 35, so the order is marked as needing a refund instead of selling the ring twice."),
+            states = listOf(DgState("Open", "changed", "The stock is held"), DgState("Paid", null, "The hold becomes a sale"), DgState("Expired", "new", "The stock went back")),
+            moves = listOf(DgMove("Open", "Paid", "The payment arrives in time"), DgMove("Open", "Expired", "35 minutes pass", "new"))),
         Diagram("files", "Where sessions live now", "The store sits behind one small interface, so routes never know whether it is Redis or memory.",
             "Calling Redis straight from each route: fewer files, but every route would need changing again to swap stores.",
             files = listOf(
@@ -286,6 +298,7 @@ deleted file mode 100644
             }
             "deleteRepeat" -> { link.repeats = link.repeats?.filter { it.id != body["item"] }; done("Deleted. (Demo)") }
             "runRepeat" -> done("Running. (Demo)")
+            "card" -> done("Noted. (Demo)")
             "shelf" -> {
                 val to = body["to"] as? String ?: "active"
                 link.agent(id)?.let { link.demoSet(listOf(it.copy(shelf = Shelf(to, now))), link.detail) }

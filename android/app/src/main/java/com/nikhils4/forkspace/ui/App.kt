@@ -63,6 +63,8 @@ import java.util.UUID
 // banners, toasts and the lock screen.
 
 val LocalLink = staticCompositionLocalOf<Link> { error("no link") }
+/** The agent whose chat this is, for what its cards can do. */
+val LocalAgentId = staticCompositionLocalOf<String?> { null }
 val LocalMacs = staticCompositionLocalOf<Macs> { error("no macs") }
 val LocalRouter = staticCompositionLocalOf<Router> { error("no router") }
 

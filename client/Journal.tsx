@@ -11,7 +11,7 @@ import { DiagramCard, asDiagram } from './Diagram.tsx';
 // Live diagrams are kept too, so you can come back to how a piece fits together.
 // Old Learn lessons sit in here too, as older entries.
 
-const KIND: Record<JournalEntry['kind'], string> = { concept: 'Concept', decision: 'Decision', lesson: 'Lesson', diagram: 'Diagram' };
+const KIND: Record<JournalEntry['kind'], string> = { concept: 'Concept', decision: 'Decision', lesson: 'Lesson', diagram: 'How it works' };
 
 function dayOf(at: number) {
   const d = new Date(at);
@@ -29,7 +29,7 @@ export function JournalPage(_: { board?: Board }) {
   const { journal, boards, nodes } = useStore();
   const [q, setQ] = useState('');
   const [only, setOnly] = useState<string>('all');
-  const [kind, setKind] = useState<'all' | JournalEntry['kind']>('all');
+  const [kind, setKind] = useState<'all' | 'lost' | JournalEntry['kind']>('all');
   const [open, setOpen] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -42,8 +42,8 @@ export function JournalPage(_: { board?: Board }) {
       (journal ?? []).filter(
         (e) =>
           (only === 'all' || e.boardId === only) &&
-          (kind === 'all' || e.kind === kind) &&
-          words.every((w) => `${e.title}\n${e.text}\n${e.files.join(' ')}`.toLowerCase().includes(w)),
+          (kind === 'all' || (kind === 'lost' ? e.mark === 'lost' : e.kind === kind)) &&
+          words.every((w) => `${e.title}\n${e.text}\n${e.diagram?.remember ?? ''}\n${e.files.join(' ')}`.toLowerCase().includes(w)),
       ),
     [journal, only, kind, q],
   );
@@ -56,7 +56,7 @@ export function JournalPage(_: { board?: Board }) {
   const projects = boards.filter((b) => !b.home && journal?.some((e) => e.boardId === b.id));
   const gone = !!journal?.some((e) => !boards.some((b) => b.id === e.boardId));
   const nameOf = (id: string) => boards.find((b) => b.id === id)?.name ?? 'A removed project';
-  const kinds = (['concept', 'decision', 'diagram', 'lesson'] as const).filter((k) => journal?.some((e) => e.kind === k));
+  const kinds = (['concept', 'decision', 'diagram', 'lesson', 'lost'] as const).filter((k) => journal?.some((e) => (k === 'lost' ? e.mark === 'lost' : e.kind === k)));
 
   return (
     <div className="jr-page">
@@ -84,7 +84,7 @@ export function JournalPage(_: { board?: Board }) {
         <div className="notes-filter" role="tablist">
           {(['all', ...kinds] as const).map((k) => (
             <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-              {k === 'all' ? 'All' : `${KIND[k]}s`}
+              {k === 'all' ? 'All' : k === 'lost' ? 'Not clear yet' : k === 'diagram' ? KIND[k] : `${KIND[k]}s`}
             </button>
           ))}
         </div>
@@ -134,9 +134,9 @@ export function JournalPage(_: { board?: Board }) {
                   </div>
                 ) : (
                   <>
-                    {d && <div className="jr-text faint">{e.text}</div>}
+                    {d && <div className={d.remember ? 'jr-text' : 'jr-text faint'}>{d.remember ?? e.text}</div>}
                     <button className="jr-more" onClick={() => setOpen({ ...open, [e.id]: true })}>
-                      {d ? 'Show the diagram' : 'Read'}
+                      {d?.remember ? 'Show the card' : d ? 'Show the diagram' : 'Read'}
                     </button>
                   </>
                 )}

@@ -360,7 +360,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     )
                 }
             }
-            CompositionLocalProvider(LocalSelectionActions provides actions) {
+            CompositionLocalProvider(LocalSelectionActions provides actions, LocalAgentId provides agent) {
                 for (p in parts) when (p) {
                     is Part.One -> ItemView(p.item)
                     is Part.Tools -> if (p.list.size == 1) ToolRow(p.list[0], Modifier.boxed()) else ToolGroup(p.list)
@@ -501,7 +501,7 @@ fun ItemView(item: Item) {
             val sub = item.sub
             val dg = item.dg
             if (item.nk != null) NoteCallout(item)
-            else if (dg != null) DiagramCard(dg)
+            else if (dg != null) DiagramCard(dg, item)
             else if (sub != null) SubAgentView(item, sub) else ToolRow(item, Modifier.boxed())
         }
     }

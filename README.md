@@ -152,23 +152,24 @@ Pick how they're pitched (new to code, new to this project, or expert) in projec
 
 This is **Learn mode**, and it's on by default. Turn it off in Settings → General for a plain chat everywhere, or in one project's settings for just that project. Notes and diagrams already in a chat are hidden while it's off and come back when you turn it on.
 
-### Live diagrams
+### Learning cards
 
-When the shape of the code matters, the agent draws it in the chat as it builds that part:
+When an agent builds or changes how something works, fixes a bug, or you ask how a part works, it shows a card at that point in the chat:
 
-- **Call flow**: which function calls which, across files
-- **Data model**: tables or types, with added, changed and removed fields marked
-- **Files**: which file does what, by layer, and what uses what
-- **Request**: method, path, auth, headers and why each is there, body and responses
-- **Sequence**: who talks to whom over time
+- **One line to remember**: the idea in everyday words
+- **A picture**: a call flow (with the way out when a step fails), a data model, the files by layer, a request on the wire, a sequence over time, or the states something moves through. What the work added or changed is marked
+- **Under the hood**: what really happens, in order, with the real names and values, why it's built this way, what it was chosen over, and what would break it
+- **Quick check**: a "what happens if" question, with the answer behind a click
 
-Each one says why it's built that way. Click a box that names a file to see its code, with what the thread changed marked (on your computer; the phones show the diagram only).
+Click a box or a name to see its code, with what the thread changed marked (on your computer; the phones show the card only). The files and names on a card are checked against your code before it shows.
+
+**Got it** tells agents not to explain that again. **Explain another way** writes it again as one worked example, and agents know it wasn't clear yet. Both are kept in the Journal, and new agents start out knowing what you've been shown. Agents can get deep in the work and forget to teach, so Forkspace reminds one that has changed a fair amount of code without showing a card. Small changes get none.
 
 Screenshots show in the chat too: any image a tool returns to the agent appears where it happened.
 
 ## Journal
 
-Every concept, decision and diagram an agent makes is kept in the **Journal**, by date, with its project and the files it was about. Search it, filter by project or kind, and jump back to the step it came from. Lessons from the old Learn tab moved in as older entries.
+Every concept, decision and learning card an agent makes is kept in the **Journal**, by date, with **Not clear yet** for the ones you asked to have explained again, with its project and the files it was about. Search it, filter by project or kind, and jump back to the step it came from. Lessons from the old Learn tab moved in as older entries.
 
 ## Save a response for later
 
