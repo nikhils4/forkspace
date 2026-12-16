@@ -54,6 +54,3 @@ export function lineStage(turns: TurnNode[], branch: Branch | undefined, complet
 }
 
 export const worst = (stages: Stage[]): Stage => stages.reduce((a, b) => (STAGES.indexOf(b) < STAGES.indexOf(a) ? b : a), 'done' as Stage);
-
-/** A task is finished when you marked it done, or when every line of it is merged or closed. */
-export const finishedStage = (s: Stage) => s === 'done' || s === 'merged';

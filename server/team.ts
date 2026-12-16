@@ -29,7 +29,7 @@ const CHECK_TIMEOUT = 10 * 60_000;
 /** Checks and adversaries at work, by branch, so Stop can end them. */
 const active = new Map<string, AbortController>();
 
-export const readOnlyStep = (node: TurnNode) => node.teamRole === 'brief';
+export const readOnlyStep = (node: TurnNode) => node.teamRole === 'brief' || !!node.lookOnly;
 
 // ---------- what each step is told ----------
 
@@ -583,8 +583,6 @@ const rekey = (handled: string[], pr: PrInfo) => {
   return handled.flatMap((k) => (/^(conflict|check)\|/.test(k) && !/@[0-9a-f]{40}$/.test(k) ? (now.has(k) ? [now.get(k)!] : []) : [k]));
 };
 const MAX_PR_FIXES = 3;
-/** A person's comment is worth another try, but some review bots post as people. */
-const MAX_PEOPLE_FIXES = 10;
 
 /** Why a failing GitHub Actions job failed, from its log. Other CI: just the link. */
 async function failedLog(it: PrItem, cwd: string) {
@@ -606,6 +604,18 @@ async function failedLog(it: PrItem, cwd: string) {
   });
 }
 
+/** Comments are the person's call. The agent reads them, checks the code and suggests; it changes nothing. */
+function askPrompt(branch: Branch, pr: PrInfo, items: PrItem[]) {
+  const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+  return [
+    `The pull request #${pr.number}${pr.title ? ` (${pr.title})` : ''} has ${items.length === 1 ? 'a comment' : `${items.length} comments`} for the person to decide on:`,
+    items.map((it, i) => `${i + 1}. ${it.kind === 'bug' ? 'A bug finder' : (it.who ?? 'A reviewer')}${it.path ? ` on ${it.path}${it.line ? `:${it.line}` : ''}` : ''}: ${(it.body ?? it.title).slice(0, 1500)}`).join('\n'),
+    `The person decides on every comment, not you. In this step only look: read the code each one is about and check whether it's right. Change, commit, push and post nothing; Forkspace blocks edits here.${prsOf(branch).length > 1 && pr.head ? ` It merges from the git branch \`${pr.head}\`: read the code there with git show, without switching.` : ''}`,
+    `For each comment, with the same number: what it asks in plain words, whether it's right and how you checked, and what you suggest: the fix you'd make, or leaving it with the reply they could post. Keep it short, so they can answer "1 yes, 2 leave it". End with one line of its own that starts with "Needs you:" and sums up the choice in one short sentence.`,
+    `Once they answer, do only what they approved.${unpushed(pr, head) ? " Your last fix is not on GitHub yet: if you give commands then, one set has to cover it too." : ''}`,
+  ].join('\n\n');
+}
+
 async function prPrompt(branch: Branch, pr: PrInfo, items: PrItem[], mode?: PermissionMode) {
   const lines: string[] = [];
   for (const it of items) {
@@ -625,14 +635,17 @@ async function prPrompt(branch: Branch, pr: PrInfo, items: PrItem[], mode?: Perm
           mode && isGo(mode)
             ? "Fix what is right to fix, then commit and push to this pull request's branch. Never force-push."
             : `Fix what is right to fix. You can't push here: end with the exact commands for the person to run (commit and push to this pull request's branch), filled in with real values. ${
-                unpushed(pr) ? 'Your last fix is not on GitHub yet. ' : ''
+                unpushed(pr, branch.headNodeId ? getTurn(branch.headNodeId) : undefined) ? 'Your last fix is not on GitHub yet. ' : ''
               }These commands replace any you gave before, so first check git status and which commits aren't pushed, then give one set that covers everything from this thread that isn't on GitHub yet, earlier fixes included. Skip what is already committed or pushed, and leave out files this thread didn't change.`
         } If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post on GitHub yourself; the person replies. When you aren't sure something should change, or the person has to decide or reply, don't guess: do the rest, and add one line of its own that starts with "Needs you:" and says in one short sentence what you need from them. Leave that line out when you need nothing (commands to push don't count), and never ask again what they already answered in this chat. Forkspace keeps watching the pull request after the push.`,
   ].join('\n\n');
 }
 
-/** Send what's open on the pull request to the agent: from the PR panel, or on its own. */
-export async function fixPr(branchId: string, auto = false, url?: string) {
+const isComment = (i: PrItem) => i.kind === 'comment' || i.kind === 'bug';
+
+/** Send what's open on the pull request to the agent. From the PR panel you send everything, and that is
+ * your yes. On its own it only fixes checks and conflicts ('fix'), or reads comments for you to decide on ('look'). */
+export async function fixPr(branchId: string, auto?: 'fix' | 'look', url?: string) {
   const branch = getBranch(branchId);
   const board = branch && getBoard(branch.boardId);
   const pr = url ? prsOf(branch).find((p) => p.url === url) : branch?.pr;
@@ -643,9 +656,11 @@ export async function fixPr(branchId: string, auto = false, url?: string) {
   const t = branch.team;
   const all = (pr.items ?? []).filter((i) => i.kind !== 'changes');
   const done = t?.brief ? t.prHandled : pr.chase?.handled;
-  const items = auto ? all.filter((i) => !rekey(done ?? [], pr).includes(prKey(i, pr.sha))) : all;
+  const look = auto === 'look';
+  // Comments you haven't answered yet are asked again together with the new ones, as one list.
+  const items = !auto ? all : all.filter((i) => isComment(i) === look && ((look && !!asks(pr, head)) || !rekey(done ?? [], pr).includes(prKey(i, pr.sha))));
   if (!items.length) throw new Error('Nothing on the pull request needs fixing.');
-  const prompt = await prPrompt(branch, pr, items, board.permissionMode);
+  const prompt = look ? askPrompt(branch, pr, items) : await prPrompt(branch, pr, items, board.permissionMode);
 
   // Review comments the builder has to act on might teach the project something.
   // Learned from once the builder has dealt with them, so declined comments teach nothing.
@@ -656,7 +671,7 @@ export async function fixPr(branchId: string, auto = false, url?: string) {
     set(branch, {
       stage: 'fixing',
       note: undefined,
-      prHandled: [...new Set([...rekey(t.prHandled ?? [], pr), ...all.map((i) => prKey(i, pr.sha))])].slice(-200),
+      prHandled: [...new Set([...rekey(t.prHandled ?? [], pr), ...items.map((i) => prKey(i, pr.sha))])].slice(-200),
       prFixes: (t.prFixes ?? 0) + (auto ? 1 : 0),
       maxRounds: t.rounds.length + MAX_ROUNDS,
       startCommit: t.startCommit ?? head.baseCommit,
@@ -669,24 +684,27 @@ export async function fixPr(branchId: string, auto = false, url?: string) {
     let from: TurnNode | undefined = head;
     while (from && !from.sessionId && from.parentId) from = getTurn(from.parentId);
     if (!from?.sessionId) throw new Error('Nothing to continue from yet.');
+    // Skipping a step that never began must not fork: the pull request belongs to this line.
+    if (from.id !== head.id && from.branchId === branch.id) branch.headNodeId = from.id;
     const c = pr.chase ?? { handled: [], fixes: 0 };
-    const node = await startTurn(board.id, from.id, prompt, below(head));
-    // Marked handled only once the fix is under way.
-    // A person's comment, or you sending it, starts a fresh count of tries.
-    const person = items.some((i) => i.kind === 'comment');
-    pr.chase = {
-      handled: [...new Set([...rekey(c.handled, pr), ...all.map((i) => prKey(i, pr.sha))])].slice(-200),
-      fixes: auto ? (person ? 1 : c.fixes + 1) : 0,
-      people: auto ? (c.people ?? 0) + (person ? 1 : 0) : 0,
+    const node = await startTurn(board.id, from.id, prompt, below(head), [], false, undefined, undefined, undefined, look);
+    // Marked handled only once the step is under way. You sending it starts a fresh count of tries.
+    const step = { nodeId: node.id, sha: pr.sha };
+    const now = prsOf(branch).find((p) => p.url === pr.url) ?? pr;
+    now.chase = {
+      handled: [...new Set([...rekey(c.handled, pr), ...items.map((i) => prKey(i, pr.sha))])].slice(-200),
+      fixes: look ? c.fixes : auto ? c.fixes + 1 : 0,
       from: c.from,
-      fix: { nodeId: node.id, sha: pr.sha },
+      fix: look ? c.fix : step,
+      // Sending everything yourself answers what was asked.
+      ask: look ? step : auto ? c.ask : undefined,
     };
     save();
     emitBranch(branch);
   }
 }
 
-/** After Forkspace reads a pull request: on Team mode tasks that are finished, new failures and comments start a fix on their own. */
+/** After Forkspace reads a pull request: on Team mode tasks that are finished, failing checks and conflicts start a fix on their own. Comments wait for you. */
 export function onPrRead(branch: Branch) {
   const board = getBoard(branch.boardId);
   const t = branch.team;
@@ -695,7 +713,17 @@ export function onPrRead(branch: Branch) {
   if (!board?.team || board.autoFix === false || !t?.brief || !pr || pr.error || pr.state !== 'OPEN') return;
   if (t.stage !== 'done' || t.partOf) return;
   const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !rekey(t.prHandled ?? [], pr).includes(prKey(i, pr.sha)));
-  if (!fresh.length) return;
+  const said = fresh.filter(isComment).length;
+  const need = said ? `${said} new comment${said === 1 ? '' : 's'} for you to decide on. Fix these sends ${said === 1 ? 'it' : 'them'} to the agent.` : undefined;
+  if (pr.chase?.need !== need) {
+    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need };
+    const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+    if (need && head) notifyNode(head, 'waiting');
+    refocus(branch);
+    save();
+    emitBranch(branch);
+  }
+  if (fresh.length === said) return;
   if ((t.prFixes ?? 0) >= MAX_PR_FIXES) {
     const note = `The pull request has ${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'}, and the team already fixed it ${MAX_PR_FIXES} times on its own. Over to you: Fix these on the pull request sends them.`;
     if (t.note !== note) {
@@ -705,30 +733,41 @@ export function onPrRead(branch: Branch) {
     }
     return;
   }
-  void fixPr(branch.id, true).catch(() => {});
+  void fixPr(branch.id, 'fix').catch(() => {});
 }
 
-/** The last fix changed files, and GitHub still has the commit it started from. */
-function unpushed(pr: PrInfo) {
-  const f = pr.chase?.fix;
-  const n = f && getTurn(f.nodeId);
-  return !!(n && f.sha && f.sha === pr.sha && n.status === 'done' && n.diffStat?.files);
+/** The steps from `head` back to step `id`, newest first. Undefined when it isn't above `head`. */
+function since(head: TurnNode | undefined, id: string | undefined) {
+  const list: TurnNode[] = [];
+  for (let n = head; n && id; n = n.parentId ? getTurn(n.parentId) : undefined) {
+    list.push(n);
+    if (n.id === id) return list;
+  }
+}
+
+/** Files changed in or after the last fix (or the comments you answered), and GitHub still has the commit from before. */
+function unpushed(pr: PrInfo, head: TurnNode | undefined) {
+  return [pr.chase?.fix, pr.chase?.ask].some((f) => f?.sha && f.sha === pr.sha && since(head, f.nodeId)?.some((n) => n.status === 'done' && n.diffStat?.files));
 }
 
 const FIX_PROMPT = /^The pull request #\d+/;
-/** What the last fix needs you to decide. Over once you write in the chat, or nothing is open on the pull request. */
+/** The step's own "Needs you: …" line. */
+const needLine = (n: TurnNode) =>
+  [...lastAgentText(n).matchAll(/^[\s>*_-]*Needs you:[*_]*\s*(.+)$/gim)].pop()?.[1].replace(/[*_]+$/, '').trim().slice(0, 300) || undefined;
+/** What you have to decide: on the comments it read, or on something from its last fix. Over once you write in the chat. */
 function asks(pr: PrInfo, head: TurnNode | undefined): string | undefined {
-  const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
+  // Anything after a step that isn't another one of these is you, answering.
+  const waits = (id: string | undefined) => {
+    const list = since(head, id);
+    const n = list?.[list.length - 1];
+    return n && n.status !== 'running' && n.status !== 'waiting' && list!.slice(0, -1).every((x) => FIX_PROMPT.test(x.prompt)) ? n : undefined;
+  };
+  const look = waits(pr.chase?.ask?.nodeId);
+  if (look && (pr.items ?? []).some(isComment)) return needLine(look) ?? 'Comments are waiting for your decision. Say in the chat what to do.';
+  const n = waits(pr.chase?.fix?.nodeId);
   if (!n || n.status !== 'done' || !(pr.items ?? []).some((i) => i.kind !== 'changes')) return;
-  // Anything after it that isn't another fix is you, answering.
-  let at = head;
-  while (at && at.id !== n.id) {
-    if (!FIX_PROMPT.test(at.prompt)) return;
-    at = at.parentId ? getTurn(at.parentId) : undefined;
-  }
-  if (!at) return;
-  const said = [...lastAgentText(n).matchAll(/^[\s>*_-]*Needs you:[*_]*\s*(.+)$/gim)].pop()?.[1].replace(/[*_]+$/, '').trim();
-  if (said) return said.slice(0, 300);
+  const said = needLine(n);
+  if (said) return said;
   if (!n.diffStat?.files && pr.chase!.fix!.sha === pr.sha) return 'It changed nothing for what is still open. Read its answer in the chat and decide.';
 }
 
@@ -740,8 +779,8 @@ function rootOf(n: TurnNode | undefined) {
 
 /**
  * Outside Team mode: an agent keeps chasing its pull request until it's merged or you close the
- * thread. New failing checks, review comments, bug finders' threads and conflicts start a fix step
- * on its own. In Go mode it fixes and pushes; otherwise it asks before each command like any step.
+ * thread. New failing checks and conflicts start a fix step on its own. Comments never do: it reads
+ * them, suggests, and asks you, in every mode. In Go mode it fixes and pushes; otherwise it asks before each command like any step.
  * After MAX_PR_FIXES rounds, or when it can't start, the pull request is marked as needing you.
  */
 function chase(branch: Branch) {
@@ -761,10 +800,17 @@ function chase(branch: Branch) {
   };
   /** Nothing new to send: is the last fix waiting on you? */
   const rest = (pr: PrInfo) => {
+    // You answered and it made the change: that step is the fix now, from the commit GitHub has at this point.
+    const asked = pr.chase?.ask;
+    const made = asked && !asks(pr, head) && since(head, asked.nodeId)?.slice(0, -1).reverse().find((x) => x.status === 'done' && x.diffStat?.files && !FIX_PROMPT.test(x.prompt));
+    if (made) {
+      pr.chase = { ...pr.chase!, ask: undefined, fix: { nodeId: made.id, sha: pr.sha } };
+      changed = true;
+    }
     const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
     const ask = asks(pr, head);
     if (ask) setNeed(pr, ask);
-    else if (!isGo(board.permissionMode) && unpushed(pr)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of the chat.', true);
+    else if (!isGo(board.permissionMode) && unpushed(pr, head)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of the chat.', true);
     else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error. Fix these tries again.');
     else setNeed(pr, undefined);
   };
@@ -789,7 +835,7 @@ function chase(branch: Branch) {
     }
     // Clean again: nothing is over to you, and the next problem gets a fresh 3 tries.
     if (!(pr.items ?? []).some((i) => i.kind !== 'changes')) {
-      if (pr.chase.fixes || pr.chase.people) (pr.chase.fixes = 0), (pr.chase.people = 0), (changed = true);
+      if (pr.chase.fixes) (pr.chase.fixes = 0), (changed = true);
       rest(pr);
       continue;
     }
@@ -802,17 +848,17 @@ function chase(branch: Branch) {
       setNeed(pr, `${fresh.length} new on the pull request. Fixing on its own is off for this project: Fix these sends them.`);
       continue;
     }
-    const person = fresh.some((i) => i.kind === 'comment');
-    const tries = person ? (pr.chase.people ?? 0) : pr.chase.fixes;
-    if (tries >= (person ? MAX_PEOPLE_FIXES : MAX_PR_FIXES)) {
-      setNeed(pr, `${fresh.length} new on the pull request, and it already fixed it ${tries} times on its own. Over to you: Fix these sends them.`);
+    const broken = fresh.filter((i) => !isComment(i)).length;
+    const spent = broken > 0 && pr.chase.fixes >= MAX_PR_FIXES;
+    if (spent && fresh.length === broken) {
+      setNeed(pr, asks(pr, head) ?? `${broken} new on the pull request, and it already fixed it ${pr.chase.fixes} times on its own. Over to you: Fix these sends them.`);
       continue;
     }
     // One fix at a time on a thread. Busy with you, or already started one: the next read tries again.
     if (started || isRunning(head!.id) || head!.status === 'waiting') continue;
     started = true;
-    void fixPr(branch.id, true, pr.url).catch((e) => {
-      setNeed(pr, `Couldn't start a fix: ${String(e?.message ?? e).slice(0, 160)}`);
+    void fixPr(branch.id, broken && !spent ? 'fix' : 'look', pr.url).catch((e) => {
+      setNeed(pr, `Couldn't start on it: ${String(e?.message ?? e).slice(0, 160)}`);
       refocus(branch);
       save();
       emitBranch(branch);
@@ -861,7 +907,7 @@ export const briefHooks = {
           const cmd = String(input?.tool_input?.command ?? '');
           const writes = EDIT_TOOLS.includes(input?.tool_name) || (input?.tool_name === 'Bash' && (WRITES.test(cmd) || REDIRECT.test(cmd)));
           return writes
-            ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'Team mode: this step only reads and writes a brief. Nothing changes until the person approves it.' } }
+            ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'This step only reads and reports. Nothing changes until the person approves it.' } }
             : {};
         },
       ],

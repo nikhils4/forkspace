@@ -49,7 +49,7 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 
 Projects are for code. **Home**, at the top of the left bar, is for the rest. It works in your home folder with your files, your Chrome and the terminal, and knows your projects.
 
-- **Everyday jobs:** "move the PDFs on my Desktop into a Bills folder", "fill in this job application in Chrome". It is told to stop and ask before anything that submits, sends, buys or deletes.
+- **Everyday jobs:** "move the PDFs on my Desktop into a Bills folder", "fill in this job application in Chrome". It is told to stop and ask before anything that submits, sends, buys or deletes, and to end with a screenshot of the result (the booking, the sent form). Screenshots are saved on your Mac.
 - **Coding goes to the right project.** Home starts an agent in that project, with its own context and rules, and checks on it for you. A new idea gets its own folder and project first.
 - **Your tracker, if you connect one.** With a to-do and project tracker connected as an MCP server, Home keeps it current. It checks that new work has a project and a to-do. It adds them when you ask, and suggests them otherwise.
 - It runs in Auto mode, and it's on your phone like any project. Remove it like a project if you don't want it.
@@ -115,19 +115,23 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 
 - **Rules.** When a pull request reviewer or the adversary catches something the builder had to fix, Forkspace proposes a rule if it teaches something beyond that one change. You keep or drop it. Kept rules go to every brief, build and adversary. They lapse after 90 days unless they catch a change breaking them, or you renew them.
 - **Weekly notes sweep.** A read-only check of CLAUDE.md, the README, docs and plans against the code. **Fix these notes** starts a task to update them.
-- **Pull requests.** When a finished task's pull request gets a failing check or a new review comment, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. Agents never push.
+- **Pull requests.** When a finished task's pull request gets a failing check or a conflict, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. New comments show **Needs you**: you decide, and **Fix these** sends them. Agents never push.
 - **Parts at once.** If a brief splits into 2 or 3 parts that change different files, **Build parts at once** builds each in its own copy, checks each, then joins them and checks the whole.
 
 ## Pull requests it chases
 
 A thread keeps an eye on its pull requests until each is merged or you close the thread. A thread can have several, say a planned series opened one by one, and each is chased on its own. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). A pull request it finds is linked only when it's in this project's own GitHub repo and is your work: you opened it, or its branch is in your repo. Reading someone else's (a library's fix, say) links nothing. You can also paste any link.
 
-Each pull request shows under its agent in the sidebar: failing checks, new comments, checks running, ready or merged. New failing checks, review comments, bug finders' threads or conflicts start a fix on their own:
+Each pull request shows under its agent in the sidebar: failing checks, new comments, checks running, ready or merged. New failing checks and conflicts start a fix on their own:
 
 - **Go mode:** the agent fixes, commits and pushes, then keeps watching.
 - **Other modes:** the agent fixes and ends with the commit and push commands. Run them, and it keeps watching.
 
-It never posts on GitHub for you. A comment it disagrees with gets a draft reply for you to post. When it isn't sure, or you have to decide, the pull request shows **Needs you** with the question; answer in the chat. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request (10 for comments from people), or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
+**Comments are always your call, in every mode.** When a reviewer or a bug finder comments, the agent reads the comment and the code, says whether it's right and what it suggests, and changes nothing. The pull request shows **Needs you** and you get a notification. Answer in the chat ("1 yes, 2 leave it") and it does only that. **Fix these** sends everything open and counts as your yes.
+
+It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
+
+An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
 
 ## Questions first, then live notes
 

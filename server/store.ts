@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Board, Branch, CanvasNode, State, TurnNode } from '../shared/types.ts';
+import { lineStage, worst } from '../shared/stage.ts';
 
 export const HOME = process.env.FORKSPACE_HOME || path.join(os.homedir(), '.forkspace');
 const FILE = path.join(HOME, 'state.json');
@@ -45,6 +46,26 @@ function load(): State {
       s.todos = s.boards.flatMap((b) => b.todos ?? []).filter((t) => t && !seen.has(t.id) && seen.add(t.id));
     }
     for (const b of s.boards) b.todos = s.todos;
+    // Before 0.156 an agent left the sidebar when its pull requests were merged or closed. Now only you
+    // close one. Those put away over a week ago stay in History; newer ones come back.
+    if (!s.agentsStay) {
+      const turns = s.nodes.filter((n): n is TurnNode => n.kind === 'turn').sort((a, b) => a.createdAt - b.createdAt);
+      const byId = new Map(turns.map((t) => [t.id, t]));
+      const steps = new Map<TurnNode, TurnNode[]>();
+      for (const t of turns) {
+        let root = t;
+        for (let i = 0; root.parentId && byId.has(root.parentId) && i < 10_000; i++) root = byId.get(root.parentId)!;
+        steps.set(root, [...(steps.get(root) ?? []), t]);
+      }
+      const week = Date.now() - 7 * 86_400_000;
+      for (const [root, list] of steps) {
+        if (root.completed || list.some((t) => (t.finishedAt ?? t.createdAt) > week)) continue;
+        const lines = [...new Set(list.map((t) => t.branchId))];
+        const stage = worst(lines.map((id) => lineStage(list.filter((t) => t.branchId === id), s.branches.find((b) => b.id === id))));
+        if (stage === 'merged' || stage === 'done') root.completed = true;
+      }
+      s.agentsStay = true;
+    }
     return s;
   } catch (err: any) {
     if (err?.code !== 'ENOENT' && fs.existsSync(FILE)) {
@@ -55,7 +76,7 @@ function load(): State {
       } catch {}
       console.error(`\n  Forkspace could not read ${FILE} (${err?.message}). It was kept as ${keep}. Starting with an empty workspace.\n`);
     }
-    return { boards: [], branches: [], nodes: [], concepts: [], conceptsV2: true };
+    return { boards: [], branches: [], nodes: [], concepts: [], conceptsV2: true, agentsStay: true };
   }
 }
 

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Board, TurnNode } from '../shared/types.ts';
 import { makeBoard } from './apptools.ts';
+import { PROOF } from './chrome.ts';
 import { startTurn } from './runner.ts';
 import { getBoard, state } from './store.ts';
 
@@ -40,7 +41,7 @@ You are not tied to one codebase. You work across their whole Mac for them: file
 - Files: find, move, rename, sort and tidy. Say what went where. Ask before deleting anything.
 ${
     chrome
-      ? "- Chrome: you have their real Chrome, signed in, through Claude Code's Chrome tools. Work in a new tab. Fill forms and get everything ready, then stop and ask before anything that submits, sends, posts, books, buys, deletes or changes account settings, unless they said to go ahead for that task. If the tools can't reach Chrome, say the Claude extension needs to be on and signed in, and stop; don't drive the browser another way."
+      ? "- Chrome: you have their real Chrome, signed in, through Claude Code's Chrome tools. Work in a new tab. Fill forms and get everything ready, then stop and ask before anything that submits, sends, posts, books, buys, deletes or changes account settings, unless they said to go ahead for that task. If the tools can't reach Chrome, say the Claude extension needs to be on and signed in, and stop; don't drive the browser another way.\n- " + PROOF.trim()
       : "- Chrome: not in this step. Don't drive the browser another way."
   }
 - Coding: their projects are listed above. Hand coding work to the project's own agent with mcp__forkspace__start_task (it has that codebase's context and rules), and follow up with mcp__forkspace__check_task. Don't wait for it in a loop: check once or twice, then tell them it's running and where to see it, and check again when they ask. A new idea that needs its own folder: make it beside their other projects, add it with mcp__forkspace__add_project, then start_task there. Small one-off scripts you can do yourself.

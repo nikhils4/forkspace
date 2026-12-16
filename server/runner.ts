@@ -219,7 +219,7 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -239,6 +239,7 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     branchId: branch.id,
     prompt,
     ...(fromHome ? { fromHome: true } : {}),
+    ...(lookOnly ? { lookOnly: true } : {}),
     ...(attachments.length ? { attachments } : {}),
     events: [],
     status: 'running',
@@ -414,12 +415,12 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '5000' },
       permissionMode: sdkMode(board.permissionMode),
       // Team mode's first step only reads and writes a brief. Go mode never stops to ask a question.
-      ...(readOnlyStep(node) ? { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'] } : isGo(board.permissionMode) ? { disallowedTools: ['AskUserQuestion'] } : {}),
+      ...(readOnlyStep(node) ? { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', ...(node.lookOnly ? ['AskUserQuestion'] : [])] } : isGo(board.permissionMode) ? { disallowedTools: ['AskUserQuestion'] } : {}),
       allowDangerouslySkipPermissions: sdkMode(board.permissionMode) === 'bypassPermissions',
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + (board.home ? '' : chromeNote(chrome)) + workNote(node, board) + liveNote(board) + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(node.lookOnly ? 'default' : board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + (board.home ? '' : chromeNote(chrome)) + workNote(node, board) + liveNote(board) + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       ...(chrome ? { extraArgs: { chrome: null } } : {}),
@@ -523,8 +524,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     // You pressed Stop: the same, so stopping a long wait sends what you wrote instead of losing it.
     // (Failed: the messages stay on the card until you send or drop them.)
     const goesOn = (node.status === 'done' || (node.status === 'stopped' && !!r.sendNext)) && !!node.queued?.length;
+    // A step that read comments says "Needs you" instead, once the pull request is read.
     // Team steps say so themselves once the team has decided what happens next.
-    if (!node.teamRole && ((node.status === 'done' && !goesOn) || node.status === 'error')) notifyFn(node, 'finished');
+    if (!node.teamRole && ((node.status === 'done' && !goesOn && !node.lookOnly) || node.status === 'error')) notifyFn(node, 'finished');
     // Every finished step counts for the thread's notes, stopped or failed ones too.
     activityFn(node, true);
     if (goesOn) runQueued(node).catch(() => {});

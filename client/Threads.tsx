@@ -40,7 +40,7 @@ export function SidebarThreads({ boardId, current, onGo }: { boardId: string; cu
   const [showDone, setShowDone] = useState(false);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   if (!threads.length) return <div className="side-empty">No threads yet</div>;
-  const active = threads.filter((t) => ACTIVE(t.stage) && !t.root.completed);
+  const active = threads.filter((t) => !t.root.completed);
   const done = threads.filter((t) => !active.includes(t));
   const currentBranch = current ? nodes[current] && (nodes[current] as TurnNode).branchId : undefined;
   const row = (t: ThreadRow) => {

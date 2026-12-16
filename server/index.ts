@@ -596,7 +596,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return;
     }
     case 'prFix':
-      await fixPr(msg.branchId, false, typeof msg.url === 'string' ? msg.url : undefined);
+      await fixPr(msg.branchId, undefined, typeof msg.url === 'string' ? msg.url : undefined);
       return;
     case 'unqueue': {
       const n = getTurn(msg.nodeId);
@@ -1060,7 +1060,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!base) throw new Error('This task has no recorded starting point, so there is nothing to keep.');
       const dir = branch.worktree ?? board.repoRoot;
       const snap = await g.snapshot(dir);
-      let files = (await g.git(dir, 'diff', '--name-only', '--no-renames', base, snap)).split('\n').filter(Boolean);
+      // Kept before: what's in your folder already isn't brought over twice, and what's committed isn't committed twice.
+      const there = async (ref?: string) => (ref && (await g.git(dir, 'cat-file', '-e', `${ref}^{commit}`).then(() => true, () => false)) ? ref : undefined);
+      const landed = (await there(root.kept?.snap)) ?? base;
+      const from = (await there(root.kept?.from)) ?? base;
+      let files = (await g.git(dir, 'diff', '--name-only', '--no-renames', from, snap)).split('\n').filter(Boolean);
       // A folder shared with other agents: keep only the files this task changed itself, never
       // what someone else changed there meanwhile.
       if (!branch.worktree) {
@@ -1073,13 +1077,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         }
         files = files.filter((f) => own.has(f));
       }
-      if (!files.length) throw new Error('There are no changes to keep.');
+      if (!files.length) throw new Error(root.kept?.commit ? `Nothing new since ${root.kept.commit}.` : 'There are no changes to keep.');
       if (branch.worktree) {
-        const patch = await g.git(dir, 'diff', '--binary', '--no-renames', base, snap);
+        const patch = await g.git(dir, 'diff', '--binary', '--no-renames', landed, snap);
         const file = path.join(os.tmpdir(), `forkspace-keep-${process.pid}-${Date.now()}.patch`);
         fs.writeFileSync(file, patch + '\n');
         try {
-          await g.git(board.repoRoot, 'apply', '--whitespace=nowarn', file);
+          if (patch.trim()) await g.git(board.repoRoot, 'apply', '--whitespace=nowarn', file);
         } catch (e: any) {
           const why = String(e?.stderr || e?.message || '').split('\n').find((l: string) => l.trim()) ?? '';
           throw new Error(`These changes don't fit your folder as it is now${why ? ` (${why.replace(/^error:\s*/, '')})` : ''}. Commit or stash your own edits there, then try again.`);
@@ -1094,8 +1098,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         await g.git(board.repoRoot, 'commit', '-q', '-m', message, '--', ...files);
         commit = await g.git(board.repoRoot, 'rev-parse', '--short', 'HEAD');
       }
-      root.kept = { at: Date.now(), mode: msg.mode, commit, files: files.length };
-      root.completed = true;
+      root.kept = { at: Date.now(), mode: msg.mode, commit, files: files.length, snap, from: commit ? snap : from };
+      // The agent stays open: only you close it. Leaving the work in the folder it's already in is the
+      // one choice here that says "Close task".
+      if (msg.mode === 'folder' && !branch.worktree) root.completed = true;
       save();
       broadcast({ type: 'node', node: root });
       return root.kept;

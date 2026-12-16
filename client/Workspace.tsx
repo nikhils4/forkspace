@@ -44,7 +44,8 @@ export function rootOf(nodes: Record<string, CanvasNode>, id: string) {
 // ---------------- the bar along the top: a tab per task ----------------
 
 const urgentStage = (s: Stage) => s === 'needs' || s === 'error' || s === 'failing' || s === 'feedback';
-export const isFinished = (t: ThreadRow) => !!t.root.completed || t.stage === 'done' || t.stage === 'merged';
+/** Only you finish an agent, by closing it (its tab or the sidebar). A merged pull request or a commit never does. */
+export const isFinished = (t: ThreadRow) => !!t.root.completed;
 
 export type StatusKind = 'needs' | 'failed' | 'working' | 'checks' | 'ready' | 'idle' | 'kept' | 'done' | 'discarded';
 
@@ -127,6 +128,7 @@ export function taskWord(t: ThreadRow) {
   if (t.root.completed && t.root.kept) return t.root.kept.mode === 'commit' ? `Kept · ${t.root.kept.commit ?? 'committed'}` : 'Kept in your folder';
   if (t.stage === 'working' || t.stage === 'checking') return `${STAGE_LABEL[t.stage]}…`;
   if (t.stage === 'idle' || t.stage === 'review') return 'Ready to review';
+  if (t.stage === 'done' && !t.root.completed) return 'Pull request closed';
   return STAGE_LABEL[t.stage];
 }
 /** A tab worth a beacon when it's scrolled out of sight: it needs you, or it just finished. */

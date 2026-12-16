@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.156.0
+
+- **Agents stay until you close them.** An agent used to leave the sidebar and the tabs when its pull request was merged or closed, or when you committed its work. Now only you close one, in the sidebar or on its tab. Agents put away this way in the last week come back; older ones are in History, where you can reopen them
+- You can commit an agent's work more than once. Each time takes only what's new
+- **Comments on a pull request are always your call.** In every mode, Go included, the agent reads the comment and the code, suggests what to do, and changes nothing. The pull request shows **Needs you** and you're notified. Answer in the chat and it does only what you approved. Failing checks and conflicts are still fixed on their own
+- **See what actually happened.** When an agent does something in your Chrome, such as booking or filling in a form, it's told to take a screenshot before it asks for your yes and one of the final page. They show in the chat and are saved on your Mac
+- Fixed: stopping a step in its first second could put the next pull request fix on a separate branch of the chat
+
 ## 0.155.0
 
 - **Needs you when the agent isn't sure.** If a comment on a pull request needs your decision or reply, or the agent changed nothing for it, the pull request now shows **Needs you** with the question. Answer in the chat and it clears. Before, the question was only in the chat

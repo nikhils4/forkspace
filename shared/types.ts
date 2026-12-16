@@ -327,14 +327,14 @@ export interface PrInfo {
 export interface PrChase {
   /** Items already sent to the agent, so each is fixed once. */
   handled: string[];
-  /** Fixes started on its own since a person last commented (it stops at 3 and hands over). */
+  /** Fixes of checks and conflicts started on its own in a row (it stops at 3 and hands over). */
   fixes: number;
-  /** Fixes started by people's comments (it stops at 10 and hands over). */
-  people?: number;
   /** Chased since: comments made after this count until they're handled, even if a later commit is dated after them. */
   from?: number;
   /** The last fix: its step, and the commit GitHub had when it started. */
   fix?: { nodeId: string; sha?: string };
+  /** The last step that read comments for you to decide on. */
+  ask?: { nodeId: string; sha?: string };
   /** The last fix is done here but not on GitHub yet: you push it. */
   push?: boolean;
   /** Over to you: why it stopped chasing. Cleared when the pull request is clean again. */
@@ -610,6 +610,8 @@ export interface TurnNode {
   title?: string;
   /** Started by the Home agent (start_task), not typed by the person: its words don't count as theirs. */
   fromHome?: boolean;
+  /** Reads the comments on a pull request and says what it would do. It can't change anything: you decide. */
+  lookOnly?: boolean;
   /** Subject of this step's checkpoint commit. */
   commitMessage?: string;
   /** What happened in this step, in 2 to 4 words (shown on the thread's map). */
@@ -617,7 +619,16 @@ export interface TurnNode {
   /** You marked this step finished: it and everything after it fade on the canvas. */
   completed?: boolean;
   /** You kept this task's work: committed on your branch, or put in your folder uncommitted. */
-  kept?: { at: number; mode: 'commit' | 'folder'; commit?: string; files: number };
+  kept?: {
+    at: number;
+    mode: 'commit' | 'folder';
+    commit?: string;
+    files: number;
+    /** How the task's files looked then: keeping again brings over only what came after. */
+    snap?: string;
+    /** Where its uncommitted work starts: the last commit's snapshot, or the task's start. */
+    from?: string;
+  };
   /** When you discarded this task. It waits in History until you delete it for good. */
   discarded?: number;
   /** On a thread's first step: the step its tree and numbering start from. Steps above it are hidden, not deleted. */
@@ -704,6 +715,8 @@ export interface State {
   conceptsV2?: boolean;
   /** You removed the Home agent: don't add it back on start. Adding it again clears this. */
   noHome?: boolean;
+  /** Agents stay in the sidebar until you close them. Before, a merged pull request put them away. */
+  agentsStay?: boolean;
   /** Learn mode for all of Forkspace: live notes and diagrams in the chat. Absent means on. */
   learnOff?: boolean;
   /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */

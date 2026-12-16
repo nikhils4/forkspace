@@ -217,13 +217,12 @@ const LEVEL: Record<string, string> = {
 
 /** Told to a coding agent: keep the person in the loop with live notes while it works. */
 export function liveNote(board: Board) {
-  if (board.home) return '';
   // Screenshots show in the chat whether or not Learn mode is on.
   const shots = `
 
 # Screenshots show in the chat
 Any image a tool returns to you (a browser screenshot, an image file you Read) appears in the person's chat at that point, so they see what you see. When you save a screenshot to a file with a script, Read the file once so it shows (and so you check it yourself).`;
-  if (!learnOn(state, board)) return shots;
+  if (board.home || !learnOn(state, board)) return shots;
   return `${shots}
 
 # Keep the person in the loop

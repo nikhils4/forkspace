@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { finishedStage, lineStage, worst } from '../shared/stage.ts';
+import { lineStage, worst } from '../shared/stage.ts';
 import { learnOn, type Board, type Diagram, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { phoneShot } from './shots.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
@@ -515,13 +515,13 @@ function taskStage(root: TurnNode, steps: TurnNode[]) {
   return worst([...lines].map(([id, list]) => lineStage(list.sort((a, b) => a.createdAt - b.createdAt), getBranch(id), !!root.completed)));
 }
 
-/** The desktop's rule for which agents have a tab: not marked done, and not every line merged or closed. */
-const finished = (root: TurnNode, steps: TurnNode[]) => !!root.completed || !!root.discarded || finishedStage(taskStage(root, steps));
+/** The desktop's rule for which agents have a tab: every one you haven't closed. A merged pull request doesn't close it. */
+const finished = (root: TurnNode) => !!root.completed || !!root.discarded;
 
 /** The phone's five stages, from the desktop's: anything finished and quiet is 'ready'; the phone
  * shows it as Ready only until you open it, like the desktop. */
 function stageOf(root: TurnNode, steps: TurnNode[]): Stage {
-  if (finished(root, steps)) return 'done';
+  if (finished(root)) return 'done';
   if (steps.some((s) => s.pending)) return 'needs';
   const s = taskStage(root, steps);
   return s === 'needs' ? 'needs' : s === 'working' ? 'working' : s === 'error' ? 'failed' : 'ready';
@@ -576,8 +576,6 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
       ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, failing: pr.checks?.failing ?? 0, pending: pr.checks?.pending ?? 0, passing: pr.checks?.passing ?? 0, comments: pr.comments ?? 0, conflicts: !!pr.conflicts, changes: !!pr.changesRequested, need: pr.chase?.need }
       : undefined,
     kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
-    /** Finished because its pull request was merged or closed, not marked done: you can still reply. */
-    closedBy: !root.completed && !root.discarded && pr?.state ? (pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : undefined) : undefined,
     discarded: root.discarded ? true : undefined,
     memo: root.memo || undefined,
     /** Sub-agents running right now, shown under the agent like the desktop's sidebar. */
@@ -614,7 +612,7 @@ function projectRow(b: Board) {
 function snapshot() {
   const kids = kidsIndex();
   const firsts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId);
-  const done = new Set(firsts.filter((r) => finished(r, stepsOf(r, kids))).map((r) => r.id));
+  const done = new Set(firsts.filter((r) => finished(r)).map((r) => r.id));
   const live = firsts.filter((r) => !done.has(r.id));
   const old = firsts
     .filter((r) => done.has(r.id))
@@ -1015,7 +1013,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'forget': {
       // Delete for good, like History on the desktop: only a finished task, never one still open.
       const r = needRoot();
-      if (!finished(r, stepsOf(r))) throw new Error('Only finished tasks can be deleted. Mark it done or discard it first.');
+      if (!finished(r)) throw new Error('Only finished tasks can be deleted. Mark it done or discard it first.');
       await desk?.({ type: 'deleteNodes', ids: [r.id] });
       return { note: 'Deleted for good.' };
     }

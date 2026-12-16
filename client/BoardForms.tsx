@@ -281,7 +281,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
           <div className="setting-row">
             <div className="setting-text">
               <b>Fix pull requests on their own</b>
-              <span>A new failing check or review comment on an agent's pull request starts a fix. In Go mode it pushes; otherwise it gives you the commands. After 3 fixes in a row it hands over to you.</span>
+              <span>A new failing check or conflict on an agent's pull request starts a fix. In Go mode it pushes; otherwise it gives you the commands. After 3 fixes in a row it hands over to you. Comments always wait for you: the agent reads them, suggests what to do and shows Needs you.</span>
             </div>
             <Switch on={board.autoFix !== false} onChange={(on) => update({ autoFix: on })} />
           </div>
