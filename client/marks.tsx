@@ -28,7 +28,7 @@ export function ClaudeMark({ size = 14, mono = false }: { size?: number; mono?: 
 
 const HUES = ['#2fb58c', '#e8912a', '#5b8def', '#c26ad8', '#e0605a', '#3aa9c9', '#9a8cff', '#b49a3c'];
 /** Each project's colour, from its id. Taken by an earlier project: the next free one, so two never look alike while there are enough. */
-function boardHue(boards: Pick<Board, 'id' | 'home'>[], id: string) {
+export function boardHue(boards: Pick<Board, 'id' | 'home'>[], id: string) {
   const used = new Set<number>();
   for (const b of boards) {
     if (b.home) continue;

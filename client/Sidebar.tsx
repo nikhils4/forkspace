@@ -13,13 +13,14 @@ import { subagentsIn, subRunning } from './Pane.tsx';
 import { isActive } from '../shared/stage.ts';
 import type { PrInfo, TurnEvent } from '../shared/types.ts';
 import { openRepeats, repeatThread } from './Repeats.tsx';
-import { ProjectMark } from './marks.tsx';
+import { boardHue, ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
 // The left rail, in two parts. Active: every agent you're working on, from all your projects, with
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
 // under it. Opening something never moves anything: only you fold a project or reorder agents.
-// Everything starts at one of two left edges: marks, and the names beside them.
+// Everything starts at one of two left edges: marks, and the names beside them. An active agent has
+// its name on one line and coloured tags under it: its state, then its pull requests.
 
 const secs = (ms: number) => (ms < 60000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60000)}m`);
 /** A short age: <1m, 4m, 3h, 2d. */
@@ -385,10 +386,28 @@ export function Sidebar({
               const prs = prsIn(t);
               const open = prs.filter((p) => p.pr.state === 'OPEN');
               const merged = !open.length && prs.some((p) => p.pr.state === 'MERGED');
+              // Active: under the name. Idle: at the end of its one line.
+              const state =
+                t.state === 'idle' ? (
+                  merged && <span className="sb-pill merged" title="Its pull request is merged">Merged</span>
+                ) : (
+                  <motion.span
+                    key={t.state}
+                    className={`sb-pill ${t.state}`}
+                    initial={settled.current ? { scale: 0.5, opacity: 0 } : false}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: 'spring', stiffness: 600, damping: 22 }}
+                    title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}
+                  >
+                    {t.state === 'working' && <span className="tx-spin sb-st" />}
+                    {STATE_LABEL[t.state]}
+                  </motion.span>
+                );
               return (
                 <div
                   key={t.root.id}
-                  className={`sb-agent-wrap ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
+                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)' } as React.CSSProperties}
+                  className={`sb-agent-wrap ${up ? 'up' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
                   draggable={renaming !== t.root.id}
                   onDragStart={(e) => {
@@ -420,24 +439,11 @@ export function Sidebar({
                   onContextMenu={(e) => at(e, agentMenu(t))}
                   title={renaming === t.root.id ? undefined : `${t.title}\n${own && up ? `${own.name} · ` : ''}${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
                 >
-                  <span className="sb-slot">{up ? mark(own) : isPinned(t) && <Icon name="pin" size={11} />}</span>
+                  <span className="sb-slot">{up ? mark(own) : isPinned(t) ? <Icon name="pin" size={11} /> : <span className="sb-dot" />}</span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
-                  {t.state === 'needs' || t.state === 'ready' || t.state === 'failed' || t.state === 'checks' ? (
-                    <motion.span
-                      key={t.state}
-                      className={`sb-pill ${t.state}`}
-                      initial={settled.current ? { scale: 0.5, opacity: 0 } : false}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: 'spring', stiffness: 600, damping: 22 }}
-                      title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}
-                    >
-                      {STATE_LABEL[t.state]}
-                    </motion.span>
-                  ) : (
-                    t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : merged && <span className="sb-pill merged" title="Its pull request is merged">Merged</span>
-                  )}
+                  {up ? isPinned(t) && <Icon name="pin" size={11} /> : state || <span className="sb-age">{age(t.at)}</span>}
                   </span>
                   <span className="sb-tail-acts">
                   <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
@@ -459,6 +465,19 @@ export function Sidebar({
                   </span>
                   </span>
                 </button>
+                {up && (
+                  <div className="sb-meta" onClick={(e) => e.target === e.currentTarget && onPick(tipFrom(nodes, t.root.id))} onContextMenu={(e) => at(e, agentMenu(t))}>
+                    {state && <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>}
+                    {open.map(({ pr, last }) => (
+                      <PrLine key={pr.url} pr={pr} working={isLive(last) && last.prompt.startsWith(`The pull request #${pr.number} `)} onOpen={() => onPick(last)} />
+                    ))}
+                    {!state && !open.length && (
+                      <span className="sb-where" onClick={() => onPick(tipFrom(nodes, t.root.id))}>
+                        {own?.name} · {age(t.at)}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -475,13 +494,6 @@ export function Sidebar({
                     </button>
                   );
                 })}
-                {open.length > 0 && (
-                  <div className="sb-prs">
-                    {open.map(({ pr, last }) => (
-                      <PrLine key={pr.url} pr={pr} working={isLive(last) && last.prompt.startsWith(`The pull request #${pr.number} `)} onOpen={() => onPick(last)} />
-                    ))}
-                  </div>
-                )}
                 </div>
               );
   };
@@ -608,22 +620,22 @@ function PrLine({ pr, working, onOpen }: { pr: PrInfo; working: boolean; onOpen:
   const [label, kind] = need
     ? [pr.chase?.push ? 'Push it' : 'Needs you', 'warn']
     : working
-      ? ['Fixing', '']
+      ? ['Fixing', 'fix']
       : st === 'failing'
         ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
         : st === 'feedback'
           ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'warn']
           : st === 'checking'
-            ? ['Checks running', '']
+            ? ['Checks running', 'run']
             : st === 'ready'
               ? ['Ready to merge', 'ok']
               : st === 'review'
                 ? ['Draft', '']
                 : ['Open', ''];
   return (
-    <button className="sb-pr" onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open the agent`}>
+    <button className={`sb-pr ${kind}`} onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open the agent`}>
       <span>#{pr.number}</span>
-      <span className={`sb-pr-st ${kind}`}>{label}</span>
+      <span className="sb-pr-st">{label}</span>
       <span className="sb-pr-gh" role="link" tabIndex={-1} onClick={(e) => (e.stopPropagation(), window.open(pr.url, '_blank', 'noopener'))} title="Open on GitHub" aria-label={`Open #${pr.number} on GitHub`}>
         <Icon name="external" size={10} />
       </span>

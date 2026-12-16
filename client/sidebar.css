@@ -5,7 +5,7 @@
   --sb-slot: 18px;
   --sb-gap: 8px;
   --sb-pad: 8px;
-  width: 252px;
+  width: 264px;
   flex: none;
   min-height: 0;
   display: flex;
@@ -81,9 +81,9 @@
   justify-content: space-between;
   margin: 14px 0 2px;
   padding-left: var(--sb-pad);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-2);
 }
 .sb-sec > .sb-count-n {
   padding-right: var(--sb-pad);
@@ -184,6 +184,15 @@
   color: var(--text);
 }
 
+/* An idle agent's dot, in its project's colour: it says whose it is and fills the mark's place. */
+.sb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hue);
+  opacity: 0.55;
+}
+
 /* ---- an agent ---- */
 /* The wrap carries the highlight, so an agent and its pull requests read as one thing. */
 .sb-agent-wrap {
@@ -213,8 +222,21 @@
 .sb-agent-wrap:hover .sb-agent-t {
   color: var(--text);
 }
+.sb-agent-wrap.up .sb-agent-t {
+  font-weight: 520;
+  color: var(--text);
+}
+.sb-agent-wrap.up + .sb-agent-wrap.up {
+  margin-top: 2px;
+}
+.sb-agent-wrap.up {
+  padding-top: 2px;
+}
+.sb-agent-wrap.up > .sb-agent {
+  height: 25px;
+}
 .sb-agent.on .sb-agent-t {
-  font-weight: 500;
+  font-weight: 560;
 }
 .sb-rename {
   flex: 1;
@@ -281,65 +303,110 @@
   background: var(--surface-3);
   color: var(--text);
 }
-.sb-pill {
+/* Coloured tags: an agent's state and its pull requests. Each sets --tag; the fill and text follow. */
+.sb-pill,
+.sb-pr {
+  --tag: var(--text-3);
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 540;
+  line-height: 18px;
   white-space: nowrap;
-  color: var(--text-3);
+  color: color-mix(in srgb, var(--tag) 78%, var(--text));
+  background: color-mix(in srgb, var(--tag) 17%, transparent);
 }
-.sb-pill.needs {
-  color: var(--warn);
+:is(.sb-pill.needs, .sb-pr.warn) {
+  --tag: var(--warn);
 }
 .sb-pill.ready {
-  color: var(--ready);
+  --tag: var(--ready);
 }
-.sb-pill.failed {
-  color: var(--err);
+:is(.sb-pill.failed, .sb-pr.bad) {
+  --tag: var(--err);
+}
+:is(.sb-pill.working, .sb-pr.fix) {
+  --tag: var(--accent);
+}
+:is(.sb-pill.checks, .sb-pr.run) {
+  --tag: #3aa9c9;
+}
+.sb-pill.merged {
+  --tag: #9a6bff;
+}
+.sb-pr.ok {
+  --tag: var(--ok);
+}
+.sb-pill .sb-st {
+  width: 9px;
+  height: 9px;
 }
 
-/* ---- under an agent: its pull requests and its helpers, in line with its name ---- */
-.sb-prs {
+/* ---- under an active agent: its tags, then its helpers, in line with its name ---- */
+.sb-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 10px;
-  margin-top: -5px;
-  padding: 0 var(--sb-pad) 5px calc(var(--sb-pad) + var(--sb-slot) + var(--sb-gap));
+  align-items: center;
+  gap: 4px;
+  padding: 0 var(--sb-pad) 7px calc(var(--sb-pad) + var(--sb-slot) + var(--sb-gap));
+  cursor: pointer;
 }
-.sb-pr,
+.sb-meta > span {
+  display: inline-flex;
+  min-width: 0;
+}
+.sb-where,
+.sb-age {
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
 .sb-sub {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
-  height: 18px;
   border: 0;
   background: none;
   font: inherit;
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--text-2);
   text-align: left;
   cursor: pointer;
 }
 .sb-pr {
-  padding: 0;
+  position: relative;
+  cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
-.sb-pr:hover,
+.sb-pr > span:first-child {
+  opacity: 0.72;
+}
+.sb-pr:hover {
+  background: color-mix(in srgb, var(--tag) 27%, transparent);
+}
 .sb-sub:hover {
   color: var(--text);
 }
-.sb-pr-st.warn {
-  color: var(--warn);
-}
-.sb-pr-st.bad {
-  color: var(--err);
-}
-.sb-pr-st.ok {
-  color: var(--ok);
-}
+/* Floats over the tag's end, so hovering moves nothing. */
 .sb-pr-gh {
-  display: inline-flex;
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tag) 30%, var(--row-bg));
   opacity: 0;
 }
 .sb-pr:is(:hover, :focus-visible) .sb-pr-gh {

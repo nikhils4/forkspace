@@ -447,6 +447,8 @@ html.theme-fade *::after {
 }
 :root[data-theme='terminal'] .sb-pill.needs { color: #ffb000 !important; }
 :root[data-theme='terminal'] .sb-pill.needs::before { content: '[!] '; }
+:root[data-theme='terminal'] .sb-pill .sb-st { display: none; }
+:root[data-theme='terminal'] .sb-pill.working::before { content: '[*] '; }
 :root[data-theme='terminal'] .sb-pill.ready::before { content: '[+] '; }
 :root[data-theme='terminal'] .sb-pill.failed { color: #ff5555 !important; }
 :root[data-theme='terminal'] .sb-pill.failed::before { content: '[x] '; }
