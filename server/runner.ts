@@ -1,5 +1,6 @@
 import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
 import { liveNote } from './journal.ts';
+import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
@@ -248,6 +249,11 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   };
   state.nodes.push(node);
   branch.headNodeId = node.id;
+  // You (or the restart) moved past a step that was cut off: it's settled.
+  if (parent?.cutAt) {
+    parent.cutAt = undefined;
+    touch(parent);
+  }
   // New work on a closed branch brings its tab back.
   delete branch.closed;
   emit({ type: 'branch', branch });
@@ -300,6 +306,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   }
 
   let promptText = teamPrefix(node, board, branch, parent) + node.prompt;
+  if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (parent?.sessionId) {
     ensureSessionAt(parent.sessionId, branch.cwd);
     const parentCwd = getBranch(parent.branchId)?.cwd;
@@ -401,6 +408,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   // The Home agent always has it: getting things done in the browser is its job.
   const chrome = !readOnlyStep(node) && (!!board.home || chromeAsked(node));
 
+  void noteAgents();
   const q = query({
     prompt: withImages() as any,
     options: {
@@ -462,6 +470,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     for await (const msg of q) {
       handle(node, msg as any);
       const m = msg as any;
+      if (m.type === 'system' && m.subtype === 'init') void noteAgents();
       if (m.type === 'system') {
         if (m.subtype === 'task_started' && m.task_type) kinds.set(m.task_id, m.task_type);
         if (m.subtype === 'task_started' && m.is_backgrounded === true && isAgent(m.task_id, m.task_type)) background.add(m.task_id);
@@ -497,6 +506,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     // Whatever way it ended, no sub-agent is still running.
     settleSubs(node.events, node.status !== 'done');
     running.delete(node.id);
+    if (ending) return;
+    void noteAgents();
     node.pending = undefined;
     node.events = node.events.filter((e) => !(e.t === 'text' && e.partial));
     node.finishedAt = Date.now();
@@ -776,6 +787,22 @@ export function stop(nodeId: string, byYou = false) {
   if (byYou) r.sendNext = true;
   for (const p of [...r.queue]) answer(nodeId, p.requestId, 'deny');
   r.abort.abort();
+}
+
+/** What the chat shows when an agent carries on after a restart. The agent gets CARRY_ON_HOW with it. */
+export const CARRY_ON = 'Forkspace restarted while you were working on this. Carry on from where you stopped.';
+const CARRY_ON_HOW = `
+
+- Your last action may or may not have finished. Check before you do it again, above all anything that sends, books, buys, posts, pushes or deletes. If you can't tell whether it went through, say so and ask.
+- If your last action shows as declined, rejected or interrupted, that was the restart. The person did not say no. Anything they declined before that still stands.
+- Commands you left running in the background are gone. Start again the ones you still need.`;
+
+let ending = false;
+/** Forkspace is stopping: end every agent now, so none works on alone. Its step stays marked as working, which is how the next start knows to carry on. */
+export function endAll() {
+  ending = true;
+  for (const r of running.values()) r.abort.abort();
+  stopOwn();
 }
 
 export const isRunning = (nodeId: string) => running.has(nodeId);

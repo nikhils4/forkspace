@@ -610,6 +610,10 @@ export interface TurnNode {
   title?: string;
   /** Started by the Home agent (start_task), not typed by the person: its words don't count as theirs. */
   fromHome?: boolean;
+  /** Forkspace stopped (a restart, a crash) while this step was working: when. Gone once it's carried on. */
+  cutAt?: number;
+  /** Picks up a step cut off by a restart: how many times in a row. */
+  carried?: number;
   /** Reads the comments on a pull request and says what it would do. It can't change anything: you decide. */
   lookOnly?: boolean;
   /** Subject of this step's checkpoint commit. */
@@ -719,6 +723,8 @@ export interface State {
   agentsStay?: boolean;
   /** Learn mode for all of Forkspace: live notes and diagrams in the chat. Absent means on. */
   learnOff?: boolean;
+  /** Agents cut off by a restart wait for you instead of carrying on by themselves. Absent means they carry on. */
+  carryOff?: boolean;
   /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */
   todos?: Todo[];
 }
@@ -744,6 +750,9 @@ export type ClientMsg =
   | { type: 'deleteJournal'; id: string }
   /** Learn mode for all of Forkspace, on or off. */
   | { type: 'learnMode'; on: boolean }
+  /** Whether agents cut off by a restart carry on by themselves. */
+  | { type: 'carryMode'; on: boolean }
+  | { type: 'carryOn'; reqId: string; nodeId: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
   | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
@@ -864,6 +873,7 @@ export type ServerMsg =
   | { type: 'journal'; entry: JournalEntry }
   | { type: 'journalDeleted'; id: string }
   | { type: 'learnMode'; on: boolean }
+  | { type: 'carryMode'; on: boolean }
   /** ~/.forkspace/custom.css was saved: load it again. */
   | { type: 'customCss'; at: number }
   /** The phone link changed (a phone paired or went online, the relay connected). Ask again with 'phone'. */

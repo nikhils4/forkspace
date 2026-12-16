@@ -169,6 +169,25 @@ function LearnSection() {
   );
 }
 
+/** A restart or a crash: agents that were working carry on, or wait for you. */
+function CarrySection() {
+  const { carryOff } = useStore();
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="refresh" size={16} /> After a restart
+      </h3>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Agents carry on by themselves</b>
+          <span>If Forkspace stops while an agent is working (a crash, a reboot, you quit it), the agent picks up where it was when Forkspace starts again. It checks its last action before repeating it. Off: the chat shows Carry on, and waits for you.</span>
+        </div>
+        <Switch on={!carryOff} onChange={(on) => send({ type: 'carryMode', on })} />
+      </div>
+    </section>
+  );
+}
+
 function SoundSection() {
   const p = useSoundPrefs();
   const row = (kind: SoundKind, title: string, hint: string) => (
@@ -432,6 +451,7 @@ export function Settings() {
       {tab === 'general' && (
         <>
           <LearnSection />
+          <CarrySection />
           <section className="card-section">
             <h3>
               <Icon name="bell" size={16} /> Mac app

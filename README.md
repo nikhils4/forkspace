@@ -30,6 +30,7 @@ Add a project folder, type what you want, and you have an agent. Start another a
 Then, in **Settings**:
 
 - **Keep running in the background** (macOS): starts Forkspace at login and restarts it if it stops.
+- **Agents carry on by themselves**: if Forkspace stops while agents are working, they pick up where they were when it starts again. On from the start.
 - **Mac app** (macOS): a native Forkspace app in your Applications folder. It chimes and shows a banner when an agent finishes or needs you, even with its window closed. Compiled on your Mac from `mac/Forkspace.swift` when Xcode's command line tools are there, else taken from the copy built from that file in `mac/`. Signed on your Mac, so macOS doesn't block it.
 
 Forkspace is a third party app, so it signs in with an API key. Anthropic asks third party apps not to use Claude.ai logins.
@@ -304,6 +305,7 @@ Forkspace runs agents with your user's permissions. See [SECURITY.md](SECURITY.m
 ```bash
 npm run dev        # server with reload + Vite on http://localhost:5173 (Node 22.18+)
 npm run typecheck
+npm run check:store  # saving and reading back, with damaged files (also check:guard, check:changes)
 npm run build      # client to dist/, server to build/
 ```
 

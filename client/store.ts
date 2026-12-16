@@ -13,6 +13,7 @@ export interface Snapshot {
   customCss: string;
   /** Learn mode is off for all of Forkspace. */
   learnOff: boolean;
+  carryOff: boolean;
   boards: Board[];
   branches: Record<string, Branch>;
   nodes: Record<string, CanvasNode>;
@@ -25,7 +26,7 @@ export interface Snapshot {
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Snapshot>) => {
   snap = { ...snap, ...patch };
@@ -121,6 +122,8 @@ function onMessage(msg: ServerMsg) {
   switch (msg.type) {
     case 'learnMode':
       return set({ learnOff: !msg.on });
+    case 'carryMode':
+      return set({ carryOff: !msg.on });
     case 'customCss':
       loadCustomCss(msg.at);
       return;
@@ -140,6 +143,7 @@ function onMessage(msg: ServerMsg) {
         home: msg.home,
         customCss: msg.customCss ?? '',
         learnOff: !!msg.state.learnOff,
+        carryOff: !!msg.state.carryOff,
         boards: msg.state.boards,
         branches: Object.fromEntries(msg.state.branches.map((b) => [b.id, b])),
         nodes: Object.fromEntries(msg.state.nodes.map((n) => [n.id, n])),

@@ -27,7 +27,7 @@ import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
-import { answer, isRunning, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
+import { answer, endAll, isRunning, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
@@ -39,8 +39,10 @@ const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) =
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
-import { flush, getBoard, getBranch, getNode, getTurn, save, state, subtree } from './store.ts';
+import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
+import { carryOn, carryOnAll } from './carryon.ts';
+import { noteAgents, stopLeftovers } from './leftovers.ts';
 
 const PORT = Number(process.env.PORT || process.env.FORKSPACE_PORT || 4747);
 // Terminals and agents inherit this environment. Left as PORT, a dev server started there (Express
@@ -564,11 +566,16 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (parent && (parent.status === 'running' || parent.status === 'waiting')) {
         if (msg.fork) throw new Error('Wait for that step to finish before branching from it.');
         // It reads it straight away, so a step waiting on you ("tell me when you've logged in") can go on.
-        if (sayTo(parent, prompt, attachments)) return { id: parent.id, sent: true };
+        if (sayTo(parent, prompt, attachments)) {
+          saveNow();
+          return { id: parent.id, sent: true };
+        }
         queueMessage(parent, prompt, goodPos(msg.position) ? msg.position : { x: parent.position.x, y: parent.position.y + 300 }, attachments);
+        saveNow();
         return { id: parent.id, queued: true };
       }
       const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined);
+      saveNow();
       return { id: node.id };
     }
     case 'stop':
@@ -748,7 +755,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return true;
     case 'serviceEnable':
       return enableService(PORT, () => {
-        flush();
+        lastSave();
+        endAll();
         for (const c of clients) c.close(1012, 'Moving to the background');
         server.close();
       });
@@ -765,7 +773,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         !!msg.setAside,
         (stage, extra) => (console.log(`  Update: ${stage}${extra?.error ? ` (${extra.error})` : ''}`), broadcast({ type: 'updateProgress', stage, ...extra })),
         () => {
-          flush();
+          lastSave();
           for (const c of clients) c.close(1012, 'Restarting after update');
           server.close();
         },
@@ -829,6 +837,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       save();
       broadcast({ type: 'learnMode', on: !state.learnOff });
       return { ok: true };
+    case 'carryMode':
+      state.carryOff = msg.on ? undefined : true;
+      save();
+      broadcast({ type: 'carryMode', on: !state.carryOff });
+      return { ok: true };
+    case 'carryOn':
+      return { id: (await carryOn(msg.nodeId)).id };
     case 'deleteJournal':
       deleteEntry(String(msg.id));
       return { ok: true };
@@ -1199,7 +1214,21 @@ async function recoverCheckpoints() {
   }
   save();
 }
-setTimeout(() => void recoverCheckpoints().catch(() => {}), 3000);
+// Only once the port is ours: a second Forkspace started by mistake must not touch the first one's agents.
+server.once('listening', () => {
+  const stop = () => {
+    const n = stopLeftovers();
+    if (n) console.log(`  Stopped ${n} agent${n === 1 ? '' : 's'} left running by the last Forkspace.`);
+  };
+  stop();
+  // Save what was cut off, then carry on. The last Forkspace may have needed a moment to go, so look once more.
+  setTimeout(async () => {
+    stop();
+    await recoverCheckpoints().catch(() => {});
+    await carryOnAll().catch((err) => console.error('[forkspace] carry on', err));
+    void noteAgents();
+  }, 3000);
+});
 
 // Steps saved before the fix above may count other people's work: if the folder moved to newer
 // code during the step, measure again from where this step's own work starts. Runs once per step.
@@ -1287,6 +1316,8 @@ process.on('unhandledRejection', (err) => console.error('[forkspace] unhandled',
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const)
   process.on(sig, () => {
-    flush();
-    process.exit(0);
+    // Saved first, while their steps still say they're working: the next start carries them on.
+    lastSave();
+    endAll();
+    setTimeout(() => process.exit(0), 150);
   });

@@ -5,6 +5,11 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.157.0
 
+- **Agents carry on after a restart.** If Forkspace stops while agents are working (a crash, a reboot, you quit it), each one picks up where it was when Forkspace starts again. It's told to check whether its last action went through before doing it again, and to ask if it can't tell. Messages it hadn't read yet go along. Turn it off in Settings → General, and the chat shows a **Carry on** button instead
+- It waits for you when the cut was over a day ago, when the same work has been cut off three times in a row, and in Team mode, which has its own button
+- **No agent works on alone.** After a crash, an agent used to keep going by itself until its turn ended, without Forkspace's safety rules. Now Forkspace stops those when it starts, and stops its own agents when it quits. That includes commands they left running, such as a dev server
+- **Safer saving.** Each save adds only what changed, instead of writing the whole workspace again. A copy of the last full save is kept beside it, and Forkspace opens that by itself if the main file is damaged
+- For contributors: `npm run check:store` tests saving against cut off writes, damaged files and older versions
 - **Working on top, idle at the bottom.** In the sidebar each project's agents are in two parts. Working is every agent that's running, waiting on you or has an open pull request. Idle is the rest. An agent moves between them on its own. The headings show only when a project has both
 - Dragging still changes the order within a part. Pinned agents stay at the top
 

@@ -3,24 +3,36 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Board, Branch, CanvasNode, State, TurnNode } from '../shared/types.ts';
 import { lineStage, worst } from '../shared/stage.ts';
+import { StateFile } from './statelog.ts';
 
 export const HOME = process.env.FORKSPACE_HOME || path.join(os.homedir(), '.forkspace');
-const FILE = path.join(HOME, 'state.json');
-
 fs.mkdirSync(HOME, { recursive: true });
+const disk = new StateFile(HOME);
+const FILE = disk.file;
 
 function load(): State {
   try {
-    const s = JSON.parse(fs.readFileSync(FILE, 'utf8')) as State;
-    // Anything that was mid-run when the server stopped can't be resumed mid-turn.
+    const got = disk.load();
+    if (!got) return empty();
+    if (got.recovered) console.error(`\n  ${FILE} could not be read (${got.recovered}). Opened the copy kept beside it instead.\n`);
+    const s = got.doc as State;
+    // Anything that was mid-run when the server stopped: its agent went with it. Marked cut off, so
+    // it can carry on from its session (see carryon.ts).
+    const savedAt = lastSaved();
     for (const n of s.nodes) {
       if (n.kind === 'turn' && (n.status === 'running' || n.status === 'waiting')) {
         n.status = 'stopped';
+        n.cutAt = savedAt;
         n.pending = undefined;
         n.events = n.events.filter((e) => !(e.t === 'text' && e.partial));
       }
     }
-    if (!Array.isArray(s.boards) || !Array.isArray(s.branches) || !Array.isArray(s.nodes)) throw new Error('state file is missing data');
+    // Cut off before its session began: it goes on from the step before, so the chat isn't stuck.
+    const turn = new Map(s.nodes.map((n) => [n.id, n]));
+    for (const n of s.nodes) {
+      const from = n.kind === 'turn' && n.cutAt && !n.sessionId && n.parentId ? turn.get(n.parentId) : undefined;
+      if (n.kind === 'turn' && from?.kind === 'turn') n.sessionId = from.sessionId;
+    }
     for (const b of s.boards) if (!Array.isArray(b.links)) b.links = [];
     // One time: the old tech concepts are gone. Thread notes replaced them.
     if (!s.conceptsV2) {
@@ -76,8 +88,17 @@ function load(): State {
       } catch {}
       console.error(`\n  Forkspace could not read ${FILE} (${err?.message}). It was kept as ${keep}. Starting with an empty workspace.\n`);
     }
-    return { boards: [], branches: [], nodes: [], concepts: [], conceptsV2: true, agentsStay: true };
+    return empty();
   }
+}
+function empty(): State {
+  return { boards: [], branches: [], nodes: [], concepts: [], conceptsV2: true, agentsStay: true };
+}
+/** When anything was last written: about when the last Forkspace stopped. */
+function lastSaved() {
+  let at = 0;
+  for (const f of fs.readdirSync(HOME)) if (/^state\.(json|\d+\.log)$/.test(f)) at = Math.max(at, fs.statSync(path.join(HOME, f)).mtimeMs);
+  return at || Date.now();
 }
 
 export const state: State = load();
@@ -91,16 +112,39 @@ function shareTodos() {
 
 export function save() {
   shareTodos();
-  if (timer) return;
-  timer = setTimeout(flush, 300);
+  if (timer || closed) return;
+  // Finding what changed reads everything, so a very big workspace saves a little less often.
+  timer = setTimeout(() => write(false), Math.max(300, Math.min(3000, cost * 20)));
+}
+let cost = 0;
+
+/** Save this moment, not shortly: you wrote something, and a crash right after must not lose it. */
+export function saveNow() {
+  if (closed) return;
+  shareTodos();
+  write(false);
 }
 
-export function flush() {
+/** Save now, as one whole file, and nothing after it: Forkspace is about to stop, and what its agents do as they're ended isn't news. */
+export function lastSave() {
+  write(true);
+  closed = true;
+}
+let closed = false;
+
+function write(whole: boolean) {
   if (timer) clearTimeout(timer);
   timer = null;
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(state));
-  fs.renameSync(tmp, FILE);
+  const t = performance.now();
+  try {
+    if (whole) disk.snapshot(state);
+    else disk.save(state);
+  } catch (err: any) {
+    // A full disk, say. Nothing is lost while Forkspace runs: try again shortly.
+    console.error(`  Could not save (${err?.message ?? err}). Trying again.`);
+    if (!whole) timer = setTimeout(() => write(false), 5000);
+  }
+  cost = performance.now() - t;
 }
 
 export const getBoard = (id: string): Board | undefined => state.boards.find((b) => b.id === id);

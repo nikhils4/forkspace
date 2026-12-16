@@ -17,7 +17,7 @@ import { DiagramCard } from './Diagram.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
-import { send, toast, useStore } from './store.ts';
+import { request, send, toast, useStore } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
@@ -495,6 +495,15 @@ function StepBlock({
             {node.status !== 'waiting' && (
               <button onClick={() => send({ type: 'stop', nodeId: node.id })} title={node.queued?.length ? 'Stop it here and send your waiting message' : 'Stop it here. You can carry on with a new message'}>
                 esc to stop
+              </button>
+            )}
+          </div>
+        ) : node.cutAt ? (
+          <div className="tx-worked">
+            <span className="tx-star">✻</span> {node.sessionId ? 'Cut off when Forkspace stopped' : 'Cut off before it began. Start a new agent with the same message'}
+            {node.sessionId && (
+              <button className="tx-carry" onClick={() => request({ type: 'carryOn', nodeId: node.id }).catch((e) => toast(String(e?.message ?? e)))} title="It picks up from where it was, and checks its last action first">
+                Carry on
               </button>
             )}
           </div>

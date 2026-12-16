@@ -747,7 +747,7 @@ function since(head: TurnNode | undefined, id: string | undefined) {
 
 /** Files changed in or after the last fix (or the comments you answered), and GitHub still has the commit from before. */
 function unpushed(pr: PrInfo, head: TurnNode | undefined) {
-  return [pr.chase?.fix, pr.chase?.ask].some((f) => f?.sha && f.sha === pr.sha && since(head, f.nodeId)?.some((n) => n.status === 'done' && n.diffStat?.files));
+  return [pr.chase?.fix, pr.chase?.ask].some((f) => f?.sha && f.sha === pr.sha && since(head, f.nodeId)?.some((n, i, l) => (n.status === 'done' || l[i - 1]?.carried) && n.diffStat?.files));
 }
 
 const FIX_PROMPT = /^The pull request #\d+/;
@@ -759,8 +759,12 @@ function asks(pr: PrInfo, head: TurnNode | undefined): string | undefined {
   // Anything after a step that isn't another one of these is you, answering.
   const waits = (id: string | undefined) => {
     const list = since(head, id);
-    const n = list?.[list.length - 1];
-    return n && n.status !== 'running' && n.status !== 'waiting' && list!.slice(0, -1).every((x) => FIX_PROMPT.test(x.prompt)) ? n : undefined;
+    if (!list) return;
+    // Cut off by a restart and carried on: the step it went on as is the one that answers.
+    let i = list.length - 1;
+    while (i > 0 && list[i - 1].carried) i--;
+    const n = list[i];
+    return !n.cutAt && n.status !== 'running' && n.status !== 'waiting' && list.slice(0, i).every((x) => FIX_PROMPT.test(x.prompt)) ? n : undefined;
   };
   const look = waits(pr.chase?.ask?.nodeId);
   if (look && (pr.items ?? []).some(isComment)) return needLine(look) ?? 'Comments are waiting for your decision. Say in the chat what to do.';
@@ -768,7 +772,7 @@ function asks(pr: PrInfo, head: TurnNode | undefined): string | undefined {
   if (!n || n.status !== 'done' || !(pr.items ?? []).some((i) => i.kind !== 'changes')) return;
   const said = needLine(n);
   if (said) return said;
-  if (!n.diffStat?.files && pr.chase!.fix!.sha === pr.sha) return 'It changed nothing for what is still open. Read its answer in the chat and decide.';
+  if (!n.diffStat?.files && !unpushed(pr, head) && pr.chase!.fix!.sha === pr.sha) return 'It changed nothing for what is still open. Read its answer in the chat and decide.';
 }
 
 /** The thread's first step. */
@@ -787,6 +791,8 @@ function chase(branch: Branch) {
   const board = getBoard(branch.boardId);
   if (!board || board.home) return;
   const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
+  // Just started, and its work was cut off: let it carry on before anything new is added.
+  if (head?.cutAt && process.uptime() < 30) return;
   const root = rootOf(head);
   const gone = branch.closed || !head || !root || root.completed;
   let changed = false;

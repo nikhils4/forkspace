@@ -1625,7 +1625,8 @@ code {
 .tx-working {
   color: #d97757;
 }
-.tx-working button {
+.tx-working button,
+.tx-worked button.tx-carry {
   margin-left: 8px;
   padding: 0 6px;
   border: 1px solid var(--border-2);
@@ -1639,6 +1640,10 @@ code {
 .tx-working button:hover {
   color: var(--err);
   border-color: var(--err);
+}
+.tx-worked button.tx-carry:hover {
+  color: var(--text);
+  border-color: var(--text-3);
 }
 .tx-worked {
   color: var(--text-3);
