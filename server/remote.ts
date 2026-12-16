@@ -1308,7 +1308,7 @@ export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
     state_ === 'needs'
       ? ask?.toolName === 'AskUserQuestion'
         ? `${name}: has a question`
-        : `${ask ? `Allow ${repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : name}`
+        : `${ask ? `${node.forPr ? `PR #${node.forPr} · ` : ''}Allow ${repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : name}`
       : `${name}${said ? ` · ${plain(said.text)}` : ''}`,
     220,
   );
