@@ -426,14 +426,14 @@ html.theme-fade *::after {
 }
 :root[data-theme='terminal'] .sb-group-h::before { content: '## '; }
 :root[data-theme='terminal'] :is(.sb-board, .sb-agent, .sb-link) { border-radius: 0 !important; }
-:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on, .sb-link.on) {
+:root[data-theme='terminal'] :is(.sb-agent.on, .sb-link.on) {
   background: var(--accent) !important;
   color: #000 !important;
   text-shadow: none;
 }
-:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) * { color: #000 !important; }
-:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) .claude-mark { filter: brightness(0); }
-:root[data-theme='terminal'] .sb-board.on .pm { outline-color: #000; }
+:root[data-theme='terminal'] .sb-agent.on * { color: #000 !important; }
+:root[data-theme='terminal'] .sb-agent.on .claude-mark { filter: brightness(0); }
+:root[data-theme='terminal'] .sb-agent.on .pm { outline-color: #000; }
 :root[data-theme='terminal'] :is(.sb-board, .sb-agent):hover:not(.on) { background: var(--surface-3); }
 :root[data-theme='terminal'] .sb-st { border: 0 !important; background: none !important; width: auto; height: auto; animation: none; }
 :root[data-theme='terminal'] .sb-st.ring::before { content: '[ ]'; color: var(--text-3); font-size: 11px; }
@@ -589,7 +589,7 @@ html.theme-fade *::after {
 :root[data-theme='terminal'] .td input[type='checkbox'] { appearance: none; width: auto; height: auto; border: 0; background: none; }
 :root[data-theme='terminal'] .td input[type='checkbox']::before { content: '[ ]'; color: var(--text-2); }
 :root[data-theme='terminal'] .td input[type='checkbox']:checked::before { content: '[x]'; color: var(--accent); }
-:root[data-theme='terminal'] :is(.sb-board.on, .sb-agent.on) .sb-pill { color: #000 !important; }
+:root[data-theme='terminal'] .sb-agent.on .sb-pill { color: #000 !important; }
 /* Terminal diff: green text everywhere, so added lines need a stronger band and context steps back. */
 :root[data-theme='terminal'] .dr-line.add { background: color-mix(in srgb, var(--add) 22%, transparent); }
 :root[data-theme='terminal'] .dr-line.same { color: var(--text-2); }

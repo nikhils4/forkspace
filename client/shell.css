@@ -113,277 +113,6 @@ body {
   flex-direction: column;
   position: relative;
 }
-
-/* ---------- the left rail ---------- */
-.sb {
-  width: 252px;
-  flex: none;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 8px 6px;
-  background: var(--bg-2);
-  border-right: 1px solid var(--border);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-.sb-head {
-  height: 34px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 4px 0 6px;
-}
-.sb-head b {
-  font-weight: 560;
-  font-size: 13px;
-  color: var(--text);
-}
-.sb-mark {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--text);
-  color: var(--bg);
-}
-.sb-icon {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--text-3);
-  cursor: pointer;
-}
-.sb-icon.sm {
-  width: 22px;
-  height: 22px;
-}
-.sb-icon:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.sb-icon:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.sb-sec {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 4px 4px 8px;
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-/* The Projects heading folds the list to the project you're in. */
-.sb-fold {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: -3px 0 -3px -4px;
-  padding: 3px 4px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-.sb-fold:hover {
-  color: var(--text);
-}
-
-.sb-boards {
-  flex: none;
-  max-height: 34vh;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.sb-board,
-.sb-agent,
-.sb-link {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.sb-board {
-  height: 30px;
-  padding: 0 8px;
-}
-.sb-board:hover,
-.sb-agent:hover,
-.sb-link:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.sb-board.on,
-.sb-agent.on,
-.sb-link.on {
-  background: var(--surface-3);
-  color: var(--text);
-}
-.sb-initial {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #fff;
-}
-.sb-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  color: var(--text);
-}
-
-.sb-needs {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  line-height: 15px;
-  background: var(--warn-soft);
-  color: var(--warn);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 22%, transparent);
-}
-.sb-live,
-.sb-idle {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--ok);
-}
-.sb-live {
-  animation: dock-pulse 1.6s ease-in-out infinite;
-}
-.sb-idle {
-  background: var(--text-3);
-  opacity: 0.6;
-}
-.sb-empty,
-.sb-quiet {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text-3);
-}
-.sb-empty {
-  cursor: pointer;
-}
-.sb-empty:hover {
-  color: var(--text);
-}
-.sb-quiet .linkish {
-  font-size: inherit;
-}
-.sb-agents {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  padding-bottom: 6px;
-}
-.sb-group + .sb-group {
-  margin-top: 4px;
-}
-.sb-group-h {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  margin-top: 4px;
-  border-radius: 6px;
-  font-size: 11px;
-  color: var(--text-3);
-}
-/* New group: floats on the heading's right edge, shown on hover. */
-
-/* A group of agents: folds open and shut, and takes agents dropped on it. */
-
-.sb-fold-caret {
-  flex: none;
-  color: var(--text-3);
-  transition: transform 0.12s;
-}
-.sb-fold-caret.open {
-  transform: rotate(90deg);
-}
-.sb-fold-sym {
-  flex: none;
-  width: 14px;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--text-3);
-}
-.sb-fold-n {
-  flex: 1;
-  min-width: 0;
-  font-weight: 500;
-}
-.sb-fold-count {
-  font-size: 11px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-.sb-fold-body {
-  margin-left: 13px;
-  padding-left: 4px;
-  border-left: 1px solid var(--border);
-}
-.sb-fold-empty {
-  height: 26px;
-  display: flex;
-  align-items: center;
-  padding: 0 8px;
-  font-size: 11px;
-  color: var(--text-3);
-}
-.sb-fold-wrap,
-.sb-group-h {
-  outline: 1px dashed transparent;
-  outline-offset: -1px;
-}
-.sb-fold-wrap {
-  border-radius: 7px;
-}
-.sb-fold-wrap.drop,
-.sb-group-h.drop {
-  outline-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-/* The agent whose tab you're hovering at the top (or its folded group). */
-.sb-agent.peek {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
-  box-shadow: inset 2px 0 0 var(--accent);
-  color: var(--text);
-}
 /* A pinned tab's name, shown as soon as you hover it. */
 .tk-peek {
   position: fixed;
@@ -422,90 +151,6 @@ body {
     opacity: 0;
     transform: translateY(-2px);
   }
-}
-
-/* Naming a group. */
-
-.sb-gedit-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sb-gedit-syms {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin-top: 6px;
-}
-.sb-gedit-syms button {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  font-size: 12px;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.sb-gedit-syms button:hover {
-  background: var(--surface-3);
-}
-.sb-gedit-syms button.on {
-  background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.sb-agent {
-  height: 28px;
-  padding: 0 8px;
-}
-.sb-agent .si {
-  flex: none;
-}
-.sb-agent-t {
-  flex: 1;
-  min-width: 0;
-}
-/* Renaming an agent in place: the box takes the name's own line, so the row doesn't move. */
-.sb-rename {
-  flex: 1;
-  min-width: 0;
-  height: 22px;
-  margin: -3px 0;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-
-.sb-foot {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-.sb-link {
-  height: 28px;
-  padding: 0 8px;
-}
-.sb-link svg {
-  color: var(--text-3);
-}
-.sb-count {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-3);
-}
-.sb-count.warn {
-  color: var(--warn);
 }
 
 /* ---------- the tab bar: flat chips, one per agent ---------- */
@@ -746,9 +391,6 @@ code {
   display: none;
 }
 @media (max-width: 1240px) {
-  .sb {
-    width: 216px;
-  }
   .tp {
     grid-template-columns: 168px minmax(0, 1fr) 260px;
   }
@@ -768,82 +410,6 @@ code {
 :root[data-resolved='light'] {
   --ready: #2f63d6;
   --ready-soft: rgba(47, 99, 214, 0.09);
-}
-.sb-pill {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  line-height: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.sb-pill.needs {
-  background: var(--warn-soft);
-  color: var(--warn);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 24%, transparent);
-}
-.sb-pill.ready {
-  background: var(--ready-soft);
-  color: var(--ready);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ready) 24%, transparent);
-}
-.sb-pill.failed {
-  background: var(--err-soft);
-  color: var(--err);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 24%, transparent);
-}
-.sb-ready-dot {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  display: grid;
-  place-items: center;
-}
-.sb-ready-dot::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ready);
-  box-shadow: 0 0 0 3px var(--ready-soft);
-}
-/* Rows that want you stand out; rows that don't step back. */
-.sb-agent.st-needs .sb-agent-t,
-.sb-agent.st-ready .sb-agent-t,
-.sb-agent.st-failed .sb-agent-t {
-  color: var(--text);
-  font-weight: 500;
-}
-.sb-agent.st-idle .sb-agent-t {
-  color: var(--text-3);
-}
-.sb-agent.st-idle:hover .sb-agent-t,
-.sb-agent.st-idle.on .sb-agent-t {
-  color: var(--text);
-}
-.sb-agent.st-needs {
-  background: color-mix(in srgb, var(--warn) 7%, transparent);
-}
-.sb-agent.st-needs:hover,
-.sb-agent.st-needs.on {
-  background: color-mix(in srgb, var(--warn) 13%, transparent);
-}
-.sb-sec-n {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-style: normal;
-  font-size: 10.5px;
-  line-height: 15px;
-}
-.sb-sec-n.needs {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.sb-sec-n.ready {
-  background: var(--ready-soft);
-  color: var(--ready);
 }
 
 /* The status line's counts. */
@@ -997,18 +563,6 @@ code {
   font-size: 12px;
   font-weight: 400;
   word-break: break-all;
-}
-
-/* ---------- compact spacing ---------- */
-:root[data-density='compact'] .sb-board {
-  height: 26px;
-}
-:root[data-density='compact'] .sb-agent,
-:root[data-density='compact'] .sb-link {
-  height: 24px;
-}
-:root[data-density='compact'] .sb-sec {
-  padding-top: 10px;
 }
 :root[data-density='compact'] .tk-bar {
   height: 36px;
@@ -1981,51 +1535,6 @@ code {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adv) 30%, transparent);
 }
 
-/* Under an agent in the sidebar, its sub-agents at work. */
-.sb-agent-wrap {
-  display: flex;
-  flex-direction: column;
-}
-.sb-sub {
-  height: 24px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 18px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-}
-.sb-sub:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.sb-sub svg {
-  flex: none;
-  color: var(--sub);
-}
-.sb-sub.adv svg {
-  color: var(--adv);
-}
-.sb-sub .ellipsis {
-  flex: 1;
-  min-width: 0;
-}
-.sb-elbow {
-  width: 8px;
-  height: 10px;
-  margin-top: -8px;
-  flex: none;
-  border-left: 1px solid var(--border-2);
-  border-bottom: 1px solid var(--border-2);
-  border-bottom-left-radius: 4px;
-}
-
 /* Challenge: try to break it. */
 
 
@@ -2078,12 +1587,6 @@ code {
 .px-line-go:focus-visible {
   outline-offset: -2px;
 }
-/* GitHub checks running on a finished agent's PR: quiet, not a spinner. */
-.sb-pill.checks {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--border-2);
-}
 .tk-st.dot.checks {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--text-3);
@@ -2134,54 +1637,6 @@ code {
 }
 .tx-you-text > span {
   white-space: pre-wrap;
-}
-
-/* Close an agent from the sidebar: a small x on hover, in place of its time. */
-.sb-x {
-  display: none;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--text-3);
-}
-/* A row's end: its state, and the hover buttons laid over the same slot. The slot keeps
-   its width either way, so the title never rewraps when you hover. */
-.sb-tail {
-  flex: none;
-  display: grid;
-  align-items: center;
-  justify-items: end;
-}
-.sb-tail > * {
-  grid-area: 1 / 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sb-tail-acts {
-  gap: 2px;
-  opacity: 0;
-  pointer-events: none;
-}
-.sb-tail .sb-more,
-.sb-tail .sb-x {
-  display: grid;
-}
-:is(.sb-agent, .sb-board):hover .sb-tail-acts {
-  opacity: 1;
-  pointer-events: auto;
-}
-:is(.sb-agent, .sb-board):hover .sb-tail-st {
-  visibility: hidden;
-}
-:is(.sb-board, .sb-agent, .sb-link):focus-visible {
-  outline-offset: -2px;
-}
-.sb-x:hover {
-  background: var(--surface-3);
-  color: var(--text);
 }
 
 /* =========================================================
@@ -2372,21 +1827,6 @@ code {
   box-shadow: inset -2px 0 0 var(--accent) !important;
 }
 
-/* Sidebar rows: a more button for everything you can do, on hover. */
-.sb-more {
-  display: none;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--text-3);
-}
-.sb-more:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
-
 /* Keys on permission buttons (desktop). */
 .perm-key {
   margin-left: 6px;
@@ -2404,25 +1844,6 @@ code {
   font-size: 11px;
   color: var(--text-3);
   font-style: italic;
-}
-.sb-sub.ended {
-  color: var(--text-3);
-}
-.sb-sub-end {
-  flex: none;
-  color: var(--ok);
-}
-.sb-sub-end.err {
-  color: var(--err);
-}
-
-/* The agent on screen: a soft tint on its sidebar row, matching the open tab. No edge bar. */
-.sb-agent.on {
-  background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
-}
-.sb-agent.on .sb-agent-t {
-  color: var(--text) !important;
-  font-weight: 500;
 }
 .tk-bar .tk.on {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border-2));
@@ -2552,9 +1973,6 @@ code {
 }
 .sa-report-h .tx-save {
   margin-left: auto;
-}
-.sb-count.accent {
-  color: var(--accent);
 }
 /* Notes: saved responses to review, on top. */
 .rv {
@@ -2810,12 +2228,6 @@ code {
 .sa.flash {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent);
   transition: box-shadow 0.3s;
-}
-.sb-sub-clock {
-  flex: none;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--text-3);
 }
 
 /* The message box: buttons sit on the last line, the prompt mark on the first, like a shell.
@@ -4332,51 +3744,12 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-weight: 600;
   line-height: 14px;
 }
-
-/* Left bar: each project is a clear section, its agents under it. */
-.sb-agents .sb-group {
-  padding-bottom: 4px;
-}
-.sb-agents .sb-group + .sb-group {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.sb-agents .sb-group-h {
-  height: 26px;
-  gap: 7px;
-  margin: 2px 0 2px;
-  padding: 0 6px 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.sb-group-n {
-  min-width: 0;
-}
-.sb-group-c {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 400;
-  color: var(--text-3);
-}
 /* Actions float on the heading's right edge, shown on hover. */
 
 @keyframes sb-tidy {
   50% {
     opacity: 0.4;
   }
-}
-.sb-when-h {
-  height: 20px;
-  display: flex;
-  align-items: center;
-  padding: 6px 10px 0;
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--text-3);
-  opacity: 0.8;
 }
 
 /* Review: a second agent tries to break the work. Visible in every agent's header. */
@@ -4444,16 +3817,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   text-align: center;
 }
 
-/* No divider right after a group's label, or between a group and what follows it. */
-
-/* The same colour beside the group in the left bar. */
-.sb-fold-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
 /* A long thread opens at its last steps; earlier ones load as you scroll up. */
 .px-earlier {
   display: flex;
@@ -4480,74 +3843,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   width: 36px;
   min-width: 36px;
 }
-/* Pinned agents in the left bar: small tiles under the project, two to a row. */
-.sb-pins {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 2px 8px 6px 10px;
-}
-.sb-pinned {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
-  color: var(--text-2);
-  font: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-  text-align: left;
-}
-.sb-pinned:hover,
-.sb-pinned.peek {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.sb-pinned.on {
-  color: var(--text);
-  background: var(--surface-2);
-  border-color: var(--border-2);
-}
-.sb-pinned .sb-st {
-  flex: none;
-}
-.sb-pinned-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-3);
-  opacity: 0.5;
-}
-.sb-pinned.st-needs .sb-pinned-dot { background: var(--warn, #e5a00d); opacity: 1; }
-.sb-pinned.st-ready .sb-pinned-dot { background: var(--ok, #3fb950); opacity: 1; }
-.sb-pinned.st-failed .sb-pinned-dot { background: var(--err, #f85149); opacity: 1; }
-/* With the folder name gone, the name takes the room so the state sits at the right. */
-.sb-board .sb-name {
-  flex: 1;
-}
-
-/* Dragging an agent up or down in the left bar: where it will land. */
-.sb-agent-wrap { position: relative; }
-.sb-agent-wrap.dragging { opacity: 0.4; }
-.sb-agent-wrap.drop-above::before,
-.sb-agent-wrap.drop-below::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  pointer-events: none;
-}
-.sb-agent-wrap.drop-above::before { top: -1px; }
-.sb-agent-wrap.drop-below::after { bottom: -1px; }
 
 /* =========================================================
    Connected shell: the tabs and the page are one piece, like a browser or an editor.
@@ -4820,123 +4115,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 :root:not([data-theme='terminal']) .ws .tk-bar .tk:not(.pinned):is(.on, :hover) .tk-st {
   opacity: 0;
 }
-
-/* Pinned agents in the left bar: small cards, two to a row. Name on top; state, age or
-   changes underneath. The unpin button floats in the corner on hover, moving nothing. */
-.sb-pins {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 2px 8px 8px 10px;
-}
-.sb-pinned {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto auto;
-  align-content: center;
-  gap: 3px;
-  min-width: 0;
-  height: 46px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-  color: var(--text-2);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
-}
-.sb-pinned:hover,
-.sb-pinned.peek {
-  color: var(--text);
-  background: var(--surface-2);
-  border-color: var(--border-2);
-}
-.sb-pinned:active {
-  transform: scale(0.97);
-}
-.sb-pinned.on {
-  color: var(--text);
-  background: var(--surface-2);
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-.sb-pinned-t {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.2;
-  padding-right: 10px;
-}
-.sb-pinned-m {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: 10.5px;
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.sb-pinned-m .sb-st {
-  width: 8px;
-  height: 8px;
-}
-.sb-pinned-d {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 10px;
-}
-.sb-pinned-d .add {
-  color: var(--ok);
-}
-.sb-pinned-d .del {
-  color: var(--err);
-}
-.sb-pinned-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-3);
-  opacity: 0.6;
-}
-.sb-pinned.st-needs { border-color: color-mix(in srgb, var(--warn) 50%, var(--border)); }
-.sb-pinned.st-needs .sb-pinned-dot { background: var(--warn); opacity: 1; animation: sb-beat 1.6s ease-in-out infinite; }
-.sb-pinned.st-needs .sb-pinned-s { color: var(--warn); }
-.sb-pinned.st-ready .sb-pinned-dot { background: var(--ready, var(--accent)); opacity: 1; }
-.sb-pinned.st-ready .sb-pinned-s { color: var(--ready, var(--accent)); }
-.sb-pinned.st-failed .sb-pinned-dot { background: var(--err); opacity: 1; }
-.sb-pinned.st-failed .sb-pinned-s { color: var(--err); }
-.sb-pinned.st-working .sb-pinned-s { color: var(--text-2); }
-@keyframes sb-beat {
-  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 25%, transparent); }
-}
-.sb-pinned-x {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
-  color: var(--text-3);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.sb-pinned:hover .sb-pinned-x {
-  opacity: 1;
-}
-.sb-pinned-x:hover {
-  color: var(--text);
-  background: var(--border);
-}
-@media (prefers-reduced-motion: reduce) {
-  .sb-pinned.st-needs .sb-pinned-dot { animation: none; }
-}
 /* The state badge is placed against the whole tab, not the title inside it. */
 :root:not([data-theme='terminal']) .ws .tk-bar .tk .tk-title {
   position: static;
@@ -5030,102 +4208,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .setting-text .link-btn {
   align-self: flex-start;
   margin-top: 2px;
-}
-
-.sb-home-mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.sb-home-mark.sm {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-}
-
-/* The left bar is one tree: Home, then projects, each with its agents under it. Fixed order. */
-.sb-tree {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  margin: 2px -4px 0;
-  padding: 0 4px 8px;
-}
-.sb-tree > .sb-sec {
-  padding-top: 14px;
-}
-.sb-proj + .sb-proj {
-  margin-top: 1px;
-}
-.sb-proj.home {
-  margin-bottom: 2px;
-}
-.sb-tree .sb-board {
-  padding: 0 8px 0 2px;
-  gap: 6px;
-}
-.sb-tree .sb-board .sb-name {
-  flex: 1;
-  font-weight: 520;
-}
-/* Fold arrow: a fixed slot on the left, so names line up whether a project has agents or not. */
-.sb-caret {
-  width: 14px;
-  height: 18px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--text-3);
-  opacity: 0.55;
-  transition: transform 0.16s ease, opacity 0.12s;
-}
-.sb-caret.open {
-  transform: rotate(90deg);
-}
-.sb-caret.none {
-  visibility: hidden;
-}
-.sb-board:hover .sb-caret {
-  opacity: 1;
-}
-.sb-caret:hover {
-  color: var(--text);
-  background: var(--surface-3);
-}
-/* Agents sit under their project's name, indented, with no guide line. */
-.sb-proj-body {
-  position: relative;
-  padding: 1px 0 4px 22px;
-}
-.sb-proj-body .sb-agent {
-  height: 27px;
-  padding: 0 6px 0 8px;
-}
-.sb-part {
-  padding: 5px 8px 2px;
-  font-size: 10.5px;
-  color: var(--text-3);
-}
-.sb-agent-wrap + .sb-part {
-  margin-top: 4px;
-}
-.sb-proj-body .sb-pins {
-  margin: 2px 0 4px;
-}
-.sb-count-n {
-  min-width: 16px;
-  text-align: center;
-  font-size: 10.5px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Header buttons never wrap. In a pane narrower than about 720px (split view), Explain and Adversarial review
@@ -5349,55 +4431,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   .jr-acts {
     opacity: 1;
   }
-}
-
-/* A pull request under its agent: where it stands, and when it's over to you. */
-.sb-pr svg {
-  color: var(--text-3);
-}
-.sb-pr-st {
-  flex: none;
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 0 6px;
-  border-radius: 999px;
-  line-height: 16px;
-  color: var(--text-2);
-  background: var(--surface-2);
-}
-.sb-pr-st.k-needs {
-  color: var(--warn, #b7791f);
-  background: color-mix(in srgb, var(--warn, #b7791f) 14%, transparent);
-}
-.sb-pr-st.k-bad {
-  color: var(--err);
-  background: color-mix(in srgb, var(--err) 12%, transparent);
-}
-.sb-pr-st.k-warn {
-  color: var(--warn, #b7791f);
-  background: color-mix(in srgb, var(--warn, #b7791f) 10%, transparent);
-}
-.sb-pr-st.k-ok {
-  color: var(--ok, #2f9e5b);
-  background: color-mix(in srgb, var(--ok, #2f9e5b) 12%, transparent);
-}
-.sb-pr-st.k-merged {
-  color: #8250df;
-  background: color-mix(in srgb, #8250df 12%, transparent);
-}
-.sb-pr-gh {
-  flex: none;
-  display: inline-flex;
-  color: var(--text-3);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.sb-pr:hover .sb-pr-gh,
-.sb-pr:focus-visible .sb-pr-gh {
-  opacity: 1;
-}
-.sb-pr-gh:hover {
-  color: var(--text);
 }
 .pr-need {
   display: flex;

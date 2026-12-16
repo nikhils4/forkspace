@@ -3,22 +3,21 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
-import { diffTotals, prStage, prsOf, threadsOf, type ThreadRow } from './status.ts';
+import { prStage, prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
-import { Diff, isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
+import { isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import type { PrInfo, TurnEvent } from '../shared/types.ts';
-import { ClaudeMark, ProjectMark } from './marks.tsx';
+import { ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
-// The left rail: one tree. Home first, then your projects in a fixed order, each with its agents
+// The left rail, in two parts. Working: every agent that's under way, from all your projects, with
+// its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
 // under it. Opening something never moves anything: only you fold a project or reorder agents.
-// Pages and settings sit at the bottom.
-
-export { boardHue } from './marks.tsx';
+// Everything starts at one of two left edges: marks, and the names beside them.
 
 const secs = (ms: number) => (ms < 60000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60000)}m`);
 /** A short age: <1m, 4m, 3h, 2d. */
@@ -139,11 +138,11 @@ export function Sidebar({
     return () => removeEventListener('forkspace:peek', on);
   }, []);
   useEffect(() => {
-    if (peek) document.querySelector(`.sb :is(.sb-agent, .sb-pinned)[data-root="${CSS.escape(peek)}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (peek) document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(peek)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [peek]);
   // The agent on screen is always in view on the left, highlighted, whichever tab you came from.
   useEffect(() => {
-    const t = setTimeout(() => document.querySelector('.sb :is(.sb-agent, .sb-pinned).on')?.scrollIntoView({ block: 'nearest' }), 50);
+    const t = setTimeout(() => document.querySelector('.sb .sb-agent.on')?.scrollIntoView({ block: 'nearest' }), 50);
     return () => clearTimeout(t);
   }, [currentRootId]);
   // The ⋯ on a row opens the same menu as a right-click, under the button.
@@ -153,13 +152,11 @@ export function Sidebar({
     setMenu({ x: r.left, y: r.bottom + 4, items });
   };
 
-  const diffs = useMemo(() => diffTotals(nodes), [nodes]);
   // State labels pop in when they change, not on first paint.
   const settled = useRef(false);
   useEffect(() => void (settled.current = true), []);
   const byBoard = new Map<string, AgentRow[]>();
   for (const t of rows) byBoard.set(t.root.boardId, [...(byBoard.get(t.root.boardId) ?? []), t]);
-  const count = (st: AgentState) => rows.filter((t) => t.state === st).length;
   // Sub-agents at work right now, under the agent that started them.
   const subsOf = useMemo(() => {
     const m = new Map<string, Extract<TurnEvent, { t: 'tool' }>[]>();
@@ -199,6 +196,7 @@ export function Sidebar({
     },
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Rename', icon: 'note', hint: 'double-click', onClick: () => setRenaming(t.root.id) },
+    ...prsIn(t).map(({ pr }): MenuItem => ({ label: `Open #${pr.number} on GitHub`, icon: 'external', onClick: () => void window.open(pr.url, '_blank', 'noopener') })),
     ...((layout.pins[t.root.boardId] ?? []).includes(t.root.id)
       ? []
       : ([
@@ -215,12 +213,13 @@ export function Sidebar({
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
 
-  // Each project's agents: the ones under way on top, idle ones at the bottom. Within each part they
-  // keep your order, the same as the tabs at the top. Drag a row up or down (or use Move up / Move
-  // down) and its tab moves too, and the other way round.
-  const ordered = (b: string, rows: AgentRow[]) => {
-    const list = mineInOrder(b, rows);
-    return [...list.filter(underWay), ...list.filter((t) => !underWay(t))];
+  // Each project's agents: pinned ones first, then your order, the same as the tabs at the top. Drag
+  // a row up or down (or use Move up / Move down) and its tab moves too, and the other way round.
+  const isPinned = (t: AgentRow) => (layout.pins[t.root.boardId] ?? []).includes(t.root.id);
+  const ordered = (b: string): AgentRow[] => {
+    const all = byBoard.get(b) ?? [];
+    const pinned = (layout.pins[b] ?? []).map((id) => all.find((t) => t.root.id === id)).filter((t): t is AgentRow => !!t);
+    return [...pinned, ...mineInOrder(b, all)];
   };
   const mineInOrder = (b: string, rows: AgentRow[]) =>
     arrange(b, [...rows].sort((x, y) => x.root.createdAt - y.root.createdAt), (t) => t.root.id).filter((t) => !(layout.pins[b] ?? []).includes(t.root.id));
@@ -233,27 +232,29 @@ export function Sidebar({
     setOrder(boardId, ids);
   };
   const nudge = (t: AgentRow, dir: -1 | 1) => {
-    const list = ordered(t.root.boardId, byBoard.get(t.root.boardId) ?? []);
+    // Which part it's in comes from what it's doing, so it moves within its part.
+    const list = ordered(t.root.boardId).filter((x) => !isPinned(x) && underWay(x) === underWay(t));
     const other = list[list.findIndex((x) => x.root.id === t.root.id) + dir];
-    // Which part it's in comes from what it's doing, so it only moves within its part.
-    if (other && underWay(other) === underWay(t)) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
+    if (other) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
   };
   const [drag, setDrag] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   // Agents slide to their new place when they start, finish or reorder.
   const agentsBox = useRef<HTMLDivElement>(null);
-  const flipKey = [...byBoard.entries()].map(([b, l]) => ordered(b, l).map((t) => t.root.id).join()).join('|');
-  useFlip(agentsBox, flipKey);
   // Home sits first, then the projects, always in the same order.
   const homeB = boards.find((b) => b.home);
   const projects = boards.filter((b) => !b.home);
+  const working = [...(homeB ? [homeB] : []), ...projects].flatMap((b) => ordered(b.id).filter(underWay));
+  const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
+  useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());
   const openHome = () =>
     homeB
       ? onBoard(homeB.id)
       : request<Board>({ type: 'ensureHome' })
           .then((b) => onBoard(b.id))
           .catch((e) => toast(String(e?.message ?? e), 'error'));
-  // Which projects are folded: yours to choose, kept. Open unless you fold it.
+  // Which projects are folded: yours to choose, kept. Open unless you fold it; Home is the other way
+  // round, so it stays one line above Working.
   const [folded, setFoldedNow] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}');
@@ -264,25 +265,32 @@ export function Sidebar({
   const setFolded = (id: string, v: boolean) =>
     setFoldedNow((x) => {
       const next = { ...x, [id]: v };
-      if (!v) delete next[id];
       try {
         localStorage.setItem(OPEN_KEY, JSON.stringify(next));
       } catch {}
       return next;
     });
+  const isFolded = (id: string) => folded[id] ?? id === homeB?.id;
   // The agent you open is never hidden: its project unfolds. Nothing else moves.
   const currentBoardId = currentRootId ? rows.find((t) => t.root.id === currentRootId)?.root.boardId : undefined;
   useEffect(() => {
-    if (currentBoardId && folded[currentBoardId]) setFolded(currentBoardId, false);
+    const t = rows.find((x) => x.root.id === currentRootId);
+    if (currentBoardId && isFolded(currentBoardId) && t && !underWay(t)) setFolded(currentBoardId, false);
   }, [currentBoardId]);
 
+  const mark = (b: Board | undefined) =>
+    !b || b.home ? (
+      <span className="sb-home-mark">
+        <Icon name="home" size={12} strokeWidth={2} />
+      </span>
+    ) : (
+      <ProjectMark board={b} size={18} />
+    );
   const boardRow = (b: Board, open: boolean) => {
-    const list = byBoard.get(b.id) ?? [];
+    const list = idle(b);
     // Open, each agent shows its own state, so the project line stays quiet.
     const quiet = open && list.length > 0;
-    const n = list.filter((t) => t.state === 'needs').length;
     const r = list.filter((t) => t.state === 'ready').length;
-    const w = list.filter((t) => t.state === 'working').length;
     return (
       <button
         key={b.id}
@@ -291,32 +299,30 @@ export function Sidebar({
         onContextMenu={(e) => at(e, boardMenu(b))}
         title={b.home ? 'Home: an agent for everything else (files, Chrome, your projects and to-dos)' : b.cwd}
       >
-        <span
-          className={`sb-caret ${list.length ? '' : 'none'} ${open ? 'open' : ''}`}
-          role="button"
-          tabIndex={-1}
-          aria-label={open ? `Fold ${b.name}` : `Show ${b.name}'s agents`}
-          title={list.length ? (open ? 'Fold' : `Show ${list.length} agent${list.length === 1 ? '' : 's'}`) : undefined}
-          onClick={(e) => {
-            if (!list.length) return;
-            e.stopPropagation();
-            setFolded(b.id, open);
-          }}
-        >
-          <Icon name="chevronRight" size={10} strokeWidth={2.4} />
+        {/* The fold arrow shows over the mark on hover, so it takes no column of its own. */}
+        <span className={`sb-slot ${list.length ? 'folds' : ''}`}>
+          {mark(b)}
+          {list.length > 0 && (
+            <span
+              className={`sb-caret ${open ? 'open' : ''}`}
+              role="button"
+              tabIndex={-1}
+              aria-label={open ? `Fold ${b.name}` : `Show ${b.name}'s agents`}
+              title={open ? 'Fold' : `Show ${list.length} agent${list.length === 1 ? '' : 's'}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setFolded(b.id, open);
+              }}
+            >
+              <Icon name="chevronRight" size={11} strokeWidth={2.4} />
+            </span>
+          )}
         </span>
-        {b.home ? (
-          <span className="sb-home-mark">
-            <Icon name="home" size={13} strokeWidth={2} />
-          </span>
-        ) : (
-          <ProjectMark board={b} size={18} />
-        )}
         <span className="sb-name ellipsis">{b.name}</span>
         {/* State and the hover button share one slot, so nothing moves on hover. */}
         <span className="sb-tail">
           <span className="sb-tail-st">
-            {quiet ? null : n > 0 ? <span className="sb-pill needs">Needs you</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : w > 0 ? <span className="sb-live" title={`${w} working`} /> : list.length ? <span className="sb-count-n">{list.length}</span> : null}
+            {quiet ? null : list.some((t) => t.state === 'failed') ? <span className="sb-pill failed">Failed</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : list.length ? <span className="sb-count-n">{list.length}</span> : null}
           </span>
           <span className="sb-tail-acts">
             <span className="sb-more board" role="button" tabIndex={-1} title={`New agent in ${b.name}`} aria-label={`New agent in ${b.name}`} onClick={(e) => (e.stopPropagation(), onNew(b.id))}>
@@ -333,12 +339,17 @@ export function Sidebar({
 
   const agentRow = (t: AgentRow) => {
               const on = page === 'board' && t.root.id === currentRootId;
+              const up = underWay(t);
+              const own = boards.find((b) => b.id === t.root.boardId);
+              const prs = prsIn(t);
+              const open = prs.filter((p) => p.pr.state === 'OPEN');
+              const merged = !up && prs.some((p) => p.pr.state === 'MERGED');
               return (
                 <div
                   key={t.root.id}
                   className={`sb-agent-wrap ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
-                  draggable={renaming !== t.root.id}
+                  draggable={renaming !== t.root.id && !isPinned(t)}
                   onDragStart={(e) => {
                     setDrag(t.root.id);
                     e.dataTransfer.effectAllowed = 'move';
@@ -346,7 +357,7 @@ export function Sidebar({
                   }}
                   onDragOver={(e) => {
                     const d = drag && rows.find((x) => x.root.id === drag);
-                    if (!d || d.root.id === t.root.id || d.root.boardId !== t.root.boardId || underWay(d) !== underWay(t)) return;
+                    if (!d || isPinned(d) || isPinned(t) || d.root.id === t.root.id || d.root.boardId !== t.root.boardId || underWay(d) !== underWay(t)) return;
                     e.preventDefault();
                     const r = e.currentTarget.getBoundingClientRect();
                     const after = e.clientY > r.top + r.height / 2;
@@ -366,9 +377,9 @@ export function Sidebar({
                   onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onDoubleClick={() => setRenaming(t.root.id)}
                   onContextMenu={(e) => at(e, agentMenu(t))}
-                  title={renaming === t.root.id ? undefined : `${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
+                  title={renaming === t.root.id ? undefined : `${t.title}\n${own && up ? `${own.name} · ` : ''}${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
                 >
-                  <ClaudeMark size={13} />
+                  <span className="sb-slot">{up ? mark(own) : isPinned(t) && <Icon name="pin" size={11} />}</span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
@@ -384,7 +395,7 @@ export function Sidebar({
                       {STATE_LABEL[t.state]}
                     </motion.span>
                   ) : (
-                    t.state === 'working' && <span className="tx-spin sb-st" title="Working" />
+                    t.state === 'working' ? <span className="tx-spin sb-st" title="Working" /> : merged && <span className="sb-pill merged" title="Its pull request is merged">Merged</span>
                   )}
                   </span>
                   <span className="sb-tail-acts">
@@ -416,7 +427,6 @@ export function Sidebar({
                       onClick={() => showSub(t.root.id, e.id)}
                       title={`${String((e.input as any)?.description ?? '')}${e.subNow ? `\n${e.subNow}` : ''}\nClick to see it work`}
                     >
-                      <span className="sb-elbow" />
                       <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
                       <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
                       {subRunning(e) && <SubClock e={e} />}
@@ -424,74 +434,26 @@ export function Sidebar({
                     </button>
                   );
                 })}
-                {t.branches.flatMap((b) =>
-                  prsOf(b.branch)
-                    .filter((p) => p.state !== 'CLOSED')
-                    .map((p) => <PrRow key={`${b.branchId} ${p.url}`} pr={p} working={isLive(b.last) && b.last.prompt.startsWith(`The pull request #${p.number} `)} onOpen={() => onPick(b.last)} />),
+                {open.length > 0 && (
+                  <div className="sb-prs">
+                    {open.map(({ pr, last }) => (
+                      <PrLine key={pr.url} pr={pr} working={isLive(last) && last.prompt.startsWith(`The pull request #${pr.number} `)} onOpen={() => onPick(last)} />
+                    ))}
+                  </div>
                 )}
                 </div>
               );
   };
 
-  /** A pinned agent: a small tile under its project. */
-  const pinTile = (t: AgentRow) => (
-                    <button
-                      key={t.root.id}
-                      data-flip={t.root.id}
-                      data-root={t.root.id}
-                      className={`sb-pinned st-${t.state} ${page === 'board' && t.root.id === currentRootId ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''}`}
-                      onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
-                      onDoubleClick={() => setRenaming(t.root.id)}
-                      onContextMenu={(e) => at(e, agentMenu(t))}
-                      title={renaming === t.root.id ? undefined : `${t.title}\n${STATE_LABEL[t.state]} · ${age(t.at)}`}
-                    >
-                      {renaming === t.root.id ? nameBox(t, 'sb-pinned-t') : <span className="sb-pinned-t ellipsis">{t.title}</span>}
-                      <span className="sb-pinned-m">
-                        {t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className="sb-pinned-dot" />}
-                        <span className="sb-pinned-s">{t.state === 'idle' ? age(t.at) : STATE_LABEL[t.state]}</span>
-                        {diffs.get(t.root.id) && <Diff d={diffs.get(t.root.id)!} className="sb-pinned-d" />}
-                      </span>
-                      <span
-                        className="sb-pinned-x"
-                        role="button"
-                        tabIndex={-1}
-                        title="Unpin"
-                        aria-label={`Unpin ${t.title}`}
-                        onClick={(e) => (e.stopPropagation(), setPinned(t.root.boardId, t.root.id, false))}
-                      >
-                        <Icon name="x" size={10} />
-                      </span>
-                    </button>
-  );
-
-  /** A project and, under it, its agents: pinned ones as tiles, then the rest in your order. */
+  /** A project and, under it, its idle agents. */
   const project = (b: Board) => {
-    const all = byBoard.get(b.id) ?? [];
-    const open = !folded[b.id];
-    const pinIds = layout.pins[b.id] ?? [];
-    const pinnedRows = pinIds.map((id) => all.find((t) => t.root.id === id)).filter((t): t is AgentRow => !!t);
-    const mine = all.filter((t) => !pinIds.includes(t.root.id));
+    const list = idle(b);
+    const open = !isFolded(b.id);
     return (
       <div key={b.id} className={`sb-proj ${b.home ? 'home' : ''}`}>
         {boardRow(b, open)}
-        <Collapse open={open && all.length > 0}>
-          <div className="sb-proj-body">
-            {pinnedRows.length > 0 && <div className="sb-pins">{pinnedRows.map(pinTile)}</div>}
-            {(() => {
-              const list = ordered(b.id, mine);
-              const n = list.filter(underWay).length;
-              // One part only: nothing to tell apart, so no headings.
-              if (!n || n === list.length) return list.map(agentRow);
-              return (
-                <>
-                  <div className="sb-part" title="Working, waiting on you, or with an open pull request">Working</div>
-                  {list.slice(0, n).map(agentRow)}
-                  <div className="sb-part" title="Nothing running and no open pull request">Idle</div>
-                  {list.slice(n).map(agentRow)}
-                </>
-              );
-            })()}
-          </div>
+        <Collapse open={open && list.length > 0}>
+          <div className="sb-proj-body">{list.map(agentRow)}</div>
         </Collapse>
       </div>
     );
@@ -518,20 +480,23 @@ export function Sidebar({
           project(homeB)
         ) : (
           <button className="sb-board" onClick={openHome} title="An agent for everything else: files, Chrome, your projects and to-dos">
-            <span className="sb-caret none" />
-            <span className="sb-home-mark">
-              <Icon name="home" size={13} strokeWidth={2} />
-            </span>
+            <span className="sb-slot">{mark(undefined)}</span>
             <span className="sb-name ellipsis">Home</span>
           </button>
         )}
 
+        {working.length > 0 && (
+          <>
+            <div className="sb-sec" title="Agents that are working, waiting on you, or have an open pull request">
+              <span>Working</span>
+              <span className="sb-count-n">{working.length}</span>
+            </div>
+            {working.map(agentRow)}
+          </>
+        )}
+
         <div className="sb-sec">
-          <span>
-            Projects
-            {count('needs') > 0 && <em className="sb-sec-n needs" title="Agents that need you">{count('needs')}</em>}
-            {count('ready') > 0 && <em className="sb-sec-n ready" title="Agents ready for you to look at">{count('ready')}</em>}
-          </span>
+          <span>Projects</span>
           <button className="sb-icon sm" onClick={onNewBoard} title="Add a project" aria-label="Add a project">
             <Icon name="plus" size={13} />
           </button>
@@ -560,7 +525,7 @@ export function Sidebar({
               dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, bottom: Math.max(8, innerHeight - r.bottom) } }));
               onHistory();
             }}>
-            <Icon name={icon} size={13} /> {label}
+            <Icon name={icon} size={14} /> <span>{label}</span>
             {n > 0 && (
               <span className={`sb-count ${id === 'work' ? 'warn' : id === 'notes' ? 'accent' : ''}`} title={id === 'notes' ? `${n} saved to review` : undefined}>
                 {n}
@@ -569,7 +534,7 @@ export function Sidebar({
           </button>
         ))}
         <button className="sb-link" onClick={onSettings}>
-          <Icon name="settings" size={13} /> Settings
+          <Icon name="settings" size={14} /> <span>Settings</span>
         </button>
       </nav>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
@@ -583,48 +548,39 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   const tools = Math.max(e.subTools ?? 0, (e.sub ?? []).filter((x) => x.t === 'tool').length);
   return (
     <span className="sb-sub-clock" title={`${tools} tool${tools === 1 ? '' : 's'} so far`}>
-      {tools}t · {e.subStart ? secs(Date.now() - e.subStart) : '…'}
+      {e.subStart ? secs(Date.now() - e.subStart) : '…'}
     </span>
   );
 }
 
-/** A pull request the agent is chasing, under its agent like a sub-agent: where it stands, and when it's over to you. */
-function PrRow({ pr, working, onOpen }: { pr: PrInfo; working: boolean; onOpen: () => void }) {
+/** An agent's pull requests that are still of interest, each with the last step of its branch. */
+const prsIn = (t: AgentRow) => t.branches.flatMap((b) => prsOf(b.branch).filter((p) => p.state !== 'CLOSED').map((pr) => ({ pr, last: b.last })));
+
+/** An open pull request, as one quiet line under its agent: its number and where it stands. */
+function PrLine({ pr, working, onOpen }: { pr: PrInfo; working: boolean; onOpen: () => void }) {
   const st = prStage(pr);
   const need = pr.chase?.need;
+  const talk = (pr.bugs ?? 0) + (pr.comments ?? 0);
   const [label, kind] = need
-    ? [pr.chase?.push ? 'Push it' : 'Needs you', 'needs']
+    ? [pr.chase?.push ? 'Push it' : 'Needs you', 'warn']
     : working
-      ? ['Fixing', 'run']
+      ? ['Fixing', '']
       : st === 'failing'
         ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
         : st === 'feedback'
-          ? [(pr.bugs ?? 0) + (pr.comments ?? 0) ? `${(pr.bugs ?? 0) + (pr.comments ?? 0)} comment${(pr.bugs ?? 0) + (pr.comments ?? 0) === 1 ? '' : 's'}` : 'Changes asked', 'warn']
+          ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'warn']
           : st === 'checking'
-            ? ['Checks', 'wait']
+            ? ['Checks running', '']
             : st === 'ready'
-              ? ['Ready', 'ok']
-              : st === 'merged'
-                ? ['Merged', 'merged']
-                : st === 'review'
-                  ? ['Draft', 'wait']
-                  : ['', ''];
+              ? ['Ready to merge', 'ok']
+              : st === 'review'
+                ? ['Draft', '']
+                : ['Open', ''];
   return (
-    <button className={`sb-sub sb-pr k-${kind}`} onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open the agent`}>
-      <span className="sb-elbow" />
-      <Icon name="branch" size={11} />
-      <span className="ellipsis">
-        #{pr.number} {pr.title ?? ''}
-      </span>
-      {kind === 'run' ? <span className="tx-spin sb-st" /> : label && <span className={`sb-pr-st k-${kind}`}>{label}</span>}
-      <span
-        className="sb-pr-gh"
-        role="link"
-        tabIndex={-1}
-        onClick={(e) => (e.stopPropagation(), window.open(pr.url, '_blank', 'noopener'))}
-        title="Open on GitHub"
-        aria-label={`Open #${pr.number} on GitHub`}
-      >
+    <button className="sb-pr" onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open the agent`}>
+      <span>#{pr.number}</span>
+      <span className={`sb-pr-st ${kind}`}>{label}</span>
+      <span className="sb-pr-gh" role="link" tabIndex={-1} onClick={(e) => (e.stopPropagation(), window.open(pr.url, '_blank', 'noopener'))} title="Open on GitHub" aria-label={`Open #${pr.number} on GitHub`}>
         <Icon name="external" size={10} />
       </span>
     </button>

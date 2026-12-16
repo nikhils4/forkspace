@@ -1,0 +1,454 @@
+/* The left rail. Two left edges only: marks at 8px in their slot, names beside them. Every row is a
+   slot (project mark, pin or nothing), a name, and its state at the end. */
+.sb {
+  --sb-row: 28px;
+  --sb-slot: 18px;
+  --sb-gap: 8px;
+  --sb-pad: 8px;
+  width: 252px;
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 0;
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+:root[data-density='compact'] .sb {
+  --sb-row: 24px;
+}
+
+/* ---- top ---- */
+.sb-head {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sb-gap);
+  padding: 0 0 0 var(--sb-pad);
+}
+.sb-head b {
+  font-weight: 560;
+  font-size: 13px;
+  color: var(--text);
+}
+.sb-mark {
+  width: var(--sb-slot);
+  height: var(--sb-slot);
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--text);
+  color: var(--bg);
+}
+.sb-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.sb-icon.sm {
+  width: 22px;
+  height: 22px;
+}
+.sb-icon:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* ---- the list ---- */
+.sb-tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* Room for focus rings, which would be cut off at the edge. */
+  margin: 4px -4px 0;
+  padding: 0 4px 12px;
+}
+.sb-sec {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 2px;
+  padding-left: var(--sb-pad);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.sb-sec > .sb-count-n {
+  padding-right: var(--sb-pad);
+}
+.sb-count-n {
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.sb-board,
+.sb-agent {
+  position: relative;
+  width: 100%;
+  height: var(--sb-row);
+  display: flex;
+  align-items: center;
+  gap: var(--sb-gap);
+  padding: 0 var(--sb-pad);
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sb-slot {
+  position: relative;
+  width: var(--sb-slot);
+  height: var(--sb-slot);
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.sb-home-mark {
+  width: var(--sb-slot);
+  height: var(--sb-slot);
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.sb-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 540;
+  color: var(--text);
+}
+/* Folding: the arrow takes the mark's place while you hover the project. */
+.sb-caret {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--text-2);
+  opacity: 0;
+}
+.sb-caret svg {
+  transition: transform 0.16s ease;
+}
+.sb-caret.open svg {
+  transform: rotate(90deg);
+}
+.sb-board:is(:hover, :focus-visible) .sb-slot.folds > :not(.sb-caret) {
+  opacity: 0;
+}
+.sb-board:is(:hover, :focus-visible) .sb-caret {
+  opacity: 1;
+}
+.sb-caret:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.sb-proj + .sb-proj {
+  margin-top: 2px;
+}
+.sb-proj-body {
+  padding-bottom: 6px;
+}
+.sb-proj-body .sb-agent {
+  height: calc(var(--sb-row) - 2px);
+}
+.sb-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--sb-gap);
+  padding: 6px var(--sb-pad);
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.sb-empty:hover {
+  color: var(--text);
+}
+
+/* ---- an agent ---- */
+/* The wrap carries the highlight, so an agent and its pull requests read as one thing. */
+.sb-agent-wrap {
+  --row-bg: var(--bg-2);
+  position: relative;
+  border-radius: 7px;
+  background: var(--row-bg);
+}
+.sb-agent-wrap:hover,
+.sb-agent-wrap:has(> .sb-agent.peek),
+.sb-board:hover {
+  --row-bg: color-mix(in srgb, var(--surface-2) 100%, var(--bg-2));
+  background: var(--row-bg);
+}
+.sb-agent-wrap:has(> .sb-agent.on) {
+  --row-bg: color-mix(in srgb, var(--accent) 13%, var(--bg-2));
+}
+.sb-board.on .sb-name {
+  font-weight: 600;
+}
+.sb-agent-t {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+}
+.sb-agent:is(.st-needs, .st-failed, .st-ready, .st-working, .on) .sb-agent-t,
+.sb-agent-wrap:hover .sb-agent-t {
+  color: var(--text);
+}
+.sb-agent.on .sb-agent-t {
+  font-weight: 500;
+}
+.sb-rename {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: -3px 0 -3px -7px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+/* The end of a row: plain words for its state. The hover buttons float over it and over the end of
+   the name, so names get the full width and nothing moves. */
+.sb-tail {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.sb-agent:not(:has(.sb-tail-st > *)) .sb-tail {
+  margin-left: calc(-1 * var(--sb-gap));
+}
+.sb-tail-st {
+  display: flex;
+  align-items: center;
+}
+.sb-tail-acts {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 18px;
+  background: linear-gradient(to right, transparent, var(--row-bg) 16px);
+  opacity: 0;
+  pointer-events: none;
+}
+.sb-board {
+  --row-bg: var(--bg-2);
+}
+:is(.sb-agent, .sb-board):is(:hover, :focus-visible) .sb-tail-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+:is(.sb-agent, .sb-board):is(:hover, :focus-visible) .sb-tail-st {
+  visibility: hidden;
+}
+.sb-more,
+.sb-x {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--text-3);
+}
+:is(.sb-more, .sb-x):hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.sb-pill {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.sb-pill.needs {
+  color: var(--warn);
+}
+.sb-pill.ready {
+  color: var(--ready);
+}
+.sb-pill.failed {
+  color: var(--err);
+}
+
+/* ---- under an agent: its pull requests and its helpers, in line with its name ---- */
+.sb-prs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: -5px;
+  padding: 0 var(--sb-pad) 5px calc(var(--sb-pad) + var(--sb-slot) + var(--sb-gap));
+}
+.sb-pr,
+.sb-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 18px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: left;
+  cursor: pointer;
+}
+.sb-pr {
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sb-pr:hover,
+.sb-sub:hover {
+  color: var(--text);
+}
+.sb-pr-st.warn {
+  color: var(--warn);
+}
+.sb-pr-st.bad {
+  color: var(--err);
+}
+.sb-pr-st.ok {
+  color: var(--ok);
+}
+.sb-pr-gh {
+  display: inline-flex;
+  opacity: 0;
+}
+.sb-pr:is(:hover, :focus-visible) .sb-pr-gh {
+  opacity: 1;
+}
+.sb-sub {
+  width: 100%;
+  height: 22px;
+  padding: 0 var(--sb-pad) 0 calc(var(--sb-pad) + var(--sb-slot) + var(--sb-gap));
+}
+.sb-sub svg {
+  flex: none;
+  color: var(--sub);
+}
+.sb-sub.adv svg {
+  color: var(--adv);
+}
+.sb-sub .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+.sb-sub.ended svg {
+  color: var(--text-3);
+}
+.sb-sub .sb-sub-end.err {
+  color: var(--err);
+}
+.sb-sub-clock {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- dragging: where it will land ---- */
+.sb-agent-wrap.dragging {
+  opacity: 0.4;
+}
+.sb-agent-wrap.drop-above::before,
+.sb-agent-wrap.drop-below::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.sb-agent-wrap.drop-above::before {
+  top: -1px;
+}
+.sb-agent-wrap.drop-below::after {
+  bottom: -1px;
+}
+
+/* ---- the pages, in one row ---- */
+.sb-foot {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin: 0 -8px;
+  padding: 5px 6px;
+  border-top: 1px solid var(--border);
+}
+.sb-link {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 6px 0 5px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 13px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.sb-link:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sb-link.on {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.sb-count {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 8px);
+  min-width: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  font-size: 9.5px;
+  line-height: 13px;
+  text-align: center;
+  color: #fff;
+  background: var(--accent);
+}
+:is(.sb-board, .sb-agent, .sb-link, .sb-pr, .sb-sub):focus-visible {
+  outline-offset: -2px;
+}
+/* Touch: nothing to hover, so the fold arrow stays reachable. */
+@media (hover: none) {
+  .sb-slot.folds > :not(.sb-caret) {
+    opacity: 0;
+  }
+  .sb-caret {
+    opacity: 1;
+  }
+}

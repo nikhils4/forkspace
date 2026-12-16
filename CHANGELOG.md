@@ -3,6 +3,16 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.158.0
+
+- **A calmer sidebar.** Working is now one list at the top with the busy agents from all your projects, each with its project's icon in front. Your projects are below with their idle agents
+- Everything lines up on two edges. The empty column on the left is gone: hover a project's icon to fold it. Names use the full width, and the buttons on hover float over the end
+- A pull request is one quiet line under its agent: its number and where it stands. A merged one just says Merged
+- Pinned agents are rows with a pin, first in their project, instead of cards
+- Two projects no longer get the same colour while there are enough to go round (eight)
+- Home stays one line at the top. Its agents fold under it
+- History, Journal, Notes and Settings sit in one row at the bottom
+
 ## 0.157.0
 
 - **Agents carry on after a restart.** If Forkspace stops while agents are working (a crash, a reboot, you quit it), each one picks up where it was when Forkspace starts again. It's told to check whether its last action went through before doing it again, and to ask if it can't tell. Messages it hadn't read yet go along. Turn it off in Settings → General, and the chat shows a **Carry on** button instead

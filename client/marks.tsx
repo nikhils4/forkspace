@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Board, TurnEvent } from '../shared/types.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { getToken } from './store.ts';
+import { getToken, useStore } from './store.ts';
 
 // Marks that say what a thing is: Claude for the agents (every agent here is Claude Code), the
 // project's own icon for a project, and a picture of the tool for each thing an agent did.
@@ -27,11 +27,20 @@ export function ClaudeMark({ size = 14, mono = false }: { size?: number; mono?: 
 }
 
 const HUES = ['#2fb58c', '#e8912a', '#5b8def', '#c26ad8', '#e0605a', '#3aa9c9', '#9a8cff', '#b49a3c'];
-export const boardHue = (b: Pick<Board, 'id'>) => {
-  let h = 0;
-  for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return HUES[h % HUES.length];
-};
+/** Each project's colour, from its id. Taken by an earlier project: the next free one, so two never look alike while there are enough. */
+function boardHue(boards: Pick<Board, 'id' | 'home'>[], id: string) {
+  const used = new Set<number>();
+  for (const b of boards) {
+    if (b.home) continue;
+    let h = 0;
+    for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    h %= HUES.length;
+    if (used.size < HUES.length) while (used.has(h)) h = (h + 1) % HUES.length;
+    used.add(h);
+    if (b.id === id) return HUES[h];
+  }
+  return HUES[0];
+}
 
 // Fetched once per project and kept for the session (the access key can't go on an <img>).
 const icons = new Map<string, Promise<string | null>>();
@@ -58,6 +67,7 @@ function useProjectIcon(id: string) {
 /** A project's own favicon or logo when its folder has one; its first letter otherwise. */
 export function ProjectMark({ board, size = 18 }: { board: Board; size?: number }) {
   const url = useProjectIcon(board.id);
+  const { boards } = useStore();
   const [broken, setBroken] = useState(false);
   if (url && !broken)
     return (
@@ -66,7 +76,7 @@ export function ProjectMark({ board, size = 18 }: { board: Board; size?: number 
       </span>
     );
   return (
-    <span className="pm" style={{ width: size, height: size, background: boardHue(board), fontSize: Math.round(size * 0.58) }}>
+    <span className="pm" style={{ width: size, height: size, background: boardHue(boards, board.id), fontSize: Math.round(size * 0.58) }}>
       {board.name.slice(0, 1).toUpperCase()}
     </span>
   );
