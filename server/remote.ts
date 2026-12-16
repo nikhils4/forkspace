@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { lineStage, worst } from '../shared/stage.ts';
+import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { learnOn, type Board, type Diagram, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { phoneShot } from './shots.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
@@ -578,6 +578,10 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
     discarded: root.discarded ? true : undefined,
     memo: root.memo || undefined,
+    /** You moved it to Active or Idle yourself. */
+    shelf: root.shelf,
+    /** One of its pull requests is open, on any of its branches. */
+    openPr: [...new Set(steps.map((s) => s.branchId))].some((b) => prsOf(getBranch(b)).some((p) => p.state === 'OPEN')) || undefined,
     /** Sub-agents running right now, shown under the agent like the desktop's sidebar. */
     subs: steps
       .filter((s) => s.status === 'running' || s.status === 'waiting')
@@ -1039,6 +1043,12 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!text) throw new Error('Type a name.');
       await desk?.({ type: 'setTitle', nodeId: needRoot().id, title: text.slice(0, 120) });
       return { note: 'Renamed.' };
+    case 'shelf': {
+      const to = m.to === 'active' || m.to === 'idle' ? m.to : null;
+      if (!to) throw new Error('Active or Idle only.');
+      await desk?.({ type: 'setShelf', nodeId: needRoot().id, to });
+      return { note: to === 'active' ? 'Moved to Active.' : 'Moved to Idle.' };
+    }
     case 'memo':
       await desk?.({ type: 'setTaskMemo', nodeId: needRoot().id, memo: text });
       return { note: 'Note saved.' };

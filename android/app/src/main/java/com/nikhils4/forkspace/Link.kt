@@ -667,6 +667,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
     fun keep(agent: String, commit: Boolean, message: String) = act(mapOf("op" to "keep", "agent" to agent, "mode" to if (commit) "commit" else "folder", "text" to message))
     fun rename(agent: String, title: String) = act(mapOf("op" to "rename", "agent" to agent, "text" to title))
+    /** Move it to Active or Idle, here and on the Mac. */
+    fun shelve(agent: String, to: String) = act(mapOf("op" to "shelf", "agent" to agent, "to" to to))
     fun memo(agent: String, text: String) = act(mapOf("op" to "memo", "agent" to agent, "text" to text))
     fun unqueue(agent: String, id: String) = act(mapOf("op" to "unqueue", "agent" to agent, "item" to id))
     fun sendQueued(agent: String) = act(mapOf("op" to "sendQueued", "agent" to agent))

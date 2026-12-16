@@ -594,6 +594,11 @@ export interface MapAnswer {
   at: number;
 }
 
+export interface Shelf {
+  to: 'active' | 'idle';
+  at: number;
+}
+
 export interface TurnNode {
   kind: 'turn';
   /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
@@ -639,6 +644,8 @@ export interface TurnNode {
   startAt?: string;
   /** The left-bar group it's in (on its first step): an id from its board's groups. */
   group?: string;
+  /** You moved this agent to Active or Idle yourself (on its first step), and when. */
+  shelf?: Shelf;
   /** You named it yourself (Rename). Otherwise a task is called by the start of what you asked. */
   named?: boolean;
   /** Your own sticky note on the task. Only you write it; the agent never sees it. */
@@ -804,6 +811,8 @@ export type ClientMsg =
   | { type: 'captureShot'; reqId: string; nodeId: string }
   | { type: 'removeShot'; nodeId: string; shotId: string }
   | { type: 'setTitle'; nodeId: string; title: string }
+  /** Move an agent to Active or Idle in the sidebar. */
+  | { type: 'setShelf'; nodeId: string; to: 'active' | 'idle' }
   /** Link a pull request to a branch (null unlinks), or read it again from GitHub now. */
   | { type: 'linkPr'; reqId: string; branchId: string; /** null unlinks: just `drop`, or all of them. */ url: string | null; drop?: string }
   | { type: 'refreshPr'; reqId: string; branchId: string; url?: string }

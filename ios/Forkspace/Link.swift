@@ -680,6 +680,8 @@ final class Link {
     }
     func keep(_ agent: String, commit: Bool, message: String) { act(["op": "keep", "agent": agent, "mode": commit ? "commit" : "folder", "text": message]) }
     func rename(_ agent: String, _ title: String) { act(["op": "rename", "agent": agent, "text": title]) }
+    /// Move it to Active or Idle, here and on the Mac.
+    func shelve(_ agent: String, _ to: String) { act(["op": "shelf", "agent": agent, "to": to]) }
     func memo(_ agent: String, _ text: String) { act(["op": "memo", "agent": agent, "text": text]) }
     func unqueue(_ agent: String, _ id: String) { act(["op": "unqueue", "agent": agent, "item": id]) }
     func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }

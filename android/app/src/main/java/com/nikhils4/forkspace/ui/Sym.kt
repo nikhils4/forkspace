@@ -69,6 +69,7 @@ fun sym(name: String): ImageVector = when (name) {
     "minus" -> Icons.Rounded.Remove
     "minus.circle" -> Icons.Rounded.RemoveCircleOutline
     "minus.square.fill" -> Icons.Rounded.IndeterminateCheckBox
+    "bolt.fill" -> Icons.Rounded.Bolt
     "moon.zzz.fill" -> Icons.Rounded.Bedtime
     "note.text" -> Icons.AutoMirrored.Rounded.Notes
     "paintpalette", "paintpalette.fill" -> Icons.Rounded.Palette

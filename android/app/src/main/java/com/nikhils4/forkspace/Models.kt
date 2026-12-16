@@ -151,7 +151,21 @@ data class Agent(
     val memo: String? = null,
     val subs: List<SubRun>? = null,
     val ask: Ask? = null,
+    /** You moved it to Active or Idle yourself (Forkspace 0.161). */
+    val shelf: Shelf? = null,
+    /** One of its pull requests is open, on any of its branches. */
+    val openPr: Boolean? = null,
 ) {
+    /** Working or waiting on you: it can't be put away until it's done. */
+    val held: Boolean get() = stage == "working" || stage == "needs"
+    /** Active or idle, the desktop's rule (isActive in shared/stage.ts): finishing alone never makes
+     * it idle, 4 quiet hours do. Your own choice comes first. */
+    val active: Boolean get() = when {
+        held || shelf?.to == "active" -> true
+        shelf?.to == "idle" && at <= shelf.at -> false
+        openPr == true || id in Seen.unseen -> true
+        else -> System.currentTimeMillis() - maxOf(at, Seen.times[id] ?: 0.0) < 4 * 3_600_000
+    }
     val live: Boolean get() = stage != "done"
     /** Can you still send it a message? Marked done or discarded, no; merged or closed PR, yes. */
     val open: Boolean get() = live || closedBy != null
@@ -160,6 +174,8 @@ data class Agent(
     val startedMs: Long get() = (startedAt ?: at).toLong()
     val atMs: Long get() = at.toLong()
 }
+
+@Serializable data class Shelf(val to: String, val at: Double)
 
 @Serializable data class Edit(val old: String, val new: String)
 
@@ -465,9 +481,20 @@ object Seen {
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("seen", Context.MODE_PRIVATE)
         unseen = prefs?.getStringSet("unseen", emptySet())?.toSet() ?: emptySet()
+        times = prefs?.getStringSet("seenAt", emptySet()).orEmpty().mapNotNull { e -> e.substringAfterLast(' ').toDoubleOrNull()?.let { e.substringBeforeLast(' ') to it } }.toMap()
     }
     fun mark(id: String) { if (id !in unseen) { unseen = unseen + id; save() } }
-    fun clear(id: String) { if (id in unseen) { unseen = unseen - id; save() } }
+    /** When you first opened each finished agent, kept for two days. */
+    var times: Map<String, Double> by mutableStateOf(emptyMap())
+        private set
+    fun clear(id: String) {
+        if (id !in unseen) return
+        unseen = unseen - id
+        val now = System.currentTimeMillis().toDouble()
+        times = times.filterValues { now - it < 2 * 86_400_000 } + (id to now)
+        prefs?.edit()?.putStringSet("seenAt", times.map { "${it.key} ${it.value}" }.toSet())?.apply()
+        save()
+    }
     private fun save() { prefs?.edit()?.putStringSet("unseen", unseen)?.apply() }
 }
 

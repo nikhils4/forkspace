@@ -1,4 +1,4 @@
-import type { Branch, PrInfo, TurnNode } from './types.ts';
+import type { Branch, PrInfo, Shelf, TurnNode } from './types.ts';
 
 // One status for every line and task, used by the desktop (sidebar, tabs, Work page) and by the
 // phone link, so both always agree on what needs you, what's working and what's finished.
@@ -51,6 +51,20 @@ export function lineStage(turns: TurnNode[], branch: Branch | undefined, complet
   if (completed) return 'done';
   if (pr) return pr;
   return 'idle';
+}
+
+/** How long an agent stays Active after it finished and you saw it. Finishing alone never makes it idle. */
+export const STALE_MS = 4 * 3600_000;
+
+/** Active or idle, for the desktop's sidebar (the phones have the same rule in their Models files).
+ * Working or waiting on you is always active. After that your own choice counts: moved to Active, it
+ * stays until you move it back; moved to Idle, until it does something new. Otherwise it's active with
+ * an open pull request, a result you haven't seen, or anything in the last few hours.
+ * `last` is when it last did something, `seen` when you first saw that (Infinity: not yet). */
+export function isActive(a: { live: boolean; openPr: boolean; last: number; seen: number; shelf?: Shelf }, now = Date.now()) {
+  if (a.live || a.shelf?.to === 'active') return true;
+  if (a.shelf?.to === 'idle' && a.last <= a.shelf.at) return false;
+  return a.openPr || now - Math.max(a.last, a.seen) < STALE_MS;
 }
 
 export const worst = (stages: Stage[]): Stage => stages.reduce((a, b) => (STAGES.indexOf(b) < STAGES.indexOf(a) ? b : a), 'done' as Stage);

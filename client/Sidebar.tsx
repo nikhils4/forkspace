@@ -10,6 +10,7 @@ import { isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
+import { isActive } from '../shared/stage.ts';
 import type { PrInfo, TurnEvent } from '../shared/types.ts';
 import { ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
@@ -40,15 +41,13 @@ export const closeTask = (rootId: string, discard = false) => dispatchEvent(new 
 export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
 export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
-/** `touched` is when it last did something, or when you first saw what it did, whichever
- * is later. Infinity while there's a result you haven't seen. */
-export type AgentRow = ThreadRow & { state: AgentState; touched: number };
-/** How long an agent stays Active after it finished and you saw it. Finishing alone never makes it idle. */
-const STALE = 4 * 3600_000;
-/** Active: it's working, waits on you, has a result you haven't seen, has an open pull request, or you
- * worked on it in the last few hours. */
+/** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen. */
+export type AgentRow = ThreadRow & { state: AgentState; seen: number };
 const underWay = (t: AgentRow) =>
-  t.state === 'working' || t.state === 'needs' || Date.now() - t.touched < STALE || t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN'));
+  isActive({ live: t.state === 'working' || t.state === 'needs', openPr: t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN')), last: t.at, seen: t.seen, shelf: t.root.shelf });
+const shelve = (t: AgentRow, to: 'active' | 'idle') => send({ type: 'setShelf', nodeId: t.root.id, to });
+/** Working or waiting on you: it can't be put away until it's done. */
+const held = (t: AgentRow) => t.state === 'working' || t.state === 'needs';
 
 /** Every open agent on every project, with its state, most urgent first. */
 export function useAgentRows(): AgentRow[] {
@@ -68,7 +67,7 @@ export function useAgentRows(): AgentRow[] {
       .map((t): AgentRow => {
         const k = statusKind(t);
         const state: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : k === 'checks' ? 'checks' : 'idle';
-        return { ...t, state, touched: readyRoots.has(t.root.id) ? Infinity : Math.max(t.at, seen.get(t.root.id) ?? 0) };
+        return { ...t, state, seen: readyRoots.has(t.root.id) ? Infinity : (seen.get(t.root.id) ?? 0) };
       })
       .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.at - a.at);
   }, [nodes, branches, boards, ready]);
@@ -206,6 +205,7 @@ export function Sidebar({
       icon: 'pin',
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
+    ...(held(t) ? [] : [{ label: underWay(t) ? 'Move to Idle' : 'Move to Active', icon: underWay(t) ? 'chevronDown' : 'chevronUp', onClick: () => shelve(t, underWay(t) ? 'idle' : 'active') } as MenuItem]),
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Rename', icon: 'note', hint: 'double-click', onClick: () => setRenaming(t.root.id) },
     ...prsIn(t).map(({ pr }): MenuItem => ({ label: `Open #${pr.number} on GitHub`, icon: 'external', onClick: () => void window.open(pr.url, '_blank', 'noopener') })),
@@ -251,6 +251,33 @@ export function Sidebar({
   };
   const [drag, setDrag] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  // Dragging an agent to the other part: onto Active, or onto its own project to put it away.
+  const [over, setOver] = useState<string | null>(null);
+  const dropZone = (id: string, to: 'active' | 'idle') => {
+    const moves = () => {
+      const d = drag ? rows.find((x) => x.root.id === drag) : undefined;
+      return d && (to === 'active' ? !underWay(d) : underWay(d) && !held(d) && d.root.boardId === id) ? d : undefined;
+    };
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        if (!moves()) return;
+        e.preventDefault();
+        if (over !== id) setOver(id);
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((x) => (x === id ? null : x));
+      },
+      onDrop: (e: React.DragEvent) => {
+        const d = moves();
+        setOver(null);
+        if (!d) return;
+        e.preventDefault();
+        shelve(d, to);
+        setDrag(null);
+        setDropAt(null);
+      },
+    };
+  };
   // Agents slide to their new place when they start, finish or reorder.
   const agentsBox = useRef<HTMLDivElement>(null);
   // Home sits first, then the projects, always in the same order.
@@ -361,7 +388,7 @@ export function Sidebar({
                   key={t.root.id}
                   className={`sb-agent-wrap ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
-                  draggable={renaming !== t.root.id && !isPinned(t)}
+                  draggable={renaming !== t.root.id}
                   onDragStart={(e) => {
                     setDrag(t.root.id);
                     e.dataTransfer.effectAllowed = 'move';
@@ -377,11 +404,11 @@ export function Sidebar({
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    if (drag && dropAt) place(t.root.boardId, drag, dropAt.id, dropAt.after);
+                    if (drag && dropAt?.id === t.root.id) place(t.root.boardId, drag, dropAt.id, dropAt.after);
                     setDrag(null);
                     setDropAt(null);
                   }}
-                  onDragEnd={() => (setDrag(null), setDropAt(null))}
+                  onDragEnd={() => (setDrag(null), setDropAt(null), setOver(null))}
                 >
                 <button
                   className={`sb-agent ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
@@ -462,7 +489,7 @@ export function Sidebar({
     const list = idle(b);
     const open = !isFolded(b.id);
     return (
-      <div key={b.id} className={`sb-proj ${b.home ? 'home' : ''}`}>
+      <div key={b.id} className={`sb-proj ${b.home ? 'home' : ''} ${over === b.id ? 'drop-in' : ''}`} {...dropZone(b.id, 'idle')}>
         {boardRow(b, open)}
         <Collapse open={open && list.length > 0}>
           <div className="sb-proj-body">{list.map(agentRow)}</div>
@@ -498,13 +525,13 @@ export function Sidebar({
         )}
 
         {working.length > 0 && (
-          <>
-            <div className="sb-sec" title="Agents you're working on. One moves to its project once it's been quiet for 4 hours.">
+          <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
+            <div className="sb-sec" title="Agents you're working on. One moves to its project once it's been quiet for 4 hours. Drag one here to keep it, or onto its project to put it away.">
               <span>Active</span>
               <span className="sb-count-n">{working.length}</span>
             </div>
             {working.map(agentRow)}
-          </>
+          </div>
         )}
 
         <div className="sb-sec">

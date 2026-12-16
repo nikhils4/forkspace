@@ -165,11 +165,13 @@ fun SidebarContent(query: String = "", compact: Boolean = false) {
         query.isEmpty() || a.title.contains(query, ignoreCase = true) || a.last.contains(query, ignoreCase = true) ||
             (link.project(a.project)?.name?.contains(query, ignoreCase = true) ?: false)
 
-    // The desktop's open agents, by how they stand: what needs you, then what's running, then the rest.
+    // The desktop's open agents: what needs you, then Active and Idle like its sidebar.
     val rows = link.agents.filter(::matches)
-    val sections = listOf("needs" to "Needs you", "working" to "Working", "failed" to "Failed", "ready" to "Ready", "idle" to "Idle")
-        .map { (st, name) -> Triple(st, name, rows.filter { it.state == st }) }
-        .filter { it.third.isNotEmpty() }
+    val sections = listOf(
+        Triple("needs", "Needs you", rows.filter { it.state == "needs" }),
+        Triple("working", "Active", rows.filter { it.state != "needs" && it.active }),
+        Triple("idle", "Idle", rows.filter { !it.active }),
+    ).filter { it.third.isNotEmpty() }
 
     // MARK: search beyond the open agents: History, to-dos and projects
     val oldHits = link.history.filter(::matches).take(20)
@@ -199,7 +201,7 @@ fun SidebarContent(query: String = "", compact: Boolean = false) {
                     Panel {
                         list.forEachIndexed { i, a ->
                             if (i > 0) Hairline(40.dp)
-                            SideAgentRow(a, compact = compact, pill = false)
+                            SideAgentRow(a, compact = compact, pill = a.state == "ready" || a.state == "failed")
                         }
                     }
                 }
@@ -346,6 +348,10 @@ fun ProjectRow(project: Project) {
     }
 }
 
+/** Move an agent between Active and Idle. The Mac and your other phone follow. */
+fun shelfItem(link: Link, agent: Agent) =
+    MenuItem(if (agent.active) "Move to Idle" else "Move to Active", if (agent.active) "moon.zzz.fill" else "bolt.fill") { link.shelve(agent.id, if (agent.active) "idle" else "active") }
+
 /** An agent in the sidebar: state, title, what it last did, and its running sub-agents. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -357,6 +363,7 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, pill: Boolean = true) {
 
     val items = buildList {
         add(MenuItem("Open", "arrow.up.right") { router.open(Route.Agent(agent.id)) })
+        if (!agent.held) add(shelfItem(link, agent))
         add(MenuItem("Adversarial review", "shield.lefthalf.filled") { link.challenge(agent.id) })
         if (live) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(agent.id) })
         add(MenuItem("Mark done", "checkmark.circle") { if (live) confirming = "done" else link.markDone(agent.id) })

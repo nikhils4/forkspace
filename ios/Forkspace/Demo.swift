@@ -231,6 +231,13 @@ enum Demo {
         case "done": set("done", last: "Marked done."); return done("Marked done. (Demo)")
         case "reopen": set("ready", last: "Reopened."); return done("Reopened. (Demo)")
         case "discard": set("done", last: "Discarded."); return done("Discarded. (Demo)")
+        case "shelf":
+            let to = body["to"] as? String ?? "active"
+            if var a = link.agent(id) {
+                a.shelf = Shelf(to: to, at: now)
+                link.demoSet([a], detail: link.detail)
+            }
+            return done(to == "active" ? "Moved to Active. (Demo)" : "Moved to Idle. (Demo)")
         case "diff":
             let diff = """
             diff --git a/tests/login.test.ts b/tests/login.test.ts

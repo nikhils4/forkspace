@@ -219,7 +219,7 @@ struct AgentView: View {
         HStack(spacing: 8) {
             let s = StageStyle.of(a.state)
             if a.state == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: a.state, size: 8) }
-            Text(a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? s.label : (a.discarded == true ? "Discarded" : "Done"))
+            Text(a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? a.stateLabel : (a.discarded == true ? "Discarded" : "Done"))
                 .font(.fs(.subheadline).weight(.semibold)).foregroundStyle(s.color)
                 .lineLimit(1).fixedSize()
             if !meta {
@@ -352,6 +352,7 @@ struct AgentView: View {
                 if agent?.live == false {
                     if agent?.discarded != true && agent?.closedBy == nil { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
                 } else {
+                    if let agent, !agent.held { ShelfButton(agent: agent) }
                     Button { if busy { confirmDone = true } else { link.markDone(id) } } label: { Label("Mark done", systemImage: "checkmark.circle") }
                 }
                 if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }

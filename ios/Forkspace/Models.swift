@@ -129,7 +129,13 @@ struct Agent: Codable, Identifiable, Hashable {
     var memo: String?
     var subs: [SubRun]?
     var ask: Ask?
+    /// You moved it to Active or Idle yourself (Forkspace 0.161).
+    var shelf: Shelf?
+    /// One of its pull requests is open, on any of its branches.
+    var openPr: Bool?
 }
+
+struct Shelf: Codable, Hashable { let to: String; let at: Double }
 
 struct SubRun: Codable, Hashable { let what: String; var tools: Int?; var start: Double? }
 
@@ -423,6 +429,18 @@ extension Agent {
     var open: Bool { live || closedBy != nil }
     /** What to show, like the desktop: Ready only until you open it after it finished, then Idle. */
     var state: String { stage == "ready" && !Seen.shared.unseen.contains(id) ? "idle" : stage }
+    /// The state in words. Just finished isn't Idle yet.
+    var stateLabel: String { state == "idle" && active ? "Finished" : StageStyle.of(state).label }
+    /// Working or waiting on you: it can't be put away until it's done.
+    var held: Bool { stage == "working" || stage == "needs" }
+    /// Active or idle, the desktop's rule (isActive in shared/stage.ts): finishing alone never makes
+    /// it idle, 4 quiet hours do. Your own choice comes first.
+    var active: Bool {
+        if held || shelf?.to == "active" { return true }
+        if let s = shelf, s.to == "idle", at <= s.at { return false }
+        if openPr == true || Seen.shared.unseen.contains(id) { return true }
+        return Date().timeIntervalSince1970 * 1000 - max(at, Seen.shared.times[id] ?? 0) < 4 * 3_600_000
+    }
 }
 
 /// Agents that finished since you last opened them, the desktop's Ready. Kept on this phone.
@@ -431,7 +449,17 @@ final class Seen: @unchecked Sendable {
     nonisolated(unsafe) static let shared = Seen()
     private(set) var unseen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "unseen") ?? [])
     func mark(_ id: String) { guard !unseen.contains(id) else { return }; unseen.insert(id); save() }
-    func clear(_ id: String) { guard unseen.contains(id) else { return }; unseen.remove(id); save() }
+    /// When you first opened each finished agent, kept for two days.
+    private(set) var times: [String: Double] = UserDefaults.standard.dictionary(forKey: "seenAt") as? [String: Double] ?? [:]
+    func clear(_ id: String) {
+        guard unseen.contains(id) else { return }
+        unseen.remove(id)
+        let now = Date().timeIntervalSince1970 * 1000
+        times = times.filter { now - $0.value < 2 * 86_400_000 }
+        times[id] = now
+        UserDefaults.standard.set(times, forKey: "seenAt")
+        save()
+    }
     private func save() { UserDefaults.standard.set(Array(unseen), forKey: "unseen") }
 }
 

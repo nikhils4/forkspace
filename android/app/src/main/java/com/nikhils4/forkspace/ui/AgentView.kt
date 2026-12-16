@@ -358,6 +358,7 @@ private fun AgentPage(id: String) {
             if (agent?.live == false) {
                 if (agent.discarded != true && agent.closedBy == null) add(MenuItem("Reopen", "arrow.uturn.backward") { link.reopen(id) })
             } else {
+                if (agent != null && !agent.held) add(shelfItem(link, agent))
                 add(MenuItem("Mark done", "checkmark.circle") { if (busy) confirmDone = true else link.markDone(id) })
             }
             if (busy) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(id) })
@@ -542,7 +543,7 @@ private fun StatusLine(a: Agent, meta: Boolean = true, fill: Boolean, pills: @Co
     Row(if (fill) Modifier.fillMaxWidth() else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (a.state == "working") Spinner(12.dp, s.color) else StageDot(a.state, 8.dp)
         Text(
-            if (a.closedBy == "merged") "Merged" else if (a.closedBy == "closed") "PR closed" else if (a.live) s.label else (if (a.discarded == true) "Discarded" else "Done"),
+            if (a.closedBy == "merged") "Merged" else if (a.closedBy == "closed") "PR closed" else if (a.live) (if (a.state == "idle" && a.active) "Finished" else s.label) else (if (a.discarded == true) "Discarded" else "Done"),
             style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = s.color, maxLines = 1, softWrap = false,
         )
         if (!meta) {

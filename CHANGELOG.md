@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.161.0
+
+- **Move agents between Active and Idle yourself.** On the Mac, right click an agent or drag it. On iPhone and Android, hold it in the list, or use the ⋯ menu on its page. It's kept on your Mac, so every device shows the same. One you move to Active stays there until you move it back. One you move to Idle comes back when it does something new
+- **Phones now have Active and Idle too**, with Needs you on top. A finished agent no longer drops to Idle the moment you open it
+- **iPhone: the reply box stays empty after you send.** Dictation could finish seconds after you sent and write the whole message back in. The box is now replaced with a new one on every send
+
 ## 0.160.0
 
 - **A finished agent stays at the top.** The list at the top of the sidebar is now called Active. An agent used to drop out of it the moment it finished. Now it keeps its place until you've seen the result and it has been quiet for 4 hours. Agents with an open pull request stay as long as it's open

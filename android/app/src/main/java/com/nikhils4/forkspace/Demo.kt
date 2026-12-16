@@ -265,6 +265,11 @@ deleted file mode 100644
             }
             "stop" -> { set("ready", "Stopped."); done("Stopped. (Demo)") }
             "done" -> { set("done", "Marked done."); done("Marked done. (Demo)") }
+            "shelf" -> {
+                val to = body["to"] as? String ?: "active"
+                link.agent(id)?.let { link.demoSet(listOf(it.copy(shelf = Shelf(to, now))), link.detail) }
+                done(if (to == "active") "Moved to Active. (Demo)" else "Moved to Idle. (Demo)")
+            }
             "reopen" -> { set("ready", "Reopened."); done("Reopened. (Demo)") }
             "discard" -> { set("done", "Discarded."); done("Discarded. (Demo)") }
             "diff" -> done("", json(mapOf("diff" to diff)))

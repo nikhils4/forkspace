@@ -980,6 +980,15 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       broadcast({ type: 'node', node: t });
       return;
     }
+    case 'setShelf': {
+      const t = getTurn(msg.nodeId);
+      if (!t || t.parentId) throw new Error('That agent is gone.');
+      if (msg.to !== 'active' && msg.to !== 'idle') throw new Error('Active or Idle only.');
+      t.shelf = { to: msg.to, at: Date.now() };
+      save();
+      broadcast({ type: 'node', node: t });
+      return;
+    }
     case 'setComments': {
       const t = getTurn(msg.nodeId);
       if (!t) throw new Error('Step not found');

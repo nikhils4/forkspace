@@ -138,12 +138,14 @@ struct SidebarContent: View {
             || (link.project(a.project)?.name.localizedCaseInsensitiveContains(query) ?? false)
     }
 
-    /// The desktop's open agents, by how they stand: what needs you, then what's running, then the rest.
+    /// The desktop's open agents: what needs you, then Active and Idle like its sidebar.
     private var sections: [(String, String, [Agent])] {
         let rows = link.agents.filter(matches)
-        return [("needs", "Needs you"), ("working", "Working"), ("failed", "Failed"), ("ready", "Ready"), ("idle", "Idle")]
-            .map { st, name in (st, name, rows.filter { $0.state == st }) }
-            .filter { !$0.2.isEmpty }
+        return [
+            ("needs", "Needs you", rows.filter { $0.state == "needs" }),
+            ("working", "Active", rows.filter { $0.state != "needs" && $0.active }),
+            ("idle", "Idle", rows.filter { !$0.active }),
+        ].filter { !$0.2.isEmpty }
     }
 
     var body: some View {
@@ -262,7 +264,7 @@ struct SidebarContent: View {
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
                             if i > 0 { Rectangle().fill(Color.fsLine).frame(height: 1).padding(.leading, 40) }
-                            SideAgentRow(agent: a, compact: compact, pill: false)
+                            SideAgentRow(agent: a, compact: compact, pill: a.state == "ready" || a.state == "failed")
                         }
                     }
                     .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -394,6 +396,7 @@ struct SideAgentRow: View {
         }
         .contextMenu {
             Button { router.open(.agent(agent.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
+            if !agent.held { ShelfButton(agent: agent) }
             Button { link.challenge(agent.id) } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
             if agent.state == "working" || agent.state == "needs" { Button(role: .destructive) { link.stop(agent.id) } label: { Label("Stop", systemImage: "stop.fill") } }
             Button {
@@ -421,6 +424,17 @@ struct SideAgentRow: View {
         return Text(s.label).font(.fs(.caption2).weight(.semibold)).foregroundStyle(s.color)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(s.color.opacity(0.13), in: Capsule())
+    }
+}
+
+/// Move an agent between Active and Idle. The Mac and your other phone follow.
+struct ShelfButton: View {
+    @Environment(Link.self) private var link
+    let agent: Agent
+    var body: some View {
+        Button { link.shelve(agent.id, agent.active ? "idle" : "active") } label: {
+            Label(agent.active ? "Move to Idle" : "Move to Active", systemImage: agent.active ? "moon.zzz.fill" : "bolt.fill")
+        }
     }
 }
 
