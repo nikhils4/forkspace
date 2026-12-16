@@ -26,3 +26,26 @@ One time, two keys, both kept outside the repo:
   Users and permissions, invite the service account's email with release rights for Forkspace.
 
 Release notes on Play come from this version's section of CHANGELOG.md.
+
+## Turn on notifications
+
+Alerts while the app is closed go through Firebase Cloud Messaging. You need your own Firebase project
+and your own relay. Without them the app works, and alerts show only while it's open.
+
+1. console.firebase.google.com: make a project (or add Firebase to a Google Cloud one), add an Android
+   app with your package name and download `google-services.json`.
+2. Copy four ids from it into `android/firebase.properties` (git ignores it), then build:
+
+```properties
+appId=<client.client_info.mobilesdk_app_id>
+apiKey=<client.api_key.current_key>
+projectId=<project_info.project_id>
+senderId=<project_info.project_number>
+```
+
+3. In Google Cloud, make a service account whose only role is **Firebase Cloud Messaging API Admin**,
+   add a JSON key and give it to the relay. A new role can take a minute or two to work:
+
+```sh
+fly secrets set -a <your relay> FCM_SERVICE_ACCOUNT="$(cat <key>.json)"
+```

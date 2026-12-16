@@ -52,8 +52,10 @@ object Push {
         channels(app)
         runCatching {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { tok -> (app as? ForkspaceApp)?.macs?.setPushToken(tok) }
-        }
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { tok -> (app as? ForkspaceApp)?.macs?.setPushToken(tok) }
+                .addOnFailureListener { android.util.Log.w("Forkspace", "no push token", it) }
+        }.onFailure { android.util.Log.w("Forkspace", "push didn't start", it) }
     }
 
     private fun channels(ctx: Context) {

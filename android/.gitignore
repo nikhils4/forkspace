@@ -7,3 +7,6 @@ local.properties
 keystore.properties
 .idea/
 *.iml
+# Push: your own Firebase ids and the files they came from
+firebase.properties
+google-services.json
