@@ -82,6 +82,8 @@ export function Sidebar({
   counts,
   onBoard,
   onPick,
+  onPickLine,
+  currentPr,
   onPickBeside,
   onNew,
   onNewBoard,
@@ -98,6 +100,10 @@ export function Sidebar({
   counts: { work: number; notes: number };
   onBoard: (id: string) => void;
   onPick: (tip: TurnNode) => void;
+  /** Open this very branch: a pull request's tag. */
+  onPickLine: (tip: TurnNode) => void;
+  /** The pull request whose own line is on screen. */
+  currentPr?: number;
   onPickBeside: (tip: TurnNode) => void;
   onNew: (boardId?: string) => void;
   onNewBoard: () => void;
@@ -468,8 +474,8 @@ export function Sidebar({
                 {up && (
                   <div className="sb-meta" onClick={(e) => e.target === e.currentTarget && onPick(tipFrom(nodes, t.root.id))} onContextMenu={(e) => at(e, agentMenu(t))}>
                     {state && <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>}
-                    {open.map(({ pr, last }) => (
-                      <PrLine key={pr.url} pr={pr} working={isLive(last) && last.prompt.startsWith(`The pull request #${pr.number} `)} onOpen={() => onPick(last)} />
+                    {open.map(({ pr, last, line }) => (
+                      <PrLine key={pr.url} pr={pr} line={line} on={on && currentPr === pr.number} last={last} onOpen={() => onPickLine(last)} />
                     ))}
                     {!state && !open.length && (
                       <span className="sb-where" onClick={() => onPick(tipFrom(nodes, t.root.id))}>
@@ -609,32 +615,47 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   );
 }
 
-/** An agent's pull requests that are still of interest, each with the last step of its branch. */
-const prsIn = (t: AgentRow) => t.branches.flatMap((b) => prsOf(b.branch).filter((p) => p.state !== 'CLOSED').map((pr) => ({ pr, last: b.last })));
+/** An agent's pull requests that are still of interest, each with its own line's last step (or, before it
+ * has one, the last step of the branch that opened it). */
+const prsIn = (t: AgentRow) =>
+  t.branches.flatMap((b) =>
+    prsOf(b.branch)
+      .filter((p) => p.state !== 'CLOSED')
+      .map((pr) => {
+        const line = t.branches.find((x) => x.branch?.prLine?.of === b.branchId && x.branch.prLine.url === pr.url);
+        return { pr, last: (line ?? b).last, line: !!line };
+      }),
+  );
 
 /** An open pull request, as one quiet line under its agent: its number and where it stands. */
-function PrLine({ pr, working, onOpen }: { pr: PrInfo; working: boolean; onOpen: () => void }) {
+function PrLine({ pr, last, on, line, onOpen }: { pr: PrInfo; last: TurnNode; on: boolean; line: boolean; onOpen: () => void }) {
+  const busy = isLive(last) && (line || last.prompt.startsWith(`The pull request #${pr.number} `));
+  const waits = busy && last.status === 'waiting';
+  const working = busy && !waits;
   const st = prStage(pr);
   const need = pr.chase?.need;
   const talk = (pr.bugs ?? 0) + (pr.comments ?? 0);
-  const [label, kind] = need
-    ? [pr.chase?.push ? 'Push it' : 'Needs you', 'warn']
+  const [label, kind] = waits
+    ? ['Needs you', 'warn']
     : working
-      ? ['Fixing', 'fix']
-      : st === 'failing'
-        ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
-        : st === 'feedback'
-          ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'warn']
-          : st === 'checking'
-            ? ['Checks running', 'run']
-            : st === 'ready'
-              ? ['Ready to merge', 'ok']
-              : st === 'review'
-                ? ['Draft', '']
-                : ['Open', ''];
+      ? [last.lookOnly ? 'Reading' : 'Fixing', 'fix']
+      : need
+        ? [pr.chase?.push ? 'Push it' : 'Needs you', 'warn']
+        : st === 'failing'
+          ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
+          : st === 'feedback'
+            ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'warn']
+            : st === 'checking'
+              ? ['Checks running', 'run']
+              : st === 'ready'
+                ? ['Ready to merge', 'ok']
+                : st === 'review'
+                  ? ['Draft', '']
+                  : ['Open', ''];
   return (
-    <button className={`sb-pr ${kind}`} onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open the agent`}>
-      <span>#{pr.number}</span>
+    <button className={`sb-pr ${kind} ${on ? 'on' : ''}`} onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\n${line ? 'Click to open its own chat' : 'Click to open the agent'}`}>
+      {working && <span className="tx-spin sb-st" />}
+      <span className="sb-pr-n">#{pr.number}</span>
       <span className="sb-pr-st">{label}</span>
       <span className="sb-pr-gh" role="link" tabIndex={-1} onClick={(e) => (e.stopPropagation(), window.open(pr.url, '_blank', 'noopener'))} title="Open on GitHub" aria-label={`Open #${pr.number} on GitHub`}>
         <Icon name="external" size={10} />

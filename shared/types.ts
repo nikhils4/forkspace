@@ -128,6 +128,8 @@ export interface Branch {
   pr?: PrInfo;
   /** What this branch is for, in a few words (shown on the thread's map). */
   purpose?: string;
+  /** This branch only works on one of the thread's pull requests: which, and the branch that has it. */
+  prLine?: { of: string; url: string; number: number };
   /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
   team?: TeamRun;
   /** You turned Team mode on for this tab: your next message starts with a brief. */
@@ -312,6 +314,8 @@ export interface PrInfo {
   error?: string;
   /** The git branch it merges from, so a fix checks out the right one. */
   head?: string;
+  /** owner/repo the branch is in, when it comes from a fork. */
+  headRepo?: string;
   /** The newest commit GitHub has on it. */
   sha?: string;
   /** Who opened it (GitHub login). */
@@ -632,6 +636,8 @@ export type RepeatPatch = { id?: string; boardId?: string; rootId?: string; bran
 
 export interface TurnNode {
   kind: 'turn';
+  /** A step on a pull request's own line: that pull request's number. Never part of the main chat. */
+  forPr?: number;
   /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
   teamRole?: 'brief' | 'build' | 'fix' | 'join';
   /** Your comments on this card. */

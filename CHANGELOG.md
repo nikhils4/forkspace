@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.163.0
+
+- **Work on a pull request no longer lands in the chat you're reading.** A failing check, a conflict or new comments now open a branch of that agent called PR #12, with its own copy of the code. Your chat, your folder and your git branch stay as they are. It starts even while the main chat is busy
+- **Click a pull request's tag in the sidebar to open its branch.** Click the agent's name to go back to the main chat. If a question is waiting there, the tag says Needs you
+- If an agent has several pull requests, each gets its own branch, and they can be worked on at the same time
+- **A more colourful sidebar.** Each active agent has coloured tags under its name for its state and its pull requests. Idle agents are in their project's colour
+- iPhone and Android open the main chat too. Pick PR #12 from the agent's branches to see its work. Alerts say which pull request they're about
+- Team mode is unchanged: a task fixes its own pull request in its own run
+
 ## 0.162.1
 
 - **Commands agents give you work from any terminal.** Agents are told to start each one with `cd` and the full path of the right folder, so it doesn't fail because your terminal is in your home folder, and to join the steps so nothing after a failed one runs

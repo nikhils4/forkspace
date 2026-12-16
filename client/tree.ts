@@ -28,7 +28,8 @@ export function pathTo(nodes: Record<string, CanvasNode>, id: string): TurnNode[
 export function latestLeaf(nodes: Record<string, CanvasNode>, id: string): TurnNode {
   let cur = nodes[id] as TurnNode;
   for (;;) {
-    const kids = childrenOf(nodes, cur.id);
+    // Never into a pull request's own line, unless that's where you started.
+    const kids = childrenOf(nodes, cur.id).filter((k) => !k.forPr || cur.forPr);
     if (!kids.length) return cur;
     cur = kids.reduce((a, b) => (activity(nodes, b.id) > activity(nodes, a.id) ? b : a));
   }

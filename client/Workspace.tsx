@@ -32,7 +32,8 @@ const PINNED: { id: Pinned; label: string; icon: IconName }[] = [
 export function tipFrom(nodes: Record<string, CanvasNode>, id: string): TurnNode {
   let cur = nodes[id] as TurnNode;
   for (;;) {
-    const kids = childrenOf(nodes, cur.id);
+    // Never into a pull request's own line, unless that's where you started.
+    const kids = childrenOf(nodes, cur.id).filter((k) => !k.forPr || cur.forPr);
     if (!kids.length) return cur;
     cur = kids.find((k) => k.branchId === cur.branchId) ?? kids[kids.length - 1];
   }

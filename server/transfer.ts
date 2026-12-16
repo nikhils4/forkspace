@@ -147,6 +147,7 @@ const pending = new Map<string, { payload: Payload; at: number }>();
 
 // An export file is untrusted input: ids end up in folder names and git refs, so only plain ids pass.
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const SESSION = /^[A-Za-z0-9-]{1,64}$/;
 const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'go', 'bypassPermissions']);
 const finite = (p: any) => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -296,7 +297,16 @@ export async function applyImport(id: string, folders: Record<string, string>): 
 
     const branches: Branch[] = payload.branches
       .filter((b) => b.boardId === old.id)
-      .map((b) => ({ id: b.id, boardId: b.boardId, cwd, worktree: b.worktree, gitBranch: b.gitBranch === `forkspace/${b.id}` ? b.gitBranch : undefined, headNodeId: ID.test(b.headNodeId ?? '') ? b.headNodeId : undefined, imported: !!b.imported }));
+      .map((b) => ({
+        id: b.id,
+        boardId: b.boardId,
+        cwd,
+        worktree: b.worktree,
+        gitBranch: b.gitBranch === `forkspace/${b.id}` ? b.gitBranch : undefined,
+        headNodeId: ID.test(b.headNodeId ?? '') ? b.headNodeId : undefined,
+        imported: !!b.imported,
+        ...(b.prLine && ID.test(String(b.prLine.of)) && PR_URL.test(String(b.prLine.url)) && Number.isInteger(b.prLine.number) ? { purpose: `PR #${b.prLine.number}`, prLine: { of: b.prLine.of, url: b.prLine.url, number: b.prLine.number } } : {}),
+      }));
     let lostCode = false;
     for (const b of branches) {
       const hadCode = !!b.worktree;

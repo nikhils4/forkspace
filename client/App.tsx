@@ -23,7 +23,7 @@ import { openTodos, TodoPanel } from './Todos.tsx';
 import { AnimatePresence, QUICK, motion } from './motion.tsx';
 import { KeySheet } from './Keys.tsx';
 import { ThemeStudio } from './ThemeStudio.tsx';
-import { AgentPane } from './Pane.tsx';
+import { AgentPane, type Pick } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { threadsOf } from './status.ts';
 import { ImportSessions } from './Import.tsx';
@@ -274,10 +274,12 @@ function Shell() {
     if (gone(openId)) setOpenId(null);
   }, [store.nodes]);
 
+  const [pick, setPick] = useState<Pick | null>(null);
   const goTo = useCallback(
     (t: TurnNode) => {
       setBoardId(t.boardId);
       const dest = isLive(t) ? t.id : latestLeaf(store.nodes, t.id).id;
+      setPick((p) => ({ id: dest, line: !!t.forPr, seq: (p?.seq ?? 0) + 1 }));
       setTargets((x) => ({ ...x, [t.boardId]: dest }));
       setPage('board');
       setOpenIdRaw(dest);
@@ -292,7 +294,7 @@ function Shell() {
       for (const a of news.slice(0, 3)) {
         const n = store.nodes[a.id];
         if (!n || !isTurn(n)) continue;
-        const title = rootOf(store.nodes, n.id)?.title || n.prompt;
+        const title = `${n.forPr ? `#${n.forPr} · ` : ''}${rootOf(store.nodes, n.id)?.title || n.prompt}`;
         const short = title.length > 46 ? `${title.slice(0, 45)}…` : title;
         const text = a.kind === 'needs' ? `Needs you: ${short}` : a.kind === 'failed' ? `Stopped with an error: ${short}` : `Ready: ${short}`;
         toast(text, a.kind === 'needs' ? 'needs' : a.kind === 'failed' ? 'error' : 'ready', { label: 'Open', run: () => goTo(n) });
@@ -633,7 +635,8 @@ function Shell() {
   );
 
   const reading = desk === 'stacks' && openNode && openNode.boardId === board?.id ? openNode : null;
-  const openTip = (tip: TurnNode) => {
+  const openTip = (tip: TurnNode, line = false) => {
+    setPick((p) => ({ id: tip.id, line, seq: (p?.seq ?? 0) + 1 }));
     setPage('board');
     setActiveBy((x) => ({ ...x, [tip.boardId]: 'stacks' }));
     setOpenId(tip.id);
@@ -763,7 +766,9 @@ function Shell() {
             setOpenIdRaw(null);
             setPage('board');
           }}
-          onPick={openTip}
+          onPick={(t) => openTip(t)}
+          onPickLine={(tip) => openTip(tip, true)}
+          currentPr={reading?.forPr}
           onPickBeside={openBeside}
           onNew={(id) => (setPage('board'), newThread(id))}
           onNewBoard={() => setSheet('new')}
@@ -781,7 +786,7 @@ function Shell() {
           board={board}
           currentRootId={reading ? (rootOf(store.nodes, reading.id)?.id ?? null) : null}
           view={page === 'board' ? desk : ''}
-          onPick={openTip}
+          onPick={(t) => openTip(t)}
           onNew={newThread}
           onView={pickTab}
           onSearch={() => setPalette(true)}
@@ -832,6 +837,7 @@ function Shell() {
                     rootId={paneRoot(id)}
                     pinBranch={id.includes('@') ? id.split('@')[1] : undefined}
                     holdAt={id.includes('!') ? id.split('!')[1] : undefined}
+                    pick={pick}
                     onUnhold={() => unpinPane(i)}
                     onSendBeside={(parentId, prompt, holdAt) => void sendBeside(i, parentId, prompt, holdAt)}
                     onOpenBeside={(stepId) => addBeside(stepId, i)}
@@ -886,7 +892,7 @@ function Shell() {
         onBoardSettings={() => setSheet('board')}
         sidebarHidden={!railOpen}
         onShowSidebar={() => setRailOpen(true)}
-        onPick={openTip}
+        onPick={(t) => openTip(t)}
         gitBranch={reading ? store.branches[reading.branchId]?.gitBranch : undefined}
         onKeys={() => setSheet('keys')}
         extra={

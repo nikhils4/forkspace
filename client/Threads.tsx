@@ -309,7 +309,7 @@ function PrCard({ branch, last, pr, startLinking }: { branch: Branch; last: Turn
             className="btn sm"
             disabled={busy}
             title="Send everything open here to the agent: failing checks with their logs, bug reports and comments"
-            onClick={() => call({ type: 'prFix', branchId: branch.id, url: pr.url }).then((ok) => ok && toast('Sent to the agent.'))}
+            onClick={() => call({ type: 'prFix', branchId: branch.id, url: pr.url }).then((ok) => ok && toast(`Working on #${pr.number} in its own chat. Click its tag in the sidebar to watch.`))}
           >
             Fix these
           </button>

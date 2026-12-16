@@ -99,14 +99,16 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
           if (n.parentId && next.delete(n.parentId)) next.add(n.id);
           continue;
         }
-        // You gave it something next: the step it grew from no longer waits for you.
-        if (n.parentId) next.delete(n.parentId);
+        // You gave it something next: the step it grew from no longer waits for you. Work on a pull
+        // request isn't you moving on.
+        if (n.parentId && !n.forPr) next.delete(n.parentId);
         next.delete(n.id);
       } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) {
         if (isQuiet(n)) continue;
         chime ??= 'done';
         if (seen(n.id)) continue;
-        next.add(n.id);
+        // A pull request's own line tells you, but never marks the agent Ready: its tag shows the rest.
+        if (!n.forPr) next.add(n.id);
         news.push({ id: n.id, kind: n.status === 'error' ? 'failed' : 'done' });
       }
     }

@@ -13,7 +13,7 @@ import { useReady } from './review.ts';
 import { StepStory } from './StepStory.tsx';
 import { TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
-import { STAGE_LABEL, ownWords, pastedGist, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
+import { STAGE_LABEL, ownWords, pastedGist, prOwner, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
 import { openTerminalFor, request, send, toast, useStore } from './store.ts';
 import { PrSection } from './Threads.tsx';
 import { editsOf } from './ToolDiff.tsx';
@@ -719,6 +719,7 @@ function StepSection({
 export function ChangesPane({ node }: { node: TurnNode }) {
   const { branches, nodes } = useStore();
   const branch = branches[node.branchId];
+  const prBranch = prOwner(branches, node.branchId);
   const [diff, setDiff] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -803,7 +804,7 @@ export function ChangesPane({ node }: { node: TurnNode }) {
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
       <div className="cp-scroll" ref={scroll}>
-        {branch?.pr && <PrSection branch={branch} last={last} />}
+        {prBranch?.pr && <PrSection branch={prBranch} last={last} />}
         {!node.baseCommit ? (
           <div className="cp-quiet">{node.imported ? 'Made in Claude Code before it came here, so changes weren’t recorded.' : 'Changes show for projects in git.'}</div>
         ) : diff == null ? (
@@ -819,7 +820,7 @@ export function ChangesPane({ node }: { node: TurnNode }) {
             ))}
           </div>
         )}
-        {branch && !branch.pr && !working && <PrSection branch={branch} last={last} />}
+        {prBranch && !prBranch.pr && !working && <PrSection branch={prBranch} last={last} />}
         {working && <div className="cp-live">Updates as the agent edits.</div>}
       </div>
     </aside>

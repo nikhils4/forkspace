@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import type { Branch, PrInfo, PrItem, ServerMsg, TurnNode } from '../shared/types.ts';
 import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
+import { prOwner } from './prline.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 
 // Each branch can carry the GitHub pull request its work went into. Forkspace finds it on its own
@@ -63,7 +64,7 @@ const firstLine = (body: string, fallback: string) =>
   clip((body.split('\n').find((l) => l.trim()) ?? fallback).replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '').trim() || fallback, 140);
 
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  number url title state isDraft mergeable reviewDecision headRefName headRefOid author{login}
+  number url title state isDraft mergeable reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
   commits(last:1){nodes{commit{committedDate statusCheckRollup{state contexts(first:100){nodes{
     __typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}}}}}}}
@@ -163,6 +164,7 @@ export async function readPr(url: string, cwd: string, prev?: PrInfo): Promise<P
     items: items.slice(0, 40),
     checkedAt: Date.now(),
     head: pr.headRefName || undefined,
+    headRepo: pr.isCrossRepository ? (pr.headRepository?.nameWithOwner ?? 'unknown') : undefined,
     sha: pr.headRefOid || undefined,
     author: pr.author?.login || undefined,
   };
@@ -240,8 +242,9 @@ function put(b: Branch, url: string, next: PrInfo) {
 
 const busy = new Set<string>();
 /** Read the branch's pull requests again now: just `url`, or every open one. */
-export async function refreshPr(branchId: string, url?: string) {
-  const b = getBranch(branchId);
+export async function refreshPr(id: string, url?: string) {
+  const b = prOwner(getBranch(id));
+  const branchId = b?.id ?? id;
   if (!b || !prsOf(b).length) return b?.pr;
   // Open ones, plus any found before ownership was checked (no author yet), read once to check it.
   const which = prsOf(b).filter((p) => (url ? p.url === url : open(p) || (!p.byYou && !p.author)));
@@ -283,7 +286,7 @@ export async function refreshPr(branchId: string, url?: string) {
 /** Add a pull request to a branch, then read it. null unlinks `drop`, or every one. */
 /** byYou: you pasted it, so it stays whatever it is. Found ones must be this project's and your work. */
 export async function linkPr(branchId: string, url: string | null, drop?: string, byYou = false) {
-  const b = getBranch(branchId);
+  const b = prOwner(getBranch(branchId));
   if (!b) throw new Error('Branch not found');
   if (!url) {
     b.prs = drop ? prsOf(b).filter((p) => p.url !== drop) : [];
@@ -314,7 +317,8 @@ export async function linkPr(branchId: string, url: string | null, drop?: string
 
 /** After a step: link every pull request the agent opened or viewed, and read the open ones. */
 export function prAfterStep(node: TurnNode) {
-  const b = getBranch(node.branchId);
+  // Work on a pull request's own line counts for the branch that opened it.
+  const b = prOwner(getBranch(node.branchId));
   if (!b) return;
   const found: string[] = [];
   // Only from the agent opening or viewing a PR itself: a link it merely read (a changelog, an
@@ -333,7 +337,7 @@ export function prAfterStep(node: TurnNode) {
   })();
   else if (prsOf(b).some(open)) void refreshPr(b.id);
   // It pushed: there may be a pull request for the branch it pushed that isn't linked yet.
-  if (node.events.some((e) => e.t === 'tool' && e.name === 'Bash' && !e.isError && PUSHED.test(String((e.input as any)?.command ?? ''))))
+  if (!node.forPr && node.events.some((e) => e.t === 'tool' && e.name === 'Bash' && !e.isError && PUSHED.test(String((e.input as any)?.command ?? ''))))
     void find(b, true).catch(() => {});
 }
 
@@ -347,7 +351,7 @@ const OPENED = /\bgh\s+pr\s+(create|view|ready|edit)\b/;
  */
 const termSeen = new Map<string, number>();
 export function prFromTerminal(branchId: string, tail: string) {
-  const b = getBranch(branchId);
+  const b = prOwner(getBranch(branchId));
   if (!b) return;
   const lines = tail.split(/\r?\n/).slice(-40).join('\n');
   if (OPENED.test(lines)) {
@@ -406,7 +410,7 @@ async function poll() {
         for (const p of unchecked) await refreshPr(b.id, p.url);
         continue;
       }
-      if (!recent(b.id) && !prsOf(b).length) continue;
+      if (b.prLine || (!recent(b.id) && !prsOf(b).length)) continue;
       if (!prsOf(b).length) await find(b).catch(() => {});
       else if (unchecked.length || prsOf(b).some(open)) await refreshPr(b.id);
     }

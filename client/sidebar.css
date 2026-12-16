@@ -344,7 +344,7 @@
 .sb-pr.ok {
   --tag: var(--ok);
 }
-.sb-pill .sb-st {
+:is(.sb-pill, .sb-pr) > .sb-st {
   width: 9px;
   height: 9px;
 }
@@ -387,8 +387,12 @@
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
-.sb-pr > span:first-child {
+.sb-pr-n {
   opacity: 0.72;
+}
+/* The pull request whose own chat is on screen. */
+.sb-pr.on {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tag) 75%, transparent);
 }
 .sb-pr:hover {
   background: color-mix(in srgb, var(--tag) 27%, transparent);

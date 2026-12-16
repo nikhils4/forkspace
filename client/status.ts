@@ -72,6 +72,9 @@ export interface ThreadRow {
   quiet: boolean;
 }
 
+/** The branch that carries this branch's pull request: a pull request's own line points back at it. */
+export const prOwner = (branches: Record<string, Branch | undefined>, id: string) => branches[branches[id]?.prLine?.of ?? id] ?? branches[id];
+
 /** Every thread on a board (or on all boards), with its branches, newest activity first. */
 export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<string, Branch>, boards: Board[], ready: Set<string>, boardId?: string): ThreadRow[] {
   const turns = Object.values(nodes).filter((n): n is TurnNode => isTurn(n) && (!boardId || n.boardId === boardId));
@@ -106,16 +109,19 @@ export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<st
     });
     // The thread's own line first, then forks newest first.
     rows.sort((a, b) => (a.branchId === root.branchId ? -1 : b.branchId === root.branchId ? 1 : b.at - a.at));
-    const live = all.filter(isLive).sort((a, b) => b.createdAt - a.createdAt)[0];
-    const latest = all.reduce((a, b) => (at(b) > at(a) ? b : a), root);
+    // Work on a pull request's own line shows on that pull request, not as the agent's own state.
+    const main = all.filter((t) => !t.forPr);
+    const own = rows.filter((r) => !r.branch?.prLine);
+    const live = main.filter(isLive).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const latest = main.reduce((a, b) => (at(b) > at(a) ? b : a), root);
     out.push({
       root,
       board: boards.find((b) => b.id === root.boardId),
       title: taskName(root),
-      stage: worst(rows.map((r) => r.stage)),
-      at: Math.max(...rows.map((r) => r.at)),
+      stage: worst(own.map((r) => r.stage)),
+      at: Math.max(...own.map((r) => r.at)),
       branches: rows,
-      quiet: !!live && all.every((t) => !isLive(t) || (isQuiet(t) && t.status === 'running')),
+      quiet: !!live && main.every((t) => !isLive(t) || (isQuiet(t) && t.status === 'running')),
       now: live ? currentActivity(live) : lastText(latest) || latest.error || '',
     });
   }

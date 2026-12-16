@@ -23,6 +23,7 @@ import { stepStat, threadStat } from './changes.ts';
 import { chromeAsked, chromeNote } from './chrome.ts';
 import { elsewhereNote, readsElsewhere } from './recall.ts';
 import { homeNote } from './home.ts';
+import { mainNote } from './prline.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -228,7 +229,7 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat']): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat'], into?: Branch): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -237,11 +238,12 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     throw new Error('Wait for that turn to finish (or stop it) before replying.');
   if (parent && !parent.sessionId && !repeat?.fresh) throw new Error('That turn never started a session, so it cannot be continued.');
 
-  const branch = await pickBranch(board, parent ?? null, fork);
+  const branch = into ?? (await pickBranch(board, parent ?? null, fork));
   const teamRole = repeat ? undefined : roleFor(board, branch, parent ?? null, role, team);
   const node: TurnNode = {
     kind: 'turn',
     ...(teamRole ? { teamRole } : {}),
+    ...(branch.prLine ? { forPr: branch.prLine.number } : {}),
     id: nanoid(10),
     boardId,
     parentId,
@@ -314,7 +316,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (node.baseCommit) node.snap = true;
   }
 
-  let promptText = teamPrefix(node, board, branch, parent) + node.prompt;
+  let promptText = mainNote(node) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.repeat) promptText += repeatNote(node);
   // A repeating task can start each run without the chat's earlier messages.

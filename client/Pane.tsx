@@ -16,7 +16,7 @@ import { Attachments } from './Shots.tsx';
 import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
-import { diffTotals, taskName, threadsOf, turnsOfBranch } from './status.ts';
+import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
@@ -543,10 +543,13 @@ function StepBlock({
   );
 }
 
+export type Pick = { id: string; line: boolean; seq: number };
+
 export function AgentPane({
   rootId,
   pinBranch,
   holdAt,
+  pick,
   onUnhold,
   onSendBeside,
   onOpenBeside,
@@ -564,6 +567,8 @@ export function AgentPane({
   pinBranch?: string;
   /** Held at this step while you read (new work happens beside). */
   holdAt?: string;
+  /** What you last opened from outside the pane (the sidebar, a tab). `line`: that very branch, not just the agent. */
+  pick?: Pick | null;
   onUnhold: () => void;
   /** Send a message to a step and watch it in a pane beside this one; this pane holds where it is. */
   onSendBeside: (parentId: string, prompt: string, holdAt: string) => void;
@@ -597,6 +602,14 @@ export function AgentPane({
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
+  const lastPick = useRef(0);
+  // Picked in the sidebar: a pull request's tag opens its own line; the agent's name goes back to the main chat.
+  useEffect(() => {
+    if (!pick || !focused || lastPick.current === pick.seq || pathTo(nodes, pick.id)[0]?.id !== rootId) return;
+    lastPick.current = pick.seq;
+    if (pick.line) setTipId(pick.id);
+    else if (tip?.forPr) setTipId(null);
+  }, [pick?.seq, focused]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -799,7 +812,7 @@ export function AgentPane({
   const branchCount = lines.length;
   const openLine = (l: Line) => {
     if (branches[l.id]?.closed) send({ type: 'closeBranch', branchId: l.id, closed: false });
-    if (l.head) setTipId(l.head);
+    if (l.head) (setTipId(l.head), onFocus(l.head));
   };
   // Close a tab: its steps stay. If you were on it, go back to where it split off.
   const closeLine = (l: Line) => {
@@ -856,7 +869,7 @@ export function AgentPane({
   ];
 
   return (
-    <PrLink.Provider value={branches[tip.branchId]?.pr}>
+    <PrLink.Provider value={branches[tip.branchId]?.prLine ? prsOf(prOwner(branches, tip.branchId)).find((p) => p.number === tip.forPr) : branches[tip.branchId]?.pr}>
     <TaskShell rootId={root.id} branchId={tip.branchId} boardId={root.boardId}>
       <section ref={box} className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
         <header className="px-head">

@@ -76,7 +76,7 @@ function tipOf(rootId: string): TurnNode | undefined {
   let best: TurnNode | undefined;
   const walk = (n: TurnNode) => {
     if (!best || n.createdAt > best.createdAt) best = n;
-    for (const k of kids.get(n.id) ?? []) walk(k);
+    for (const k of kids.get(n.id) ?? []) if (!k.forPr) walk(k);
   };
   const root = all.find((t) => t.id === rootId);
   if (root) walk(root);

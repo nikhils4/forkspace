@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
+import { prOwner } from './prline.ts';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
 import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
@@ -485,8 +486,10 @@ function headOf(root: TurnNode, branchId?: string, steps = stepsOf(root)): TurnN
     const last = steps.filter((s) => s.branchId === branchId);
     if (last.length) return tipOf(last);
   }
-  return tipOf(steps);
+  return tipOf(mainOf(steps));
 }
+/** The agent's own steps: a pull request's line is only shown when the phone picks it. */
+const mainOf = (steps: TurnNode[]) => steps.filter((s) => !s.forPr);
 
 /** Every line this agent has: Main first, then each branch, newest last. */
 function branchesOf(root: TurnNode, steps: TurnNode[]) {
@@ -524,7 +527,7 @@ const finished = (root: TurnNode) => !!root.completed || !!root.discarded;
 function stageOf(root: TurnNode, steps: TurnNode[]): Stage {
   if (finished(root)) return 'done';
   if (steps.some((s) => s.pending)) return 'needs';
-  const s = taskStage(root, steps);
+  const s = taskStage(root, mainOf(steps));
   return s === 'needs' ? 'needs' : s === 'working' ? 'working' : s === 'error' ? 'failed' : 'ready';
 }
 
@@ -555,7 +558,7 @@ const lastLoud = (steps: TurnNode[]) => {
 
 function agentRow(root: TurnNode, kids = kidsIndex()) {
   const steps = stepsOf(root, kids);
-  const tip = tipOf(steps);
+  const tip = tipOf(mainOf(steps));
   const branch = getBranch(tip.branchId);
   const asking = steps.find((s) => s.pending);
   const ask = asking?.pending;
@@ -568,7 +571,7 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     project: root.boardId,
     title: oneLine(root.title || root.prompt, 100),
     stage: stageOf(root, steps),
-    at: lastLoud(steps),
+    at: lastLoud(mainOf(steps)),
     /** Only a repeating task's quiet run is at work: it stays where it is in the list. */
     quiet: (isQuiet(tip) && (tip.status === 'running' || tip.status === 'done')) || undefined,
     startedAt: root.createdAt,
@@ -845,7 +848,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
   const waiting = steps.find((s) => s.pending);
   const p = waiting?.pending;
   const qs = p?.toolName === 'AskUserQuestion' && Array.isArray((p.input as any).questions) ? ((p.input as any).questions as any[]) : null;
-  const branch = getBranch(tip.branchId);
+  const branch = prOwner(getBranch(tip.branchId));
   return {
     agent: agentRow(root, kids),
     earlier: pathNodes.length - shown.length,
@@ -1297,14 +1300,16 @@ export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
   const board = getBoard(node.boardId);
   const state_ = kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done';
   const title = `${state_ === 'needs' ? 'Needs you' : state_ === 'failed' ? 'Failed' : 'Done'} · ${board?.name ?? 'Forkspace'}`;
+  // Work on a pull request is on its own branch: say which, so you know where to look.
+  const name = `${node.forPr ? `PR #${node.forPr} · ` : ''}${root.title || root.prompt}`;
   const ask = node.pending;
   const said = [...node.events].reverse().find((e) => e.t === 'text') as { text: string } | undefined;
   const body = oneLine(
     state_ === 'needs'
       ? ask?.toolName === 'AskUserQuestion'
-        ? `${root.title || root.prompt}: has a question`
-        : `${ask ? `Allow ${repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : root.title || root.prompt}`
-      : `${root.title || root.prompt}${said ? ` · ${plain(said.text)}` : ''}`,
+        ? `${name}: has a question`
+        : `${ask ? `Allow ${repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : name}`
+      : `${name}${said ? ` · ${plain(said.text)}` : ''}`,
     220,
   );
   const online = new Set<string>();

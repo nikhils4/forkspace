@@ -124,6 +124,8 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 
 A thread keeps an eye on its pull requests until each is merged or you close the thread. A thread can have several, say a planned series opened one by one, and each is chased on its own. Forkspace links one when the agent opens or views it, when the agent pushes a branch that has one, or when you run `gh pr create` or `git push` yourself in that thread's terminal (**Run** on a command does that). A pull request it finds is linked only when it's in this project's own GitHub repo and is your work: you opened it, or its branch is in your repo. Reading someone else's (a library's fix, say) links nothing. You can also paste any link.
 
+**Work on a pull request never goes into the chat you're in.** It runs in a branch of the agent called **PR #12**, with its own copy of the code at the pull request's newest commit. Your chat, your folder and your git branch stay as they are, and it starts even while the main chat is busy. Click the pull request's tag in the sidebar to open its branch, and the agent's name to go back. (In Team mode, a task fixes its own pull request in its own run.)
+
 Each pull request shows under its agent in the sidebar: failing checks, new comments, checks running, ready or merged. New failing checks and conflicts start a fix on their own:
 
 - **Go mode:** the agent fixes, commits and pushes, then keeps watching.
@@ -133,7 +135,7 @@ Each pull request shows under its agent in the sidebar: failing checks, new comm
 
 It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
-In the sidebar, an agent with an open pull request is under **Active**, with the pull request's number and state on the line below. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
+In the sidebar, an agent with an open pull request is under **Active**, with a coloured tag for each pull request below: its number and its state. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
 
 ## Questions first, then live notes
 
