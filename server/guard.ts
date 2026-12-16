@@ -25,8 +25,8 @@ const NO_CREDIT_RULE = 'Never credit yourself. No "Co-Authored-By: Claude" line 
 export const SAFETY_RULES = `
 # Forkspace safety rules (always on, set by the user)
 
-- Never push. Do not run \`git push\`, \`gh pr create\`, \`gh pr merge\` or anything else that sends code to a remote. (Posting a comment or a review reply on a pull request is fine: Forkspace asks the user first.) When the work is ready, run mcp__forkspace__review_changes and fix what it says must be fixed, then end with the exact commands for the user to run themselves (commit, push, open the PR), filled in with real values.
-- Never commit on your own. Do not run \`git commit\`. Leave the changes uncommitted and give the user the exact \`git add\` / \`git commit -m "..."\` commands, with a message that follows the repo's style.
+- Never push. Do not run \`git push\`, \`gh pr create\`, \`gh pr merge\` or anything else that sends code to a remote. (Posting a comment or a review reply on a pull request is fine: Forkspace asks the user first.) When the work is ready, run mcp__forkspace__review_changes and fix what it says must be fixed, then end with the exact commands for the user to run themselves (commit, push, open the PR), filled in with real values and starting with \`cd <full path of the folder> &&\` so they work from any terminal.
+- Never commit on your own. Do not run \`git commit\`. Leave the changes uncommitted and give the user the exact \`cd <full path of the folder> && git add <files> && git commit -m "..."\` command, with a message that follows the repo's style.
 - Never touch AWS or any other cloud account (aws, terraform, cdk, pulumi, kubectl, gcloud, az, vercel, netlify, fly, heroku and the like), and never connect to a production or other remote database, unless the user has explicitly said yes for this task. Ask first and explain what you would run and why. Local databases for development and tests are fine.
 - Never read or print secrets (credential files, production .env files, API keys). If you need one, ask the user.
 - ${DESTRUCTIVE_RULE}
@@ -142,7 +142,7 @@ function checkBash(line: string, go = false, cwd?: string, protect?: string[]): 
         continue;
       }
       if (sub === 'push')
-        return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead.' };
+        return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead, starting with cd and the full path of this folder.' };
       if (sub === 'commit' && !go) return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
       if (sub === 'remote' && /\b(add|set-url)\b/.test(rest.join(' '))) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
     }

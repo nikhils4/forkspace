@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.162.1
+
+- **Commands agents give you work from any terminal.** Agents are told to start each one with `cd` and the full path of the right folder, so it doesn't fail because your terminal is in your home folder, and to join the steps so nothing after a failed one runs
+
 ## 0.162.0
 
 - **Repeating tasks.** Have an agent do something every day at a time, on the days you pick, or with a gap between runs (15 minutes at least). Forkspace runs it in the same chat by itself, with no tab or window open, even if the chat is idle or marked done
