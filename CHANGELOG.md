@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.159.0
+
+- **Your question stays at the top on iPhone and Android.** Scroll through a chat and the question whose answer you're reading sticks under the header, the same as on the desktop. It changes as you scroll from one question to the next. Tap it to go to that question
+
 ## 0.158.0
 
 - **A calmer sidebar.** Working is now one list at the top with the busy agents from all your projects, each with its project's icon in front. Your projects are below with their idle agents

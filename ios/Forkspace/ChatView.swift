@@ -10,6 +10,7 @@ struct ChatList: View {
     var onQuote: ((String) -> Void)?
     /// Whether the end of the chat is on screen. New lines only pull you down when it is.
     @State private var atEnd = true
+    @State private var pin = AskPin()
 
     var body: some View {
         // A plain stack, not a lazy one: the page holds at most 10 steps, and a lazy stack guesses the
@@ -31,7 +32,12 @@ struct ChatList: View {
                             .buttonStyle(.plain)
                             .frame(maxWidth: .infinity)
                         }
-                        ForEach(detail.steps) { s in StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, onAsk: onAsk, onQuote: onQuote).equatable() }
+                        ForEach(detail.steps) { s in
+                            StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, onAsk: onAsk, onQuote: onQuote).equatable()
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: StepMarks.self, value: [s.id: StepMark(top: g.frame(in: .named("chat")).minY)])
+                            })
+                        }
                         Color.clear.frame(height: 1).id("end")
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: EndY.self, value: g.frame(in: .named("chat")).minY)
@@ -48,11 +54,15 @@ struct ChatList: View {
                 let near = y <= outer.size.height + 120
                 if near != atEnd { atEnd = near }
             }
+            .onPreferenceChange(StepMarks.self) { pin.place($0, detail?.steps ?? []) }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onChange(of: (detail?.steps.count ?? 0) * 10_000 + (detail?.steps.last?.items.count ?? 0)) { _, _ in
                 guard atEnd else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .overlay(alignment: .top) {
+                PinnedAsk(pin: pin) { step in withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(step, anchor: .top) } }
             }
             .overlay(alignment: .bottom) {
                 if !atEnd, detail != nil {
@@ -89,6 +99,83 @@ struct ChatList: View {
 private struct EndY: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Where a step starts, and where its question ends, from the top of the visible area.
+private struct StepMark: Equatable {
+    var top: CGFloat?
+    var askEnd: CGFloat?
+}
+private struct StepMarks: PreferenceKey {
+    static let defaultValue: [String: StepMark] = [:]
+    static func reduce(value: inout [String: StepMark], nextValue: () -> [String: StepMark]) {
+        value.merge(nextValue()) { StepMark(top: $0.top ?? $1.top, askEnd: $0.askEnd ?? $1.askEnd) }
+    }
+}
+
+/// The question whose answer you're reading, once it has scrolled past the top. The next question
+/// pushes it up as it arrives, then takes its place. Same as the desktop. Kept apart from the list,
+/// so scrolling redraws only the pinned line.
+@Observable
+private final class AskPin {
+    var step: String?
+    var text = ""
+    /// Where the next question starts, while it's close enough to push.
+    var next: CGFloat = .infinity
+
+    func place(_ marks: [String: StepMark], _ steps: [Step]) {
+        guard let i = steps.lastIndex(where: { (marks[$0.id]?.top ?? 1) < 0 }),
+              let end = marks[steps[i].id]?.askEnd, end <= 4
+        else {
+            if step != nil { step = nil }
+            return
+        }
+        let top = i + 1 < steps.count ? marks[steps[i + 1].id]?.top ?? .infinity : .infinity
+        let n = top < 200 ? top : .infinity
+        if next != n { next = n }
+        if step != steps[i].id {
+            step = steps[i].id
+            text = Self.short(steps[i].prompt)
+        }
+    }
+
+    /// One flowing line, with anything pasted named instead of shown.
+    private static func short(_ s: String) -> String {
+        s.replacingOccurrences(of: #"<([A-Za-z_][\w.-]*)(\s[^>]*)?>[\s\S]*?</\1>"#, with: " [pasted] ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+private struct PinnedAsk: View {
+    let pin: AskPin
+    let go: (String) -> Void
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let step = pin.step {
+                Button { go(step) } label: {
+                    Text(pin.text)
+                        .font(.fs(.footnote).weight(.medium))
+                        .foregroundStyle(Color.fsText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .background(Color.fsAccent.opacity(0.14))
+                        .background(Color.fsPage)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Color.fsLine).frame(height: 1) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .visualEffect { [next = pin.next] line, g in line.offset(y: min(0, next - g.size.height - 6)) }
+                .accessibilityLabel("You asked: \(pin.text)")
+                .accessibilityHint("Goes to this question")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .clipped()
+    }
 }
 
 /// What you can do with a finished step, set by the agent page.
@@ -213,6 +300,9 @@ struct StepView: View, Equatable {
         VStack(alignment: .leading, spacing: 12) {
             if !step.prompt.isEmpty && step.role != "fix" && step.role != "build" {
                 YouBubble(text: step.prompt)
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: StepMarks.self, value: [step.id: StepMark(askEnd: g.frame(in: .named("chat")).maxY)])
+                    })
             } else if let role = step.role {
                 HStack(spacing: 6) {
                     Image(systemName: "person.3.fill").font(.system(size: 10))

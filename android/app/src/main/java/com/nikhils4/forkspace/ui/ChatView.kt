@@ -43,8 +43,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +58,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -81,6 +87,7 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val near = with(LocalDensity.current) { 120.dp.roundToPx() }
+    val pad = with(LocalDensity.current) { 14.dp.roundToPx() }
     /** Whether the end of the chat is on screen. New lines only pull you down when it is. */
     var atEnd by remember { mutableStateOf(true) }
 
@@ -118,6 +125,9 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
         }
     }
 
+    /** How tall each question is, to know when it has scrolled past. */
+    val askHeights = remember { mutableStateMapOf<String, Int>() }
+
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -145,12 +155,17 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
                 // Step ids are unique; if a Mac ever sends the same one twice, don't let the list crash on it.
                 val unique = detail.steps.distinctBy { it.id }.size == detail.steps.size
                 itemsIndexed(detail.steps, key = { i, s -> if (unique) s.id else "$i·${s.id}" }) { i, s ->
-                    StepView(id, s, last = i == detail.steps.lastIndex, onAsk = onAsk, onQuote = onQuote)
+                    StepView(id, s, last = i == detail.steps.lastIndex, onAsk = onAsk, onQuote = onQuote, onAskHeight = { askHeights[s.id] = it })
                 }
                 item(key = "end") { Spacer(Modifier.height(1.dp)) }
             } else {
                 item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(22.dp) } }
             }
+        }
+        if (detail != null) PinnedAsk(state, detail, askHeights) { index ->
+            // You went to read it: new lines don't pull you back down.
+            atEnd = false
+            scope.launch { state.animateScrollToItem(index, pad) }
         }
         AnimatedVisibility(
             !atEnd && detail != null,
@@ -175,6 +190,58 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
                 Icon(sym("arrow.down"), null, Modifier.size(13.dp), tint = C.text)
                 Text("Latest", style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = C.text)
             }
+        }
+    }
+}
+
+private data class AskPin(val step: Step, val index: Int, val nextTop: Int?)
+private val pasted = Regex("<([A-Za-z_][\\w.-]*)(\\s[^>]*)?>[\\s\\S]*?</\\1>")
+private val spaces = Regex("\\s+")
+
+/**
+ * The question whose answer you're reading, once it has scrolled past the top. The next question
+ * pushes it up as it arrives, then takes its place. Same as the desktop and the iPhone.
+ */
+@Composable
+private fun PinnedAsk(state: LazyListState, detail: Detail, heights: Map<String, Int>, go: (Int) -> Unit) {
+    val steps = detail.steps
+    // Steps come after the "Show earlier" button, when there is one.
+    val first = if ((detail.earlier ?: 0) > 0) 1 else 0
+    val pin by remember(steps, first) {
+        derivedStateOf {
+            val info = state.layoutInfo
+            val top = info.viewportStartOffset
+            val seen = info.visibleItemsInfo.filter { it.index - first in steps.indices }
+            val lead = seen.firstOrNull() ?: return@derivedStateOf null
+            // Between two steps, the one that just left is still being pushed out.
+            val past = lead.offset < top
+            val i = lead.index - first - (if (past) 0 else 1)
+            val s = steps.getOrNull(i) ?: return@derivedStateOf null
+            if (s.prompt.isEmpty() || s.role == "fix" || s.role == "build") return@derivedStateOf null
+            if (past && lead.offset + (heights[s.id] ?: return@derivedStateOf null) > top + 4) return@derivedStateOf null
+            AskPin(s, i + first, seen.firstOrNull { it.index == i + first + 1 }?.let { it.offset - top })
+        }
+    }
+    val p = pin ?: return
+    var height by remember { mutableIntStateOf(0) }
+    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val text = remember(p.step.prompt) { p.step.prompt.replace(pasted, " [pasted] ").replace(spaces, " ").trim() }
+    Box(Modifier.fillMaxWidth().clipToBounds()) {
+        Column(
+            Modifier.fillMaxWidth()
+                .onSizeChanged { height = it.height }
+                .graphicsLayer { translationY = minOf(0, (pin?.nextTop ?: Int.MAX_VALUE / 2) - height - gap).toFloat() }
+                .background(C.page).background(C.accent.copy(alpha = 0.14f))
+                .clickable(onClickLabel = "Go to this question") { go(p.index) }
+                .semantics { contentDescription = "You asked: $text" },
+        ) {
+            Text(
+                text,
+                style = fs(Fs.footnote).copy(fontWeight = FontWeight.Medium), color = C.text,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+            Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
         }
     }
 }
@@ -268,7 +335,7 @@ private fun partsOf(step: Step): List<Part> {
 }
 
 @Composable
-fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarget) -> Unit)? = null, onQuote: ((String) -> Unit)? = null) {
+fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarget) -> Unit)? = null, onQuote: ((String) -> Unit)? = null, onAskHeight: ((Int) -> Unit)? = null) {
     val link = LocalLink.current
     val router = LocalRouter.current
     val stepActions = LocalStepActions.current
@@ -283,7 +350,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
         Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val role = step.role
             if (step.prompt.isNotEmpty() && role != "fix" && role != "build") {
-                YouBubble(step.prompt)
+                Box(Modifier.onSizeChanged { onAskHeight?.invoke(it.height) }) { YouBubble(step.prompt) }
             } else if (role != null) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(sym("person.3.fill"), null, Modifier.size(12.dp), tint = C.dim)
