@@ -42,6 +42,8 @@ export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | '
 export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
 export type AgentRow = ThreadRow & { state: AgentState };
+/** Under way: the agent is working or waiting on you mid-work, or one of its pull requests is still open. */
+const underWay = (t: AgentRow) => t.state === 'working' || t.state === 'needs' || t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN'));
 
 /** Every open agent on every project, with its state, most urgent first. */
 export function useAgentRows(): AgentRow[] {
@@ -213,13 +215,18 @@ export function Sidebar({
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
 
-  // Each project's agents in your order: the same order as the tabs at the top. Drag a row up or
-  // down (or use Move up / Move down) and its tab moves too, and the other way round.
-  const ordered = (b: string, rows: AgentRow[]) =>
+  // Each project's agents: the ones under way on top, idle ones at the bottom. Within each part they
+  // keep your order, the same as the tabs at the top. Drag a row up or down (or use Move up / Move
+  // down) and its tab moves too, and the other way round.
+  const ordered = (b: string, rows: AgentRow[]) => {
+    const list = mineInOrder(b, rows);
+    return [...list.filter(underWay), ...list.filter((t) => !underWay(t))];
+  };
+  const mineInOrder = (b: string, rows: AgentRow[]) =>
     arrange(b, [...rows].sort((x, y) => x.root.createdAt - y.root.createdAt), (t) => t.root.id).filter((t) => !(layout.pins[b] ?? []).includes(t.root.id));
   const place = (boardId: string, id: string, targetId: string, after: boolean) => {
     if (id === targetId) return;
-    const ids = ordered(boardId, byBoard.get(boardId) ?? []).map((t) => t.root.id).filter((x) => x !== id);
+    const ids = mineInOrder(boardId, byBoard.get(boardId) ?? []).map((t) => t.root.id).filter((x) => x !== id);
     const at = ids.indexOf(targetId);
     if (at < 0) return;
     ids.splice(at + (after ? 1 : 0), 0, id);
@@ -228,7 +235,8 @@ export function Sidebar({
   const nudge = (t: AgentRow, dir: -1 | 1) => {
     const list = ordered(t.root.boardId, byBoard.get(t.root.boardId) ?? []);
     const other = list[list.findIndex((x) => x.root.id === t.root.id) + dir];
-    if (other) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
+    // Which part it's in comes from what it's doing, so it only moves within its part.
+    if (other && underWay(other) === underWay(t)) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
   };
   const [drag, setDrag] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
@@ -338,7 +346,7 @@ export function Sidebar({
                   }}
                   onDragOver={(e) => {
                     const d = drag && rows.find((x) => x.root.id === drag);
-                    if (!d || d.root.id === t.root.id || d.root.boardId !== t.root.boardId) return;
+                    if (!d || d.root.id === t.root.id || d.root.boardId !== t.root.boardId || underWay(d) !== underWay(t)) return;
                     e.preventDefault();
                     const r = e.currentTarget.getBoundingClientRect();
                     const after = e.clientY > r.top + r.height / 2;
@@ -469,7 +477,20 @@ export function Sidebar({
         <Collapse open={open && all.length > 0}>
           <div className="sb-proj-body">
             {pinnedRows.length > 0 && <div className="sb-pins">{pinnedRows.map(pinTile)}</div>}
-            {ordered(b.id, mine).map(agentRow)}
+            {(() => {
+              const list = ordered(b.id, mine);
+              const n = list.filter(underWay).length;
+              // One part only: nothing to tell apart, so no headings.
+              if (!n || n === list.length) return list.map(agentRow);
+              return (
+                <>
+                  <div className="sb-part" title="Working, waiting on you, or with an open pull request">Working</div>
+                  {list.slice(0, n).map(agentRow)}
+                  <div className="sb-part" title="Nothing running and no open pull request">Idle</div>
+                  {list.slice(n).map(agentRow)}
+                </>
+              );
+            })()}
           </div>
         </Collapse>
       </div>

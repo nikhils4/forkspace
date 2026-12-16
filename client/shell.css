@@ -5104,6 +5104,14 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   height: 27px;
   padding: 0 6px 0 8px;
 }
+.sb-part {
+  padding: 5px 8px 2px;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+.sb-agent-wrap + .sb-part {
+  margin-top: 4px;
+}
 .sb-proj-body .sb-pins {
   margin: 2px 0 4px;
 }

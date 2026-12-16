@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.157.0
+
+- **Working on top, idle at the bottom.** In the sidebar each project's agents are in two parts. Working is every agent that's running, waiting on you or has an open pull request. Idle is the rest. An agent moves between them on its own. The headings show only when a project has both
+- Dragging still changes the order within a part. Pinned agents stay at the top
+
 ## 0.156.0
 
 - **Agents stay until you close them.** An agent used to leave the sidebar and the tabs when its pull request was merged or closed, or when you committed its work. Now only you close one, in the sidebar or on its tab. Agents put away this way in the last week come back; older ones are in History, where you can reopen them

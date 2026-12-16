@@ -131,7 +131,7 @@ Each pull request shows under its agent in the sidebar: failing checks, new comm
 
 It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
-An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
+In the sidebar each project's agents are in two parts: **Working** (running, waiting on you, or with an open pull request) and **Idle** below. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
 
 ## Questions first, then live notes
 
