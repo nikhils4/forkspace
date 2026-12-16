@@ -208,13 +208,15 @@ struct Step: Codable, Identifiable, Hashable {
     var ms: Double?
     var cost: Double?
     var error: String?
+    /// The model that ran out of usage, when that is why it failed.
+    var outOf: String?
     var diff: DiffStat?
     var role: String?
     var items: [Item]
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, diff, role, items, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, items, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -225,7 +227,7 @@ struct Step: Codable, Identifiable, Hashable {
         prompt = c.maybe(.prompt) ?? ""
         status = c.maybe(.status) ?? "done"
         at = c.maybe(.at) ?? 0
-        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); diff = c.maybe(.diff); role = c.maybe(.role)
+        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); diff = c.maybe(.diff); role = c.maybe(.role)
         items = c.list(.items)
         asides = c.list(.asides)
     }

@@ -692,6 +692,8 @@ final class Link {
     func shelve(_ agent: String, _ to: String) { act(["op": "shelf", "agent": agent, "to": to]) }
     func memo(_ agent: String, _ text: String) { act(["op": "memo", "agent": agent, "text": text]) }
     func unqueue(_ agent: String, _ id: String) { act(["op": "unqueue", "agent": agent, "item": id]) }
+    /// Run a failed step again. With a model, the project uses that one from now on.
+    func again(_ agent: String, step: String, model: String) { act(["op": "again", "agent": agent, "step": step, "model": model]) }
     func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }
     func team(_ agent: String, _ action: String, parallel: Bool = false) { act(["op": "team", "agent": agent, "action": action, "parallel": parallel]) }
     func pr(_ agent: String, _ action: String, quiet: Bool = false, then: ((Reply) -> Void)? = nil) { act(["op": "pr", "agent": agent, "action": action], quiet: quiet, then: then) }
@@ -762,8 +764,9 @@ final class Link {
         }
     }
 
-    func models(then: @escaping ([ModelChoice]) -> Void) {
-        ask(["op": "models"]) { r in then(r.decode([ModelChoice].self) ?? []) }
+    /// outOf: only the models worth switching to when that one has run out.
+    func models(outOf: String? = nil, then: @escaping ([ModelChoice]) -> Void) {
+        ask(outOf.map { ["op": "models", "outOf": $0] } ?? ["op": "models"]) { r in then(r.decode([ModelChoice].self) ?? []) }
     }
 
     // Demo plumbing.

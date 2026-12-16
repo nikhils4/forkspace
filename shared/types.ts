@@ -671,6 +671,8 @@ export interface TurnNode {
   cutAt?: number;
   /** Picks up a step cut off by a restart: how many times in a row. */
   carried?: number;
+  /** What this step's agent has been told, by subject (a short hash of each). What differs later goes with the next message. */
+  told?: Record<string, string>;
   /** A repeating task ran this step. quiet: you asked not to be told when it finishes. */
   repeat?: { id: string; quiet?: boolean; fresh?: boolean; /** Failed like the run before it: you were told then. */ again?: boolean };
   /** Reads the comments on a pull request and says what it would do. It can't change anything: you decide. */
@@ -700,7 +702,7 @@ export interface TurnNode {
   group?: string;
   /** You moved this agent to Active or Idle yourself (on its first step), and when. */
   shelf?: Shelf;
-  /** You named it yourself (Rename). Otherwise a task is called by the start of what you asked. */
+  /** You named it yourself (Rename). Otherwise Forkspace writes the name. */
   named?: boolean;
   /** Your own sticky note on the task. Only you write it; the agent never sees it. */
   memo?: string;
@@ -818,6 +820,8 @@ export type ClientMsg =
   /** Whether agents cut off by a restart carry on by themselves. */
   | { type: 'carryMode'; on: boolean }
   | { type: 'carryOn'; reqId: string; nodeId: string }
+  /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
+  | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
   | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */

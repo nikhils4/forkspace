@@ -213,7 +213,7 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 | Auto | Safe steps run; unsure ones ask |
 | Plan only | Reads and plans, changes nothing |
 | Full access | Asks only before something that can't be undone. Only for throwaway folders. |
-| Go | Runs on its own. Pushes feature branches after a clean review; protected branches, tags, releases, repo settings and anything that can't be undone wait for you |
+| Go | Runs on its own, up to opening the pull request: commits, gets a clean review, pushes its branch and opens it. Choosing Go counts as asking for that, also where a CLAUDE.md says not to push unless asked. Protected branches, tags, releases, repo settings and anything that can't be undone wait for you |
 
 **Nothing destructive without your yes, in any mode.** Every agent, Home included, stops and asks before something that can't be undone:
 

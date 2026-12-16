@@ -443,7 +443,7 @@ export function Sidebar({
                   onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onDoubleClick={() => setRenaming(t.root.id)}
                   onContextMenu={(e) => at(e, agentMenu(t))}
-                  title={renaming === t.root.id ? undefined : `${t.title}\n${own && up ? `${own.name} · ` : ''}${STATE_LABEL[t.state]} · ${age(t.at)}${t.now ? ` · ${t.now}` : ''}`}
+                  data-peek={renaming === t.root.id ? undefined : t.root.id}
                 >
                   <span className="sb-slot">{up ? mark(own) : isPinned(t) ? <Icon name="pin" size={11} /> : <span className="sb-dot" />}</span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}

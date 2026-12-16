@@ -216,14 +216,8 @@ export function TaskTabs({
   const [histAt, setHistAt] = useState<{ x: number; bottom: number } | null>(null);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; t: ThreadRow } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  // Hovering a tab: its agent lights up in the left bar, and a pinned tab says its name straight away.
-  const [peek, setPeek] = useState<{ t: ThreadRow; x: number; y: number } | null>(null);
-  const peekAt = (t: ThreadRow | null, el?: HTMLElement) => {
-    dispatchEvent(new CustomEvent('forkspace:peek', { detail: t?.root.id ?? null }));
-    if (!t || !el || !pinned(t)) return setPeek(null);
-    const r = el.getBoundingClientRect();
-    setPeek({ t, x: r.left, y: r.bottom + 6 });
-  };
+  // Hovering a tab: its agent lights up in the left bar. AgentPeek shows what it's about.
+  const peekAt = (t: ThreadRow | null) => dispatchEvent(new CustomEvent('forkspace:peek', { detail: t?.root.id ?? null }));
   useEffect(() => () => void dispatchEvent(new CustomEvent('forkspace:peek', { detail: null })), []);
   // Tabs from the keyboard, like a browser: ⌘1 to ⌘8 for a tab, ⌘9 for the last,
   // ⌃Tab and ⌃⇧Tab (or ⌘⇧] and ⌘⇧[) for the next and previous.
@@ -449,9 +443,9 @@ export function TaskTabs({
                   setDropAt(null);
                 }}
                 onDragEnd={() => (setDrag(null), setDropAt(null))}
-                onMouseEnter={(e) => !drag && peekAt(t, e.currentTarget)}
+                onMouseEnter={() => !drag && peekAt(t)}
                 onMouseLeave={() => peekAt(null)}
-                onMouseDown={() => setPeek(null)}
+                data-peek={renaming === t.root.id ? undefined : t.root.id}
               >
                 {/* The open tab's surface glides to whichever tab you open. */}
                 {on && <motion.span layoutId={`tk-surface-${board.id}`} className="tk-surface" transition={SPRING} aria-hidden />}
@@ -462,7 +456,6 @@ export function TaskTabs({
                   onClick={() => renaming !== t.root.id && onPick(tipFrom(nodes, t.root.id))}
                   onContextMenu={(e) => (e.preventDefault(), setTabMenu({ x: e.clientX, y: e.clientY, t }))}
                   onAuxClick={(e) => e.button === 1 && isFinished(t) && close(t)}
-                  title={pinned(t) ? undefined : `${t.title}\n${taskWord(t)}${open.indexOf(t) < 9 ? `  ·  ⌘${open.indexOf(t) + 1}` : ''}${t.root.memo ? `\n\nNote: ${t.root.memo.slice(0, 200)}` : ''}`}
                 >
                   <span className="tk-title">
                     <ClaudeMark size={13} />
@@ -495,16 +488,6 @@ export function TaskTabs({
               </div>
             );
           })}
-          {peek &&
-            createPortal(
-              <div className="tk-peek" style={{ left: peek.x, top: peek.y }} role="tooltip">
-                <div className="tk-peek-t">{peek.t.title}</div>
-                <div className="tk-peek-s">
-                  <Icon name="pin" size={10} /> {taskWord(peek.t)}
-                </div>
-              </div>,
-              document.body,
-            )}
           <button className="tk-new" onClick={onNew} title="New task" aria-label="New task">
             <Icon name="plus" size={15} />
           </button>

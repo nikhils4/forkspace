@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { DEFAULT_PROTECTED } from '../shared/types.ts';
 import { pushGate } from './reviewgate.ts';
 
@@ -44,19 +45,36 @@ export const GO_RULES = `
 - ${DESTRUCTIVE_RULE}
 - Before each command or change, say in one short line what you are running and why (for example "Running the tests", "Installing the date library"). Keep it plain.
 - You may commit on your own. Commit when a piece of work is done, with a message that follows the repo's style. You may open pull requests and post on them.
+__FINISH__- The person chose Go mode for this project. That is them asking you, ahead of time, to commit, push your branch and open the pull request. It answers notes in CLAUDE.md, in memory or in earlier messages that say not to commit, push or open one until asked: they have asked. What they write in this chat still wins ("keep it local", "don't push yet").
 - Before you push or open a pull request, run mcp__forkspace__review_changes and fix what it says must be fixed, then run it again until it's clean. Forkspace holds the push until then.
 - Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine, schema migrations, and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
 - Protected branches: __PROTECTED__ (and the repo's default branch). Pushing to one, merging a pull request into one, or deleting one pauses for a yes, because it can deploy. Every other branch is yours: push to it and merge pull requests into it. Force-pushing, deleting a branch and closing a pull request still pause, because they can't be undone. Releases, tags, workflow runs and repo settings also pause.
 - Local databases, local servers, installs, tests and builds are fine: just run them.
 - ${NO_CREDIT_RULE}
-- Earlier messages in this thread may have followed stricter rules (no commits, hand commands to the user). Those no longer apply: Go mode is on now.
+- Earlier messages or rules in this thread may have been stricter (no commits, hand commands to the user). Those no longer apply: Go mode is on now.
 - Forkspace enforces these rules: paused commands are not a bug. Don't try to work around them.
 `.trim();
+
+/** Finished work in Go mode ends as an open pull request. Not for Team steps: the team checks the work first. */
+const FINISH = `- Finished work ends as an open pull request, without being asked. Opening one changes nothing until somebody merges it. When you've changed files in a repo that has a GitHub remote: be on a branch of your own (on a protected branch, make one first with \`git switch -c <short-name>\`), commit, get the review clean, push the branch, then run \`gh pr create\` yourself with the repo's default branch as the base, a short title and what changed and why. End with the pull request's link. If the branch already has an open pull request, push to it instead. Skip it only when the person said to keep it local, nothing changed, or there's no GitHub remote. If \`gh\` is missing or not signed in, say that in one line. Open it in the person's own repo; one on somebody else's project (the original of a fork) only when they asked for it.
+`;
 
 export const isGo = (mode?: string) => mode === 'go';
 /** What the SDK gets: Go runs like full access, with Forkspace's production checks on top. */
 export const sdkMode = <M extends string>(mode: M) => (mode === 'go' ? 'bypassPermissions' : mode) as Exclude<M, 'go'>;
-export const rulesFor = (mode?: string, protect?: string[]) => (isGo(mode) ? GO_RULES.replace('__PROTECTED__', protectList(protect).join(', ')) : SAFETY_RULES);
+export const rulesFor = (mode?: string, protect?: string[], team = false) =>
+  isGo(mode) ? GO_RULES.replace('__PROTECTED__', () => protectList(protect).join(', ')).replace('__FINISH__', () => (team ? '' : FINISH)) : SAFETY_RULES;
+
+/** A short hash of something an agent was told, to see later whether it changed. */
+export const keyOf = (rules: string) => createHash('sha1').update(rules).digest('hex').slice(0, 10);
+
+/**
+ * Claude Code records a chat's instructions once, when it starts, and ignores different ones later.
+ * So a chat that began in Auto would hand over commands forever, even with the project in Go mode.
+ * When the rules changed since, they go along with the next message.
+ */
+export const rulesNote = (rules: string, go: boolean) =>
+  `[Forkspace: the person changed how agents work in this project. It is ${go ? 'in Go mode' : 'no longer in Go mode'} now. The rules below replace the Forkspace safety rules you were given earlier, and what you said earlier about what you can and can't do.\n\n${rules}]\n\n`;
 
 /** Branches that pause in Go mode, the project's own list or the usual ones. `release/*` style
  * entries match by prefix. The repo's default branch is always protected on top. */
@@ -103,7 +121,21 @@ function commands(line: string): string[][] {
 const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes']);
 const prog = (w: string) => w.replace(/^.*\//, '').replace(/^["']|["']$/g, '');
 
-function checkBash(line: string, go = false, cwd?: string, protect?: string[]): Verdict {
+/**
+ * The words of a commit message or a pull request aren't commands. Without this, a description with a
+ * line like "Render the total" or \`vercel\` in it reads as a cloud command and pauses. Only plain
+ * words are blanked: quoted text the shell would still run something in is left to be checked.
+ */
+function withoutProse(line: string) {
+  if (!/\b(gh\s+(pr|issue)|git\b[^\n]*\bcommit)\b/.test(line)) return line;
+  return line
+    .replace(/"\$\(cat <<-?\s*(['"])(\w+)\1[ \t]*\n[\s\S]*?\n\s*\2\s*\n?\s*\)"/g, '"words"')
+    .replace(/(\s(?:-m|-b|-t|--message|--body|--title)(?:\s+|=))'[^']*'(?=\s|$|[;&|)])/g, "$1'words'")
+    .replace(/(\s(?:-m|-b|-t|--message|--body|--title)(?:\s+|=))"(?:[^"\\`$]|\\[\s\S]|\$(?![({]))*"(?=\s|$|[;&|)])/g, '$1"words"');
+}
+
+function checkBash(whole: string, go = false, cwd?: string, protect?: string[]): Verdict {
+  const line = withoutProse(whole);
   const text = line.toLowerCase();
   for (const words of commands(line)) {
     const p = prog(words[0]);
@@ -416,12 +448,19 @@ export function check(toolName: string, input: any, go = false, cwd?: string, pr
   return null;
 }
 
+/** What the hook needs to know, read at every tool: the mode can change while a step runs. */
+export interface LiveRules {
+  mode?: string;
+  protect?: string[];
+}
+
 /** The hook Forkspace attaches to every agent: runs before every tool, in every approval mode. */
-export const hooksFor = (mode?: string, protect?: string[]): Partial<Record<'PreToolUse', HookCallbackMatcher[]>> => ({
+export const hooksFor = (live: () => LiveRules = () => ({})): Partial<Record<'PreToolUse', HookCallbackMatcher[]>> => ({
   PreToolUse: [
     {
       hooks: [
         async (input: any): Promise<HookJSONOutput> => {
+          const { mode, protect } = live();
           let v: Verdict;
           try {
             v = check(input.tool_name, input.tool_input, isGo(mode), input.cwd, protect);

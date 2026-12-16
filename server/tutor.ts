@@ -81,7 +81,8 @@ export function fallbackTitle(prompt: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export async function threadTitle(prompt: string, summary: string, cwd: string): Promise<string> {
+/** `sure`: when it can't be written, the first words stand in. Otherwise it comes back empty, to try later. */
+export async function threadTitle(prompt: string, summary: string, cwd: string, sure = true): Promise<string> {
   try {
     const res = await ask<{ title: string }>(
       `Give this coding task a short title.\n\nWhat the developer asked: "${clip(prompt, 600)}"\n` + (summary ? `What was done: ${clip(summary, 500)}\n` : ''),
@@ -92,7 +93,7 @@ export async function threadTitle(prompt: string, summary: string, cwd: string):
     const t = res?.title?.replace(/^["']|["'.]$/g, '').replace(/\s+/g, ' ').trim();
     if (t) return t.slice(0, 80);
   } catch {}
-  return fallbackTitle(prompt);
+  return sure ? fallbackTitle(prompt) : '';
 }
 
 // ---- the thread map: a few words per step and per branch ----

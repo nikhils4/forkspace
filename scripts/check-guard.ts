@@ -34,6 +34,14 @@ fs.writeFileSync(tmpFile, 'x');
 type Want = 'ask' | 'deny' | 'ok';
 const cases: [string, string, any, Want, boolean?][] = [
   // [what, tool, input, expected, go mode]
+  // A pull request's own words aren't commands. What the shell would run inside them still is.
+  ['gh pr create, body with command-like lines, in Go', 'Bash', { command: `gh pr create --base main --title "Deploy notes" --body "Render the total once.\nvercel and fly are untouched; git push is too."` }, 'ok', true],
+  ['gh pr create, real line breaks in the body, in Go', 'Bash', { command: 'gh pr create --base main --title "x" --body "Summary\nrender the total\nfly through checkout"' }, 'ok', true],
+  ['gh pr create, here-document body, in Go', 'Bash', { command: `gh pr create --title 'x' --body "$(cat <<'EOF'\n## What\nvercel settings are untouched\nEOF\n)"` }, 'ok', true],
+  ['git commit message naming a cloud tool, in Go', 'Bash', { command: 'git commit -m "Netlify: read the port; fly later"' }, 'ok', true],
+  ['a command hidden in a message still asks', 'Bash', { command: 'gh pr create --title x --body "$(vercel deploy --prod)"' }, 'ask', true],
+  ['a command after the message still asks', 'Bash', { command: 'git commit -m "x" && vercel deploy' }, 'ask', true],
+  ['gh pr create outside Go is still refused', 'Bash', { command: 'gh pr create --title x --body "y"' }, 'deny'],
   ['rm a clean tracked file', 'Bash', { command: 'rm src/clean.ts' }, 'ok'],
   ['rm a file with uncommitted edits', 'Bash', { command: 'rm src/edited.ts' }, 'ask'],
   ['rm an untracked file', 'Bash', { command: 'rm src/new.ts' }, 'ask'],

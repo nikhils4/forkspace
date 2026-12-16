@@ -685,6 +685,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     /** Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
      *  and two quick edits build on each other). A refusal asks the Mac for the real values. */
+    /** Run a failed step again. With a model, the project uses that one from now on. */
+    fun again(agent: String, step: String, model: String) = act(mapOf("op" to "again", "agent" to agent, "step" to step, "model" to model))
     fun updateProject(id: String, patch: Map<String, Any?>, todos: List<Todo>? = null) {
         projects = projects.map { p ->
             if (p.id != id) p else p.copy(
@@ -760,8 +762,9 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         ask(b) { r -> if (r.ok && r.data is JsonObject) then(Result.success(r.str("diff") ?: "")) else then(Result.failure(LinkError(r.error ?: "Couldn't load the changes."))) }
     }
 
-    fun models(then: (List<ModelChoice>) -> Unit) =
-        ask(mapOf("op" to "models")) { r -> then(r.decode(kotlinx.serialization.builtins.ListSerializer(ModelChoice.serializer())) ?: emptyList()) }
+    /** outOf: only the models worth switching to when that one has run out. */
+    fun models(outOf: String? = null, then: (List<ModelChoice>) -> Unit) =
+        ask(if (outOf != null) mapOf("op" to "models", "outOf" to outOf) else mapOf("op" to "models")) { r -> then(r.decode(kotlinx.serialization.builtins.ListSerializer(ModelChoice.serializer())) ?: emptyList()) }
 
     // Demo plumbing.
     fun demoSet(rows: List<Agent>, detail: Detail?) {

@@ -1,6 +1,7 @@
 import type { Board, Branch, CanvasNode, PrInfo, TurnNode } from '../shared/types.ts';
 import { placement } from './layout.ts';
 import { request, send, toast } from './store.ts';
+import { outOfUsage } from '../shared/limits.ts';
 import { isLive, isTurn, lastText, currentActivity } from './tree.ts';
 
 // One status for every branch and thread, so the sidebar, the Work page, the details panel and
@@ -34,7 +35,6 @@ export interface BranchRow {
   at: number;
   steps: number;
 }
-/** A task is called by the start of what you asked, unless you renamed it. */
 // Pasted text often arrives wrapped in tags (<pasted_content id="…">…</pasted_content>) or as
 // markers like [Pasted text #1 +40 lines]. Those are never what you'd call the task.
 const BLOCK = /<([A-Za-z_][\w.-]*)(\s[^>]*)?>[\s\S]*?<\/\1>/g;
@@ -51,12 +51,18 @@ export function pastedGist(prompt: string) {
   return inner.split('\n').map((l) => l.trim()).find((l) => l.length > 2) ?? '';
 }
 
-/** A task's name: yours if you renamed it, else your own words, else its written title, else the paste's first line. */
+/** A task's name: yours if you renamed it, else its short written one, else (until that's there) your own words. */
 export const taskName = (root: TurnNode) => {
-  if (root.named && root.title) return root.title;
+  if (root.title) return root.title;
   const own = ownWords(root.prompt || '');
-  if (own.length >= 3) return own;
-  return root.title || pastedGist(root.prompt || '') || 'Task';
+  return own.length >= 3 ? own : pastedGist(root.prompt || '') || 'Task';
+};
+/** What you asked for, in your words. */
+export const askedFor = (root: TurnNode) => ownWords(root.prompt || '') || pastedGist(root.prompt || '');
+
+const outOf = (t: TurnNode) => {
+  const m = outOfUsage(t.error);
+  return m && `${m} is out of usage for now. Open it to pick another model.`;
 };
 
 export interface ThreadRow {
@@ -122,7 +128,7 @@ export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<st
       at: Math.max(...own.map((r) => r.at)),
       branches: rows,
       quiet: !!live && main.every((t) => !isLive(t) || (isQuiet(t) && t.status === 'running')),
-      now: live ? currentActivity(live) : lastText(latest) || latest.error || '',
+      now: live ? currentActivity(live) : (latest.status === 'error' && outOf(latest)) || lastText(latest) || latest.error || '',
     });
   }
   return out.sort((a, b) => b.at - a.at);

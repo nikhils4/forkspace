@@ -317,6 +317,8 @@ data class Step(
     val ms: Double? = null,
     val cost: Double? = null,
     val error: String? = null,
+    /** The model that ran out of usage, when that is why it failed. */
+    val outOf: String? = null,
     val diff: DiffStat? = null,
     val role: String? = null,
     @Serializable(with = LossyItems::class) val items: List<Item> = emptyList(),

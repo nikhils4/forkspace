@@ -2,7 +2,7 @@ import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
 import { learnHook, liveNote, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
-import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
+import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode } from './guard.ts';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
@@ -138,6 +138,8 @@ interface Running {
   sendNext?: boolean;
   /** Hand it a message while it works. False once it has finished taking messages. */
   say?: (text: string, attachments: Attachment[]) => boolean;
+  /** The project's mode changed while it works. */
+  modeChanged?: () => void;
 }
 
 /** A message, with its files: small images inline, the rest as paths to read. */
@@ -305,9 +307,26 @@ export async function saveCheckpoint(board: Board, branch: Branch, node: TurnNod
   }
 }
 
+/** The notes that differ from what this chat was told before, for the next message. Empty most of the time. */
+function whatChanged(node: TurnNode, parent: TurnNode, tell: Record<string, string>, go: boolean) {
+  const was = parent.told;
+  let out = '';
+  for (const [k, text] of Object.entries(tell)) {
+    // Steps from before this was kept: only what matters most.
+    if (was ? was[k] === node.told![k] : !((k === 'rules' && (go || parent.imported)) || (k === 'team' && text))) continue;
+    if (k === 'rules') out += rulesNote(text, go);
+    else if (text) out += `[Forkspace: instructions from here on. They replace earlier ones on the same subject.\n${text}]\n\n`;
+    else if (k === 'live') out += '[Forkspace: Learn mode is off now. No more live notes or learning cards.]\n\n';
+    else if (k === 'team') out += '[Forkspace: the Team mode instructions from earlier no longer apply. This is an ordinary message from the person.]\n\n';
+  }
+  return out;
+}
+
 async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNode | null) {
   const r: Running = { abort: new AbortController(), queue: [], showNext: () => {} };
   running.set(node.id, r);
+  // A new chat gets a short name right away, so you can tell it from the others while it works.
+  if (!parent && !node.title && node.prompt.trim().split(/\s+/).length > 3) void nameIt(node, branch.cwd);
 
   // Remember how the folder looked (a hidden snapshot: the branch and index are untouched) so
   // this step's changes can be shown.
@@ -316,8 +335,25 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (node.baseCommit) node.snap = true;
   }
 
-  let promptText = mainNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
+  // What this agent is told beside its message. Claude Code records a chat's instructions when it starts
+  // and ignores different ones later, so whatever changed since the last step goes along with the message.
+  const chrome = !readOnlyStep(node) && (!!board.home || chromeAsked(node));
+  const go = isGo(board.permissionMode);
+  const rulesNow = () => rulesFor(node.lookOnly ? 'default' : board.permissionMode, board.protectedBranches, !!node.teamRole);
+  const tell = {
+    rules: rulesNow(),
+    work: workNote(node, board),
+    live: liveNote(board),
+    team: teamNote(node, board, branch),
+    chrome: board.home ? '' : chromeNote(chrome),
+    lines: linesNote(node),
+  };
+  node.told = Object.fromEntries(Object.entries(tell).map(([k, v]) => [k, keyOf(k === 'work' ? `${go}` : v)]));
+  const news = parent?.sessionId && !node.repeat?.fresh ? whatChanged(node, parent, tell, go && !node.lookOnly) : '';
+
+  let promptText = news + mainNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
+  if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);
   // A repeating task can start each run without the chat's earlier messages.
   const resume = node.repeat?.fresh ? undefined : parent?.sessionId;
@@ -404,6 +440,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches)?.reason;
       // Reading their own other projects needs no yes (writing there still asks).
       if (!safety && readsElsewhere(toolName, input, [branch.cwd, board.cwd, board.repoRoot ?? board.cwd])) return resolve({ behavior: 'allow', updatedInput: input });
+      // Switched to Go (or Full access) while it works: nothing left to ask about here.
+      if (!safety && !readOnlyStep(node) && sdkMode(board.permissionMode) === 'bypassPermissions' && !/^(AskUserQuestion|ExitPlanMode|mcp__forkspace__)/.test(toolName)) return resolve({ behavior: 'allow', updatedInput: input });
       const p: Pending = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
       r.queue.push(p);
       if (r.queue.length === 1) queueMicrotask(() => notifyFn(node, 'waiting'));
@@ -418,9 +456,24 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       r.showNext();
     });
 
-  // Their own Chrome: only in a thread where they asked for it, and never for a read-only step.
-  // The Home agent always has it: getting things done in the browser is its job.
-  const chrome = !readOnlyStep(node) && (!!board.home || chromeAsked(node));
+  // The mode can change while this runs: the guard goes by the new one at once, and the agent is told.
+  const live = () => ({
+    mode: node.lookOnly ? 'default' : board.permissionMode,
+    protect: board.protectedBranches,
+  });
+  const startedFree = sdkMode(board.permissionMode) === 'bypassPermissions';
+  r.modeChanged = () => {
+    const mode = sdkMode(board.permissionMode);
+    // Claude Code only takes "never ask" at the start; until the next step canUseTool answers for it.
+    if (mode !== 'bypassPermissions' || startedFree) void (qRef as any)?.setPermissionMode(mode).catch(() => {});
+    // Told like a message from you, read between two actions. Too late for that: it goes with the next step.
+    const rules = rulesNow();
+    if (ended || node.told!.rules === keyOf(rules)) return;
+    inbox.push(userContent(rulesNote(rules, isGo(board.permissionMode)) + 'Carry on with the work under these rules.', []));
+    node.told = { ...node.told, rules: keyOf(rules) };
+    need = results + 1;
+    wake();
+  };
 
   void noteAgents();
   const q = query({
@@ -443,13 +496,13 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(node.lookOnly ? 'default' : board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + (board.home ? '' : chromeNote(chrome)) + workNote(node, board) + liveNote(board) + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + teamNote(node, board, branch) + linesNote(node) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       ...(chrome ? { extraArgs: { chrome: null } } : {}),
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
-      hooks: readOnlyStep(node) ? briefHooks : { ...hooksFor(board.permissionMode, board.protectedBranches), PostToolUse: [learnHook(board)] },
+      hooks: readOnlyStep(node) ? briefHooks : { ...hooksFor(live), PostToolUse: [learnHook(board)] },
       settings: NO_CREDIT,
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -525,6 +578,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     void noteAgents();
     node.pending = undefined;
     node.events = node.events.filter((e) => !(e.t === 'text' && e.partial));
+    // Claude Code also says the error as a message: once, in the error itself, is enough.
+    const end = node.events.at(-1);
+    if (node.status === 'error' && end?.t === 'text' && end.text.trim() && node.error?.includes(end.text.trim())) node.events.pop();
     node.finishedAt = Date.now();
     await saveCheckpoint(board, branch, node);
     touch(node);
@@ -538,14 +594,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
         },
         () => {},
       );
-    // First step of a new thread: give the thread a short title, like Claude Code does.
-    if (!node.parentId && !node.title && node.status === 'done')
-      threadTitle(node.prompt, lastAgentText(node), branch.cwd).then((t) => {
-        if (!node.title) {
-          node.title = t;
-          touch(node);
-        }
-      });
+    // Too short to name it by its message alone ("fix this"): name it by what was done.
+    if (!node.parentId && !node.title && node.status === 'done') void nameIt(node, branch.cwd, lastAgentText(node));
     // You sent more while it worked: that goes next, in the same thread, without waiting for you.
     // You pressed Stop: the same, so stopping a long wait sends what you wrote instead of losing it.
     // (Failed: the messages stay on the card until you send or drop them.)
@@ -567,6 +617,27 @@ export function queueMessage(node: TurnNode, prompt: string, position: Position,
 }
 
 /** Send a step's waiting messages as its next step: several become one, in the order you wrote them. */
+/** The project's mode changed: steps already at work follow it too. */
+export function modeChanged(boardId: string) {
+  for (const [id, r] of running) if (getTurn(id)?.boardId === boardId) r.modeChanged?.();
+}
+
+/** Run a failed step again, in its place: for one that stopped before it did anything. */
+export function rerun(node: TurnNode) {
+  const board = getBoard(node.boardId);
+  const branch = getBranch(node.branchId);
+  if (!board || !branch) throw new Error('Its project is gone.');
+  for (const k of ['error', 'finishedAt', 'sessionId', 'commit', 'diffStat', 'costUsd', 'durationMs', 'pending'] as const) delete node[k];
+  Object.assign(node, { events: [], status: 'running', createdAt: Date.now() });
+  touch(node);
+  run(board, branch, node, node.parentId ? (getTurn(node.parentId) ?? null) : null).catch((err) => {
+    node.status = 'error';
+    node.error = String(err?.message ?? err);
+    touch(node);
+  });
+  return node;
+}
+
 export async function runQueued(node: TurnNode): Promise<TurnNode | undefined> {
   const list = node.queued;
   if (!list?.length) return;
@@ -805,6 +876,11 @@ export function stop(nodeId: string, byYou = false) {
 }
 
 /** What the chat shows when an agent carries on after a restart. The agent gets CARRY_ON_HOW with it. */
+/** A failed step that had already done something carries on as a new one. The agent gets AGAIN_HOW with it. */
+export const AGAIN = 'Carry on from where you stopped.';
+const AGAIN_HOW = `
+
+- You were cut off in the middle. Your last action may or may not have finished. Check before you do it again, above all anything that sends, books, buys, posts, pushes or deletes. If you can't tell whether it went through, say so and ask.`;
 export const CARRY_ON = 'Forkspace restarted while you were working on this. Carry on from where you stopped.';
 const CARRY_ON_HOW = `
 
@@ -856,6 +932,14 @@ async function prune() {
 }
 
 /** The agent's last words in a step: its own summary of what it did. */
+/** Give a chat its short name, unless you named it first. */
+async function nameIt(node: TurnNode, cwd: string, done = '') {
+  const t = await threadTitle(node.prompt, done, cwd, !!done);
+  if (!t || node.title) return;
+  node.title = t;
+  touch(node);
+}
+
 export function lastAgentText(node: TurnNode) {
   for (let i = node.events.length - 1; i >= 0; i--) {
     const e = node.events[i];

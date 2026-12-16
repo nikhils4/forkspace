@@ -331,7 +331,9 @@ struct StepView: View, Equatable {
                     }
                 }
             }
-            if let e = step.error {
+            if let out = step.outOf, last, stepActions != nil {
+                OutOfUsage(agent: agent, step: step.id, model: out)
+            } else if let e = step.error {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(e, systemImage: "exclamationmark.triangle.fill").font(.fs(.footnote)).foregroundStyle(Color.fsDel)
                     if last, step.status == "error", stepActions != nil {
@@ -731,3 +733,60 @@ struct PlanView: View {
     }
 }
 
+/// One model ran out of usage, so trying again on it can't work: pick another and go on.
+private struct OutOfUsage: View {
+    @Environment(Link.self) private var link
+    let agent: String
+    let step: String
+    let model: String
+    @State private var models: [ModelChoice] = []
+    @State private var picked: String?
+
+    private var project: Project? { link.agents.first { $0.id == agent }.flatMap { link.project($0.project) } }
+    /// Already switched in another chat: that one is ready to go.
+    private var chosen: ModelChoice? {
+        let want = picked ?? project?.model ?? ""
+        return models.first { $0.value == want } ?? models.first { $0.value != "default" }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("\(model) is out of usage for now.", systemImage: "exclamationmark.triangle.fill").font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsDel)
+            Text("Pick another model to carry on. \(project?.name ?? "This project") keeps it until you change it back.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+            if let chosen {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { menu(chosen); go(chosen) }
+                    VStack(alignment: .leading, spacing: 8) { menu(chosen); go(chosen) }
+                }
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.fsDel.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .task { link.models(outOf: model) { models = $0 } }
+    }
+
+    private func menu(_ chosen: ModelChoice) -> some View {
+        Menu {
+            Picker("Model", selection: Binding(get: { chosen.value }, set: { picked = $0 })) {
+                ForEach(models) { Text($0.name).tag($0.value) }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(chosen.name).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
+            }
+            .modifier(Pill())
+        }
+    }
+
+    private func go(_ chosen: ModelChoice) -> some View {
+        Button { link.again(agent, step: step, model: chosen.value) } label: { Text("Switch and try again").lineLimit(1).modifier(Pill()) }.buttonStyle(.plain)
+    }
+
+    private struct Pill: ViewModifier {
+        func body(content: Content) -> some View {
+            content.font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText)
+                .padding(.horizontal, 12).padding(.vertical, 6).background(Color.fsRaised, in: Capsule())
+        }
+    }
+}

@@ -10,7 +10,7 @@ export const MODES: { value: PermissionMode; label: string; hint: string }[] = [
   { value: 'acceptEdits', label: 'Accept edits', hint: 'File edits run on their own, commands ask' },
   { value: 'auto', label: 'Auto', hint: 'Safe steps run, unsure ones ask' },
   { value: 'plan', label: 'Plan only', hint: 'Reads and plans, changes nothing' },
-  { value: 'go', label: 'Go', hint: 'Runs everything and commits. Stops only for production' },
+  { value: 'go', label: 'Go', hint: 'Does the whole job and opens the pull request. Stops only for production' },
   { value: 'bypassPermissions', label: 'Full access', hint: 'Never asks. Throwaway folders only' },
 ];
 
@@ -32,7 +32,7 @@ export function ModePicker({ value, onChange }: { value: PermissionMode; onChang
 
 // The models your account can use, asked once per page load.
 let modelsCache: Promise<ModelChoice[]> | null = null;
-const loadModels = () => (modelsCache ??= request<ModelChoice[]>({ type: 'listModels' }).catch((e) => ((modelsCache = null), Promise.reject(e))));
+export const loadModels = () => (modelsCache ??= request<ModelChoice[]>({ type: 'listModels' }).catch((e) => ((modelsCache = null), Promise.reject(e))));
 const family = (m: ModelChoice) => (m.value === 'default' ? 'default' : m.name.split(' ')[0].toLowerCase());
 
 /**

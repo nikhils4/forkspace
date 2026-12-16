@@ -261,7 +261,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           abortController: abort,
           includePartialMessages: true,
           systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + elsewhereNote(board) + linesNote(node) + SYSTEM },
-          hooks: hooksFor(board.permissionMode, board.protectedBranches),
+          hooks: hooksFor(() => ({ mode: board.permissionMode, protect: board.protectedBranches })),
           settings: NO_CREDIT,
           canUseTool,
         },

@@ -27,7 +27,7 @@ import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
-import { answer, endAll, isRunning, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
+import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
@@ -41,7 +41,7 @@ import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, s
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
-import { carryOn, carryOnAll } from './carryon.ts';
+import { carryOn, carryOnAll, tryAgain } from './carryon.ts';
 import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface } from './repeats.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
@@ -473,7 +473,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!board) throw new Error('Board not found');
       const p = (msg.patch ?? {}) as Record<string, unknown>;
       if (typeof p.name === 'string' && p.name.trim()) board.name = p.name.trim().slice(0, 80);
-      if (typeof p.permissionMode === 'string' && MODES.has(p.permissionMode)) board.permissionMode = p.permissionMode as Board['permissionMode'];
+      if (typeof p.permissionMode === 'string' && MODES.has(p.permissionMode) && p.permissionMode !== board.permissionMode) {
+        board.permissionMode = p.permissionMode as Board['permissionMode'];
+        modeChanged(board.id);
+      }
       if ('protectedBranches' in p) {
         const list = Array.isArray(p.protectedBranches) ? (p.protectedBranches as unknown[]).map((b) => (typeof b === 'string' ? b.trim().slice(0, 100) : '')).filter(Boolean).slice(0, 40) : [];
         board.protectedBranches = list.length ? [...new Set(list)] : undefined;
@@ -860,6 +863,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return { ok: true };
     case 'carryOn':
       return { id: (await carryOn(msg.nodeId)).id };
+    case 'tryAgain':
+      if (msg.model && getTurn(msg.nodeId)) await handle({ type: 'updateBoard', id: getTurn(msg.nodeId)!.boardId, patch: { model: msg.model === 'default' ? undefined : msg.model } } as ClientMsg, currentWs);
+      return { id: (await tryAgain(msg.nodeId)).id };
     case 'deleteJournal':
       deleteEntry(String(msg.id));
       return { ok: true };

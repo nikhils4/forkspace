@@ -15,6 +15,7 @@ import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
+import { StepError } from './StepError.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
@@ -493,12 +494,7 @@ function StepBlock({
             <Permission node={node} p={node.pending} />
           </div>
         )}
-        {node.error && (
-          <div className="tx-err">
-            <span className="tx-ico">✗</span>
-            {node.error}
-          </div>
-        )}
+        {node.error && <StepError node={node} />}
         {live ? (
           <div className="tx-working">
             <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}… (<Since at={node.createdAt} />

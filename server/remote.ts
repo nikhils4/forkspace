@@ -1,3 +1,5 @@
+import { outOfUsage, sameModel } from '../shared/limits.ts';
+import type { ModelChoice } from '../shared/types.ts';
 import { DIAGRAM_TOOL, NOTE_TOOL, diagramProblem } from './journal.ts';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -578,7 +580,9 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     steps: steps.length,
     last: ask
       ? oneLine(ask.toolName === 'AskUserQuestion' ? 'Has a question for you' : repeatAsk(ask.toolName, ask.input) ? 'Wants to set up a repeating task' : `Wants to use ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}`, 160)
-      : oneLine(plain(said ? said.text : tip.prompt), 160),
+      : tip.status === 'error' && outOfUsage(tip.error)
+        ? `${outOfUsage(tip.error)} is out of usage for now.`
+        : oneLine(plain(said ? said.text : tip.prompt), 160),
     cost: Math.round(steps.reduce((c, s) => c + (s.costUsd ?? 0), 0) * 100) / 100,
     files: files || undefined,
     add: steps.reduce((n, s) => n + (s.diffStat?.insertions ?? 0), 0) || undefined,
@@ -827,6 +831,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
       ms: s.durationMs,
       cost: s.costUsd,
       error: s.error ? oneLine(s.error, 600) : undefined,
+      /** The model that ran out of usage: the phone offers another one. */
+      outOf: s.status === 'error' ? outOfUsage(s.error) : undefined,
       diff: s.diffStat?.files ? { files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions } : undefined,
       role: s.teamRole,
       items: items.slice(-150),
@@ -1023,6 +1029,11 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       for (const s of steps) stop(s.id, true);
       return { note: next ? 'Stopped. Sending your message.' : 'Stopped.' };
     }
+    case 'again': {
+      const model = typeof m.model === 'string' ? m.model : undefined;
+      await desk?.({ type: 'tryAgain', nodeId: String(m.step), model });
+      return { note: 'Trying again.' };
+    }
     case 'answer': {
       const step = getTurn(String(m.step));
       if (!step || step.pending?.requestId !== m.requestId) return { note: 'Already answered on your Mac.' };
@@ -1188,7 +1199,11 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: 'Saved.' };
     }
     case 'models':
-      return { data: await desk?.({ type: 'listModels' }) };
+      return {
+        data: ((await desk?.({ type: 'listModels' })) as ModelChoice[] | undefined)
+          // Asked by a step whose model ran out: only the ones worth switching to.
+          ?.filter((x) => typeof m.outOf !== 'string' || !sameModel(m.outOf, x)),
+      };
     case 'aside': {
       // A side question about part of a step's answer: answered beside it, never added to the thread.
       const step = getTurn(String(m.step));

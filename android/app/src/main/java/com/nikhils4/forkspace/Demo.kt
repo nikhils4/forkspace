@@ -39,7 +39,7 @@ object Demo {
         Agent(id = "a3", project = "p2", title = "Move sessions to Redis", stage = "working", at = ago(0.5), startedAt = ago(30.0), steps = 3, last = "Running the checks from the brief", cost = 0.64, files = 7, add = 212, del = 90, gitBranch = "redis-sessions", team = "challenging", subs = listOf(SubRun("Adversary", 12, ago(2.0)))),
         Agent(id = "a4", project = "p1", title = "Make the pricing page responsive", stage = "ready", at = ago(12.0), startedAt = ago(50.0), steps = 2, last = "Done. The cards stack under 640px and the table scrolls.", cost = 0.31, files = 2, add = 54, del = 18, gitBranch = "pricing-mobile",
             pr = PrSummary(128, "https://github.com", "OPEN", false, 1, 0, 6, 2, false, false)),
-        Agent(id = "a5", project = "p1", title = "Update the README badges", stage = "failed", at = ago(40.0), startedAt = ago(45.0), steps = 1, last = "The network was down. Try again.", cost = 0.02),
+        Agent(id = "a5", project = "p1", title = "Update the README badges", stage = "failed", at = ago(40.0), startedAt = ago(45.0), steps = 1, last = "Fable is out of usage for now.", cost = 0.02),
     )
 
     fun activity(): List<Activity> {
@@ -121,7 +121,7 @@ object Demo {
                 PrItem("check", "e2e / pricing.spec.ts failed", "Expected 3 cards in a row, got 1."),
                 PrItem("comment", "Use the shared breakpoint", "We have `\$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", "src/pricing.css", 12, "reviewer", "https://github.com/acme/shop/pull/128#discussion_r1931204"),
             ), canKeep = true)
-            else -> Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "The network was down. Try again.")))
+            else -> Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "You've reached your Fable limit.", outOf = "Fable")))
         }
     }
 
@@ -338,6 +338,7 @@ deleted file mode 100644
                 done("", Wire.encodeToJsonElement(RunPeek.serializer(), peek))
             }
             "interrupt" -> { runStart = 0; done("Stopped.") }
+            "again" -> done("Trying again.")
             "models" -> done("", Wire.encodeToJsonElement(ListSerializer(ModelChoice.serializer()), listOf(ModelChoice("opus", "Opus"), ModelChoice("sonnet", "Sonnet"), ModelChoice("haiku", "Haiku"))))
             "new" -> {
                 val a = Agent(id = "n${now.toLong()}", project = body["project"] as? String ?: "p1", title = (body["text"] as? String ?: "").take(60), stage = "working", at = now, startedAt = now, steps = 1, last = "Starting…", team = if (body["team"] == true) "understanding" else null)

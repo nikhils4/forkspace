@@ -3,7 +3,7 @@
 
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { leftoversKnown } from './leftovers.ts';
-import { CARRY_ON, startTurn, touch } from './runner.ts';
+import { AGAIN, CARRY_ON, emitBranch, isRunning, rerun, startTurn, touch } from './runner.ts';
 import { carriedRun } from './repeats.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 
@@ -11,6 +11,52 @@ import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 const MAX_AGE = 24 * 3_600_000;
 /** Cut off this many times in a row: something about the work may be what stops Forkspace. */
 const MAX_ROW = 2;
+
+/** Where a Team task is while a step of this kind works. */
+const STAGE = { brief: 'understanding', build: 'building', fix: 'fixing', join: 'building' } as const;
+
+/**
+ * Run a failed step again (out of usage on one model, a dropped connection). One that had done
+ * nothing runs again in its place, with your message as you wrote it. One that had started carries on
+ * as a new step, so what it did stays. Messages waiting on it go along either way.
+ */
+export async function tryAgain(nodeId: string): Promise<TurnNode> {
+  const n = getTurn(nodeId);
+  if (n?.status !== 'error' || isRunning(n.id)) throw new Error('This step did not fail.');
+  const branch = getBranch(n.branchId);
+  if (!branch || branch.headNodeId !== n.id) throw new Error('This chat has moved on since.');
+  const acted = n.events.some((e) => e.t === 'tool' || e.t === 'you');
+  if (n.teamRole && branch.team) {
+    branch.team.stage = STAGE[n.teamRole];
+    delete branch.team.note;
+    emitBranch(branch);
+  }
+  if (!acted || !n.sessionId) return rerun(n);
+  const queued = n.queued ?? [];
+  n.queued = undefined;
+  try {
+    const next = await startTurn(
+      n.boardId,
+      n.id,
+      AGAIN + (queued.length ? `\n\nThe person also wrote this:\n\n${queued.map((q) => q.prompt).join('\n\n')}` : ''),
+      { x: n.position.x, y: n.position.y + 320 },
+      queued.flatMap((q) => q.attachments ?? []),
+      false,
+      n.teamRole,
+      undefined,
+      undefined,
+      n.lookOnly,
+      n.repeat && { id: n.repeat.id, quiet: n.repeat.quiet },
+    );
+    carriedRun(n, next);
+    touch(n);
+    return next;
+  } catch (err) {
+    if (queued.length) n.queued = queued;
+    touch(n);
+    throw err;
+  }
+}
 
 /** Pick a cut off step up again. Messages that were waiting on it go along. */
 export async function carryOn(nodeId: string): Promise<TurnNode> {

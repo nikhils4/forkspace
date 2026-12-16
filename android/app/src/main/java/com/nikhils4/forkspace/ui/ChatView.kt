@@ -377,7 +377,8 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     Text("Working… ${Fmt.dur(ms) ?: ""}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
                 }
             }
-            step.error?.let { e ->
+            if (step.outOf != null && last && stepActions != null) OutOfUsage(agent, step.id, step.outOf)
+            else step.error?.let { e ->
                 Column(
                     Modifier.fillMaxWidth().background(C.del.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -747,6 +748,40 @@ fun PlanView(items: List<PlanItem>) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** One model ran out of usage, so trying again on it can't work: pick another and go on. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun OutOfUsage(agent: String, step: String, model: String) {
+    val link = LocalLink.current
+    var models by remember { mutableStateOf<List<ModelChoice>>(emptyList()) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(model) { link.models(outOf = model) { models = it } }
+    val project = link.agents.firstOrNull { it.id == agent }?.let { link.project(it.project) }
+    // Already switched in another chat: that one is ready to go.
+    val chosen = models.firstOrNull { it.value == (picked ?: project?.model ?: "") } ?: models.firstOrNull { it.value != "default" }
+    val pill = Modifier.clip(CircleShape).background(C.raised)
+    val words = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold)
+    Column(
+        Modifier.fillMaxWidth().background(C.del.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(sym("exclamationmark.triangle.fill"), null, Modifier.padding(top = 1.dp).size(14.dp), tint = C.del)
+            Text("$model is out of usage for now.", style = words, color = C.del)
+        }
+        Text("Pick another model to carry on. ${project?.name ?: "This project"} keeps it until you change it back.", style = fs(Fs.footnote), color = C.dim)
+        if (chosen != null) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Menu(models.map { m -> MenuItem(m.name, if (m.value == chosen.value) "checkmark" else null) { picked = m.value } }) { open ->
+                Row(pill.clickable(onClick = open).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(chosen.name, style = words, color = C.text, maxLines = 1)
+                    Icon(sym("chevron.up.chevron.down"), null, Modifier.size(12.dp), tint = C.text)
+                }
+            }
+            Text("Switch and try again", Modifier.then(pill).clickable { link.again(agent, step, chosen.value) }.padding(horizontal = 12.dp, vertical = 6.dp), style = words, color = C.text)
         }
     }
 }

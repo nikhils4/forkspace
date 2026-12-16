@@ -1,3 +1,4 @@
+import { StepError } from './StepError.tsx';
 import { useState } from 'react';
 import { learnOn, type Attachment, type Diagram, type NoteKind, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { DiagramCard, asDiagram } from './Diagram.tsx';
@@ -212,7 +213,7 @@ export function StepStory({ node, cwd }: { node: TurnNode; cwd?: string }) {
         ),
       )}
       {!beats.length && <div className="ss-quiet">{live ? 'Getting started…' : 'Finished without a message.'}</div>}
-      {node.error && <div className="error-box">{node.error}</div>}
+      {node.error && <StepError node={node} />}
       </div>
     </RunSince.Provider>
   );

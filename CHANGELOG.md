@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.165.0
+
+- **Out of usage on one model? Pick another right there.** When a model runs out, the chat now says so and shows the other models in a dropdown. **Switch and try again** changes the project's model and runs your message again. On iPhone and Android too
+- Any failed step on the Mac has a **Try again** button
+- **Go mode opens the pull request itself.** Finished work is committed, reviewed, pushed on its own branch, and the pull request is opened, with the link at the end. Merging into a protected branch still waits for your yes
+- **Switching a project to Go now reaches chats that were already going.** They kept the rules they started with, so they went on giving you commands to run. A step that's at work when you switch follows too. The same goes the other way, and for Learn mode and Team mode
+- Choosing Go counts as asking for the push and the pull request, also where a CLAUDE.md says not to push unless asked. Say "keep it local" in the chat and it stays local
+- A commit message or pull request description that mentions a cloud tool no longer pauses the command
+- **Short names on the Mac.** Agents are named by what the work is, like on the phones, instead of the first words of your message. The name comes while the agent starts. Names you gave stay
+- **Rest on an agent to see what it's about**, in the sidebar or on a tab: what you asked, where it is now, and your note
+
 ## 0.164.0
 
 - **Learn mode teaches now.** Diagrams became learning cards: one line to remember, a picture, and the depth under a click. **Under the hood** walks through what really happens with the real names and values, why it's built that way and what would break it. **Quick check** asks you a "what happens if" question

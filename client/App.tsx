@@ -38,6 +38,7 @@ import { inMacApp, toMac } from './native.ts';
 import { dismissToast, request, send, snapshotNodes, toast, useStore } from './store.ts';
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
+import { AgentPeek } from './AgentPeek.tsx';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
 import { RepeatList, RepeatSheet, type RepeatAsk } from './Repeats.tsx';
 import { AskHost, Sheet } from './ui.tsx';
@@ -754,6 +755,7 @@ function Shell() {
   const togglePage = (p: 'work' | 'notes' | 'concepts' | 'journal') => setPage(page === p ? 'board' : p);
   return (
     <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
+      <AgentPeek />
       <div className="ws-row">
       {railOpen && (
         <Sidebar
