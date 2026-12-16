@@ -133,6 +133,25 @@ struct Agent: Codable, Identifiable, Hashable {
     var shelf: Shelf?
     /// One of its pull requests is open, on any of its branches.
     var openPr: Bool?
+    /// Only a repeating task's quiet run did something: no news, and it stays where it is in the list.
+    var quiet: Bool?
+}
+
+/// A task the Mac runs by itself (Forkspace 0.162). `when` and `status` are the Mac's own words.
+struct RepeatTask: Codable, Identifiable, Hashable {
+    let id: String
+    let project: String
+    var agent: String?
+    let prompt: String
+    var every: Int?
+    var time: String?
+    var days: [Int]?
+    var fresh: Bool?
+    let notify: Bool
+    var on: Bool
+    let when: String
+    let status: String
+    var failed: Bool?
 }
 
 struct Shelf: Codable, Hashable { let to: String; let at: Double }
@@ -376,8 +395,10 @@ struct Snapshot: Codable {
     var projects: [Project]
     var agents: [Agent]
     var history: [Agent]?
+    /// nil: this Mac is older than repeating tasks.
+    var repeats: [RepeatTask]?
 
-    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history }
+    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history, repeats }
     init(proto: Int? = 2, mac: String, showCode: Bool?, projects: [Project], agents: [Agent], history: [Agent]?) {
         self.proto = proto; self.mac = mac; self.showCode = showCode; self.projects = projects; self.agents = agents; self.history = history
     }
@@ -390,6 +411,7 @@ struct Snapshot: Codable {
         projects = c.list(.projects)
         agents = c.list(.agents)
         history = c.list(.history)
+        repeats = c.maybe(.repeats)
     }
 }
 
@@ -436,7 +458,7 @@ extension Agent {
     /// Active or idle, the desktop's rule (isActive in shared/stage.ts): finishing alone never makes
     /// it idle, 4 quiet hours do. Your own choice comes first.
     var active: Bool {
-        if held || shelf?.to == "active" { return true }
+        if (held && !(quiet == true && stage == "working")) || shelf?.to == "active" { return true }
         if let s = shelf, s.to == "idle", at <= s.at { return false }
         if openPr == true || Seen.shared.unseen.contains(id) { return true }
         return Date().timeIntervalSince1970 * 1000 - max(at, Seen.shared.times[id] ?? 0) < 4 * 3_600_000

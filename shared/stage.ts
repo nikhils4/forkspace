@@ -60,6 +60,7 @@ export const STALE_MS = 4 * 3600_000;
  * Working or waiting on you is always active. After that your own choice counts: moved to Active, it
  * stays until you move it back; moved to Idle, until it does something new. Otherwise it's active with
  * an open pull request, a result you haven't seen, or anything in the last few hours.
+ * A repeating task's quiet runs don't count: `live` and `last` leave them out.
  * `last` is when it last did something, `seen` when you first saw that (Infinity: not yet). */
 export function isActive(a: { live: boolean; openPr: boolean; last: number; seen: number; shelf?: Shelf }, now = Date.now()) {
   if (a.live || a.shelf?.to === 'active') return true;

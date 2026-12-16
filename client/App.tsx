@@ -39,6 +39,7 @@ import { dismissToast, request, send, snapshotNodes, toast, useStore } from './s
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
+import { RepeatList, RepeatSheet, type RepeatAsk } from './Repeats.tsx';
 import { AskHost, Sheet } from './ui.tsx';
 
 type View = 'code' | 'map';
@@ -99,6 +100,16 @@ function Shell() {
     const on = (e: Event) => setSubFor((e as CustomEvent<string>).detail);
     addEventListener('forkspace:subagents', on);
     return () => removeEventListener('forkspace:subagents', on);
+  }, []);
+  // Repeating tasks: the list, and setting one up (from a chat, a menu or the list).
+  const [repeatsOpen, setRepeatsOpen] = useState(false);
+  const [repeatAsk, setRepeatAsk] = useState<RepeatAsk | null>(null);
+  useEffect(() => {
+    const list = () => setRepeatsOpen(true);
+    const one = (e: Event) => setRepeatAsk((e as CustomEvent<RepeatAsk>).detail);
+    addEventListener('forkspace:repeats', list);
+    addEventListener('forkspace:repeat', one);
+    return () => (removeEventListener('forkspace:repeats', list), removeEventListener('forkspace:repeat', one));
   }, []);
   // Desktop: the main area shows a board, or the Concepts page.
   const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work' | 'journal'>('board');
@@ -606,6 +617,8 @@ function Shell() {
           }}
         />
       )}
+      {repeatsOpen && !repeatAsk && <RepeatList key="repeats" onClose={() => setRepeatsOpen(false)} onOpen={(n) => openTip(tipFrom(store.nodes, n.id))} />}
+      {repeatAsk && <RepeatSheet key="repeat" ask={repeatAsk} onClose={() => setRepeatAsk(null)} />}
       {sheet === 'keys' && <KeySheet key="keys" onClose={() => setSheet(null)} />}
       {sheet === 'themes' && <ThemeStudio key="themes" onClose={() => setSheet(null)} />}
       {sheet === 'devices' && (

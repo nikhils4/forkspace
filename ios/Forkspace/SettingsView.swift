@@ -28,6 +28,20 @@ struct SettingsView: View {
                 }
             }
 
+            if let r = link.repeats {
+                Section {
+                    NavigationLink { RepeatsView() } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "clock").foregroundStyle(Color.fsAccent).frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Repeats")
+                                Text(r.isEmpty ? "Tasks your Mac runs by itself" : "\(r.filter(\.on).count) on").font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                            }
+                        }
+                    }
+                }
+            }
+
             Section(header: Text("Mac").font(.fs(.footnote)).foregroundStyle(Color.fsDim)) {
                 if link.demo {
                     LabeledContent("Name", value: "Demo")

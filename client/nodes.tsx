@@ -1,3 +1,4 @@
+import { repeatAsk } from '../shared/repeat.ts';
 import { editCounts } from './ToolDiff.tsx';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Markdown } from './Markdown.tsx';
@@ -259,12 +260,12 @@ export function Permission({ node, p, onReply }: { node: TurnNode; p: PendingPer
           </span>
         ) : (
           <span>
-            Allow <b>{p.toolName}</b>?
+            Allow <b>{repeatAsk(p.toolName, p.input)?.name ?? p.toolName}</b>?
           </span>
         )}
       </div>
       <OwnScroll as="pre" className="perm-input">
-        {short(toolSummary(p.toolName, p.input) || JSON.stringify(p.input, null, 2))}
+        {short(repeatAsk(p.toolName, p.input)?.what || toolSummary(p.toolName, p.input) || JSON.stringify(p.input, null, 2))}
       </OwnScroll>
       {p.safety && (
         <div className="perm-explain">

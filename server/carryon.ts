@@ -4,6 +4,7 @@
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { leftoversKnown } from './leftovers.ts';
 import { CARRY_ON, startTurn, touch } from './runner.ts';
+import { carriedRun } from './repeats.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 
 /** Cut off longer ago than this: the moment has passed, so it waits for you. */
@@ -46,7 +47,9 @@ export async function carryOn(nodeId: string): Promise<TurnNode> {
       undefined,
       undefined,
       n.lookOnly,
+      n.repeat && { id: n.repeat.id, quiet: n.repeat.quiet },
     );
+    carriedRun(n, next);
     next.carried = (n.carried ?? 0) + 1;
     touch(n);
     touch(next);

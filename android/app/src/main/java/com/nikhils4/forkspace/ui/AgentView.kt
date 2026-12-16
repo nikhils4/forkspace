@@ -93,7 +93,7 @@ import kotlinx.serialization.builtins.serializer
 // Port of AgentView.swift.
 
 /** What opens over the chat: the team, the plan or the pull request. */
-enum class AgentSheet { team, plan, pr }
+enum class AgentSheet { team, plan, pr, repeats }
 
 /**
  * One agent: a calm header (what it's doing, what it changed), the chat, and a reply box.
@@ -157,6 +157,7 @@ private fun AgentPage(id: String) {
     var confirmTeamOff by remember { mutableStateOf(false) }
     var challenging by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
+    var repeating by remember { mutableStateOf<RepeatTarget?>(null) }
     var asking by remember { mutableStateOf<AskTarget?>(null) }
     var running by remember { mutableStateOf<RunTarget?>(null) }
     var sheet by remember { mutableStateOf<AgentSheet?>(null) }
@@ -176,6 +177,8 @@ private fun AgentPage(id: String) {
             "Team" -> sheet = AgentSheet.team
             "Plan" -> sheet = AgentSheet.plan
             "PR" -> sheet = AgentSheet.pr
+            "Repeat" -> repeating = RepeatTarget(agent = id, prompt = "Check the error log and tell me what's new.")
+            "Repeats" -> sheet = AgentSheet.repeats
             "Changes" -> router.open(Route.Changes(id, null))
         }
         DebugArgs.arg("-explain")?.let { explaining = ExplainTarget(scope = it) }
@@ -334,6 +337,11 @@ private fun AgentPage(id: String) {
                 add(MenuItem("Explain where it stands", "text.bubble") { explaining = ExplainTarget(scope = "thread") })
                 add(MenuItem("Adversarial review", "shield.lefthalf.filled") { challenging = true })
                 add(teamMenu)
+                link.repeats?.let { all ->
+                    add(MenuItem("Repeat on a schedule", "clock") {
+                        if (all.any { it.agent == id }) sheet = AgentSheet.repeats else repeating = RepeatTarget(agent = id, prompt = d?.steps?.lastOrNull()?.prompt ?: "")
+                    })
+                }
                 if (link.allowRun == true) add(MenuItem("Run a command on the Mac", "terminal") { running = RunTarget(cmd = "") })
             })
         }
@@ -460,6 +468,7 @@ private fun AgentPage(id: String) {
         bottom()
     }
 
+    repeating?.let { RepeatForm(it) { repeating = null } }
     asking?.let { AskSheet(it) { asking = null } }
     running?.let { RunSheet(id, it) { running = null } }
     branching?.let { BranchSheet(id, it) { branching = null } }
@@ -467,13 +476,14 @@ private fun AgentPage(id: String) {
     sheet?.let { s ->
         Sheet(
             onDismiss = { sheet = null },
-            title = if (s == AgentSheet.team) "Team" else if (s == AgentSheet.plan) "Plan" else "Pull request",
+            title = if (s == AgentSheet.team) "Team" else if (s == AgentSheet.plan) "Plan" else if (s == AgentSheet.repeats) "Repeats" else "Pull request",
             half = true,
             trailing = { BarButton("Done", { sheet = null }, strong = true) },
         ) {
             when (s) {
                 AgentSheet.team -> TeamView(agent = id, team = d?.team)
                 AgentSheet.plan -> PlanView(items = d?.plan ?: emptyList())
+                AgentSheet.repeats -> RepeatsList(agent = id, prompt = d?.steps?.lastOrNull()?.prompt ?: "")
                 AgentSheet.pr -> PRView(agent = id, pr = agent?.pr, items = d?.prItems ?: emptyList())
             }
         }

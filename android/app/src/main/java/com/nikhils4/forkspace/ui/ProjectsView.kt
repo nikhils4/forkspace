@@ -156,7 +156,7 @@ private fun AgentLine(a: Agent, last: Boolean, onClick: () -> Unit) {
 
 /** The iPhone's segmented Picker. */
 @Composable
-private fun <T> Segmented(options: List<T>, picked: T, label: (T) -> String, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
+internal fun <T> Segmented(options: List<T>, picked: T?, label: (T) -> String, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(32.dp).background(C.raised, RoundedCornerShape(9.dp)).padding(2.dp)) {
         for (o in options) {
             val on = o == picked
@@ -481,7 +481,7 @@ fun ProjectSettings(project: String) {
 
 /** A menu Picker in a form row: the title, then the choice, with a check on it in the menu. */
 @Composable
-private fun PickerRow(title: String, choices: List<Pair<String, String>>, value: String, last: Boolean, onPick: (String) -> Unit) {
+internal fun PickerRow(title: String, choices: List<Pair<String, String>>, value: String, last: Boolean, onPick: (String) -> Unit) {
     Menu(choices.map { (v, name) -> MenuItem(name, if (v == value) "checkmark" else null) { onPick(v) } }) { open ->
         ListRow(onClick = open, last = last) {
             Text(title, style = fs(Fs.body), color = C.text, modifier = Modifier.weight(1f))

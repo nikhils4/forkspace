@@ -22,6 +22,7 @@ enum Demo {
             Agent(id: "h1", project: "p1", title: "Add a footer with links", stage: "done", at: ago(1440), last: "Committed in 3 files.", cost: 0.21, files: 3, add: 48, del: 4, kept: Kept(mode: "commit", commit: "a1b2c3d", files: 3)),
         ])
         s.allowRun = true
+        s.repeats = [RepeatTask(id: "r1", project: "p1", agent: "a5", prompt: "Check for outdated packages and tell me which ones matter.", time: "09:00", days: [1, 2, 3, 4, 5], notify: true, on: true, when: "Weekdays at 9:00 AM", status: "Next tomorrow at 9:00 AM")]
         return s
     }
 
@@ -231,6 +232,24 @@ enum Demo {
         case "done": set("done", last: "Marked done."); return done("Marked done. (Demo)")
         case "reopen": set("ready", last: "Reopened."); return done("Reopened. (Demo)")
         case "discard": set("done", last: "Discarded."); return done("Discarded. (Demo)")
+        case "saveRepeat":
+            var list = link.repeats ?? []
+            let every = body["every"] as? Int, time = body["time"] as? String, days = body["days"] as? [Int]
+            let when = every.map { $0 < 60 ? "Every \($0) minutes" : $0 == 60 ? "Every hour" : "Every \($0 / 60) hours" } ?? "\((days?.count ?? 7) == 7 ? "Every day" : days == [1, 2, 3, 4, 5] ? "Weekdays" : "\(days?.count ?? 0) days a week") at \(time ?? "09:00")"
+            let i = list.firstIndex { $0.id == body["item"] as? String }
+            if let i, let on = body["on"] as? Bool {
+                let o = list[i]
+                list[i] = RepeatTask(id: o.id, project: o.project, agent: o.agent, prompt: o.prompt, every: o.every, time: o.time, days: o.days, fresh: o.fresh, notify: o.notify, on: on, when: o.when, status: on ? "On" : "Off")
+            } else {
+                let t = RepeatTask(id: i.map { list[$0].id } ?? UUID().uuidString, project: i.map { list[$0].project } ?? link.agent(id)?.project ?? body["project"] as? String ?? "p1", agent: i.flatMap { list[$0].agent } ?? (id.isEmpty ? nil : id), prompt: body["text"] as? String ?? "", every: every, time: time, days: days, fresh: body["fresh"] as? Bool, notify: body["notify"] as? Bool ?? true, on: true, when: when, status: "On")
+                if let i { list[i] = t } else { list.append(t) }
+            }
+            link.repeats = list
+            return done("Saved. (Demo)")
+        case "deleteRepeat":
+            link.repeats?.removeAll { $0.id == body["item"] as? String }
+            return done("Deleted. (Demo)")
+        case "runRepeat": return done("Running. (Demo)")
         case "shelf":
             let to = body["to"] as? String ?? "active"
             if var a = link.agent(id) {

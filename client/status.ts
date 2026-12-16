@@ -8,6 +8,7 @@ import { isLive, isTurn, lastText, currentActivity } from './tree.ts';
 
 export { STAGES, STAGE_LABEL, prStage, prsOf, worst, type Stage } from '../shared/stage.ts';
 import { lineStage, worst, type Stage } from '../shared/stage.ts';
+import { isQuiet } from '../shared/repeat.ts';
 
 export const turnsOfBranch = (nodes: Record<string, CanvasNode>, branchId: string) =>
   Object.values(nodes)
@@ -67,6 +68,8 @@ export interface ThreadRow {
   branches: BranchRow[];
   /** One line on what's happening or what it said last. */
   now: string;
+  /** At work only on a repeating task you don't want to hear about: it stays where it is. */
+  quiet: boolean;
 }
 
 /** Every thread on a board (or on all boards), with its branches, newest activity first. */
@@ -96,7 +99,8 @@ export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<st
         label: branchId === root.branchId ? 'Main line' : first.title || first.prompt,
         stage: branchStage(list, branches[branchId], ready, root.completed),
         last,
-        at: Math.max(...list.map(at)),
+        // A repeating task's quiet runs aren't news.
+        at: Math.max(...(list.some((t) => !isQuiet(t)) ? list.filter((t) => !isQuiet(t)) : [first]).map(at)),
         steps: list.length,
       };
     });
@@ -111,6 +115,7 @@ export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<st
       stage: worst(rows.map((r) => r.stage)),
       at: Math.max(...rows.map((r) => r.at)),
       branches: rows,
+      quiet: !!live && all.every((t) => !isLive(t) || (isQuiet(t) && t.status === 'running')),
       now: live ? currentActivity(live) : lastText(latest) || latest.error || '',
     });
   }

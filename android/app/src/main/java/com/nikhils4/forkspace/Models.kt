@@ -46,6 +46,7 @@ object LossySteps : Lossy<Step>(Step.serializer())
 object LossyQueued : Lossy<Queued>(Queued.serializer())
 object LossyPlan : Lossy<PlanItem>(PlanItem.serializer())
 object LossyPrItems : Lossy<PrItem>(PrItem.serializer())
+object LossyRepeats : Lossy<RepeatTask>(RepeatTask.serializer())
 object LossyProjects : Lossy<Project>(Project.serializer())
 object LossyAgents : Lossy<Agent>(Agent.serializer())
 object LossyRounds : Lossy<Round>(Round.serializer())
@@ -155,13 +156,15 @@ data class Agent(
     val shelf: Shelf? = null,
     /** One of its pull requests is open, on any of its branches. */
     val openPr: Boolean? = null,
+    /** Only a repeating task's quiet run did something: no news, and it stays where it is in the list. */
+    val quiet: Boolean? = null,
 ) {
     /** Working or waiting on you: it can't be put away until it's done. */
     val held: Boolean get() = stage == "working" || stage == "needs"
     /** Active or idle, the desktop's rule (isActive in shared/stage.ts): finishing alone never makes
      * it idle, 4 quiet hours do. Your own choice comes first. */
     val active: Boolean get() = when {
-        held || shelf?.to == "active" -> true
+        (held && !(quiet == true && stage == "working")) || shelf?.to == "active" -> true
         shelf?.to == "idle" && at <= shelf.at -> false
         openPr == true || id in Seen.unseen -> true
         else -> System.currentTimeMillis() - maxOf(at, Seen.times[id] ?: 0.0) < 4 * 3_600_000
@@ -442,6 +445,26 @@ data class Snapshot(
     @Serializable(with = LossyProjects::class) val projects: List<Project> = emptyList(),
     @Serializable(with = LossyAgents::class) val agents: List<Agent> = emptyList(),
     @Serializable(with = LossyAgents::class) val history: List<Agent>? = null,
+    /** null: this Mac is older than repeating tasks. */
+    @Serializable(with = LossyRepeats::class) val repeats: List<RepeatTask>? = null,
+)
+
+/** A task the Mac runs by itself (Forkspace 0.162). `when` and `status` are the Mac's own words. */
+@Serializable
+data class RepeatTask(
+    val id: String,
+    val project: String,
+    val agent: String? = null,
+    val prompt: String,
+    val every: Int? = null,
+    val time: String? = null,
+    val days: List<Int>? = null,
+    val fresh: Boolean? = null,
+    val notify: Boolean,
+    val on: Boolean,
+    @kotlinx.serialization.SerialName("when") val whenText: String = "",
+    val status: String = "",
+    val failed: Boolean? = null,
 )
 
 /** A command's terminal on the Mac, as the phone last saw it. */

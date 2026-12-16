@@ -31,6 +31,7 @@ Then, in **Settings**:
 
 - **Keep running in the background** (macOS): starts Forkspace at login and restarts it if it stops.
 - **Agents carry on by themselves**: if Forkspace stops while agents are working, they pick up where they were when it starts again. On from the start.
+- **Repeating tasks**: an agent does something every day at a time, or every few hours, with no window open. Ask for it in the chat, or right click an agent → Repeat on a schedule. You choose if it notifies you. Forkspace has to be running and the Mac awake; a missed time runs once when it's back.
 - **Mac app** (macOS): a native Forkspace app in your Applications folder. It chimes and shows a banner when an agent finishes or needs you, even with its window closed. Compiled on your Mac from `mac/Forkspace.swift` when Xcode's command line tools are there, else taken from the copy built from that file in `mac/`. Signed on your Mac, so macOS doesn't block it.
 
 Forkspace is a third party app, so it signs in with an API key. Anthropic asks third party apps not to use Claude.ai logins.
@@ -39,7 +40,7 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 
 | Part | What it does |
 |---|---|
-| **Sidebar** | Two parts. **Active**: every agent you're working on, from all your projects, with its project's icon in front. An agent stays there while it runs, waits on you or has an open pull request, and for 4 hours after it finished and you saw the result. Drag an agent, or right click it, to move it between Active and idle yourself. **Projects**: each project with its idle agents under it. The order stays put: hover a project's icon to fold it, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working. Sub-agents show under their agent while they work. History, Journal, Notes and Settings sit at the bottom. |
+| **Sidebar** | Two parts. **Active**: every agent you're working on, from all your projects, with its project's icon in front. An agent stays there while it runs, waits on you or has an open pull request, and for 4 hours after it finished and you saw the result. Drag an agent, or right click it, to move it between Active and idle yourself. **Projects**: each project with its idle agents under it. The order stays put: hover a project's icon to fold it, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working. Sub-agents show under their agent while they work. History, Journal, Notes, Repeats and Settings sit at the bottom. |
 | **Tabs** | One per agent. Drag to reorder, pin the ones you keep coming back to, `←` `→` to move between them. The selected tab and its sidebar row always match. |
 | **Panes** | Each agent reads like a terminal: what you asked on a shaded line, then what it said and did, with each result under it and edits as red and green lines. **Split** puts another agent beside it, up to three. ⌘ click an agent in the sidebar to open it beside the one you're on. |
 | **Status line** | Where you are, how many agents are idle or working, theme, **Terminal** and `⌘K`. |

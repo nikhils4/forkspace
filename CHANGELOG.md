@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.162.0
+
+- **Repeating tasks.** Have an agent do something every day at a time, on the days you pick, or with a gap between runs (15 minutes at least). Forkspace runs it in the same chat by itself, with no tab or window open, even if the chat is idle or marked done
+- Set one up from a chat: just ask for it ("do this every weekday at 8:30"), hover what you asked and click the clock, or right click the agent. **Repeats** at the bottom of the sidebar lists them all: turn one off, run it now, change it or delete it. Same on iPhone and Android, in the ⋯ menu and in Settings
+- **You choose at setup if it notifies you.** A quiet one doesn't chime, show a banner or move in the sidebar. You always hear about it when a run needs you or fails
+- A run can remember the chat and earlier runs, or start clean each time
+- Forkspace has to be running and your Mac awake. A missed time runs once when it's back. If the chat is busy, the run waits for it. If runs keep failing for a few hours, it turns itself off and says why
+- The last 30 runs are kept whole. Older ones keep what the agent said, not every command
+
 ## 0.161.0
 
 - **Move agents between Active and Idle yourself.** On the Mac, right click an agent or drag it. On iPhone and Android, hold it in the list, or use the ⋯ menu on its page. It's kept on your Mac, so every device shows the same. One you move to Active stays there until you move it back. One you move to Idle comes back when it does something new

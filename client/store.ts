@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, JournalEntry, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -14,6 +14,8 @@ export interface Snapshot {
   /** Learn mode is off for all of Forkspace. */
   learnOff: boolean;
   carryOff: boolean;
+  /** Tasks that run by themselves. */
+  repeats: Repeat[];
   boards: Board[];
   branches: Record<string, Branch>;
   nodes: Record<string, CanvasNode>;
@@ -26,7 +28,7 @@ export interface Snapshot {
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, repeats: [], boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Snapshot>) => {
   snap = { ...snap, ...patch };
@@ -124,6 +126,8 @@ function onMessage(msg: ServerMsg) {
       return set({ learnOff: !msg.on });
     case 'carryMode':
       return set({ carryOff: !msg.on });
+    case 'repeats':
+      return set({ repeats: msg.list });
     case 'customCss':
       loadCustomCss(msg.at);
       return;
@@ -144,6 +148,7 @@ function onMessage(msg: ServerMsg) {
         customCss: msg.customCss ?? '',
         learnOff: !!msg.state.learnOff,
         carryOff: !!msg.state.carryOff,
+        repeats: msg.state.repeats ?? [],
         boards: msg.state.boards,
         branches: Object.fromEntries(msg.state.branches.map((b) => [b.id, b])),
         nodes: Object.fromEntries(msg.state.nodes.map((n) => [n.id, n])),

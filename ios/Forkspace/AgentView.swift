@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What opens over the chat: the team, the plan or the pull request.
 enum AgentSheet: String, Identifiable {
-    case team, plan, pr
+    case team, plan, pr, repeats
     var id: String { rawValue }
 }
 
@@ -16,6 +16,7 @@ struct AgentView: View {
     let id: String
     /// Text picked in the chat to quote in your reply. The reply box adds it.
     @State private var quoted: Quote?
+    @State private var repeating: RepeatTarget?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var noting = false
@@ -79,6 +80,7 @@ struct AgentView: View {
         .sheet(item: $asking) { AskSheet(target: $0).environment(\.selectionActions, nil).fsLook() }
         .sheet(item: $running) { RunSheet(agent: id, target: $0).fsLook() }
         .sheet(item: $branching) { BranchSheet(agent: id, target: $0) }
+        .sheet(item: $repeating) { RepeatForm(target: $0) }
         .sheet(item: $explaining) { ExplainSheet(agent: id, target: $0) }
         .sheet(item: $sheet) { s in
             NavigationStack {
@@ -86,10 +88,11 @@ struct AgentView: View {
                     switch s {
                     case .team: TeamView(agent: id, team: d?.team)
                     case .plan: PlanView(items: d?.plan ?? [])
+                    case .repeats: RepeatsView(agent: id, prompt: d?.steps.last?.prompt ?? "")
                     case .pr: PRView(agent: id, pr: agent?.pr, items: d?.prItems ?? [])
                     }
                 }
-                .navigationTitle(s == .team ? "Team" : s == .plan ? "Plan" : "Pull request")
+                .navigationTitle(s == .team ? "Team" : s == .plan ? "Plan" : s == .repeats ? "Repeats" : "Pull request")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { sheet = nil }.font(.fs(.body).weight(.semibold)) } }
                 .fsBars()
@@ -113,6 +116,8 @@ struct AgentView: View {
                 case "Team": sheet = .team
                 case "Plan": sheet = .plan
                 case "PR": sheet = .pr
+                case "Repeat": repeating = RepeatTarget(agent: id, prompt: "Check the error log and tell me what's new.")
+                case "Repeats": sheet = .repeats
                 case "Changes": router.open(.changes(agent: id, step: nil))
                 default: break
                 }
@@ -322,6 +327,11 @@ struct AgentView: View {
                     Button { explaining = ExplainTarget(scope: "thread") } label: { Label("Explain where it stands", systemImage: "text.bubble") }
                     Button { challenging = true } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
                     teamMenu
+                    if let all = link.repeats {
+                        Button {
+                            if all.contains(where: { $0.agent == id }) { sheet = .repeats } else { repeating = RepeatTarget(agent: id, prompt: d?.steps.last?.prompt ?? "") }
+                        } label: { Label("Repeat on a schedule", systemImage: "clock") }
+                    }
                     if link.allowRun == true {
                         Button { running = RunTarget(cmd: "") } label: { Label("Run a command on the Mac", systemImage: "terminal") }
                     }

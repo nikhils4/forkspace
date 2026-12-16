@@ -63,6 +63,8 @@ final class Link {
     private(set) var showCode = true
     /// The Mac lets this phone run commands (nil: an older Mac that can't).
     private(set) var allowRun: Bool?
+    /// Tasks the Mac runs by itself. nil: the Mac is too old for them.
+    var repeats: [RepeatTask]?
     private(set) var projects: [Project] = []
     private(set) var agents: [Agent] = []
     private(set) var history: [Agent] = []
@@ -297,11 +299,12 @@ final class Link {
         var order: [String]?
         var rows: [Agent]?
         var projects: [Project]?
+        var repeats: [RepeatTask]?
     }
 
     private struct OpWire: Decodable { let op: String? }
     private struct DetailWire: Decodable { let data: Detail; let order: [String]? }
-    private struct AgentsWire: Decodable { let agents: Lossy<Agent>?; let projects: Lossy<Project>? }
+    private struct AgentsWire: Decodable { let agents: Lossy<Agent>?; let projects: Lossy<Project>?; let repeats: Lossy<RepeatTask>? }
 
     nonisolated private static func open(_ raw: Data, _ keys: Crypto.Keys?) -> Opened? {
         guard let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
@@ -319,6 +322,7 @@ final class Link {
         if o.inner?["op"] as? String == "agents", let w = try? JSONDecoder().decode(AgentsWire.self, from: body) {
             o.rows = w.agents?.items ?? []
             o.projects = w.projects?.items
+            o.repeats = w.repeats?.items
         }
         return o
     }
@@ -352,6 +356,7 @@ final class Link {
             item.done(Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: Self.sub(o, "data"), raw: body))
         case "agents":
             let gone = o["gone"] as? [String] ?? []
+            if let r = m.repeats { repeats = r }
             if let p = m.projects, p != projects { mergeProjects(p) }
             merge(m.rows ?? [], gone: gone)
         case "detail":
@@ -418,11 +423,13 @@ final class Link {
 
     /// Finished while you weren't on it: Ready until you open it. Working again, or done: not.
     private func seen(_ a: Agent, was: String?) {
+        if a.quiet == true { return }
         if a.stage == "ready", was == "working" || was == "needs", watching != a.id { Seen.shared.mark(a.id) }
         else if a.stage != "ready" { Seen.shared.clear(a.id) }
     }
 
     private func note(_ a: Agent, was: String?) {
+        if a.quiet == true { return }
         let text: String
         switch a.stage {
         case "needs": text = a.ask?.question == true ? "Has a question" : "Needs your OK"
@@ -452,6 +459,7 @@ final class Link {
         showCode = s.showCode ?? true
         allowRun = s.allowRun
         projects = s.projects
+        repeats = s.repeats
         let before = Dictionary(agents.map { ($0.id, $0.stage) }, uniquingKeysWith: { a, _ in a })
         for a in s.agents { seen(a, was: before[a.id]) }
         agents = s.agents.sorted(by: Self.order)

@@ -1,3 +1,4 @@
+import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
 import { liveNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
@@ -56,6 +57,7 @@ The person reads your messages in Forkspace, often while other agents run. Befor
 Reading GitHub: use the gh command line if it is installed and signed in (gh auth status). For a pull request's conversation run \`gh pr view <number> --comments\`; for review comments on code run \`gh api repos/{owner}/{repo}/pulls/<number>/comments\`; for reviews use \`gh pr view <number> --json reviews,comments\`. Don't report GitHub as unreachable without trying gh. If gh is missing, say the user can install it and run gh auth login.
 Connected services (Linear, Gmail and others) appear as mcp__ tools. If one you need isn't among your tools, say which service isn't connected and that the user can connect it (Forkspace Settings, Connections); don't call it a broken connection.
 Changing Forkspace itself: add projects with mcp__forkspace__add_project, list them with mcp__forkspace__list_projects, rename one or change its model with mcp__forkspace__update_project. Use these; never connect to the running app or read its key in ~/.forkspace.
+Doing something again and again (every morning, every hour): mcp__forkspace__repeat_task sets it up, and Forkspace runs it by itself in this chat, with no window open. Use it when the person asks for that. Ask them the time and whether to be told when it finishes, if they didn't say. See or stop them with mcp__forkspace__list_repeats and mcp__forkspace__stop_repeat.
 Waiting on CI: never block on it (no gh run watch, gh pr checks --watch or sleep loops). While a command runs the person can't reach you. Check once, report where things stand and stop; Forkspace watches the PR checks and shows failures.
 Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspace looks, follow the forkspace:forkspace-look skill.`;
 
@@ -220,17 +222,17 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat']): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
   if (parentId && !parent) throw new Error('Parent turn not found');
   if (parent && (parent.status === 'running' || parent.status === 'waiting'))
     throw new Error('Wait for that turn to finish (or stop it) before replying.');
-  if (parent && !parent.sessionId) throw new Error('That turn never started a session, so it cannot be continued.');
+  if (parent && !parent.sessionId && !repeat?.fresh) throw new Error('That turn never started a session, so it cannot be continued.');
 
   const branch = await pickBranch(board, parent ?? null, fork);
-  const teamRole = roleFor(board, branch, parent ?? null, role, team);
+  const teamRole = repeat ? undefined : roleFor(board, branch, parent ?? null, role, team);
   const node: TurnNode = {
     kind: 'turn',
     ...(teamRole ? { teamRole } : {}),
@@ -241,6 +243,7 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     prompt,
     ...(fromHome ? { fromHome: true } : {}),
     ...(lookOnly ? { lookOnly: true } : {}),
+    ...(repeat ? { repeat } : {}),
     ...(attachments.length ? { attachments } : {}),
     events: [],
     status: 'running',
@@ -307,8 +310,11 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
 
   let promptText = teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
-  if (parent?.sessionId) {
-    ensureSessionAt(parent.sessionId, branch.cwd);
+  if (node.repeat) promptText += repeatNote(node);
+  // A repeating task can start each run without the chat's earlier messages.
+  const resume = node.repeat?.fresh ? undefined : parent?.sessionId;
+  if (parent && resume) {
+    ensureSessionAt(resume, branch.cwd);
     const parentCwd = getBranch(parent.branchId)?.cwd;
     if (parentCwd && parentCwd !== branch.cwd)
       promptText =
@@ -414,16 +420,17 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     options: {
       cwd: branch.cwd,
       ...(onDisk.length ? { additionalDirectories: [...new Set(onDisk.map((f) => path.dirname(f)))] } : {}),
-      resume: parent?.sessionId,
-      forkSession: !!parent?.sessionId,
+      resume,
+      forkSession: !!resume,
       // Imported cards share one transcript; resume it exactly where this card ended.
-      ...(parent?.resumeAt ? { resumeSessionAt: parent.resumeAt } : {}),
+      ...(resume && parent?.resumeAt ? { resumeSessionAt: parent.resumeAt } : {}),
       abortController: r.abort,
       // Forkspace does the waiting on background shells itself (SHELL_WAIT), so Claude Code needn't wait again.
       env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '5000' },
       permissionMode: sdkMode(board.permissionMode),
       // Team mode's first step only reads and writes a brief. Go mode never stops to ask a question.
-      ...(readOnlyStep(node) ? { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', ...(node.lookOnly ? ['AskUserQuestion'] : [])] } : isGo(board.permissionMode) ? { disallowedTools: ['AskUserQuestion'] } : {}),
+      // Claude Code's own schedules end with the session: repeat_task is the one that lasts.
+      disallowedTools: ['CronCreate', 'CronDelete', 'CronList', ...(readOnlyStep(node) ? ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', ...(node.lookOnly ? ['AskUserQuestion'] : [])] : isGo(board.permissionMode) ? ['AskUserQuestion'] : [])],
       allowDangerouslySkipPermissions: sdkMode(board.permissionMode) === 'bypassPermissions',
       canUseTool,
       includePartialMessages: true,
@@ -432,8 +439,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       ...(chrome ? { extraArgs: { chrome: null } } : {}),
-      mcpServers: { forkspace: threadTools(node) },
-      allowedTools: THREAD_TOOLS,
+      mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
+      allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
       hooks: readOnlyStep(node) ? briefHooks : hooksFor(board.permissionMode, board.protectedBranches),
       settings: NO_CREDIT,
       plugins,

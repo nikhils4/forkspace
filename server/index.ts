@@ -42,6 +42,8 @@ import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, 
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
 import { carryOn, carryOnAll } from './carryon.ts';
+import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface } from './repeats.ts';
+import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
 
 const PORT = Number(process.env.PORT || process.env.FORKSPACE_PORT || 4747);
@@ -374,6 +376,7 @@ startPhoneLink(broadcast);
 // The phone's desktop actions run through the same handler as the desktop's (remote.ts picks which).
 setPhoneHandler((msg) => handle(msg, null as unknown as WebSocket));
 setRunsEmit((list) => broadcast({ type: 'runs', list }));
+setRepeatsEmit((list) => broadcast({ type: 'repeats', list }));
 setAppEmit((board) => broadcast({ type: 'board', board }));
 // The Home agent is there from the start, unless you removed it.
 if (!state.noHome)
@@ -392,6 +395,7 @@ recoverSweeps();
 startSweeps();
 setActivityHook((node, final) => {
   if (!final) return;
+  repeatEnded(node);
   prAfterStep(node);
 });
 
@@ -402,6 +406,11 @@ setTerminalPrHook(prFromTerminal);
 
 // The Mac app hears every finish: it chimes, and shows a banner unless you're in its window.
 setNotifier((node, kind) => {
+  if (node.repeat) {
+    if (kind === 'finished') repeatEnded(node);
+    if (kind === 'finished' && isQuiet(node)) return;
+    surface(node);
+  }
   const board = getBoard(node.boardId);
   const short = node.prompt.replace(/\s+/g, ' ').slice(0, 90);
   const url = `/?board=${node.boardId}&node=${node.id}`;
@@ -540,6 +549,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       await pruneBranches();
       if (getBoard(msg.id)?.home) state.noHome = true;
       state.boards = state.boards.filter((b) => b.id !== msg.id);
+      if (state.repeats?.some((r) => r.boardId === msg.id)) {
+        state.repeats = state.repeats.filter((r) => r.boardId !== msg.id);
+        broadcast({ type: 'repeats', list: state.repeats });
+      }
       save();
       broadcast({ type: 'boardDeleted', id: msg.id });
       return;
@@ -989,6 +1002,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       broadcast({ type: 'node', node: t });
       return;
     }
+    case 'saveRepeat':
+      return saveRepeat(msg.repeat);
+    case 'deleteRepeat':
+      deleteRepeat(String(msg.id));
+      return;
+    case 'runRepeat':
+      return { id: (await runRepeat(String(msg.id))).id };
     case 'setComments': {
       const t = getTurn(msg.nodeId);
       if (!t) throw new Error('Step not found');
@@ -1235,6 +1255,7 @@ server.once('listening', () => {
     stop();
     await recoverCheckpoints().catch(() => {});
     await carryOnAll().catch((err) => console.error('[forkspace] carry on', err));
+    startRepeats();
     void noteAgents();
   }, 3000);
 });

@@ -599,6 +599,37 @@ export interface Shelf {
   at: number;
 }
 
+/** When a repeating task runs: at a time on chosen days (0 is Sunday), or with a gap between runs. */
+export type RepeatWhen = { kind: 'daily'; at: string; days: number[] } | { kind: 'every'; minutes: number };
+
+/** A task Forkspace runs by itself, again and again, with or without anything open. */
+export interface Repeat {
+  id: string;
+  boardId: string;
+  /** The chat it runs in (its first step). Made on the first run when it was set up without one. */
+  rootId?: string;
+  /** The line of that chat it runs on. */
+  branchId?: string;
+  prompt: string;
+  when: RepeatWhen;
+  /** Each run starts without the chat's earlier messages. Absent: it remembers them. */
+  fresh?: boolean;
+  /** Tell you when a run finishes. Needing you, or failing, always tells you. */
+  notify: boolean;
+  on: boolean;
+  createdAt: number;
+  nextAt?: number;
+  last?: { at: number; nodeId: string; how: 'running' | 'done' | 'failed' | 'stopped' };
+  /** Failures in a row. */
+  fails?: number;
+  failingSince?: number;
+  /** Why Forkspace turned it off by itself. */
+  offWhy?: string;
+}
+
+/** What you set when making or changing one. */
+export type RepeatPatch = { id?: string; boardId?: string; rootId?: string; branchId?: string; prompt?: string; when?: RepeatWhen; fresh?: boolean; notify?: boolean; on?: boolean };
+
 export interface TurnNode {
   kind: 'turn';
   /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
@@ -619,6 +650,8 @@ export interface TurnNode {
   cutAt?: number;
   /** Picks up a step cut off by a restart: how many times in a row. */
   carried?: number;
+  /** A repeating task ran this step. quiet: you asked not to be told when it finishes. */
+  repeat?: { id: string; quiet?: boolean; fresh?: boolean; /** Failed like the run before it: you were told then. */ again?: boolean };
   /** Reads the comments on a pull request and says what it would do. It can't change anything: you decide. */
   lookOnly?: boolean;
   /** Subject of this step's checkpoint commit. */
@@ -734,6 +767,8 @@ export interface State {
   carryOff?: boolean;
   /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */
   todos?: Todo[];
+  /** Tasks that run by themselves. */
+  repeats?: Repeat[];
 }
 
 /** Is Learn mode on for this project? The main switch first, then the project's own. */
@@ -813,6 +848,11 @@ export type ClientMsg =
   | { type: 'setTitle'; nodeId: string; title: string }
   /** Move an agent to Active or Idle in the sidebar. */
   | { type: 'setShelf'; nodeId: string; to: 'active' | 'idle' }
+  /** Make a repeating task (no id) or change one. Replies with it. */
+  | { type: 'saveRepeat'; reqId: string; repeat: RepeatPatch }
+  | { type: 'deleteRepeat'; reqId: string; id: string }
+  /** Run it now; its schedule stays as it is. */
+  | { type: 'runRepeat'; reqId: string; id: string }
   /** Link a pull request to a branch (null unlinks), or read it again from GitHub now. */
   | { type: 'linkPr'; reqId: string; branchId: string; /** null unlinks: just `drop`, or all of them. */ url: string | null; drop?: string }
   | { type: 'refreshPr'; reqId: string; branchId: string; url?: string }
@@ -861,6 +901,8 @@ export type ServerMsg =
   | { type: 'updateProgress'; stage: string; done?: boolean; error?: string }
   /** Pushed when a check finds something new, so every screen knows without asking. */
   | { type: 'updateInfo'; info: UpdateInfo }
+  /** The repeating tasks changed. */
+  | { type: 'repeats'; list: Repeat[] }
   /** Every recent run changed (one started or ended). */
   | { type: 'runs'; list: RunEntry[] }
   /** The paired phone just did something here. */

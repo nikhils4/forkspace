@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
-import { learnOn, type Board, type Diagram, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
+import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
+import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { phoneShot } from './shots.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
@@ -545,6 +546,13 @@ const plain = (s: string) =>
 const home = os.homedir();
 const tilde = (p: string) => (p.startsWith(home) ? `~${p.slice(home.length)}` : p);
 
+/** When it last did something worth showing: a repeating task's quiet runs don't count. */
+const lastLoud = (steps: TurnNode[]) => {
+  const loud = steps.filter((s) => !isQuiet(s));
+  const s = tipOf(loud.length ? loud : steps.slice(0, 1));
+  return s.finishedAt ?? s.createdAt;
+};
+
 function agentRow(root: TurnNode, kids = kidsIndex()) {
   const steps = stepsOf(root, kids);
   const tip = tipOf(steps);
@@ -560,11 +568,13 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     project: root.boardId,
     title: oneLine(root.title || root.prompt, 100),
     stage: stageOf(root, steps),
-    at: tip.finishedAt ?? tip.createdAt,
+    at: lastLoud(steps),
+    /** Only a repeating task's quiet run is at work: it stays where it is in the list. */
+    quiet: (isQuiet(tip) && (tip.status === 'running' || tip.status === 'done')) || undefined,
     startedAt: root.createdAt,
     steps: steps.length,
     last: ask
-      ? oneLine(ask.toolName === 'AskUserQuestion' ? 'Has a question for you' : `Wants to use ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}`, 160)
+      ? oneLine(ask.toolName === 'AskUserQuestion' ? 'Has a question for you' : repeatAsk(ask.toolName, ask.input) ? 'Wants to set up a repeating task' : `Wants to use ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}`, 160)
       : oneLine(plain(said ? said.text : tip.prompt), 160),
     cost: Math.round(steps.reduce((c, s) => c + (s.costUsd ?? 0), 0) * 100) / 100,
     files: files || undefined,
@@ -591,7 +601,7 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
       .map((e) => ({ what: oneLine(String((e.input as any)?.description ?? e.subTask ?? 'Sub-agent'), 80), tools: e.subTools ?? 0, start: e.subStart })),
     ask:
       asking && ask
-        ? { step: asking.id, requestId: ask.requestId, tool: ask.toolName, what: oneLine(String(ask.input.command ?? ask.input.file_path ?? ask.input.url ?? ''), 300), canAlways: ask.canAlways, question: ask.toolName === 'AskUserQuestion' }
+        ? { step: asking.id, requestId: ask.requestId, tool: repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName, what: oneLine(String(repeatAsk(ask.toolName, ask.input)?.what ?? ask.input.command ?? ask.input.file_path ?? ask.input.url ?? ''), 300), canAlways: ask.canAlways, question: ask.toolName === 'AskUserQuestion' }
         : undefined,
   };
 }
@@ -613,6 +623,24 @@ function projectRow(b: Board) {
   };
 }
 
+/** Repeating tasks, with the words the phone shows. */
+const repeatRows = () =>
+  (state.repeats ?? []).map((r) => ({
+    id: r.id,
+    project: r.boardId,
+    agent: r.rootId,
+    prompt: r.prompt,
+    every: r.when.kind === 'every' ? r.when.minutes : undefined,
+    time: r.when.kind === 'daily' ? r.when.at : undefined,
+    days: r.when.kind === 'daily' ? r.when.days : undefined,
+    fresh: r.fresh || undefined,
+    notify: r.notify,
+    on: r.on,
+    when: whenText(r.when),
+    status: standing(r),
+    failed: r.last?.how === 'failed' || !!r.offWhy || undefined,
+  }));
+
 function snapshot() {
   const kids = kidsIndex();
   const firsts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId);
@@ -629,6 +657,7 @@ function snapshot() {
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
     projects: state.boards.map(projectRow),
+    repeats: repeatRows(),
     agents: live.map((r) => agentRow(r, kids)),
     history: old.map((r) => agentRow(r, kids)),
   };
@@ -808,7 +837,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
         doing: a.doing,
         error: a.error,
         pending: a.pending
-          ? { requestId: a.pending.requestId, tool: a.pending.toolName, what: clip(String(a.pending.input.command ?? a.pending.input.file_path ?? a.pending.input.url ?? ''), 1000), canAlways: a.pending.canAlways }
+          ? { requestId: a.pending.requestId, tool: repeatAsk(a.pending.toolName, a.pending.input)?.name ?? a.pending.toolName, what: clip(String(repeatAsk(a.pending.toolName, a.pending.input)?.what ?? a.pending.input.command ?? a.pending.input.file_path ?? a.pending.input.url ?? ''), 1000), canAlways: a.pending.canAlways }
           : undefined,
       })),
     };
@@ -825,8 +854,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
       ? {
           step: waiting!.id,
           requestId: p.requestId,
-          tool: p.toolName,
-          what: clip(String(p.input.command ?? p.input.file_path ?? p.input.url ?? (qs ? '' : JSON.stringify(p.input, null, 1))), 2000),
+          tool: repeatAsk(p.toolName, p.input)?.name ?? p.toolName,
+          what: clip(String(repeatAsk(p.toolName, p.input)?.what ?? p.input.command ?? p.input.file_path ?? p.input.url ?? (qs ? '' : JSON.stringify(p.input, null, 1))), 2000),
           why: p.safety,
           does: p.explain?.does,
           risk: p.explain?.risk,
@@ -1049,6 +1078,27 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       await desk?.({ type: 'setShelf', nodeId: needRoot().id, to });
       return { note: to === 'active' ? 'Moved to Active.' : 'Moved to Idle.' };
     }
+    case 'saveRepeat': {
+      const r = (await desk?.({
+        type: 'saveRepeat',
+        reqId: '',
+        repeat: {
+          ...(typeof m.item === 'string' ? { id: m.item } : root ? { rootId: headOf(needRoot(), p.branch).id } : { boardId: String(m.project ?? '') }),
+          ...(text ? { prompt: text } : {}),
+          ...(typeof m.time === 'string' ? { when: { kind: 'daily', at: m.time, days: m.days } } : typeof m.every === 'number' ? { when: { kind: 'every', minutes: m.every } } : {}),
+          ...(typeof m.fresh === 'boolean' ? { fresh: m.fresh } : {}),
+          ...(typeof m.notify === 'boolean' ? { notify: m.notify } : {}),
+          ...(typeof m.on === 'boolean' ? { on: m.on } : {}),
+        },
+      })) as Repeat;
+      return { note: r.on ? `${whenText(r.when)}. ${standing(r)}.` : 'Turned off.' };
+    }
+    case 'deleteRepeat':
+      await desk?.({ type: 'deleteRepeat', reqId: '', id: needItem() });
+      return { note: 'Deleted.' };
+    case 'runRepeat':
+      await desk?.({ type: 'runRepeat', reqId: '', id: needItem() });
+      return { note: 'Running.' };
     case 'memo':
       await desk?.({ type: 'setTaskMemo', nodeId: needRoot().id, memo: text });
       return { note: 'Note saved.' };
@@ -1156,6 +1206,7 @@ let emitOut: (m: ServerMsg) => void = () => {};
 const pendingRows = new Set<string>();
 const pendingGone = new Set<string>();
 let projectsChanged = false;
+let repeatsChanged = false;
 let flushTimer: NodeJS.Timeout | null = null;
 
 const anyPhone = () => [...peers.values()].some((p) => p.keys);
@@ -1181,6 +1232,7 @@ export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
     }
   } else if (msg.type === 'nodesDeleted') for (const id of msg.ids) pendingGone.add(id);
   else if (msg.type === 'board' || msg.type === 'boardDeleted') projectsChanged = true;
+  else if (msg.type === 'repeats') repeatsChanged = true;
   // Learn mode switched: the open agent's notes and diagrams show or hide.
   if (msg.type === 'learnMode' || msg.type === 'board') {
     for (const p of peers.values()) if (p.watching) pendingRows.add(p.watching);
@@ -1189,7 +1241,7 @@ export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
   if (msg.type === 'runs') for (const p of peers.values()) {
     if (p.watching) pendingRows.add(p.watching);
   }
-  if (!['node', 'branch', 'nodesDeleted', 'board', 'boardDeleted', 'learnMode', 'runs'].includes(msg.type)) return;
+  if (!['node', 'branch', 'nodesDeleted', 'board', 'boardDeleted', 'learnMode', 'runs', 'repeats'].includes(msg.type)) return;
   if (!flushTimer) flushTimer = setTimeout(flush, 300);
 }
 
@@ -1202,9 +1254,10 @@ function flush() {
     .map((r) => agentRow(r, kids));
   const gone = [...pendingGone].filter((id) => !getTurn(id));
   const projects = projectsChanged ? state.boards.map(projectRow) : undefined;
+  const repeats = repeatsChanged ? repeatRows() : undefined;
   for (const [peer, p] of peers) {
     if (!p.keys) continue;
-    tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}) });
+    tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}), ...(repeats ? { repeats } : {}) });
     if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) {
       const built = detail(p.watching, p.branch, p.more);
       const page = JSON.stringify(built);
@@ -1225,6 +1278,7 @@ function flush() {
   pendingRows.clear();
   pendingGone.clear();
   projectsChanged = false;
+  repeatsChanged = false;
 }
 
 // ---- notifications ----
@@ -1249,7 +1303,7 @@ export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
     state_ === 'needs'
       ? ask?.toolName === 'AskUserQuestion'
         ? `${root.title || root.prompt}: has a question`
-        : `${ask ? `Allow ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : root.title || root.prompt}`
+        : `${ask ? `Allow ${repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}?` : root.title || root.prompt}`
       : `${root.title || root.prompt}${said ? ` · ${plain(said.text)}` : ''}`,
     220,
   );

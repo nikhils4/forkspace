@@ -28,6 +28,7 @@ object Demo {
         history = listOf(
             Agent(id = "h1", project = "p1", title = "Add a footer with links", stage = "done", at = ago(1440.0), last = "Committed in 3 files.", cost = 0.21, files = 3, add = 48, del = 4, kept = Kept("commit", "a1b2c3d", 3)),
         ),
+        repeats = listOf(RepeatTask(id = "r1", project = "p1", agent = "a5", prompt = "Check for outdated packages and tell me which ones matter.", time = "09:00", days = listOf(1, 2, 3, 4, 5), notify = true, on = true, whenText = "Weekdays at 9:00 AM", status = "Next tomorrow at 9:00 AM")),
     )
 
     fun agents() = listOf(
@@ -265,6 +266,26 @@ deleted file mode 100644
             }
             "stop" -> { set("ready", "Stopped."); done("Stopped. (Demo)") }
             "done" -> { set("done", "Marked done."); done("Marked done. (Demo)") }
+            "saveRepeat" -> {
+                val list = link.repeats ?: emptyList()
+                val old = list.firstOrNull { it.id == body["item"] }
+                val every = body["every"] as? Int
+                @Suppress("UNCHECKED_CAST") val days = body["days"] as? List<Int>
+                val time = body["time"] as? String
+                val on = body["on"] as? Boolean
+                val t = if (old != null && on != null) old.copy(on = on, status = if (on) "On" else "Off") else RepeatTask(
+                    id = old?.id ?: java.util.UUID.randomUUID().toString(), project = old?.project ?: link.agent(id)?.project ?: body["project"] as? String ?: "p1",
+                    agent = old?.agent ?: id.ifEmpty { null }, prompt = body["text"] as? String ?: "", every = every, time = time, days = days,
+                    fresh = body["fresh"] as? Boolean, notify = body["notify"] as? Boolean ?: true, on = true,
+                    whenText = every?.let { if (it < 60) "Every $it minutes" else if (it == 60) "Every hour" else "Every ${it / 60} hours" }
+                        ?: "${if (days == null || days.size == 7) "Every day" else if (days == listOf(1, 2, 3, 4, 5)) "Weekdays" else "${days.size} days a week"} at ${time ?: "09:00"}",
+                    status = "On",
+                )
+                link.repeats = if (old == null) list + t else list.map { if (it.id == t.id) t else it }
+                done("Saved. (Demo)")
+            }
+            "deleteRepeat" -> { link.repeats = link.repeats?.filter { it.id != body["item"] }; done("Deleted. (Demo)") }
+            "runRepeat" -> done("Running. (Demo)")
             "shelf" -> {
                 val to = body["to"] as? String ?: "active"
                 link.agent(id)?.let { link.demoSet(listOf(it.copy(shelf = Shelf(to, now))), link.detail) }

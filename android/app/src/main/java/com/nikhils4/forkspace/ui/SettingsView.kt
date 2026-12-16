@@ -48,25 +48,29 @@ import com.nikhils4.forkspace.*
 
 @Composable
 fun SettingsView() {
-    // The Settings tab's own page stack: Settings, then Appearance on top. Back closes it.
-    var showLook by rememberSaveable { mutableStateOf(DebugArgs.has("-appearance")) }
-    BackHandler(enabled = showLook) { showLook = false }
+    // The Settings tab's own page stack: Settings, then Appearance or Repeats on top. Back closes it.
+    var page by rememberSaveable { mutableStateOf(if (DebugArgs.has("-appearance")) "look" else if (DebugArgs.has("-repeats")) "repeats" else "") }
+    BackHandler(enabled = page.isNotEmpty()) { page = "" }
     AnimatedContent(
-        showLook,
+        page,
         transitionSpec = {
-            if (targetState) slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
+            if (targetState.isNotEmpty()) slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
             else slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it }
         },
         label = "settings",
-    ) { look ->
+    ) { page_ ->
         Box(Modifier.fillMaxSize().background(C.page)) {
-            if (look) AppearanceView(onBack = { showLook = false }) else SettingsList { showLook = true }
+            when (page_) {
+                "look" -> AppearanceView(onBack = { page = "" })
+                "repeats" -> RepeatsView(onBack = { page = "" })
+                else -> SettingsList(openLook = { page = "look" }, openRepeats = { page = "repeats" })
+            }
         }
     }
 }
 
 @Composable
-private fun SettingsList(openLook: () -> Unit) {
+private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
     val link = LocalLink.current
     val macs = LocalMacs.current
     val uri = LocalUriHandler.current
@@ -114,6 +118,19 @@ private fun SettingsList(openLook: () -> Unit) {
                         Text("${if (Look.theme == "system") "Match phone" else Theme.of(Look.theme).label} · ${Look.text.label}", style = fs(Fs.caption), color = C.dim)
                     }
                     Icon(sym("chevron.right"), null, Modifier.size(16.dp), tint = C.tertiary)
+                }
+            }
+
+            link.repeats?.let { r ->
+                ListSection {
+                    ListRow(onClick = openRepeats, last = true) {
+                        Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(sym("clock"), null, Modifier.size(20.dp), tint = C.accent) }
+                        Column(Modifier.weight(1f).padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Repeats", style = fs(Fs.body), color = C.text)
+                            Text(if (r.isEmpty()) "Tasks your Mac runs by itself" else "${r.count { it.on }} on", style = fs(Fs.caption), color = C.dim)
+                        }
+                        Icon(sym("chevron.right"), null, Modifier.size(16.dp), tint = C.tertiary)
+                    }
                 }
             }
 

@@ -119,6 +119,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     var showCode by mutableStateOf(true); private set
     /** The Mac lets this phone run commands (null: an older Mac that can't). */
     var allowRun by mutableStateOf<Boolean?>(null); private set
+    /** Tasks the Mac runs by itself. null: the Mac is too old for them. */
+    var repeats by mutableStateOf<List<RepeatTask>?>(null)
     var projects by mutableStateOf<List<Project>>(emptyList()); private set
     var agents by mutableStateOf<List<Agent>>(emptyList()); private set
     var history by mutableStateOf<List<Agent>>(emptyList()); private set
@@ -335,6 +337,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         val order: List<String>? = null,
         val rows: List<Agent>? = null,
         val projects: List<Project>? = null,
+        val repeats: List<RepeatTask>? = null,
     )
 
     private fun unseal(raw: String, k: Crypto.Keys?): Opened? {
@@ -352,6 +355,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                 obj, body,
                 rows = body["agents"]?.let { runCatching { Wire.decodeFromJsonElement(LossyAgents, it) }.getOrNull() } ?: emptyList(),
                 projects = body["projects"]?.takeIf { it !is JsonNull }?.let { p -> runCatching { Wire.decodeFromJsonElement(LossyProjects, p) }.getOrNull() },
+                repeats = body["repeats"]?.takeIf { it !is JsonNull }?.let { p -> runCatching { Wire.decodeFromJsonElement(LossyRepeats, p) }.getOrNull() },
             )
             else -> Opened(obj, body)
         }
@@ -383,6 +387,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             }
             "agents" -> {
                 val gone = (body["gone"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+                m.repeats?.let { repeats = it }
                 m.projects?.let { if (it != projects) mergeProjects(it) }
                 merge(m.rows ?: emptyList(), gone)
             }
@@ -443,11 +448,13 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     /** Finished while you weren't on it: Ready until you open it. Working again, or done: not. */
     private fun seen(a: Agent, was: String?) {
+        if (a.quiet == true) return
         if (a.stage == "ready" && (was == "working" || was == "needs") && watching != a.id) Seen.mark(a.id)
         else if (a.stage != "ready") Seen.clear(a.id)
     }
 
     private fun note(a: Agent, was: String?) {
+        if (a.quiet == true) return
         val text = when (a.stage) {
             "needs" -> if (a.ask?.question == true) "Has a question" else "Needs your OK"
             "working" -> if (was == null) "Started" else "Working"
@@ -473,6 +480,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         showCode = s.showCode ?: true
         allowRun = s.allowRun
         projects = s.projects
+        repeats = s.repeats
         val before = agents.associate { it.id to it.stage }
         for (a in s.agents) seen(a, before[a.id])
         agents = s.agents.sortedWith(order)

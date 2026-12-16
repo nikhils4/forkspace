@@ -1,3 +1,4 @@
+import { repeatThread } from './Repeats.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, CanvasNode, PermissionMode, TurnNode } from '../shared/types.ts';
@@ -386,6 +387,7 @@ export function TaskTabs({
       { label: 'Move left', icon: 'chevronLeft', disabled: gi <= 0, onClick: () => step(t, -1) },
       { label: 'Move right', icon: 'chevronRight', disabled: gi >= group.length - 1, onClick: () => step(t, 1) },
       'sep',
+      { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, t.root.id) },
       { label: 'Rename', icon: 'note', onClick: () => setRenaming(t.root.id) },
       { label: 'Copy title', icon: 'copy', onClick: () => navigator.clipboard?.writeText(t.title).then(() => toast('Title copied'), () => toast('Could not copy', 'error')) },
       'sep',

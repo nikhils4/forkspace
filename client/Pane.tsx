@@ -1,3 +1,4 @@
+import { RepeatLine, repeatThread, setUpRepeat } from './Repeats.tsx';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addPlan, planItems } from './Todos.tsx';
 import { TeamCard, TeamTabChip } from './Team.tsx';
@@ -399,7 +400,8 @@ function StepBlock({
   onRedo: () => void;
   onGo: (id: string) => void;
 }) {
-  const { branches } = useStore();
+  const { branches, nodes } = useStore();
+  const rootIdOf = (n: TurnNode) => pathTo(nodes, n.id)[0]?.id ?? n.id;
   const live = isLive(node);
   const beats = beatsOf(node, useLearn(node));
   const said = [...node.events].reverse().find((e) => e.t === 'text' && e.text.trim());
@@ -407,7 +409,13 @@ function StepBlock({
     <RunSince.Provider value={node.createdAt}>
     <section className={`tx-step st-${node.status}`} data-step={node.id}>
       <div className="tx-you">
-        <span className="tx-caret">›</span>
+        {node.repeat ? (
+          <span className="tx-caret" title="Ran by itself: a repeating task">
+            <Icon name="refresh" size={11} />
+          </span>
+        ) : (
+          <span className="tx-caret">›</span>
+        )}
         <div className="tx-you-text">
           <PromptText text={node.prompt} />
         </div>
@@ -423,6 +431,9 @@ function StepBlock({
                 <Icon name="refresh" size={12} />
               </button>
             )}
+            <button onClick={() => setUpRepeat({ rootId: rootIdOf(node), branchId: node.branchId, prompt: node.prompt })} title="Repeat this on a schedule">
+              <Icon name="clock" size={12} />
+            </button>
             {said && said.t === 'text' && (
               <button onClick={() => navigator.clipboard?.writeText(said.text).then(() => toast('Copied'), () => toast('Could not copy', 'error'))} title="Copy what it said">
                 <Icon name="copy" size={12} />
@@ -807,6 +818,7 @@ export function AgentPane({
   };
   const items: MenuItem[] = [
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
+    { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, rootId) },
     ...(board
       ? [
           'sep' as const,
@@ -1022,6 +1034,7 @@ export function AgentPane({
               <button onClick={() => (setBranchFrom(null), wantFork(null))}>Cancel</button>
             </div>
           )}
+          <RepeatLine rootId={rootId} />
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} right />}

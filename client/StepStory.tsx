@@ -94,6 +94,7 @@ const KIND: Record<string, [string, string]> = {
   NotebookEdit: ['Edited', 'file'],
   WebFetch: ['Read', 'page'],
   WebSearch: ['Searched the web', 'time'],
+  mcp__forkspace__repeat_task: ['Set up', 'repeating task'],
   mcp__forkspace__recall: ['Looked through past work', 'time'],
   mcp__forkspace__read_chat: ['Looked through past work', 'time'],
 };

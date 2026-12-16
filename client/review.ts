@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { CanvasNode } from '../shared/types.ts';
+import { isQuiet } from '../shared/repeat.ts';
 import { playSound } from './sound.ts';
 import { isLive, isTurn } from './tree.ts';
 
@@ -93,10 +94,16 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
       }
       if (isLive(n)) {
         live.add(n.id);
+        // A repeating task's quiet run isn't you moving on: a result you haven't seen still waits.
+        if (isQuiet(n)) {
+          if (n.parentId && next.delete(n.parentId)) next.add(n.id);
+          continue;
+        }
         // You gave it something next: the step it grew from no longer waits for you.
         if (n.parentId) next.delete(n.parentId);
         next.delete(n.id);
       } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) {
+        if (isQuiet(n)) continue;
         chime ??= 'done';
         if (seen(n.id)) continue;
         next.add(n.id);

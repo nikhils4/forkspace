@@ -12,6 +12,7 @@ import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import { isActive } from '../shared/stage.ts';
 import type { PrInfo, TurnEvent } from '../shared/types.ts';
+import { openRepeats, repeatThread } from './Repeats.tsx';
 import { ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
@@ -44,7 +45,7 @@ export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', fai
 /** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen. */
 export type AgentRow = ThreadRow & { state: AgentState; seen: number };
 const underWay = (t: AgentRow) =>
-  isActive({ live: t.state === 'working' || t.state === 'needs', openPr: t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN')), last: t.at, seen: t.seen, shelf: t.root.shelf });
+  isActive({ live: (t.state === 'working' && !t.quiet) || t.state === 'needs', openPr: t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN')), last: t.at, seen: t.seen, shelf: t.root.shelf });
 const shelve = (t: AgentRow, to: 'active' | 'idle') => send({ type: 'setShelf', nodeId: t.root.id, to });
 /** Working or waiting on you: it can't be put away until it's done. */
 const held = (t: AgentRow) => t.state === 'working' || t.state === 'needs';
@@ -207,6 +208,7 @@ export function Sidebar({
     },
     ...(held(t) ? [] : [{ label: underWay(t) ? 'Move to Idle' : 'Move to Active', icon: underWay(t) ? 'chevronDown' : 'chevronUp', onClick: () => shelve(t, underWay(t) ? 'idle' : 'active') } as MenuItem]),
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
+    { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, t.root.id) },
     { label: 'Rename', icon: 'note', hint: 'double-click', onClick: () => setRenaming(t.root.id) },
     ...prsIn(t).map(({ pr }): MenuItem => ({ label: `Open #${pr.number} on GitHub`, icon: 'external', onClick: () => void window.open(pr.url, '_blank', 'noopener') })),
     ...((layout.pins[t.root.boardId] ?? []).includes(t.root.id)
@@ -572,6 +574,9 @@ export function Sidebar({
             )}
           </button>
         ))}
+        <button className="sb-link" onClick={openRepeats}>
+          <Icon name="refresh" size={14} /> <span>Repeats</span>
+        </button>
         <button className="sb-link" onClick={onSettings}>
           <Icon name="settings" size={14} /> <span>Settings</span>
         </button>
