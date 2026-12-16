@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.160.0
+
+- **A finished agent stays at the top.** The list at the top of the sidebar is now called Active. An agent used to drop out of it the moment it finished. Now it keeps its place until you've seen the result and it has been quiet for 4 hours. Agents with an open pull request stay as long as it's open
+
 ## 0.159.0
 
 - **Your question stays at the top on iPhone and Android.** Scroll through a chat and the question whose answer you're reading sticks under the header, the same as on the desktop. It changes as you scroll from one question to the next. Tap it to go to that question

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { useReady } from './review.ts';
+import { seenAt, useReady } from './review.ts';
 import { prStage, prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
@@ -14,7 +14,7 @@ import type { PrInfo, TurnEvent } from '../shared/types.ts';
 import { ProjectMark } from './marks.tsx';
 import { Collapse, motion, useFlip } from './motion.tsx';
 
-// The left rail, in two parts. Working: every agent that's under way, from all your projects, with
+// The left rail, in two parts. Active: every agent you're working on, from all your projects, with
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
 // under it. Opening something never moves anything: only you fold a project or reorder agents.
 // Everything starts at one of two left edges: marks, and the names beside them.
@@ -40,9 +40,15 @@ export const closeTask = (rootId: string, discard = false) => dispatchEvent(new 
 export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
 export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
-export type AgentRow = ThreadRow & { state: AgentState };
-/** Under way: the agent is working or waiting on you mid-work, or one of its pull requests is still open. */
-const underWay = (t: AgentRow) => t.state === 'working' || t.state === 'needs' || t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN'));
+/** `touched` is when it last did something, or when you first saw what it did, whichever
+ * is later. Infinity while there's a result you haven't seen. */
+export type AgentRow = ThreadRow & { state: AgentState; touched: number };
+/** How long an agent stays Active after it finished and you saw it. Finishing alone never makes it idle. */
+const STALE = 4 * 3600_000;
+/** Active: it's working, waits on you, has a result you haven't seen, has an open pull request, or you
+ * worked on it in the last few hours. */
+const underWay = (t: AgentRow) =>
+  t.state === 'working' || t.state === 'needs' || Date.now() - t.touched < STALE || t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN'));
 
 /** Every open agent on every project, with its state, most urgent first. */
 export function useAgentRows(): AgentRow[] {
@@ -51,12 +57,18 @@ export function useAgentRows(): AgentRow[] {
   return useMemo(() => {
     const readyRoots = new Set<string>();
     for (const id of ready) if (isTurn(nodes[id])) readyRoots.add(rootOf(nodes, id)?.id ?? '');
+    const seen = new Map<string, number>();
+    for (const n of Object.values(nodes)) {
+      const at = isTurn(n) ? seenAt(n.id) : 0;
+      const root = at && rootOf(nodes, n.id)?.id;
+      if (root) seen.set(root, Math.max(at, seen.get(root) ?? 0));
+    }
     return threadsOf(nodes, branches, boards, ready)
       .filter((t) => !isFinished(t) && t.root.boardId)
       .map((t): AgentRow => {
         const k = statusKind(t);
         const state: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : k === 'checks' ? 'checks' : 'idle';
-        return { ...t, state };
+        return { ...t, state, touched: readyRoots.has(t.root.id) ? Infinity : Math.max(t.at, seen.get(t.root.id) ?? 0) };
       })
       .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.at - a.at);
   }, [nodes, branches, boards, ready]);
@@ -254,7 +266,7 @@ export function Sidebar({
           .then((b) => onBoard(b.id))
           .catch((e) => toast(String(e?.message ?? e), 'error'));
   // Which projects are folded: yours to choose, kept. Open unless you fold it; Home is the other way
-  // round, so it stays one line above Working.
+  // round, so it stays one line above Active.
   const [folded, setFoldedNow] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}');
@@ -343,7 +355,7 @@ export function Sidebar({
               const own = boards.find((b) => b.id === t.root.boardId);
               const prs = prsIn(t);
               const open = prs.filter((p) => p.pr.state === 'OPEN');
-              const merged = !up && prs.some((p) => p.pr.state === 'MERGED');
+              const merged = !open.length && prs.some((p) => p.pr.state === 'MERGED');
               return (
                 <div
                   key={t.root.id}
@@ -487,8 +499,8 @@ export function Sidebar({
 
         {working.length > 0 && (
           <>
-            <div className="sb-sec" title="Agents that are working, waiting on you, or have an open pull request">
-              <span>Working</span>
+            <div className="sb-sec" title="Agents you're working on. One moves to its project once it's been quiet for 4 hours.">
+              <span>Active</span>
               <span className="sb-count-n">{working.length}</span>
             </div>
             {working.map(agentRow)}

@@ -30,8 +30,29 @@ export const useReady = () =>
     () => ready,
   );
 
+// When you first looked at each finished step, for two days: an agent stays Active for a while after
+// you've seen its result, even when it finished long before (overnight, say).
+const SEEN_KEY = 'forkspace:seen-at';
+const seenTimes: Record<string, number> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') ?? {};
+  } catch {
+    return {};
+  }
+})();
+export const seenAt = (id: string) => seenTimes[id] ?? 0;
+const markSeen = (id: string) => {
+  const now = Date.now();
+  seenTimes[id] = now;
+  for (const k of Object.keys(seenTimes)) if (now - seenTimes[k] > 2 * 86400_000) delete seenTimes[k];
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seenTimes));
+  } catch {}
+};
+
 export const clearReady = (id: string | null | undefined) => {
   if (!id || !ready.has(id)) return;
+  markSeen(id);
   const next = new Set(ready);
   next.delete(id);
   save(next);

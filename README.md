@@ -39,7 +39,7 @@ Forkspace is a third party app, so it signs in with an API key. Anthropic asks t
 
 | Part | What it does |
 |---|---|
-| **Sidebar** | Two parts. **Working**: every agent that's running, waiting on you or has an open pull request, from all your projects, with its project's icon in front. **Projects**: each project with its idle agents under it. The order stays put: hover a project's icon to fold it, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working. Sub-agents show under their agent while they work. History, Journal, Notes and Settings sit at the bottom. |
+| **Sidebar** | Two parts. **Active**: every agent you're working on, from all your projects, with its project's icon in front. An agent stays there while it runs, waits on you or has an open pull request, and for 4 hours after it finished and you saw the result. **Projects**: each project with its idle agents under it. The order stays put: hover a project's icon to fold it, drag agents to reorder, **+** starts an agent in that project. Each agent shows if it needs you, failed, is ready or is working. Sub-agents show under their agent while they work. History, Journal, Notes and Settings sit at the bottom. |
 | **Tabs** | One per agent. Drag to reorder, pin the ones you keep coming back to, `←` `→` to move between them. The selected tab and its sidebar row always match. |
 | **Panes** | Each agent reads like a terminal: what you asked on a shaded line, then what it said and did, with each result under it and edits as red and green lines. **Split** puts another agent beside it, up to three. ⌘ click an agent in the sidebar to open it beside the one you're on. |
 | **Status line** | Where you are, how many agents are idle or working, theme, **Terminal** and `⌘K`. |
@@ -132,7 +132,7 @@ Each pull request shows under its agent in the sidebar: failing checks, new comm
 
 It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
-In the sidebar, an agent with an open pull request is under **Working**, with the pull request's number and state on the line below. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
+In the sidebar, an agent with an open pull request is under **Active**, with the pull request's number and state on the line below. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
 
 ## Questions first, then live notes
 
