@@ -54,6 +54,7 @@ export async function ask<T>(prompt: string, system: string, schema: object, cwd
       cwd,
       tools: [],
       settingSources: [],
+      strictMcpConfig: true,
       persistSession: false,
       maxTurns: 3,
       systemPrompt: system,
@@ -185,7 +186,7 @@ export async function readImageText(bytes: Buffer, mediaType: string, cwd: strin
   }
   const q = query({
     prompt: input() as any,
-    options: { model: MODEL, cwd, tools: [], settingSources: [], persistSession: false, maxTurns: 1, systemPrompt: 'You copy text out of images accurately.' },
+    options: { model: MODEL, cwd, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false, maxTurns: 1, systemPrompt: 'You copy text out of images accurately.' },
   });
   let text = '';
   for await (const msg of q as AsyncIterable<any>) {

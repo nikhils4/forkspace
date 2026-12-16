@@ -154,6 +154,9 @@ export async function readOnly<T>(prompt: string, system: string, schema: object
       tools: READ_ONLY,
       allowedTools: READ_ONLY,
       settingSources: [],
+      // Without this the account's claude.ai connectors join in after the first step, with every tool
+      // described in full: close to 100,000 tokens for someone with ten of them, and no use here.
+      strictMcpConfig: true,
       persistSession: false,
       maxTurns,
       systemPrompt: system,
