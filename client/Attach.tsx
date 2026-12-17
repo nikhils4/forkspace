@@ -8,6 +8,9 @@ import { toast } from './store.ts';
 // straight away; sending waits until they're all up. Used by the main message box and by side
 // questions, so both work the same way.
 
+/** The server takes no more than this in one message. */
+const MAX_FILES = 20;
+
 type Pending = { key: string; name: string; size: number; preview?: string; att?: Attachment };
 
 // A box with a draft key keeps its files when it closes (another tab, another page): in memory
@@ -56,7 +59,9 @@ export function useAttach(key?: string) {
   const ready = atts.flatMap((a) => (a.att ? [a.att] : []));
 
   const add = (files: File[]) => {
-    for (const f of files.slice(0, 20 - atts.length)) {
+    const room = Math.max(0, MAX_FILES - atts.length);
+    if (files.length > room) toast(`At most ${MAX_FILES} files in one message. ${files.length - room === 1 ? '1 was' : `${files.length - room} were`} left out.`, 'error');
+    for (const f of files.slice(0, room)) {
       const key = Math.random().toString(36).slice(2);
       const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
       const preview = f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined;

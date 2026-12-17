@@ -460,7 +460,9 @@ export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 export type TurnEvent =
   | { t: 'text'; text: string; partial?: boolean }
   /** A message you sent while it was working. */
-  | { t: 'you'; text: string; at: number; attachments?: Attachment[] }
+  | { t: 'you'; text: string; at: number; attachments?: Attachment[]; /** Its id on the way to the agent, until the agent has read it. */ unread?: string }
+  /** A quiet line from Forkspace: something happened to this chat that you'd want to know. */
+  | { t: 'info'; text: string; at: number }
   | { t: 'thinking'; text: string }
   | {
       t: 'tool';
@@ -468,9 +470,13 @@ export type TurnEvent =
       name: string;
       input: unknown;
       result?: string;
+      /** How many lines the result had (how many had words), when it was too long to keep whole. */
+      lines?: { all: number; full: number };
       isError?: boolean;
       /** A sub-agent this call started (Task/Agent): what it said and did, in order. */
       sub?: TurnEvent[];
+      /** How many of its earliest steps were dropped to keep the chat light. */
+      subCut?: number;
       /** When the sub-agent started and finished, for its clock. */
       subStart?: number;
       subEnd?: number;
@@ -642,6 +648,8 @@ export interface Repeat {
   /** The line of that chat it runs on. */
   branchId?: string;
   prompt: string;
+  /** Files each run gets. */
+  attachments?: Attachment[];
   when: RepeatWhen;
   /** Each run starts without the chat's earlier messages. Absent: it remembers them. */
   fresh?: boolean;
@@ -659,7 +667,7 @@ export interface Repeat {
 }
 
 /** What you set when making or changing one. */
-export type RepeatPatch = { id?: string; boardId?: string; rootId?: string; branchId?: string; prompt?: string; when?: RepeatWhen; fresh?: boolean; notify?: boolean; on?: boolean };
+export type RepeatPatch = { id?: string; boardId?: string; rootId?: string; branchId?: string; prompt?: string; attachments?: Attachment[]; when?: RepeatWhen; fresh?: boolean; notify?: boolean; on?: boolean };
 
 export interface TurnNode {
   kind: 'turn';
@@ -683,6 +691,8 @@ export interface TurnNode {
   cutAt?: number;
   /** Picks up a step cut off by a restart: how many times in a row. */
   carried?: number;
+  /** Why it's taking a while right now (the AI service is busy). Gone once it moves again. */
+  slow?: string;
   /** What this step's agent has been told, by subject (a short hash of each). What differs later goes with the next message. */
   told?: Record<string, string>;
   /** A repeating task ran this step. quiet: you asked not to be told when it finishes. */
