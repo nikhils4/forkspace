@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,9 +83,11 @@ import kotlinx.coroutines.launch
  * The iPhone draws a plain stack because its lazy stack could blank out; a LazyColumn is fine here.
  */
 @Composable
-fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote: ((String) -> Unit)?, modifier: Modifier = Modifier) {
+fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote: ((String) -> Unit)?, onEdit: (Outgoing.Msg) -> Unit, modifier: Modifier = Modifier) {
     val link = LocalLink.current
     val state = rememberLazyListState()
+    val all = Outgoing.list
+    val out = remember(id, detail, all) { Outgoing.to(id, detail) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val near = with(LocalDensity.current) { 120.dp.roundToPx() }
@@ -125,6 +129,17 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
         }
     }
 
+    // Your own message always comes into view, wherever you were reading.
+    val shown = remember { mutableIntStateOf(out.size) }
+    LaunchedEffect(out.size) {
+        val more = out.size > shown.intValue
+        shown.intValue = out.size
+        if (!more) return@LaunchedEffect
+        atEnd = true
+        withFrameNanos {}
+        state.layoutInfo.totalItemsCount.let { if (it > 0) state.animateScrollToItem(it - 1) }
+    }
+
     /** How tall each question is, to know when it has scrolled past. */
     val askHeights = remember { mutableStateMapOf<String, Int>() }
 
@@ -157,7 +172,10 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
                 itemsIndexed(detail.steps, key = { i, s -> if (unique) s.id else "$i·${s.id}" }) { i, s ->
                     StepView(id, s, last = i == detail.steps.lastIndex, onAsk = onAsk, onQuote = onQuote, onAskHeight = { askHeights[s.id] = it })
                 }
+                items(out, key = { "out ${it.id}" }) { OutgoingBubble(it, Modifier.animateItem(), onEdit) }
                 item(key = "end") { Spacer(Modifier.height(1.dp)) }
+            } else if (out.isNotEmpty()) {
+                items(out, key = { "out ${it.id}" }) { OutgoingBubble(it, Modifier.animateItem(), onEdit) }
             } else {
                 item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(22.dp) } }
             }

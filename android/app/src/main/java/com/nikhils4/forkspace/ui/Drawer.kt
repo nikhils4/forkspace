@@ -138,7 +138,7 @@ private fun Panel(close: () -> Unit) {
             Text("New agent", style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold))
         }
 
-        SidebarContent(compact = true)
+        SidebarContent()
 
         Section("Activity", count = null) {
             if (link.activity.isEmpty()) {

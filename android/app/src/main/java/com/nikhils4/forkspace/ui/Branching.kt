@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,9 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +49,10 @@ data class BranchTarget(val step: Step, val redo: Boolean) {
 @Composable
 fun BranchSheet(agent: String, target: BranchTarget, onDismiss: () -> Unit) {
     val link = LocalLink.current
-    var text by remember { mutableStateOf("") }
+    val box = remember { ComposerState() }
+    val text = box.text
     var sending by remember { mutableStateOf(false) }
     val tray = remember { Tray() }
-    val focused = remember { FocusRequester() }
 
     val empty = text.isBlank() && tray.ready.isEmpty()
 
@@ -98,19 +95,7 @@ fun BranchSheet(agent: String, target: BranchTarget, onDismiss: () -> Unit) {
                 Text(if (target.redo) "Ask it this time" else "What should it try?", style = fs(Fs.caption).copy(fontWeight = FontWeight.SemiBold), color = C.dim)
                 val shape = RoundedCornerShape(12.dp)
                 val placeholder = if (target.redo) "Same as before" else "Try a retry instead of waiting…"
-                BasicTextField(
-                    value = text, onValueChange = { text = it },
-                    textStyle = fs(Fs.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
-                    minLines = 4, maxLines = 12,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focused)
-                        .background(C.panel, shape).border(1.dp, C.line, shape).padding(12.dp),
-                    decorationBox = { inner ->
-                        Box {
-                            if (text.isEmpty()) Text(placeholder, style = fs(Fs.body), color = C.tertiary)
-                            inner()
-                        }
-                    },
-                )
+                ComposerField(box, placeholder, Modifier.fillMaxWidth().background(C.panel, shape).border(1.dp, C.line, shape), minLines = 4, maxLines = 12, pad = PaddingValues(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     AttachButton(tray)
                     TrayRow(tray)
@@ -118,7 +103,7 @@ fun BranchSheet(agent: String, target: BranchTarget, onDismiss: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(Unit) { if (!target.redo) runCatching { focused.requestFocus() } }
+    LaunchedEffect(Unit) { if (!target.redo) box.focus() }
 }
 
 /** Which line you're on, and the others to switch to. */

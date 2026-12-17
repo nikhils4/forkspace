@@ -1,6 +1,25 @@
 package com.nikhils4.forkspace.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -32,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,12 +90,17 @@ enum class Tab { agents, history, todo, settings }
 
 sealed interface Route {
     data class Agent(val id: String) : Route
+    /** A new agent the Mac is still making. */
+    data class Starting(val id: String) : Route
     data class Project(val id: String) : Route
     data class Changes(val agent: String, val step: String?) : Route
     data class File(val set: DiffSet, val index: Int) : Route
 }
 
-/** Set to show the new agent sheet; the value picks a project. */
+/** An agent's page covers the tab bar, like on the iPhone: its reply box sits at the bottom instead. */
+private val Route?.full: Boolean get() = this is Route.Agent || this is Route.Starting
+
+/** Set to show the new agent page; the value picks a project. */
 data class ComposeRequest(val project: String? = null, val team: Boolean = false, val id: String = UUID.randomUUID().toString())
 
 /** Where you are in the app. Opening an agent from anywhere (sidebar, banner, notification) goes through here. */
@@ -88,6 +111,8 @@ class Router {
     val todo: SnapshotStateList<Route> = mutableStateListOf()
     var drawer by mutableStateOf(false)
     var compose by mutableStateOf<ComposeRequest?>(null)
+    /** A page opened underneath the new agent page: it's already there when that one slides away. */
+    var under: Route? = null
 
     fun stack(t: Tab = tab): SnapshotStateList<Route>? = when (t) {
         Tab.agents -> agents; Tab.history -> history; Tab.todo -> todo; Tab.settings -> null
@@ -101,10 +126,22 @@ class Router {
             else -> {
                 tab = Tab.agents
                 // From the sidebar drawer: swap the open agent instead of stacking pages.
+                if (agents.lastOrNull() is Route.Starting) agents.removeAt(agents.size - 1)
                 if (r is Route.Agent && agents.lastOrNull() is Route.Agent) agents[agents.size - 1] = r else agents.add(r)
             }
         }
     }
+
+    /** The Mac made the agent: its page takes the place of the one that was waiting, if you're still on it. */
+    fun started(id: String, agent: String) {
+        for (s in listOf(agents, history, todo)) {
+            val i = s.lastIndexOf(Route.Starting(id))
+            if (i >= 0) s[i] = Route.Agent(agent)
+        }
+    }
+
+    /** Take one page away, wherever it is. */
+    fun leave(r: Route) { for (s in listOf(agents, history, todo)) s.remove(r) }
 
     /** Back one page in the current tab. False when there's nothing to go back to. */
     fun back(): Boolean {
@@ -128,6 +165,11 @@ object DebugArgs {
 fun RootView() {
     val link = LocalLink.current
     val router = remember { Router() }
+    // Going back to a list finds it as you left it: where it was scrolled to, and what you searched for.
+    val saved = rememberSaveableStateHolder()
+    val density = LocalDensity.current
+    val gestures = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var barHeight by remember { mutableStateOf(80.dp + gestures) }
     androidx.compose.runtime.CompositionLocalProvider(LocalRouter provides router) {
         LaunchedEffect(Unit) {
             when (DebugArgs.arg("-tab")) { "history" -> router.tab = Tab.history; "todo" -> router.tab = Tab.todo; "settings" -> router.tab = Tab.settings }
@@ -141,36 +183,46 @@ fun RootView() {
         LaunchedEffect(link.openAgent) {
             val id = link.openAgent ?: return@LaunchedEffect
             link.openAgent = null
+            router.compose = null
             router.open(Route.Agent(id))
         }
-        BackHandler(enabled = router.drawer || (router.stack()?.isNotEmpty() == true)) {
-            if (router.drawer) router.drawer = false else router.back()
-        }
         Box(Modifier.fillMaxSize().background(C.page)) {
-            Scaffold(
-                // With the drawer open, TalkBack stays in the drawer, like the iPhone's modal panel.
-                modifier = if (router.drawer) Modifier.clearAndSetSemantics {} else Modifier,
-                containerColor = C.page,
-                contentWindowInsets = WindowInsets(0),
-                // Like the iPhone, an agent's page hides the tab bar: its reply box sits at the bottom instead.
-                bottomBar = { if (router.stack()?.lastOrNull() !is Route.Agent) TabBar(router, link) },
-            ) { pad ->
-                Box(Modifier.fillMaxSize().padding(pad)) {
-                    AnimatedContent(router.tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
-                        when (t) {
-                            Tab.settings -> SettingsView()
-                            else -> TabStack(router.stack(t)!!) {
-                                when (t) { Tab.agents -> SidebarHome(); Tab.history -> HistoryView(); else -> AllTodosView() }
-                            }
+            // With the drawer or the new agent page open, TalkBack stays there, like the iPhone's modal panel.
+            Box(if (router.drawer || router.compose != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+                // The bar is under the pages: an agent's page slides over it, and nothing is laid out again.
+                Box(
+                    Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = with(density) { it.height.toDp() } }
+                        .then(if (router.stack()?.lastOrNull().full) Modifier.clearAndSetSemantics {} else Modifier),
+                ) { TabBar(router, link) }
+                AnimatedContent(router.tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
+                    when (t) {
+                        Tab.settings -> AboveBar(barHeight) { SettingsView() }
+                        else -> TabStack(t, router, saved, barHeight) {
+                            when (t) { Tab.agents -> SidebarHome(); Tab.history -> HistoryView(); else -> AllTodosView() }
                         }
                     }
                 }
             }
             Drawer()
+            BackHandler(enabled = router.drawer) { router.drawer = false }
+            // A full page that comes up over everything, like the iPhone's sheet.
+            AnimatedContent(
+                router.compose, Modifier.fillMaxSize(), contentKey = { it?.id }, label = "compose",
+                transitionSpec = {
+                    if (targetState != null) slideInVertically(tween(300, easing = EaseOutCubic)) { it } togetherWith ExitTransition.None using null
+                    else (EnterTransition.None togetherWith slideOutVertically(tween(240, easing = EaseInOutCubic)) { it } using null).apply { targetContentZIndex = -1f }
+                },
+            ) { req -> Box(Modifier.fillMaxSize()) { if (req != null) NewAgentView(req) { if (router.compose?.id == req.id) router.compose = null } } }
             AlertBanner(Modifier.align(Alignment.TopCenter))
         }
-        router.compose?.let { req -> NewAgentView(req) { router.compose = null } }
     }
+}
+
+/** A page that ends where the tab bar starts. Its keyboard padding knows the bar is already there. */
+@Composable
+private fun AboveBar(bar: Dp, content: @Composable () -> Unit) {
+    val pad = PaddingValues(bottom = bar)
+    Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).background(C.page)) { content() }
 }
 
 @Composable
@@ -191,29 +243,54 @@ private fun TabBar(router: Router, link: Link) {
     }
 }
 
-/** One tab's pages: the root list, then whatever was opened on top. */
+/** One tab's pages: the root list, then whatever was opened on top. The back gesture drags the page away. */
 @Composable
-private fun TabStack(stack: SnapshotStateList<Route>, root: @Composable () -> Unit) {
+private fun TabStack(tab: Tab, router: Router, saved: SaveableStateHolder, bar: Dp, root: @Composable () -> Unit) {
+    val stack = router.stack(tab) ?: return
     val top = stack.lastOrNull()
-    AnimatedContent(
-        targetState = stack.size to top,
-        transitionSpec = {
-            if (targetState.first >= initialState.first) slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
-            else slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it }
-        },
-        label = "stack",
-    ) { (_, r) ->
-        Box(Modifier.fillMaxSize().background(C.page)) {
-            when (r) {
-                null -> root()
-                // No tab bar here, so the page keeps clear of the gesture bar itself.
-                is Route.Agent -> androidx.compose.runtime.key(r.id) { Box(Modifier.navigationBarsPadding()) { AgentView(r.id) } }
-                is Route.Project -> ProjectView(r.id)
-                is Route.Changes -> ChangesPage(r.agent, r.step)
-                is Route.File -> FileDiffPage(r.set, r.index)
-            }
+    val now = stack.size to top
+    val seek = remember { SeekableTransitionState<Pair<Int, Route?>>(now) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(now) { if (seek.currentState != now || seek.targetState != now) seek.animateTo(now) }
+    PredictiveBackHandler(stack.isNotEmpty()) { progress ->
+        val under = stack.getOrNull(stack.size - 2)
+        // An agent under an agent isn't shown early: only one can be followed at a time.
+        val show = !(under.full && top.full)
+        try {
+            progress.collect { if (show) seek.seekTo(it.progress, (stack.size - 1) to under) }
+            if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            scope.launch { seek.animateTo(stack.size to stack.lastOrNull()) }
+            throw e
         }
     }
+    rememberTransition(seek, label = "stack").AnimatedContent(
+        transitionSpec = {
+            val from = initialState.second
+            val covered = router.compose != null || targetState.second.let { it != null && it == router.under }
+            // The agent takes the place of its "starting" page, words and all, without moving.
+            if (covered || from is Route.Starting && targetState.second is Route.Agent && initialState.first == targetState.first) EnterTransition.None togetherWith ExitTransition.None
+            else if (targetState.first >= initialState.first) slideInHorizontally(slide) { it } togetherWith slideOutHorizontally(slide) { -it / 4 }
+            else (slideInHorizontally(slide) { -it / 4 } togetherWith slideOutHorizontally(slide) { it }).apply { targetContentZIndex = -1f }
+        },
+    ) { (depth, r) ->
+        when (r) {
+            null -> saved.SaveableStateProvider("$tab") { AboveBar(bar, root) }
+            // No tab bar here, so the page keeps clear of the gesture bar itself.
+            is Route.Agent -> FullPage { androidx.compose.runtime.key(r.id) { AgentView(r.id) } }
+            is Route.Starting -> FullPage { StartingView(r.id) }
+            is Route.Project -> saved.SaveableStateProvider("$tab $depth ${r.id}") { AboveBar(bar) { ProjectView(r.id) } }
+            is Route.Changes -> AboveBar(bar) { ChangesPage(r.agent, r.step) }
+            is Route.File -> AboveBar(bar) { FileDiffPage(r.set, r.index) }
+        }
+    }
+}
+
+private val slide = tween<androidx.compose.ui.unit.IntOffset>(300, easing = EaseOutCubic)
+
+@Composable
+private fun FullPage(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(C.page).navigationBarsPadding()) { content() }
 }
 
 /** Connection state, shown at the top of each list when it isn't plain sailing. */
@@ -263,6 +340,7 @@ fun AlertBanner(modifier: Modifier = Modifier) {
                 .pointerInput(al.id) { detectVerticalDragGestures { _, dy -> if (dy < -10) from.alert = null } }
                 .clickable {
                     from.alert = null
+                    router.compose = null
                     if (other) { from.openAgent = al.agent; macs.show(from) } else router.open(Route.Agent(al.agent))
                 },
         ) {

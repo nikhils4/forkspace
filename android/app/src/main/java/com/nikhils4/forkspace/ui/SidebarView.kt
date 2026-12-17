@@ -1,5 +1,8 @@
 package com.nikhils4.forkspace.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Search
@@ -55,6 +57,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import com.nikhils4.forkspace.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,36 +91,311 @@ import java.util.Locale
 // The phone's home screen is the desktop's sidebar: Projects, then Agents grouped by project,
 // in the desktop's order (Needs you, Failed, Ready, Working), with running sub-agents under them.
 
+private data class HomeGroup(val id: String, val name: String, val list: List<Agent>)
+
+/** Needs you, then Active, then Idle, like the desktop's sidebar. */
+private fun grouped(rows: List<Agent>): List<HomeGroup> = listOf(
+    HomeGroup("needs", "Needs you", rows.filter { it.state == "needs" }),
+    HomeGroup("working", "Active", rows.filter { it.state != "needs" && it.active }),
+    HomeGroup("idle", "Idle", rows.filter { it.state != "needs" && !it.active }),
+).filter { it.list.isNotEmpty() }
+
+/** What a search finds beyond the open agents. */
+private class Found(val projects: List<Project>, val old: List<Agent>, val todos: List<Pair<Project, Todo>>) {
+    val empty get() = projects.isEmpty() && old.isEmpty() && todos.isEmpty()
+}
+
+/** Home: what needs you, what's running, then the rest. Swipe a row to finish it or move it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SidebarHome() {
     val link = LocalLink.current
     val router = LocalRouter.current
+    val ctx = LocalContext.current
     // Debug: -query <text> fills the search, for screenshots.
-    var query by remember { mutableStateOf(DebugArgs.arg("-query") ?: "") }
+    var query by rememberSaveable { mutableStateOf(DebugArgs.arg("-query") ?: "") }
+    /** Show one project's agents only. */
+    var only by rememberSaveable { mutableStateOf<String?>(null) }
+    var idleFolded by remember { mutableStateOf(Prefs.bool("idleFolded", false)) }
+    var confirming by remember { mutableStateOf<Pair<Agent, String>?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    val board = remember { SwipeBoard() }
+    val focus = LocalFocusManager.current
+
+    // Worked out when the agents or the search change, not on every redraw.
+    val q = query
+    val found by remember(link) { derivedStateOf { search(link, query) } }
+    val groups by remember(link) {
+        derivedStateOf {
+            grouped(link.agents.distinctBy { it.id }.filter { a -> (only == null || a.project == only) && (query.isEmpty() || hit(link, a, query)) })
+        }
+    }
+    /** Projects with agents open, busiest first: the filter row. */
+    val busy by remember(link) {
+        derivedStateOf {
+            val n = link.agents.groupingBy { it.project }.eachCount()
+            link.projects.mapNotNull { p -> n[p.id]?.let { p to it } }.sortedByDescending { it.second }
+        }
+    }
+    val starting = Outgoing.starting(link).filter { only == null || it.project == only }
+
+    LaunchedEffect(link.projects) { if (only != null && link.projects.none { it.id == only }) only = null }
+    // Scrolling closes a swiped row and puts the keyboard away.
+    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) { board.open = null; focus.clearFocus() } } }
+    BackHandler(q.isNotEmpty()) { query = "" }
+
+    fun done(a: Agent) { if (a.held) confirming = a to "done" else link.markDone(a.id) }
 
     Column(Modifier.fillMaxSize().background(C.page)) {
         val macs = LocalMacs.current
         PageBar(if (macs.many) link.macName else "Forkspace", large = true, onBack = null, actions = {
-            RoundIcon("plus", "New agent", { router.compose = ComposeRequest() })
+            RoundIcon("bell", "What just happened", { router.drawer = true })
         }, leading = if (macs.many) ({ MacSwitcher() }) else null)
         SearchField(query, { query = it }, "Search agents, history and to-dos")
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { link.refreshPrefs(); refreshing = true; scope.launch { delay(600); refreshing = false } },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
         ) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                StatusNotes()
-                SidebarContent(query = query, compact = false)
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (q.isEmpty()) 96.dp else 24.dp)) {
+                item("notes", "notes") { StatusNotes() }
+                if (q.isEmpty() && busy.size > 1) item("filters", "filters") {
+                    Filters(busy, only, link, Modifier.animateItem()) { Haptics.tap(ctx); only = if (only == it) null else it }
+                }
+                if (q.isEmpty()) itemsIndexed(starting, { _, m -> "s:${m.id}" }, { _, _ -> "starting" }) { i, m ->
+                    Column(Modifier.animateItem()) {
+                        if (i == 0) Spacer(Modifier.height(14.dp))
+                        StartingRow(m, board, i == 0, i == starting.lastIndex)
+                    }
+                }
+                if (q.isEmpty() && groups.isEmpty() && link.loaded && starting.isEmpty()) item("none", "none") {
+                    Column(Modifier.animateItem().fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Nothing running", style = fs(Fs.headline), color = C.text)
+                        Text("Tell an agent what to do and it starts on your Mac.", style = fs(Fs.subheadline), color = C.dim, textAlign = TextAlign.Center)
+                    }
+                }
+                for (g in groups) {
+                    val folded = g.id == "idle" && idleFolded && q.isEmpty()
+                    item("h:${g.id}", "header") {
+                        if (g.id == "idle" && q.isEmpty()) GroupHeader(g.name, g.list.size, Modifier.animateItem(), folded = folded) { idleFolded = !idleFolded; Prefs.setBool("idleFolded", idleFolded) }
+                        else GroupHeader(g.name, g.list.size, Modifier.animateItem(), if (g.id == "needs") C.amber else C.dim)
+                    }
+                    if (!folded) itemsIndexed(g.list, { _, a -> "a:${a.id}" }, { _, _ -> "agent" }) { i, a ->
+                        val live = a.held
+                        SwipeRow(
+                            a.id, board, modifier = Modifier.animateItem(),
+                            start = listOfNotNull(
+                                if (live) SwipeAction("Stop", "stop.fill", C.amber) { link.stop(a.id) } else null,
+                                if (!live) SwipeAction(if (a.active) "Move to Idle" else "Move to Active", if (a.active) "moon.zzz.fill" else "bolt.fill", C.accent) { link.shelve(a.id, if (a.active) "idle" else "active") } else null,
+                            ),
+                            end = listOf(
+                                SwipeAction("Done", "checkmark", C.add) { done(a) },
+                                SwipeAction("Discard", "trash", C.del) { confirming = a to "discard" },
+                            ),
+                        ) { Box(Modifier.groupRow(i == 0, i == g.list.lastIndex)) { SideAgentRow(a, showProject = only == null) } }
+                    }
+                }
+                if (q.isEmpty()) {
+                    if (only == null && (link.loaded || link.projects.isNotEmpty() || link.demo)) {
+                        item("h:projects", "header") { GroupHeader("Projects", null, Modifier.animateItem()) }
+                        if (link.projects.isEmpty() && link.loaded) item("noprojects", "note") {
+                            Box(Modifier.animateItem().groupRow(true, true)) { Text("No projects. Add one in Forkspace on your Mac.", style = fs(Fs.footnote), color = C.dim, modifier = Modifier.fillMaxWidth().padding(14.dp)) }
+                        }
+                        projectRows(link.projects, router)
+                    }
+                } else {
+                    val f = found
+                    if (f.projects.isNotEmpty()) {
+                        item("h:projects", "header") { GroupHeader("Projects", f.projects.size) }
+                        projectRows(f.projects, router)
+                    }
+                    if (f.old.isNotEmpty()) {
+                        item("h:history", "header") { GroupHeader("History", f.old.size) }
+                        itemsIndexed(f.old, { _, a -> "o:${a.id}" }, { _, _ -> "hit" }) { i, a ->
+                            Hit(i == 0, i == f.old.lastIndex, a.title, "${link.project(a.project)?.name ?: ""} · ${Fmt.ago(a.at)}", { router.open(Route.Agent(a.id)) }) {
+                                Icon(sym(if (a.discarded == true) "trash" else "checkmark.circle"), null, Modifier.size(16.dp), tint = C.dim)
+                            }
+                        }
+                    }
+                    if (f.todos.isNotEmpty()) {
+                        item("h:todos", "header") { GroupHeader("To-dos", f.todos.size) }
+                        itemsIndexed(f.todos, { i, _ -> "t:$i" }, { _, _ -> "hit" }) { i, (p, t) ->
+                            Hit(i == 0, i == f.todos.lastIndex, t.text, if (link.projects.sharedTodos) null else p.name, { Prefs.setString("todoProject", p.id); router.tab = Tab.todo }) {
+                                PriorityIcon(t.priority ?: 0, faint = true)
+                            }
+                        }
+                    }
+                    if (f.empty && groups.isEmpty()) item("nothing", "none") {
+                        Text("Nothing matches.", style = fs(Fs.subheadline), color = C.dim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
+                    }
+                }
+            }
+            if (q.isEmpty()) NewBar(Modifier.align(Alignment.BottomCenter)) { router.compose = ComposeRequest(project = only) }
+        }
+    }
+
+    val c = confirming
+    ConfirmRow(c?.second, c?.first?.title ?: "", {
+        c?.first?.let { a -> link.stop(a.id); link.markDone(a.id) }
+    }, {
+        c?.first?.let { a -> if (a.held) link.stop(a.id); link.discard(a.id) }
+    }) { confirming = null }
+}
+
+private fun hit(link: Link, a: Agent, q: String): Boolean =
+    a.title.contains(q, ignoreCase = true) || a.last.contains(q, ignoreCase = true) || link.project(a.project)?.name?.contains(q, ignoreCase = true) == true
+
+/** Search beyond the open agents: History, to-dos and projects. */
+private fun search(link: Link, q: String): Found {
+    if (q.isEmpty()) return Found(emptyList(), emptyList(), emptyList())
+    return Found(
+        link.projects.filter { it.name.contains(q, ignoreCase = true) },
+        link.history.filter { hit(link, it, q) }.distinctBy { it.id }.take(20),
+        // One shared list: search it once, not once per project.
+        (if (link.projects.sharedTodos) link.projects.take(1) else link.projects).flatMap { p ->
+            (p.todos ?: emptyList()).filter { it.status != "done" && it.text.contains(q, ignoreCase = true) }.map { p to it }
+        },
+    )
+}
+
+private fun LazyListScope.projectRows(list: List<Project>, router: Router) {
+    itemsIndexed(list, { _, p -> "p:${p.id}" }, { _, _ -> "project" }) { i, p ->
+        Box(Modifier.animateItem().groupRow(i == 0, i == list.lastIndex, inset = 54.dp).clickable { router.open(Route.Project(p.id)) }) { ProjectRow(p) }
+    }
+}
+
+/** Where your thumb is: one tap to a new agent, in the project you're looking at. */
+@Composable
+private fun NewBar(modifier: Modifier, open: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val down by press.collectIsPressedAsState()
+    val give = animateFloatAsState(if (down) 0.97f else 1f, spring(stiffness = 900f), label = "press")
+    val page = C.page
+    val fade = remember(page) { Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.42f to page, 1f to page) }
+    // Rows fade out under it instead of showing through the gap above the tabs.
+    Box(modifier.fillMaxWidth().background(fade).padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .graphicsLayer { scaleX = give.value; scaleY = give.value }
+                .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+                .background(C.raised, CircleShape).border(1.dp, C.line, CircleShape).clip(CircleShape)
+                .clickable(press, ripple(), role = Role.Button, onClick = open)
+                .semantics(mergeDescendants = true) { contentDescription = "New agent" }
+                .padding(start = 20.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("What should an agent do?", style = fs(Fs.body), color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(Modifier.size(38.dp).background(C.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(sym("plus"), null, Modifier.size(22.dp), tint = Color.White) }
+        }
+    }
+}
+
+/** One project's agents only: tap a chip, tap it again for all. */
+@Composable
+private fun Filters(busy: List<Pair<Project, Int>>, only: String?, link: Link, modifier: Modifier, pick: (String?) -> Unit) {
+    val needs = link.agents.filter { it.state == "needs" }.map { it.project }.toSet()
+    Row(
+        modifier.wide(16.dp).horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip("All", link.agents.size, only == null, false) { pick(null) }
+        for ((p, n) in busy) FilterChip(p.name, n, only == p.id, p.id in needs) { pick(p.id) }
+    }
+}
+
+/** Wider than its column on both sides, so a sideways scroll runs to the edges of the screen. */
+private fun Modifier.wide(by: Dp) = layout { m, c ->
+    val extra = by.roundToPx() * 2
+    val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+    layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+}
+
+@Composable
+private fun FilterChip(name: String, n: Int, on: Boolean, needs: Boolean, pick: () -> Unit) {
+    // 44 to tap, 34 to see.
+    Box(Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(onClick = pick).semantics(mergeDescendants = true) { selected = on; role = Role.Tab }, contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.heightIn(min = 34.dp).background(if (on) C.text else C.panel, CircleShape).border(1.dp, if (on) Color.Transparent else C.line, CircleShape).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (needs) Box(Modifier.size(6.dp).background(C.amber, CircleShape))
+            val st = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+            Text(name, style = st, color = if (on) C.page else C.text, maxLines = 1)
+            Text("$n", style = st, color = if (on) C.page.copy(alpha = 0.7f) else C.dim, maxLines = 1)
+        }
+    }
+}
+
+/** A group's name and how many are in it. With `toggle` it folds. */
+@Composable
+private fun GroupHeader(name: String, n: Int?, modifier: Modifier = Modifier, color: Color = C.dim, folded: Boolean = false, toggle: (() -> Unit)? = null) {
+    val tap = if (toggle == null) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (folded) "Shows them" else "Hides them", onClick = toggle)
+    Row(
+        modifier.fillMaxWidth().then(tap).semantics(mergeDescendants = true) { heading() }.heightIn(min = 44.dp).padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(name, style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = color)
+        if (n != null) Text("$n", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
+        if (toggle != null) {
+            Spacer(Modifier.weight(1f))
+            val turn = animateFloatAsState(if (folded) -90f else 0f, label = "fold")
+            Icon(sym("chevron.down"), null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value }, tint = C.dim)
+        }
+    }
+}
+
+/** An agent the Mac is still making. */
+@Composable
+private fun StartingRow(m: Outgoing.Msg, board: SwipeBoard, first: Boolean, last: Boolean) {
+    val link = LocalLink.current
+    val router = LocalRouter.current
+    val end = if (m.failed != null) listOf(SwipeAction("Delete", "trash", C.del) { Outgoing.drop(m.id) }) else emptyList()
+    SwipeRow(m.id, board, emptyList(), end) {
+        Row(
+            Modifier.groupRow(first, last).fillMaxWidth().clickable { router.open(Route.Starting(m.id)) }.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+                if (m.failed == null) Spinner(11.dp) else Icon(sym("exclamationmark.circle.fill"), null, Modifier.size(16.dp), tint = C.del)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(m.text.ifEmpty { "New agent" }, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (m.failed != null) "Didn't start. Tap to see why." else if (Outgoing.online(link)) "Starting…" else "Starts when your Mac is back",
+                    style = fs(Fs.caption), color = C.dim,
+                )
             }
         }
     }
+}
+
+/** Something a search found outside the open agents. */
+@Composable
+private fun Hit(first: Boolean, last: Boolean, title: String, sub: String?, open: () -> Unit, icon: @Composable () -> Unit) {
+    Row(
+        Modifier.groupRow(first, last).fillMaxWidth().clickable(onClick = open).heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) { icon() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, style = fs(Fs.caption), color = C.dim)
+        }
+    }
+}
+
+/** Both questions a row can ask before it goes: from its menu or a swipe. */
+@Composable
+private fun ConfirmRow(what: String?, title: String, done: () -> Unit, discard: () -> Unit, onDismiss: () -> Unit) {
+    Confirm(
+        show = what != null,
+        title = if (what == "done") "It's still working. Mark it done?" else "Discard “$title”?",
+        message = if (what == "done") "It stops where it is." else "Its work is thrown away. It waits in History until you delete it on your Mac.",
+        buttons = listOf(if (what == "done") DialogButton("Stop and mark done", action = done) else DialogButton("Discard", destructive = true, action = discard)),
+        onDismiss = onDismiss,
+    )
 }
 
 /** Connection, an old Mac, a slow answer, the first load. Shown above every list. */
@@ -156,155 +456,21 @@ private fun Note(icon: String, text: String, color: Color) {
     }
 }
 
+/** The drawer's agents: titles only, to jump from one to another. */
 @Composable
-fun SidebarContent(query: String = "", compact: Boolean = false) {
+fun SidebarContent() {
     val link = LocalLink.current
-    val router = LocalRouter.current
-
-    fun matches(a: Agent): Boolean =
-        query.isEmpty() || a.title.contains(query, ignoreCase = true) || a.last.contains(query, ignoreCase = true) ||
-            (link.project(a.project)?.name?.contains(query, ignoreCase = true) ?: false)
-
-    // The desktop's open agents: what needs you, then Active and Idle like its sidebar.
-    val rows = link.agents.filter(::matches)
-    val sections = listOf(
-        Triple("needs", "Needs you", rows.filter { it.state == "needs" }),
-        Triple("working", "Active", rows.filter { it.state != "needs" && it.active }),
-        Triple("idle", "Idle", rows.filter { !it.active }),
-    ).filter { it.third.isNotEmpty() }
-
-    // MARK: search beyond the open agents: History, to-dos and projects
-    val oldHits = link.history.filter(::matches).take(20)
-    // One shared list: search it once, not once per project.
-    val todoHits = (if (link.projects.sharedTodos) link.projects.take(1) else link.projects).flatMap { p -> (p.todos ?: emptyList()).filter { it.status != "done" && it.text.contains(query, ignoreCase = true) }.map { p to it } }
-    val projectHits = link.projects.filter { it.name.contains(query, ignoreCase = true) }
-    val anyHits = sections.isNotEmpty() || oldHits.isNotEmpty() || todoHits.isNotEmpty() || projectHits.isNotEmpty()
-
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        // agents
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (sections.isEmpty() && link.loaded && (query.isEmpty() || !anyHits)) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (query.isEmpty()) "No agents open." else "Nothing matches.", style = fs(Fs.subheadline), color = C.dim)
-                    if (query.isEmpty()) {
-                        OutlinedButton(
-                            onClick = { router.compose = ComposeRequest() },
-                            border = null,
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = C.accent.copy(alpha = 0.14f), contentColor = C.accent),
-                        ) { Text("Start one", style = fs(Fs.body)) }
-                    }
-                }
+    val groups by remember(link) { derivedStateOf { grouped(link.agents) } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        for (g in groups) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(g.name, style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = if (g.id == "needs") C.amber else C.dim)
+                Text("${g.list.size}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
             }
-            for ((st, name, list) in sections) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Header(name) { Text("${list.size}", style = fs(Fs.caption).copy(fontFeatureSettings = "tnum"), color = StageStyle.of(st).color) }
-                    Panel {
-                        list.forEachIndexed { i, a ->
-                            if (i > 0) Hairline(40.dp)
-                            SideAgentRow(a, compact = compact, pill = a.state == "ready" || a.state == "failed")
-                        }
-                    }
-                }
+            Column {
+                g.list.forEachIndexed { i, a -> Box(Modifier.groupRow(i == 0, i == g.list.lastIndex)) { SideAgentRow(a, compact = true) } }
             }
         }
-        // projects
-        if (query.isEmpty() && !compact && (link.loaded || link.projects.isNotEmpty() || link.demo)) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Header("Projects")
-                Panel {
-                    if (link.projects.isEmpty() && link.loaded) {
-                        Text("No projects. Add one in Forkspace on your Mac.", style = fs(Fs.footnote), color = C.dim, modifier = Modifier.padding(14.dp))
-                    }
-                    link.projects.forEachIndexed { i, p ->
-                        if (i > 0) Hairline(54.dp)
-                        Box(Modifier.clickable { router.open(Route.Project(p.id)) }) { ProjectRow(p) }
-                    }
-                }
-            }
-        }
-        // found
-        if (query.isNotEmpty()) {
-            if (projectHits.isNotEmpty()) {
-                Group("Projects", projectHits.size) {
-                    projectHits.forEachIndexed { i, p ->
-                        if (i > 0) Hairline(54.dp)
-                        Box(Modifier.clickable { router.open(Route.Project(p.id)) }) { ProjectRow(p) }
-                    }
-                }
-            }
-            if (oldHits.isNotEmpty()) {
-                Group("In History", oldHits.size) {
-                    oldHits.forEachIndexed { i, a ->
-                        if (i > 0) Hairline(40.dp)
-                        Row(
-                            Modifier.fillMaxWidth().clickable { router.open(Route.Agent(a.id)) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(sym(if (a.discarded == true) "trash" else "checkmark.circle"), null, Modifier.width(16.dp).size(16.dp), tint = C.dim)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(a.title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${link.project(a.project)?.name ?: ""} · ${Fmt.ago(a.at)}", style = fs(Fs.caption), color = C.dim)
-                            }
-                        }
-                    }
-                }
-            }
-            if (todoHits.isNotEmpty()) {
-                Group("To-dos", todoHits.size) {
-                    todoHits.forEachIndexed { i, (p, t) ->
-                        if (i > 0) Hairline(40.dp)
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                Prefs.setString("todoProject", p.id)
-                                router.tab = Tab.todo
-                            }.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) { PriorityIcon(t.priority ?: 0, faint = true) }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(t.text, style = fs(Fs.subheadline), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (!link.projects.sharedTodos) Text(p.name, style = fs(Fs.caption), color = C.dim)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Group(title: String, n: Int, rows: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Header(title) { Text("$n", style = fs(Fs.caption).copy(fontFeatureSettings = "tnum"), color = C.dim) }
-        Panel(rows)
-    }
-}
-
-/** Rows on the panel colour, rounded 14, with a hairline border. */
-@Composable
-private fun Panel(rows: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth()
-            .background(C.panel, RoundedCornerShape(14.dp))
-            .border(1.dp, C.line, RoundedCornerShape(14.dp)),
-    ) { rows() }
-}
-
-@Composable
-private fun Hairline(leading: Dp) {
-    Box(Modifier.padding(start = leading).fillMaxWidth().height(1.dp).background(C.line))
-}
-
-@Composable
-private fun Header(title: String, trailing: (@Composable () -> Unit)? = null) {
-    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            title.uppercase(),
-            style = fs(Fs.caption).copy(fontWeight = FontWeight.SemiBold, letterSpacing = if (Look.text == TextFont.mono) 0.sp else 0.5.sp),
-            color = C.dim,
-        )
-        trailing?.invoke()
     }
 }
 
@@ -325,10 +491,10 @@ fun ProjectMark(name: String, size: Dp = 28.dp) {
 @Composable
 fun ProjectRow(project: Project) {
     val link = LocalLink.current
-    val list = link.agents.filter { it.project == project.id }
-    val needs = list.count { it.state == "needs" }
-    val ready = list.count { it.state == "ready" }
-    val working = list.count { it.state == "working" }
+    val count by remember(link, project.id) { derivedStateOf { link.agents.filter { it.project == project.id }.groupingBy { it.state }.eachCount() } }
+    val needs = count["needs"] ?: 0
+    val ready = count["ready"] ?: 0
+    val working = count["working"] ?: 0
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ProjectMark(project.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -355,7 +521,7 @@ fun shelfItem(link: Link, agent: Agent) =
 /** An agent in the sidebar: state, title, what it last did, and its running sub-agents. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SideAgentRow(agent: Agent, compact: Boolean = false, pill: Boolean = true) {
+fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = true) {
     val link = LocalLink.current
     val router = LocalRouter.current
     var confirming by remember { mutableStateOf<String?>(null) }
@@ -384,7 +550,7 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, pill: Boolean = true) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(agent.title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (pill && agent.state != "working") PillView(agent.state)
+                        if (agent.state == "ready" || agent.state == "failed") PillView(agent.state)
                     }
                     if (!compact) {
                         val ask = agent.ask
@@ -395,11 +561,13 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, pill: Boolean = true) {
                             Text(agent.last, style = fs(Fs.caption), color = C.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val p = if (link.projects.size > 1) link.project(agent.project) else null
-                            if (p != null) Text(p.name, style = fs(Fs.caption2).copy(fontWeight = FontWeight.Medium), color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            agent.team?.let { t -> Chip(if (t == "next") "Team next" else "Team", "person.3.fill", C.accent) }
-                            agent.pr?.takeIf { agent.prs == null }?.let { pr -> Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if (pr.state == "MERGED") C.merged else if (pr.bad) C.del else C.accent) }
-                            Spacer(Modifier.weight(1f))
+                            // The left part takes what's left, so the time and the changes sit at the right edge.
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val p = if (showProject && link.projects.size > 1) link.project(agent.project) else null
+                                if (p != null) Text(p.name, style = fs(Fs.caption2).copy(fontWeight = FontWeight.Medium), color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                agent.team?.let { t -> Chip(if (t == "next") "Team next" else "Team", "person.3.fill", C.accent) }
+                                agent.pr?.takeIf { agent.prs == null }?.let { pr -> Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if (pr.state == "MERGED") C.merged else if (pr.bad) C.del else C.accent) }
+                            }
                             Text(Fmt.ago(agent.at), style = fs(Fs.caption2), color = C.tertiary)
                             if ((agent.files ?: 0) > 0) DiffChip(agent.add ?: 0, agent.del ?: 0)
                         }
@@ -426,17 +594,10 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, pill: Boolean = true) {
         }
     }
 
-    Confirm(
-        show = confirming != null,
-        title = if (confirming == "done") "It's still working. Mark it done?" else "Discard “${agent.title}”?",
-        message = if (confirming == "done") "It stops where it is." else "Its work is thrown away. It waits in History until you delete it on your Mac.",
-        buttons = if (confirming == "done") listOf(DialogButton("Stop and mark done") { link.stop(agent.id); link.markDone(agent.id) })
-        else listOf(DialogButton("Discard", destructive = true) {
-            if (live) link.stop(agent.id)
-            link.discard(agent.id)
-        }),
-        onDismiss = { confirming = null },
-    )
+    ConfirmRow(confirming, agent.title, { link.stop(agent.id); link.markDone(agent.id) }, {
+        if (live) link.stop(agent.id)
+        link.discard(agent.id)
+    }) { confirming = null }
 }
 
 /** How long a sub-agent has run, ticking every second. */
@@ -595,8 +756,8 @@ fun AllTodosView() {
 @Composable
 private fun SearchField(text: String, onChange: (String) -> Unit, prompt: String) {
     Row(
-        Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).fillMaxWidth().height(38.dp)
-            .background(C.raised, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp),
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 44.dp)
+            .background(C.raised, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = C.secondary)
@@ -609,7 +770,7 @@ private fun SearchField(text: String, onChange: (String) -> Unit, prompt: String
             )
         }
         if (text.isNotEmpty()) {
-            Icon(sym("xmark.circle.fill"), "Clear", Modifier.size(18.dp).clickable { onChange("") }, tint = C.tertiary)
+            Icon(sym("xmark.circle.fill"), "Clear", Modifier.size(18.dp).clickable { onChange("") }, tint = C.dim)
         }
     }
 }

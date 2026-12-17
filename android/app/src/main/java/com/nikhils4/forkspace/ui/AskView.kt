@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
@@ -47,10 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,10 +129,10 @@ fun AskSheet(target: AskTarget, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var root by remember { mutableStateOf(target.root) }
-    var question by remember { mutableStateOf("") }
+    val box = remember { ComposerState() }
+    val question = box.text
     var sending by remember { mutableStateOf(false) }
     var confirmDrop by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
     val scroll = rememberScrollState()
 
     val thread: List<SideQ> = root?.let { r ->
@@ -144,19 +141,19 @@ fun AskSheet(target: AskTarget, onDismiss: () -> Unit) {
     } ?: emptyList()
 
     fun send() {
-        val q = question.trim()
+        val q = box.text.trim()
         if (q.isEmpty() || sending) return
-        question = ""
+        box.clear()
         sending = true
-        link.askAside(target.step, target.quote, q, root, failed = { if (question.isEmpty()) question = q }) { id ->
+        link.askAside(target.step, target.quote, q, root, failed = { if (box.text.isEmpty()) box.put(q) }) { id ->
             sending = false
             if (root == null) root = id
         }
     }
 
     LaunchedEffect(Unit) {
-        if (root == null) { delay(350); runCatching { focus.requestFocus() } }
-        if (BuildConfig.DEBUG) DebugArgs.arg("-askq")?.let { question = it; send() }
+        if (root == null) { delay(350); box.focus() }
+        if (BuildConfig.DEBUG) DebugArgs.arg("-askq")?.let { box.put(it); send() }
     }
     LaunchedEffect(thread.lastOrNull()?.answer) { scroll.animateScrollTo(scroll.maxValue) }
 
@@ -198,18 +195,10 @@ fun AskSheet(target: AskTarget, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().background(C.panel.copy(alpha = 0.9f)).padding(horizontal = 12.dp, vertical = 8.dp).navigationBarsPadding().imePadding(),
                 verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                BasicTextField(
-                    question, { question = it },
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                    textStyle = fs(Fs.body).copy(color = C.text),
-                    cursorBrush = SolidColor(C.accent),
-                    maxLines = 5,
-                    decorationBox = { inner ->
-                        Box(Modifier.background(C.panel, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                            if (question.isEmpty()) Text(if (root == null) "What do you want to know?" else "Follow up…", style = fs(Fs.body), color = C.tertiary)
-                            inner()
-                        }
-                    },
+                ComposerField(
+                    box, if (root == null) "What do you want to know?" else "Follow up…",
+                    Modifier.weight(1f).background(C.panel, RoundedCornerShape(20.dp)), maxLines = 5,
+                    pad = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                 )
                 Box(
                     Modifier.size(36.dp).background(if (empty) Color.Gray.copy(alpha = 0.4f) else C.accent, CircleShape)

@@ -9,6 +9,11 @@ import android.os.Handler
 import android.os.Looper
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,12 +23,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,24 +60,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -80,6 +78,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.nikhils4.forkspace.Agent
 import com.nikhils4.forkspace.BuildConfig
+import com.nikhils4.forkspace.Haptics
 import com.nikhils4.forkspace.Link
 import com.nikhils4.forkspace.Pending
 import com.nikhils4.forkspace.PrLine
@@ -209,6 +208,13 @@ private fun AgentPage(id: String) {
     fun quote(picked: String) {
         val q = picked.split("\n").joinToString("\n") { "> $it" }
         quoted = Quote(q)
+    }
+
+    /** A message that didn't go: its words and files back in the box, to change. */
+    fun edit(m: Outgoing.Msg) {
+        Outgoing.drop(m.id)
+        tray.restore(m.files)
+        quoted = Quote(m.text, quote = false)
     }
 
     // MARK: header
@@ -450,13 +456,14 @@ private fun AgentPage(id: String) {
                     }
                 }
             }
+            if (d?.pending == null && needs.isEmpty()) NextUp(id)
             if (agent?.open != false) composer() else reopenBar()
         }
     }
 
     // MARK: page
 
-    Column(Modifier.fillMaxSize().background(C.page).aboveKeyboard()) {
+    Column(Modifier.fillMaxSize().background(C.page).imePadding()) {
         PageBar(
             title = agent?.title ?: "Agent",
             actions = {
@@ -488,6 +495,7 @@ private fun AgentPage(id: String) {
                 id = id, detail = d,
                 onAsk = if (link.allowRun == null) null else ({ t: AskTarget -> asking = t }),
                 onQuote = if (link.allowRun == null) null else ({ s: String -> quote(s) }),
+                onEdit = ::edit,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -764,8 +772,8 @@ fun ApprovalCard(agent: String, pending: Pending) {
             }
             Menu(more) { open ->
                 Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.15f)).clickable(onClick = open)
-                        .padding(horizontal = 10.dp, vertical = 8.dp).semantics { contentDescription = "More answers" },
+                    Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.15f)).clickable(onClick = open)
+                        .padding(horizontal = 10.dp).semantics { contentDescription = "More answers" },
                     contentAlignment = Alignment.Center,
                 ) { Icon(sym("ellipsis"), null, Modifier.size(width = 30.dp, height = 22.dp), tint = C.accent) }
             }
@@ -778,73 +786,96 @@ fun ApprovalCard(agent: String, pending: Pending) {
     )
 }
 
+/** A question from the agent. Several come one at a time: picking an answer moves on to the next. */
 @Composable
 fun QuestionCard(agent: String, pending: Pending, questions: List<Question>) {
     val link = LocalLink.current
-    val picked = remember { mutableStateMapOf<String, Set<String>>() }
-    val other = remember { mutableStateMapOf<String, String>() }
-    val ready = questions.all { (picked[it.question] ?: emptySet()).isNotEmpty() || (other[it.question] ?: "").trim(' ', '\t').isNotEmpty() }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Another question from the Mac starts clean.
+    val picked = remember(pending.requestId) { mutableStateMapOf<String, Set<String>>() }
+    val other = remember(pending.requestId) { mutableStateMapOf<String, String>() }
+    var at by remember(pending.requestId) { mutableIntStateOf(0) }
+
+    fun answered(q: Question) = !picked[q.question].isNullOrEmpty() || (other[q.question] ?: "").isNotBlank()
+    val here = at.coerceIn(0, questions.lastIndex)
+    val isLast = here == questions.lastIndex
+    fun move(by: Int) { at = (at + by).coerceIn(0, questions.lastIndex) }
+
+    fun pick(q: Question, label: String, on: Boolean) {
+        Haptics.tap(ctx)
+        val s = picked[q.question] ?: emptySet()
+        if (q.multi == true) { picked[q.question] = if (on) s - label else s + label; return }
+        picked[q.question] = if (on) emptySet() else setOf(label)
+        if (on) return
+        other.remove(q.question)
+        // One choice is the whole answer: on to the next question by itself.
+        val from = at
+        if (from < questions.lastIndex) scope.launch { delay(220); if (at == from) move(1) }
+    }
+
+    fun send() {
+        val answers = questions.associate { q ->
+            val parts = q.options.map { it.label }.filter { picked[q.question]?.contains(it) == true } + listOfNotNull((other[q.question] ?: "").trim().ifEmpty { null })
+            q.question to parts.joinToString(", ")
+        }
+        link.answer(agent, step = pending.step, requestId = pending.requestId, decision = "allow", answers = answers)
+    }
 
     Column(
         Modifier.border(1.dp, C.accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).card(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(sym("questionmark.bubble.fill"), null, Modifier.size(16.dp), tint = C.accent)
-            Text("It has a question", style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = C.accent)
+            Text(questions[here].header ?: "It has a question", style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = C.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (questions.size > 1) {
+                if (here > 0) Box(Modifier.size(width = 44.dp, height = 28.dp).clip(CircleShape).clickable { move(-1) }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                    Icon(sym("chevron.left"), null, Modifier.size(20.dp), tint = C.dim)
+                }
+                Text("${here + 1} of ${questions.size}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim, maxLines = 1)
+            }
         }
-        Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            for (q in questions) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    q.header?.let { Text(it.uppercase(), style = fs(Fs.caption2).copy(fontWeight = FontWeight.SemiBold), color = C.secondary) }
-                    Text(q.question, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text)
-                    for (o in q.options) {
-                        val on = picked[q.question]?.contains(o.label) == true
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .background(if (on) C.accent.copy(alpha = 0.1f) else C.raised)
-                                .clickable {
-                                    var s = picked[q.question] ?: emptySet()
-                                    if (q.multi == true) { s = if (on) s - o.label else s + o.label }
-                                    else { s = if (on) emptySet() else setOf(o.label); if (!on) other.remove(q.question) }
-                                    picked[q.question] = s
-                                }
-                                .semantics { selected = on }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                sym(if (on) (if (q.multi == true) "checkmark.square.fill" else "largecircle.fill.circle") else (if (q.multi == true) "square" else "circle")),
-                                null, Modifier.size(18.dp), tint = if (on) C.accent else C.secondary,
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(o.label, style = fs(Fs.subheadline), color = C.text)
-                                o.description?.let { Text(it, style = fs(Fs.caption), color = C.secondary) }
-                            }
+        AnimatedContent(here, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "question") { i ->
+            val q = questions.getOrNull(i) ?: return@AnimatedContent
+            Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(q.question, style = fs(Fs.callout).copy(fontWeight = FontWeight.Medium), color = C.text, modifier = Modifier.padding(bottom = 2.dp))
+                for (o in q.options) {
+                    val on = picked[q.question]?.contains(o.label) == true
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (on) C.accent.copy(alpha = 0.1f) else C.raised)
+                            .clickable { pick(q, o.label, on) }
+                            .semantics { selected = on }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            sym(if (on) (if (q.multi == true) "checkmark.square.fill" else "largecircle.fill.circle") else (if (q.multi == true) "square" else "circle")),
+                            null, Modifier.size(20.dp), tint = if (on) C.accent else C.dim,
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(o.label, style = fs(Fs.subheadline), color = C.text)
+                            o.description?.let { Text(it, style = fs(Fs.caption), color = C.dim) }
                         }
                     }
-                    PlainField(
-                        value = other[q.question] ?: "",
-                        onValue = { v -> other[q.question] = v; if (q.multi != true && v.isNotEmpty()) picked[q.question] = emptySet() },
-                        placeholder = "Something else…",
-                        style = fs(Fs.subheadline),
-                        modifier = Modifier.fillMaxWidth().background(C.raised, RoundedCornerShape(10.dp)).padding(10.dp),
-                    )
                 }
+                PlainField(
+                    value = other[q.question] ?: "",
+                    onValue = { v -> other[q.question] = v; if (q.multi != true && v.isNotEmpty()) picked[q.question] = emptySet() },
+                    placeholder = "Something else…",
+                    style = fs(Fs.subheadline),
+                    modifier = Modifier.fillMaxWidth().background(C.raised, RoundedCornerShape(12.dp)),
+                    pad = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PageButton("Skip", { link.answer(agent, step = pending.step, requestId = pending.requestId, decision = "deny", note = "Skip the question and use your best judgement.") })
-            PageButton("Answer", {
-                val answers = mutableMapOf<String, String>()
-                for (q in questions) {
-                    val parts = q.options.map { it.label }.filter { picked[q.question]?.contains(it) == true }.toMutableList()
-                    val o = (other[q.question] ?: "").trim(' ', '\t')
-                    if (o.isNotEmpty()) parts.add(o)
-                    answers[q.question] = parts.joinToString(", ")
-                }
-                link.answer(agent, step = pending.step, requestId = pending.requestId, decision = "allow", answers = answers)
-            }, Modifier.weight(1f), prominent = true, enabled = ready)
+            PageButton(
+                if (isLast) "Answer" else "Next", { if (isLast) send() else move(1) }, Modifier.weight(1f), prominent = true,
+                enabled = if (isLast) questions.all(::answered) else answered(questions[here]),
+            )
         }
     }
 }
@@ -872,7 +903,7 @@ internal fun PageButton(
     val bg = if (!enabled) C.raised else if (prominent) color else color.copy(alpha = 0.15f)
     val fg = if (!enabled) C.dim else if (prominent) MaterialTheme.colorScheme.onPrimary else color
     Row(
-        modifier.clip(shape).background(bg, shape).clickable(enabled = enabled, onClick = onClick)
+        modifier.heightIn(min = if (small) 32.dp else 44.dp).clip(shape).background(bg, shape).clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = if (small) 10.dp else 14.dp, vertical = if (small) 5.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
@@ -883,14 +914,14 @@ internal fun PageButton(
 
 /** A one-line text field with a placeholder, in the app's font. */
 @Composable
-internal fun PlainField(value: String, onValue: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, style: TextStyle = fs(Fs.body), focus: FocusRequester? = null) {
+internal fun PlainField(value: String, onValue: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, style: TextStyle = fs(Fs.body), focus: FocusRequester? = null, pad: PaddingValues = PaddingValues(0.dp)) {
     BasicTextField(
         value = value, onValueChange = onValue,
         textStyle = style.copy(color = C.text), cursorBrush = SolidColor(C.accent),
         modifier = if (focus != null) modifier.focusRequester(focus) else modifier,
         decorationBox = { inner ->
-            Box {
-                if (value.isEmpty()) Text(placeholder, style = style, color = C.tertiary, maxLines = 1)
+            Box(Modifier.padding(pad)) {
+                if (value.isEmpty()) Text(placeholder, style = style, color = C.dim, maxLines = 1)
                 inner()
             }
         },
@@ -940,33 +971,33 @@ internal fun FieldAlert(
     )
 }
 
-/** Keeps the page's bottom above the keyboard, minus whatever already sits below this page (the tab bar). */
+/** Another agent waiting for you, so you can go from one answer to the next without the list. */
 @Composable
-private fun Modifier.aboveKeyboard(): Modifier {
-    val density = LocalDensity.current
-    val view = LocalView.current
-    val ime = WindowInsets.ime.getBottom(density)
-    var below by remember { mutableIntStateOf(0) }
-    val pad = (ime - below).coerceAtLeast(0)
-    return this
-        .onGloballyPositioned { c -> below = (view.rootView.height - c.boundsInWindow().bottom).toInt().coerceAtLeast(0) }
-        .padding(bottom = with(density) { pad.toDp() })
+private fun NextUp(id: String) {
+    val link = LocalLink.current
+    val router = LocalRouter.current
+    val waiting = link.agents.filter { it.id != id && it.state == "needs" }
+    val a = waiting.firstOrNull() ?: return
+    val more = waiting.size - 1
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(C.amber.copy(alpha = 0.1f))
+            .clickable(onClickLabel = "Opens that agent") { link.openLine(a.id, null); router.open(Route.Agent(a.id)) }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(7.dp).background(C.amber, CircleShape))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(a.title, style = fs(Fs.footnote).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(if (more > 0) "and $more more need you" else "needs you", style = fs(Fs.footnote), color = C.dim, maxLines = 1, softWrap = false)
+        }
+        Icon(sym("chevron.right"), null, Modifier.size(14.dp), tint = C.dim)
+    }
 }
 
 /** Text picked in the chat, to quote in a reply. Each pick is new, even of the same words. */
-internal class Quote(val text: String)
-
-/** Words arriving right after a send that are the sent words again (whole, or with a spelling fix
- *  applied): the keyboard writing them back. You type one letter at a time. */
-internal fun isEcho(t: String, s: String): Boolean {
-    val a = t.trim().lowercase()
-    val b = s.trim().lowercase()
-    if (a.length < 2 || b.isEmpty()) return false
-    if (a == b) return true
-    // A piece of what was sent, several letters at once: written back, not typed.
-    if (a.length >= 4 && b.contains(a)) return true
-    val head = minOf(a.length, b.length, 12)
-    return head >= 2 && a.take(head) == b.take(head) && kotlin.math.abs(a.length - b.length) <= maxOf(4, b.length / 4)
+internal class Quote(val text: String, /** False: your own words, put back as they were. */ val quote: Boolean = true) {
+    /** In the box already. */
+    var used = false
 }
 
 /** The reply box, on its own: typing recomposes only this box, never the chat above it. Drafts
@@ -974,96 +1005,58 @@ internal fun isEcho(t: String, s: String): Boolean {
 @Composable
 private fun ReplyBox(id: String, agent: Agent?, busy: Boolean, tray: Tray, quoted: Quote?) {
     val link = LocalLink.current
-    var field by remember(id) { val t = Drafts.get(id); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
-    val text = field.text
-    fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)) }
-    var sent by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    var typing by remember { mutableStateOf(false) }
-    val typingFocus = remember { FocusRequester() }
+    val box = remember(id) { ComposerState(Drafts.get(id)) }
+    val text = box.text
     val empty = text.isBlank() && tray.ready.isEmpty()
     LaunchedEffect(text) {
-        kotlinx.coroutines.delay(500)
+        delay(500)
         Drafts.set(id, text)
     }
-    val latest by androidx.compose.runtime.rememberUpdatedState(text)
-    DisposableEffect(id) { onDispose { Drafts.set(id, latest) } }
+    DisposableEffect(box) { onDispose { Drafts.set(id, box.text) } }
     LaunchedEffect(quoted) {
-        val q = quoted ?: return@LaunchedEffect
-        setText(if (text.isEmpty()) "${q.text}\n\n" else "$text\n\n${q.text}\n\n")
-        runCatching { typingFocus.requestFocus() }
+        val q = quoted?.takeIf { !it.used } ?: return@LaunchedEffect
+        q.used = true
+        val end = if (q.quote) "\n\n" else ""
+        box.put(if (box.text.isEmpty()) q.text + end else "${box.text}\n\n${q.text}$end")
+        box.focus()
     }
 
-    @Composable
     fun send() {
-        if (empty && agent?.state == "working" && tray.isEmpty) {
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(C.raised).clickable { link.stop(id) }.semantics { contentDescription = "Stop" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(sym("stop.fill"), null, Modifier.size(14.dp), tint = C.text) }
-        } else {
-            val off = empty || tray.uploading
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(if (empty) C.raised else C.accent)
-                    .clickable(enabled = !off) {
-                        val t = text.trim()
-                        if ((t.isEmpty() && tray.ready.isEmpty()) || tray.uploading) return@clickable
-                        val files = tray.ready
-                        link.reply(id, t, files, failed = {
-                            // The Mac said no: put the words (and files) back.
-                            sent = null
-                            if (field.text.isEmpty()) setText(t)
-                            if (tray.isEmpty) tray.restore(files)
-                        })
-                        sent = t to System.currentTimeMillis()
-                        setText("")
-                        Drafts.set(id, "")
-                        tray.clear()
-                    }
-                    .semantics { contentDescription = "Send" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(sym("arrow.up"), null, Modifier.size(18.dp), tint = if (empty) C.dim else MaterialTheme.colorScheme.onPrimary) }
-        }
+        val t = box.text.trim()
+        if ((t.isEmpty() && tray.ready.isEmpty()) || tray.uploading) return
+        val files = tray.ready
+        box.clear()
+        Drafts.set(id, "")
+        tray.clear()
+        Outgoing.reply(id, t, files, link.detail?.takeIf { it.agent.id == id }, link)
     }
+    ComposerTest.Sends(::send)
 
-    @Composable
-    fun composer() {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrayRow(tray)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.padding(bottom = 5.dp)) { AttachButton(tray) }
-                Box(Modifier.weight(1f)) {
-                    val shape = RoundedCornerShape(22.dp)
-                    BasicTextField(
-                        value = field,
-                        onValueChange = { v ->
-                            // Right after a send, the sent words arriving again are the keyboard writing them back, not you.
-                            val s = sent
-                            field = if (s != null && System.currentTimeMillis() - s.second < 2000 && isEcho(v.text, s.first)) TextFieldValue("") else v
-                        },
-                        textStyle = fs(Fs.body).copy(color = C.text),
-                        cursorBrush = SolidColor(C.accent),
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth()
-                            .focusRequester(typingFocus)
-                            .onFocusChanged { typing = it.isFocused }
-                            .background(C.panel, shape)
-                            .border(1.dp, if (typing) C.accent.copy(alpha = 0.6f) else C.line, shape)
-                            .padding(start = 16.dp, end = 44.dp, top = 11.dp, bottom = 11.dp),
-                        decorationBox = { inner ->
-                            Box {
-                                if (field.text.isEmpty()) Text(
-                                    if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
-                                    style = fs(Fs.body), color = C.tertiary, maxLines = 1,
-                                )
-                                inner()
-                            }
-                        },
-                    )
-                    Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { send() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TrayRow(tray)
+        Row(verticalAlignment = Alignment.Bottom) {
+            AttachButton(tray)
+            Box(Modifier.weight(1f)) {
+                val shape = RoundedCornerShape(22.dp)
+                ComposerField(
+                    box, if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
+                    Modifier.fillMaxWidth().background(C.panel, shape).border(1.dp, if (box.focused) C.accent.copy(alpha = 0.6f) else C.line, shape),
+                    pad = PaddingValues(start = 16.dp, end = 46.dp, top = 11.dp, bottom = 11.dp),
+                )
+                // 44 to tap, 34 to see.
+                val stop = empty && agent?.state == "working" && tray.isEmpty
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(44.dp).clip(CircleShape)
+                        .clickable(enabled = stop || !(empty || tray.uploading)) { if (stop) link.stop(id) else send() }
+                        .semantics { contentDescription = if (stop) "Stop" else "Send" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(34.dp).background(if (empty) C.raised else C.accent, CircleShape), contentAlignment = Alignment.Center) {
+                        if (stop) Icon(sym("stop.fill"), null, Modifier.size(16.dp), tint = C.text)
+                        else Icon(sym("arrow.up"), null, Modifier.size(18.dp), tint = if (empty) C.dim else Color.White)
+                    }
                 }
             }
         }
     }
-
-    composer()
 }

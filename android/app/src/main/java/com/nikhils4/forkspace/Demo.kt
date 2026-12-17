@@ -31,7 +31,12 @@ object Demo {
         repeats = listOf(RepeatTask(id = "r1", project = "p1", agent = "a5", prompt = "Check for outdated packages and tell me which ones matter.", time = "09:00", days = listOf(1, 2, 3, 4, 5), notify = true, on = true, whenText = "Weekdays at 9:00 AM", status = "Next tomorrow at 9:00 AM")),
     )
 
-    fun agents() = listOf(
+    /** Debug: -many adds 60 more rows, to measure a long home screen. */
+    fun agents() = if (BuildConfig.DEBUG && com.nikhils4.forkspace.ui.DebugArgs.has("-many")) sample() + (1..60).map {
+        Agent(id = "m$it", project = if (it % 2 == 0) "p1" else "p2", title = "Sample agent number $it with a title that can wrap", stage = "ready", at = ago(if (it < 20) it * 10.0 else it * 60.0), steps = 2, last = "Done. The change is in and the tests pass on both browsers.", files = 2, add = it * 7, del = it, team = if (it % 5 == 0) "done" else null)
+    } else sample()
+
+    private fun sample() = listOf(
         Agent(id = "a1", tip = "s1b", project = "p1", title = "Fix the flaky login test", stage = "needs", at = ago(1.0), startedAt = ago(9.0), steps = 2, last = "Wants to use Bash: npm test -- login", cost = 0.12, files = 3, add = 9, del = 5, gitBranch = "fix-login",
             ask = Ask("s1b", "r1", "Bash", "npm test -- login", true, false)),
         Agent(id = "a2", project = "p2", title = "Rate limit the public endpoints", stage = "needs", at = ago(3.0), startedAt = ago(20.0), steps = 1, last = "Has a question for you", cost = 0.08,
@@ -282,9 +287,16 @@ deleted file mode 100644
 -export {}
 """.trimStart('\n')
 
+    private var refused = false
+
     fun act(body: Map<String, Any?>, link: Link): Reply {
         val op = body["op"] as? String ?: ""
         val id = body["agent"] as? String ?: ""
+        // Debug: `-refuse` makes the Mac say no to the first message, to see what is left on screen.
+        if (BuildConfig.DEBUG && !refused && op in listOf("send", "new") && "-refuse" in com.nikhils4.forkspace.ui.DebugArgs.args) {
+            refused = true
+            return Reply(false, null, "That agent is busy with a merge.", null)
+        }
         fun done(note: String, data: JsonElement? = null) = Reply(true, note, null, data)
         fun set(stage: String, last: String) {
             val a = link.agent(id) ?: return
