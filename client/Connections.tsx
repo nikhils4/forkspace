@@ -11,7 +11,7 @@ import { ask } from './ui.tsx';
 type Tool = { name: string; description?: string };
 type Conn = { name: string; status: string; source: string; error?: string; where?: string; kind?: string; tools?: Tool[] };
 type Account = { email?: string; plan?: string; provider?: string; apiKeySource?: string; tokenSource?: string };
-type Result = { at: number; cwd: string; list: Conn[]; github: { ok: boolean; account?: string; error?: string }; account?: Account; chrome: { bridge: boolean } };
+type Result = { at: number; cwd: string; list: Conn[]; github: { ok: boolean; account?: string; error?: string }; account?: Account; chrome: { bridge: boolean }; error?: string };
 type Scope = 'user' | 'local' | 'project';
 
 const CLAUDEAI_CONNECTORS = 'https://claude.ai/settings/connectors';
@@ -51,8 +51,10 @@ const removable = (c: Conn) => c.source === 'user' || c.source === 'local' || c.
 const isClaudeAi = (c: Conn) => c.source === 'claudeai';
 const web = (c: Conn) => c.kind === 'http' || c.kind === 'sse';
 
-function accountText(a?: Account): [string, string, string?] {
-  if (!a) return ['Not signed in', 'warn', 'Agents need a Claude login or an API key. Run claude in a terminal and sign in, or set ANTHROPIC_API_KEY before starting Forkspace.'];
+function accountText(a?: Account, error?: string): [string, string, string?] {
+  if (error) return ['Could not check', 'err', `Claude Code did not answer, so this is not known. Press Check again. It said: ${error}`];
+  const out = !a || (a.provider === 'firstParty' || !a.provider) && !a.email && !a.plan && !a.apiKeySource && (!a.tokenSource || a.tokenSource === 'none');
+  if (out) return ['Not signed in', 'warn', 'Agents need a Claude login or an API key. Run claude in a terminal and sign in, or set ANTHROPIC_API_KEY before starting Forkspace.'];
   if (a.provider && a.provider !== 'firstParty') return [`Through ${a.provider === 'bedrock' ? 'Amazon Bedrock' : a.provider === 'vertex' ? 'Google Vertex' : a.provider}`, 'ok'];
   if (a.apiKeySource) return [`API key (${a.apiKeySource})`, 'ok'];
   return [[a.plan, a.email].filter(Boolean).join(' · ') || 'Signed in', 'ok'];
@@ -121,7 +123,7 @@ export function ConnectionsSection() {
 
   const list = [...(res?.list ?? [])].sort((a, b) => (ORDER[a.status] ?? 5) - (ORDER[b.status] ?? 5) || label(a).localeCompare(label(b)));
   const have = (p: (typeof PRESETS)[number]) => list.some((c) => c.name.toLowerCase() === p.name || label(c).toLowerCase() === p.label.toLowerCase() || (p.name === 'atlassian' && /atlassian|jira/i.test(c.name)));
-  const [acc, accTone, accHint] = accountText(res?.account);
+  const [acc, accTone, accHint] = accountText(res?.account, res?.error);
 
   return (
     <section className="card-section">
@@ -255,7 +257,7 @@ export function ConnectionsSection() {
               </div>
             );
           })}
-          {!list.length && <div className="cn-hint">No connectors or MCP servers yet. Add one below, or connect apps on claude.ai.</div>}
+          {!list.length && !res.error && <div className="cn-hint">No connectors or MCP servers yet. Add one below, or connect apps on claude.ai.</div>}
 
           <AddConnection
             boardName={board?.name ?? 'this project'}
