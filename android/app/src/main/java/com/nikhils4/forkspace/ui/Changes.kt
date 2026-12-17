@@ -80,6 +80,8 @@ data class DiffFile(
     val lines: List<DiffLine> = emptyList(),
     val add: Int = 0,
     val del: Int = 0,
+    /** Only its start came to the phone; the counts are the whole file's. */
+    val cut: Boolean = false,
 ) {
     val id: String get() = path
     val name: String get() = path.substringAfterLast('/')
@@ -158,6 +160,8 @@ fun ChangesPage(agent: String, step: String?) {
     var step by remember { mutableStateOf(step) }
     var files by remember { mutableStateOf<List<DiffFile>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    /** Files the Mac left off the list (only with thousands of them). */
+    var unlisted by remember { mutableIntStateOf(0) }
     var explaining by remember { mutableStateOf<ExplainTarget?>(null) }
     var loads by remember { mutableIntStateOf(0) }
 
@@ -169,9 +173,11 @@ fun ChangesPage(agent: String, step: String?) {
         files = null
         error = null
         val s = step
-        link.diff(agent, s) { r ->
-            r.onSuccess { text ->
-                val f = DiffSet.parse(text)
+        link.changes(agent, s) { r ->
+            r.onSuccess { d ->
+                val cut = d.cutFiles.orEmpty().associateBy { it.path }
+                unlisted = d.moreFiles ?: 0
+                val f = DiffSet.parse(d.diff).map { f -> cut[f.path]?.let { c -> f.copy(add = c.add, del = c.del, cut = true) } ?: f }
                 files = f
                 if (BuildConfig.DEBUG) {
                     val n = DebugArgs.arg("-openfile")?.toIntOrNull()
@@ -200,7 +206,7 @@ fun ChangesPage(agent: String, step: String?) {
                     Text("Code stays on your Mac. Turn on Show code on your phone in Forkspace on the Mac, under Settings, Phone.", style = fs(Fs.footnote), color = C.dim)
                 }
             }
-            Summary(files, step, steps)
+            Summary(files, unlisted, step, steps)
             val f = files
             if (f != null && f.isNotEmpty()) {
                 Bordered(Modifier.fillMaxWidth(), onClick = { explaining = ExplainTarget("changes", step = step) }) {
@@ -219,7 +225,17 @@ fun ChangesPage(agent: String, step: String?) {
                 }
             } else if (f != null) {
                 if (f.isEmpty()) EmptyNote("doc", "No changes", if (step == null) "Nothing changed yet." else "This step changed nothing.")
-                else FileList(f) { i -> router.open(Route.File(DiffSet(f, agent, step), i)) }
+                else {
+                    FileList(f) { i -> router.open(Route.File(DiffSet(f, agent, step), i)) }
+                    val cut = f.count { it.cut }
+                    if (cut > 0 || unlisted > 0) Text(
+                        listOfNotNull(
+                            if (cut > 0) "$cut big file${if (cut == 1) " shows" else "s show"} only the start here." else null,
+                            if (unlisted > 0) "$unlisted more files aren't listed." else null,
+                        ).joinToString(" ") + " See the rest on your Mac.",
+                        style = fs(Fs.footnote), color = C.dim,
+                    )
+                }
             } else if (link.showCode) {
                 Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = C.dim, strokeWidth = 2.dp) }
             }
@@ -231,10 +247,10 @@ fun ChangesPage(agent: String, step: String?) {
 
 /** The totals and a bar of added against removed. */
 @Composable
-private fun Summary(files: List<DiffFile>?, step: String?, steps: List<Step>) {
+private fun Summary(files: List<DiffFile>?, unlisted: Int, step: String?, steps: List<Step>) {
     val add = files?.sumOf { it.add } ?: 0
     val del = files?.sumOf { it.del } ?: 0
-    val n = files?.size ?: 0
+    val n = (files?.size ?: 0) + unlisted
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val st = step?.let { s -> steps.firstOrNull { it.id == s } }
         if (st != null) Text(st.prompt.ifEmpty { "Team step" }, style = fs(Fs.footnote), color = C.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -398,7 +414,7 @@ fun FileDiffPage(diff: DiffSet, index: Int) {
 
             val body: LazyListScope.() -> Unit = {
                 if (file.binary) item { Box(pinned) { EmptyNote("doc.zipper", "Binary file", "It can't be shown as text.") } }
-                else if (file.lines.isEmpty()) item { Box(pinned) { EmptyNote("doc", if (file.status == "renamed") "Only renamed" else "No line changes") } }
+                else if (file.lines.isEmpty()) item { Box(pinned) { EmptyNote("doc", if (file.cut) "Too big for the phone" else if (file.status == "renamed") "Only renamed" else "No line changes", if (file.cut) "See it on your Mac." else null) } }
                 else {
                     item { Spacer(Modifier.height(8.dp)) }
                     if (file.folder.isNotEmpty() || file.oldPath != null) item {
@@ -426,6 +442,7 @@ fun FileDiffPage(diff: DiffSet, index: Int) {
                         }
                     }
                     item { Spacer(Modifier.height(8.dp)) }
+                    if (file.cut) item { Box(pinned.padding(vertical = 8.dp)) { QuietLine("Only the start of this file. See the rest on your Mac.") } }
                 }
                 if (diff.files.size > 1) item { Box(pinned) { Pager(diff, index, ::go) } }
             }

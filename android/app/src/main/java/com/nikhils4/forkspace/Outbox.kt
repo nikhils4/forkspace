@@ -78,6 +78,8 @@ data class Unsent(
     /** Your words, when there are any. */
     val text: String,
     val files: List<Attachment>,
+    /** A new agent, to be started as a team. */
+    val team: Boolean,
     val at: Long,
     /** The Mac may have done it already: the answer never came back. */
     val tried: Boolean,

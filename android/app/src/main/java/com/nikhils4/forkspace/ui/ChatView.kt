@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,11 +84,11 @@ import kotlinx.coroutines.launch
  * The iPhone draws a plain stack because its lazy stack could blank out; a LazyColumn is fine here.
  */
 @Composable
-fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote: ((String) -> Unit)?, onEdit: (Outgoing.Msg) -> Unit, modifier: Modifier = Modifier) {
+fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote: ((String) -> Unit)?, onEdit: (Unsent) -> Unit, modifier: Modifier = Modifier) {
     val link = LocalLink.current
     val state = rememberLazyListState()
-    val all = Outgoing.list
-    val out = remember(id, detail, all) { Outgoing.to(id, detail) }
+    // What's on its way to it, and what didn't go.
+    val out by remember(id, detail, link) { derivedStateOf { chatTail(id, detail, link) } }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val near = with(LocalDensity.current) { 120.dp.roundToPx() }
@@ -172,10 +173,10 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
                 itemsIndexed(detail.steps, key = { i, s -> if (unique) s.id else "$i·${s.id}" }) { i, s ->
                     StepView(id, s, last = i == detail.steps.lastIndex, onAsk = onAsk, onQuote = onQuote, onAskHeight = { askHeights[s.id] = it })
                 }
-                items(out, key = { "out ${it.id}" }) { OutgoingBubble(it, Modifier.animateItem(), onEdit) }
+                items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(), onEdit) }
                 item(key = "end") { Spacer(Modifier.height(1.dp)) }
             } else if (out.isNotEmpty()) {
-                items(out, key = { "out ${it.id}" }) { OutgoingBubble(it, Modifier.animateItem(), onEdit) }
+                items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(), onEdit) }
             } else {
                 item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(22.dp) } }
             }
@@ -342,7 +343,7 @@ private sealed class Part {
 private fun partsOf(step: Step): List<Part> {
     val out = mutableListOf<Part>()
     for (it in step.items) {
-        val tool = it.k !in listOf("said", "you", "think", "changed") && it.sub == null && it.nk == null && it.dg == null
+        val tool = it.k !in listOf("said", "you", "think", "changed", "info") && it.sub == null && it.nk == null && it.dg == null
         val prev = out.lastOrNull()
         if (tool && prev is Part.Tools) out[out.size - 1] = Part.Tools(prev.list + it)
         else if (tool) out.add(Part.Tools(listOf(it)))
@@ -381,6 +382,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     )
                 }
             }
+            step.hidden?.takeIf { it > 0 }?.let { n -> QuietLine("$n earlier tool call${if (n == 1) "" else "s"} left out. They're on your Mac.") }
             CompositionLocalProvider(LocalSelectionActions provides actions, LocalAgentId provides agent) {
                 for (p in parts) when (p) {
                     is Part.One -> ItemView(p.item)
@@ -395,7 +397,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
                     val ms = maxOf(0.0, now - step.at)
-                    Text("Working… ${Fmt.dur(ms) ?: ""}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
+                    Text("${step.slow?.let { "Working: $it… " } ?: "Working… "}${Fmt.dur(ms) ?: ""}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
                 }
             }
             if (step.outOf != null && last && stepActions != null) OutOfUsage(agent, step.id, step.outOf)
@@ -495,6 +497,12 @@ fun YouBubble(text: String) {
     }
 }
 
+/** Something that happened to the chat itself, not said by anyone. */
+@Composable
+fun QuietLine(text: String) {
+    Text(text, style = fs(Fs.caption), color = C.dim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
+}
+
 @Composable
 fun ItemView(item: Item) {
     var open by remember { mutableStateOf(false) }
@@ -518,6 +526,7 @@ fun ItemView(item: Item) {
                 Text(item.text ?: "", style = fs(Fs.footnote).let { it.copy(lineHeight = (it.fontSize.value * 1.2f + 2).sp) }, color = C.dim)
             }
         }
+        "info" -> QuietLine(item.text ?: "")
         "changed" -> DiffChip(item.add ?: 0, item.del ?: 0, item.files)
         else -> {
             val sub = item.sub

@@ -213,6 +213,12 @@ fun fsMono(s: Fs): TextStyle = Look.style(s, mono = true, terminal = LocalTermin
 fun FsLook(content: @Composable () -> Unit) {
     val sys = isSystemInDarkTheme()
     val pal = Look.pal(sys)
+    // The clock and the gesture bar follow the app's theme, which can differ from the phone's.
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(pal.dark) {
+        val w = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        androidx.core.view.WindowCompat.getInsetsController(w, view).run { isAppearanceLightStatusBars = !pal.dark; isAppearanceLightNavigationBars = !pal.dark }
+    }
     val scheme: ColorScheme = if (pal.dark) darkColorScheme(
         primary = pal.accent, onPrimary = Color.White, background = pal.page, onBackground = pal.text, surface = pal.panel, onSurface = pal.text,
         surfaceVariant = pal.raised, onSurfaceVariant = pal.dim, outline = pal.line, error = pal.del, surfaceContainer = pal.panel,

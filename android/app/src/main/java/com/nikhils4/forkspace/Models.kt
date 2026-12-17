@@ -364,6 +364,8 @@ data class Step(
     @Serializable(with = LossySideQs::class) val asides: List<SideQ> = emptyList(),
     /** Tool calls the Mac left out because the step is so long (Forkspace 0.177). What was said is always here. */
     val hidden: Int? = null,
+    /** The AI service is busy and it's trying again, in words. */
+    val slow: String? = null,
 )
 
 @Serializable data class SideAsk(val requestId: String, val tool: String, val what: String? = null, val canAlways: Boolean? = null)

@@ -139,7 +139,8 @@ fun SidebarHome() {
             link.projects.mapNotNull { p -> n[p.id]?.let { p to it } }.sortedByDescending { it.second }
         }
     }
-    val starting = Outgoing.starting(link).filter { only == null || it.project == only }
+    val unsent = link.unsent
+    val starting = Sending.starting(link).filter { m -> (only == null || m.project == only) && unsent.none { it.op == "new" && it.text == m.text } }
 
     LaunchedEffect(link.projects) { if (only != null && link.projects.none { it.id == only }) only = null }
     // Scrolling closes a swiped row and puts the keyboard away.
@@ -164,13 +165,17 @@ fun SidebarHome() {
                 if (q.isEmpty() && busy.size > 1) item("filters", "filters") {
                     Filters(busy, only, link, Modifier.animateItem()) { Haptics.tap(ctx); only = if (only == it) null else it }
                 }
+                if (q.isEmpty() && unsent.isNotEmpty()) {
+                    item("h:unsent", "header") { GroupHeader("Not sent", unsent.size, Modifier.animateItem()) }
+                    itemsIndexed(unsent, { _, u -> "u:${u.id}" }, { _, _ -> "unsent" }) { i, u -> UnsentRow(u, board, i == 0, i == unsent.lastIndex, Modifier.animateItem()) }
+                }
                 if (q.isEmpty()) itemsIndexed(starting, { _, m -> "s:${m.id}" }, { _, _ -> "starting" }) { i, m ->
                     Column(Modifier.animateItem()) {
                         if (i == 0) Spacer(Modifier.height(14.dp))
-                        StartingRow(m, board, i == 0, i == starting.lastIndex)
+                        StartingRow(m, i == 0, i == starting.lastIndex)
                     }
                 }
-                if (q.isEmpty() && groups.isEmpty() && link.loaded && starting.isEmpty()) item("none", "none") {
+                if (q.isEmpty() && groups.isEmpty() && link.loaded && starting.isEmpty() && unsent.isEmpty()) item("none", "none") {
                     Column(Modifier.animateItem().fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Nothing running", style = fs(Fs.headline), color = C.text)
                         Text("Tell an agent what to do and it starts on your Mac.", style = fs(Fs.subheadline), color = C.dim, textAlign = TextAlign.Center)
@@ -187,7 +192,7 @@ fun SidebarHome() {
                         SwipeRow(
                             a.id, board, modifier = Modifier.animateItem(),
                             start = listOfNotNull(
-                                if (live) SwipeAction("Stop", "stop.fill", C.amber) { link.stop(a.id) } else null,
+                                if (live) SwipeAction("Stop", "stop.fill", C.amber) { link.stop(a.id, all = true) } else null,
                                 if (!live) SwipeAction(if (a.active) "Move to Idle" else "Move to Active", if (a.active) "moon.zzz.fill" else "bolt.fill", C.accent) { link.shelve(a.id, if (a.active) "idle" else "active") } else null,
                             ),
                             end = listOf(
@@ -238,9 +243,9 @@ fun SidebarHome() {
 
     val c = confirming
     ConfirmRow(c?.second, c?.first?.title ?: "", {
-        c?.first?.let { a -> link.stop(a.id); link.markDone(a.id) }
+        c?.first?.let { a -> link.stop(a.id, all = true); link.markDone(a.id) }
     }, {
-        c?.first?.let { a -> if (a.held) link.stop(a.id); link.discard(a.id) }
+        c?.first?.let { a -> if (a.held) link.stop(a.id, all = true); link.discard(a.id) }
     }) { confirming = null }
 }
 
@@ -348,27 +353,50 @@ private fun GroupHeader(name: String, n: Int?, modifier: Modifier = Modifier, co
 
 /** An agent the Mac is still making. */
 @Composable
-private fun StartingRow(m: Outgoing.Msg, board: SwipeBoard, first: Boolean, last: Boolean) {
+private fun StartingRow(m: Sending.Msg, first: Boolean, last: Boolean) {
     val link = LocalLink.current
     val router = LocalRouter.current
-    val end = if (m.failed != null) listOf(SwipeAction("Delete", "trash", C.del) { Outgoing.drop(m.id) }) else emptyList()
-    SwipeRow(m.id, board, emptyList(), end) {
+    Row(
+        Modifier.groupRow(first, last).fillMaxWidth().clickable { router.open(Route.Starting(m.id)) }.padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) { Spinner(11.dp) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(m.text.ifEmpty { "New agent" }, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (Sending.online(link)) "Starting…" else "Starts when your Mac is back", style = fs(Fs.caption), color = C.dim)
+        }
+    }
+}
+
+/** Something you did that never reached the Mac: tap to send it again, change it or let it go. */
+@Composable
+private fun UnsentRow(u: Unsent, board: SwipeBoard, first: Boolean, last: Boolean, modifier: Modifier) {
+    val link = LocalLink.current
+    val router = LocalRouter.current
+    var asking by remember { mutableStateOf(false) }
+    val name = u.agent?.let { link.agent(it)?.title } ?: u.project?.let { link.project(it)?.name }
+    SwipeRow("u:${u.id}", board, modifier = modifier, start = emptyList(), end = listOf(SwipeAction("Delete", "trash", C.del) { link.dismiss(u) })) {
         Row(
-            Modifier.groupRow(first, last).fillMaxWidth().clickable { router.open(Route.Starting(m.id)) }.padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.groupRow(first, last).fillMaxWidth().clickable { asking = true }.padding(horizontal = 14.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-                if (m.failed == null) Spinner(11.dp) else Icon(sym("exclamationmark.circle.fill"), null, Modifier.size(16.dp), tint = C.del)
-            }
+            Box(Modifier.size(16.dp, 18.dp), contentAlignment = Alignment.Center) { Icon(sym("exclamationmark.circle.fill"), null, Modifier.size(16.dp), tint = C.del) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(m.text.ifEmpty { "New agent" }, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (m.failed != null) "Didn't start. Tap to see why." else if (Outgoing.online(link)) "Starting…" else "Starts when your Mac is back",
-                    style = fs(Fs.caption), color = C.dim,
-                )
+                Text(listOfNotNull(u.title, name).joinToString(" · "), style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (u.text.isNotEmpty()) Text(u.text, style = fs(Fs.caption), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(u.reason, style = fs(Fs.caption), color = C.dim)
             }
         }
     }
+    Confirm(
+        show = asking, title = u.title, message = u.reason,
+        buttons = listOfNotNull(
+            DialogButton("Send again") { link.resend(u) },
+            if (u.op == "send" || u.op == "new") DialogButton("Edit") { router.edit(u, link) } else null,
+            DialogButton("Delete", destructive = true) { link.dismiss(u) },
+        ),
+        onDismiss = { asking = false },
+    )
 }
 
 /** Something a search found outside the open agents. */
@@ -531,7 +559,7 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = 
         add(MenuItem("Open", "arrow.up.right") { router.open(Route.Agent(agent.id)) })
         if (!agent.held) add(shelfItem(link, agent))
         add(MenuItem("Adversarial review", "shield.lefthalf.filled") { link.challenge(agent.id) })
-        if (live) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(agent.id) })
+        if (live) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(agent.id, all = true) })
         add(MenuItem("Mark done", "checkmark.circle") { if (live) confirming = "done" else link.markDone(agent.id) })
         add(MenuItem("Discard", "trash", destructive = true) { confirming = "discard" })
     }
@@ -556,7 +584,7 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = 
                         val ask = agent.ask
                         val what = ask?.what
                         if (ask != null && ask.question != true && !what.isNullOrEmpty()) {
-                            Text("${ask.tool}: $what", style = fsMono(Fs.caption), color = C.amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${ask.label?.let { "$it: " } ?: ""}${ask.tool}: $what", style = fsMono(Fs.caption), color = C.amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         } else {
                             Text(agent.last, style = fs(Fs.caption), color = C.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
@@ -594,8 +622,8 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = 
         }
     }
 
-    ConfirmRow(confirming, agent.title, { link.stop(agent.id); link.markDone(agent.id) }, {
-        if (live) link.stop(agent.id)
+    ConfirmRow(confirming, agent.title, { link.stop(agent.id, all = true); link.markDone(agent.id) }, {
+        if (live) link.stop(agent.id, all = true)
         link.discard(agent.id)
     }) { confirming = null }
 }
@@ -623,14 +651,24 @@ private fun PillView(state: String) {
 fun HistoryView() {
     val link = LocalLink.current
     val router = LocalRouter.current
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var forgetting by remember { mutableStateOf<Agent?>(null) }
+    var found by remember { mutableStateOf<Pair<List<Agent>, Int>>(emptyList<Agent>() to 0) }
+    LaunchedEffect(query) {
+        val t = query.trim()
+        if (t.length < 2) { found = emptyList<Agent>() to 0; return@LaunchedEffect }
+        delay(250)
+        link.searchHistory(t) { r -> if (query.trim() == t) found = r ?: (emptyList<Agent>() to 0) }
+    }
 
-    val days: List<Pair<String, List<Agent>>> = run {
-        val list = link.history.filter { a ->
+    val days: List<Pair<String, List<Agent>>> = remember(link.history, link.projects, query, found) {
+        val here = link.history.filter { a ->
             query.isEmpty() || a.title.contains(query, ignoreCase = true) || a.last.contains(query, ignoreCase = true) ||
                 (link.project(a.project)?.name?.contains(query, ignoreCase = true) ?: false)
         }
+        // Older ones the Mac found, after the ones already here.
+        val ids = here.mapTo(HashSet()) { it.id }
+        val list = if (query.isEmpty()) here else here + found.first.filter { it.id !in ids }
         val out = mutableListOf<Pair<String, MutableList<Agent>>>()
         for (a in list) {
             val key = dayKey(a.atMs)
@@ -682,6 +720,14 @@ fun HistoryView() {
                         }
                     }
                 }
+            }
+            if (query.isEmpty() && link.historyMore > 0) item(key = "older") {
+                LaunchedEffect(Unit) { link.loadHistory() }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 44.dp).clip(CircleShape).clickable { link.loadHistory() }, contentAlignment = Alignment.Center) {
+                    Text("Show older (${link.historyMore} more)", style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.accent)
+                }
+            } else if (query.isNotEmpty() && found.second > 0) item(key = "more") {
+                Text("${found.second} more match. Add a word to narrow it down.", style = fs(Fs.footnote), color = C.dim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
         }
     }

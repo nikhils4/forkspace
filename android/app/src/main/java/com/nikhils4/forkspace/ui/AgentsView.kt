@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -44,14 +45,18 @@ fun QuickAnswer(agent: Agent, ask: Ask) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Saved lists can show a question that's been answered since, and one tap is enough.
+    val answering = link.answering(ask.requestId)
+    val on = !answering && (link.demo || !link.stale)
+
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp).alpha(if (answering) 0.5f else 1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (ask.question == true) {
-            QuickButton("Answer", prominent = true, color = C.accent) { router.open(Route.Agent(agent.id)) }
+            QuickButton("Answer", prominent = true, color = C.accent, enabled = on) { router.open(Route.Agent(agent.id)) }
         } else {
-            QuickButton("Deny", prominent = false, color = C.del) {
+            QuickButton("Deny", prominent = false, color = C.del, enabled = on) {
                 link.answer(agent.id, ask.step, ask.requestId, "deny")
             }
-            QuickButton("Allow", prominent = true, color = C.add) {
+            QuickButton("Allow", prominent = true, color = C.add, enabled = on) {
                 scope.launch {
                     if (!confirmOwner(ctx, "Allow ${ask.tool} on your Mac")) return@launch
                     link.answer(agent.id, ask.step, ask.requestId, "allow")
@@ -63,14 +68,16 @@ fun QuickAnswer(agent: Agent, ask: Ask) {
 
 /** .bordered (a tint behind coloured text) or .borderedProminent (solid), full width, regular size. */
 @Composable
-private fun RowScope.QuickButton(text: String, prominent: Boolean, color: Color, onClick: () -> Unit) {
+private fun RowScope.QuickButton(text: String, prominent: Boolean, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.weight(1f),
         shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (prominent) color else C.raised,
             contentColor = if (prominent) Color.White else color,
+            disabledContainerColor = C.raised, disabledContentColor = C.dim,
         ),
     ) {
         Text(text, style = fs(Fs.body).copy(fontWeight = FontWeight.Medium))

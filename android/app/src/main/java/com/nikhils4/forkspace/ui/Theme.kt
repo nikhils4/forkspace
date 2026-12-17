@@ -126,6 +126,13 @@ fun Modifier.card(padding: Dp = 14.dp): Modifier = this
     .padding(padding)
 
 object Fmt {
+    /** "10:42", or the day too when it's older. */
+    fun at(ms: Long?): String {
+        if (ms == null) return "before"
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).let { it.format(Date(ms)) == it.format(Date()) }
+        return if (today) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date(ms))
+        else SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMdjmm"), Locale.getDefault()).format(Date(ms))
+    }
     fun ago(ms: Double): String = ago(ms.toLong())
     fun ago(ms: Long): String {
         val s = (System.currentTimeMillis() - ms) / 1000.0

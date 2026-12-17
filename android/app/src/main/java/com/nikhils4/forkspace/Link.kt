@@ -687,7 +687,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     private fun showUnsent() {
         unsent = unsentItems.map { (i, error) ->
-            Unsent(i.id, i.op, i.body["agent"] as? String, i.body["project"] as? String, i.body["branch"] as? String, i.body["text"] as? String ?: "", i.files, i.made, i.tried, error)
+            Unsent(i.id, i.op, i.body["agent"] as? String, i.body["project"] as? String, i.body["branch"] as? String, i.body["text"] as? String ?: "", i.files, i.body["team"] == true, i.made, i.tried, error)
         }
     }
 
@@ -702,6 +702,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             toast = if (r.ok) (r.note ?: "Done.") else (r.error ?: "That didn't work.")
             if (!r.ok) handBack(OutItem(UUID.randomUUID().toString().uppercase(), old.body), r.error ?: "That didn't work.")
         }
+        if (demo) { item.done?.invoke(Demo.act(old.body, this)); return }
         outbox.add(item)
         saveOutbox()
         if (status != Status.online) toast = "Sends when your Mac is back."
@@ -883,16 +884,13 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         }
     }
 
-    /** `failed` gets the words back when the Mac says no, so nothing typed is lost. */
-    fun reply(agent: String, text: String, files: List<Attachment> = emptyList(), failed: (() -> Unit)? = null, sent: (() -> Unit)? = null) {
+    /** `keep`: when the Mac says no, the words go to the list of things that didn't go, which the chat shows too. */
+    fun reply(agent: String, text: String, files: List<Attachment> = emptyList(), keep: Boolean = false, failed: (() -> Unit)? = null, sent: (() -> Unit)? = null) {
         val body = withLine(mapOf("op" to "send", "agent" to agent, "text" to text, "attachments" to files.map { it.dict }))
         act(body) { r ->
-            when {
-                r.ok -> sent?.invoke()
-                // The reply box it came from is closed: the words go to the list of things that didn't go.
-                failed != null && watching != agent && !demo -> handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
-                else -> failed?.invoke()
-            }
+            if (r.ok) { sent?.invoke(); return@act }
+            if (keep) handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
+            failed?.invoke()
         }
     }
     /** Keep something for when you're back at the Mac: it lands in Notes there, to review, and the
@@ -1034,12 +1032,13 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         act(b)
     }
 
-    fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), failed: (() -> Unit)? = null, opened: (String) -> Unit) {
+    fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), keep: Boolean = false, failed: (() -> Unit)? = null, opened: (String) -> Unit) {
         val body = mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "attachments" to files.map { it.dict })
         act(body) { r ->
             if (!r.ok) {
-                // The sheet closed when it was started offline: keep the words for you.
-                if (failed != null) failed() else if (!demo) handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
+                // The page closed when it was started: keep the words for you.
+                if (keep) handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
+                failed?.invoke()
                 return@act
             }
             r.str("agent")?.let(opened)

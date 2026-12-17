@@ -117,7 +117,7 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
         if (sent[0] || project.isEmpty() || tray.uploading || (words.isEmpty() && tray.ready.isEmpty())) return
         Prefs.setString("lastProject", project)
         sent[0] = true
-        val id = Outgoing.start(project, words, tray.ready, team, link)
+        val id = Sending.start(project, words, tray.ready, team, link)
         box.clear()
         Drafts.set(newDraft, "")
         tray.clear()

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.nikhils4.forkspace.Link
 import com.nikhils4.forkspace.Macs
 import com.nikhils4.forkspace.PairOffer
+import com.nikhils4.forkspace.Unsent
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -131,6 +132,23 @@ class Router {
             }
         }
     }
+
+    /** Change something that didn't go: its words and files go back in the box they came from. */
+    fun edit(u: Unsent, link: Link) {
+        link.dismiss(u)
+        if (u.op == "new") {
+            ComposeDraft.text = u.text
+            ComposeDraft.files = u.files
+            under = null
+            compose = ComposeRequest(project = u.project, team = u.team)
+        } else if (u.agent != null) {
+            put = u.agent to u
+            link.openLine(u.agent, u.branch)
+            if (stack()?.lastOrNull() != Route.Agent(u.agent)) open(Route.Agent(u.agent))
+        }
+    }
+    /** Words on their way back to an agent's box. */
+    var put by mutableStateOf<Pair<String, Unsent>?>(null)
 
     /** The Mac made the agent: its page takes the place of the one that was waiting, if you're still on it. */
     fun started(id: String, agent: String) {
@@ -298,10 +316,14 @@ private fun FullPage(content: @Composable () -> Unit) {
 fun ConnectionBar(modifier: Modifier = Modifier) {
     val link = LocalLink.current
     val pending = if (link.waiting > 0) " ${link.waiting} waiting to send." else ""
+    // Reconnecting takes a moment each time you open the app. With the last lists already on screen,
+    // it's only worth a line when it takes longer.
+    var long by androidx.compose.runtime.remember(link, link.status) { mutableStateOf(false) }
+    LaunchedEffect(link, link.status) { delay(3000); long = true }
     if (link.demo) { Bar("play.circle.fill", "Demo with sample agents. Pair in Settings.", C.accent, modifier = modifier); return }
     when (link.status) {
-        Link.Status.online -> {}
-        Link.Status.connecting -> Bar("antenna.radiowaves.left.and.right", "Connecting to ${link.macName}…", C.secondary, spin = true, modifier = modifier)
+        Link.Status.online -> if (link.stale && link.slow && link.loaded) Bar("hourglass", "${link.macName} is slow to answer. This is from ${Fmt.at(link.asOf)}.", C.amber, modifier = modifier)
+        Link.Status.connecting -> if (!link.loaded || long) Bar("antenna.radiowaves.left.and.right", "Connecting to ${link.macName}…", C.secondary, spin = true, modifier = modifier)
         Link.Status.macAway -> Bar("moon.zzz.fill", "${link.macName} is away. Open Forkspace on it, or wake it.$pending", C.amber, modifier = modifier)
         Link.Status.offline -> Bar("wifi.slash", "Offline. Your agents keep running on the Mac.$pending", C.secondary, retry = { link.retryNow() }, modifier = modifier)
     }

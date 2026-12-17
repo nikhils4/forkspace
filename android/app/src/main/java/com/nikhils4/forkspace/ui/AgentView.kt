@@ -85,6 +85,7 @@ import com.nikhils4.forkspace.PrLine
 import com.nikhils4.forkspace.Prefs
 import com.nikhils4.forkspace.Question
 import com.nikhils4.forkspace.Team
+import com.nikhils4.forkspace.Unsent
 import com.nikhils4.forkspace.Wire
 import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.MapSerializer
@@ -168,7 +169,9 @@ private fun AgentPage(id: String) {
 
     val d = link.detail?.takeIf { it.agent.id == id }
     val agent: Agent? = d?.agent ?: link.agent(id)
-    val busy = agent?.state == "working" || agent?.state == "needs"
+    /** Any of its chats at work or waiting, for what ends all of them. */
+    val anyBusy = agent?.state == "working" || agent?.state == "needs"
+    val busy = d?.busy ?: anyBusy
     val team: Team? = d?.team
     /** The pull request whose own chat this is. */
     val onPr = d?.branch?.let { b -> agent?.prs?.firstOrNull { it.branch == b } }
@@ -211,10 +214,18 @@ private fun AgentPage(id: String) {
     }
 
     /** A message that didn't go: its words and files back in the box, to change. */
-    fun edit(m: Outgoing.Msg) {
-        Outgoing.drop(m.id)
-        tray.restore(m.files)
-        quoted = Quote(m.text, quote = false)
+    fun put(u: Unsent) {
+        tray.restore(u.files)
+        quoted = Quote(u.text, quote = false)
+    }
+    fun edit(u: Unsent) {
+        link.dismiss(u)
+        put(u)
+    }
+    LaunchedEffect(router.put) {
+        val p = router.put?.takeIf { it.first == id } ?: return@LaunchedEffect
+        router.put = null
+        put(p.second)
     }
 
     // MARK: header
@@ -397,7 +408,7 @@ private fun AgentPage(id: String) {
                 if (agent.discarded != true && agent.closedBy == null) add(MenuItem("Reopen", "arrow.uturn.backward") { link.reopen(id) })
             } else {
                 if (agent != null && !agent.held) add(shelfItem(link, agent))
-                add(MenuItem("Mark done", "checkmark.circle") { if (busy) confirmDone = true else link.markDone(id) })
+                add(MenuItem("Mark done", "checkmark.circle") { if (anyBusy) confirmDone = true else link.markDone(id) })
             }
             if (busy) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(id) })
             if (agent?.live == false) {
@@ -423,7 +434,14 @@ private fun AgentPage(id: String) {
     }
 
     @Composable
-    fun composer() { ReplyBox(id = id, agent = agent, busy = busy, tray = tray, quoted = quoted) }
+    fun composer() { 
+        ReplyBox(
+            id = id, agent = agent, busy = busy,
+            working = d?.pending == null && (d?.busy ?: (agent?.state == "working")),
+            asks = !d?.pending?.questions.isNullOrEmpty() && d?.busy != null,
+            tray = tray, quoted = quoted,
+        )
+    }
 
     @Composable
     fun bottom() {
@@ -436,6 +454,8 @@ private fun AgentPage(id: String) {
                 if (!qs.isNullOrEmpty()) QuestionCard(agent = id, pending = p, questions = qs)
                 else ApprovalCard(agent = id, pending = p)
             }
+            val other = d?.pendingElsewhere
+            if (other != null && d.pending == null && needs.none { it.branch == other.branch }) AmberRow(other.label, "waits for you") { link.openLine(id, other.branch) }
             // Its own chat shows the question in full; anywhere else it's one line each.
             for (p in needs) androidx.compose.runtime.key(p.url, isHere(p)) { PrNeed(id, p, isHere(p)) }
             val q = d?.queued
@@ -564,7 +584,7 @@ private fun AgentPage(id: String) {
     )
     Confirm(
         show = confirmDone, title = "It's still working. Mark it done?", message = "It stops where it is.",
-        buttons = listOf(DialogButton("Stop and mark done") { link.stop(id); link.markDone(id) }),
+        buttons = listOf(DialogButton("Stop and mark done") { link.stop(id, all = true); link.markDone(id) }),
         onDismiss = { confirmDone = false },
     )
     Confirm(
@@ -574,7 +594,7 @@ private fun AgentPage(id: String) {
     )
     Confirm(
         show = confirmDiscard, title = "Discard this agent?", message = "Its work is thrown away. It waits in History until you delete it on your Mac.",
-        buttons = listOf(DialogButton("Discard", destructive = true) { if (busy) link.stop(id); link.discard(id) }),
+        buttons = listOf(DialogButton("Discard", destructive = true) { if (anyBusy) link.stop(id, all = true); link.discard(id) }),
         onDismiss = { confirmDiscard = false },
     )
 }
@@ -605,6 +625,8 @@ private fun StatusLine(a: Agent, meta: Boolean = true, fill: Boolean, working: B
                     style = fs(Fs.caption).copy(fontWeight = FontWeight.Medium), color = C.amber, maxLines = 1, softWrap = false,
                 )
             }
+        } else if (link.detailStale && !link.demo && link.detail?.agent?.id == a.id) {
+            Text("Updating…", style = fs(Fs.subheadline), color = C.dim, maxLines = 1, softWrap = false)
         } else {
             Text(tick.let { Fmt.ago(a.at) }, style = fs(Fs.subheadline), color = C.dim, maxLines = 1, softWrap = false)
         }
@@ -712,6 +734,14 @@ private val teamNow = mapOf(
 
 // MARK: - Approvals
 
+/** Not while your answer is on its way, or while the page is from before. */
+private fun canAnswer(link: Link, p: Pending) = !link.answering(p.requestId) && (link.demo || !link.detailStale)
+
+@Composable
+private fun AnswerGoes(link: Link, p: Pending) {
+    if (link.answering(p.requestId)) Text(if (link.status == Link.Status.online) "Sending your answer…" else "Your answer goes when your Mac is back.", style = fs(Fs.caption), color = C.dim)
+}
+
 @Composable
 fun ApprovalCard(agent: String, pending: Pending) {
     val link = LocalLink.current
@@ -720,6 +750,7 @@ fun ApprovalCard(agent: String, pending: Pending) {
     var denying by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf("") }
 
+    val on = canAnswer(link, pending)
     fun decide(decision: String) = link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
     val scope = rememberCoroutineScope()
     fun allow(decision: String) = scope.launch {
@@ -760,8 +791,8 @@ fun ApprovalCard(agent: String, pending: Pending) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PageButton("Deny", { denying = true }, Modifier.weight(1f), color = C.del)
-            PageButton("Allow", { allow("allow") }, Modifier.weight(1f), prominent = true, color = C.add)
+            PageButton("Deny", { denying = true }, Modifier.weight(1f), color = C.del, enabled = on)
+            PageButton("Allow", { allow("allow") }, Modifier.weight(1f), prominent = true, color = C.add, enabled = on)
             val more = buildList {
                 if (pending.canAlways == true) add(MenuItem("Always allow this", "checkmark.seal") { allow("always") })
                 if (pending.tool == "Bash") add(MenuItem("I'll run it myself (copies it)", "terminal") {
@@ -772,12 +803,13 @@ fun ApprovalCard(agent: String, pending: Pending) {
             }
             Menu(more) { open ->
                 Box(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.15f)).clickable(onClick = open)
+                    Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) C.accent.copy(alpha = 0.15f) else C.raised).clickable(enabled = on, onClick = open)
                         .padding(horizontal = 10.dp).semantics { contentDescription = "More answers" },
                     contentAlignment = Alignment.Center,
-                ) { Icon(sym("ellipsis"), null, Modifier.size(width = 30.dp, height = 22.dp), tint = C.accent) }
+                ) { Icon(sym("ellipsis"), null, Modifier.size(width = 30.dp, height = 22.dp), tint = if (on) C.accent else C.dim) }
             }
         }
+        AnswerGoes(link, pending)
     }
     FieldAlert(
         show = denying, title = "Deny", placeholder = "Tell it why (optional)", value = reason, onValue = { reason = it },
@@ -797,6 +829,7 @@ fun QuestionCard(agent: String, pending: Pending, questions: List<Question>) {
     val other = remember(pending.requestId) { mutableStateMapOf<String, String>() }
     var at by remember(pending.requestId) { mutableIntStateOf(0) }
 
+    val on = canAnswer(link, pending)
     fun answered(q: Question) = !picked[q.question].isNullOrEmpty() || (other[q.question] ?: "").isNotBlank()
     val here = at.coerceIn(0, questions.lastIndex)
     val isLast = here == questions.lastIndex
@@ -871,12 +904,13 @@ fun QuestionCard(agent: String, pending: Pending, questions: List<Question>) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PageButton("Skip", { link.answer(agent, step = pending.step, requestId = pending.requestId, decision = "deny", note = "Skip the question and use your best judgement.") })
+            PageButton("Skip", { link.answer(agent, step = pending.step, requestId = pending.requestId, decision = "deny", note = "Skip the question and use your best judgement.") }, enabled = on)
             PageButton(
                 if (isLast) "Answer" else "Next", { if (isLast) send() else move(1) }, Modifier.weight(1f), prominent = true,
-                enabled = if (isLast) questions.all(::answered) else answered(questions[here]),
+                enabled = on && if (isLast) questions.all(::answered) else answered(questions[here]),
             )
         }
+        AnswerGoes(link, pending)
     }
 }
 
@@ -979,16 +1013,21 @@ private fun NextUp(id: String) {
     val waiting = link.agents.filter { it.id != id && it.state == "needs" }
     val a = waiting.firstOrNull() ?: return
     val more = waiting.size - 1
+    AmberRow(a.title, if (more > 0) "and $more more need you" else "needs you") { link.openLine(a.id, null); router.open(Route.Agent(a.id)) }
+}
+
+@Composable
+private fun AmberRow(title: String, rest: String, open: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(C.amber.copy(alpha = 0.1f))
-            .clickable(onClickLabel = "Opens that agent") { link.openLine(a.id, null); router.open(Route.Agent(a.id)) }
+            .clickable(onClickLabel = "Opens it", onClick = open)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.size(7.dp).background(C.amber, CircleShape))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(a.title, style = fs(Fs.footnote).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text(if (more > 0) "and $more more need you" else "needs you", style = fs(Fs.footnote), color = C.dim, maxLines = 1, softWrap = false)
+            Text(title, style = fs(Fs.footnote).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(rest, style = fs(Fs.footnote), color = C.dim, maxLines = 1, softWrap = false)
         }
         Icon(sym("chevron.right"), null, Modifier.size(14.dp), tint = C.dim)
     }
@@ -1003,7 +1042,14 @@ internal class Quote(val text: String, /** False: your own words, put back as th
 /** The reply box, on its own: typing recomposes only this box, never the chat above it. Drafts
  *  are saved when you pause, not on every letter. */
 @Composable
-private fun ReplyBox(id: String, agent: Agent?, busy: Boolean, tray: Tray, quoted: Quote?) {
+private fun ReplyBox(
+    id: String, agent: Agent?, busy: Boolean,
+    /** This chat is at work, so the button stops it. */
+    working: Boolean,
+    /** It asked you a question: what you write is the answer (Forkspace 0.177). */
+    asks: Boolean,
+    tray: Tray, quoted: Quote?,
+) {
     val link = LocalLink.current
     val box = remember(id) { ComposerState(Drafts.get(id)) }
     val text = box.text
@@ -1028,7 +1074,7 @@ private fun ReplyBox(id: String, agent: Agent?, busy: Boolean, tray: Tray, quote
         box.clear()
         Drafts.set(id, "")
         tray.clear()
-        Outgoing.reply(id, t, files, link.detail?.takeIf { it.agent.id == id }, link)
+        Sending.reply(id, t, files, link.detail?.takeIf { it.agent.id == id }, link)
     }
     ComposerTest.Sends(::send)
 
@@ -1039,12 +1085,12 @@ private fun ReplyBox(id: String, agent: Agent?, busy: Boolean, tray: Tray, quote
             Box(Modifier.weight(1f)) {
                 val shape = RoundedCornerShape(22.dp)
                 ComposerField(
-                    box, if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
+                    box, if (asks) "Type your answer…" else if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
                     Modifier.fillMaxWidth().background(C.panel, shape).border(1.dp, if (box.focused) C.accent.copy(alpha = 0.6f) else C.line, shape),
                     pad = PaddingValues(start = 16.dp, end = 46.dp, top = 11.dp, bottom = 11.dp),
                 )
                 // 44 to tap, 34 to see.
-                val stop = empty && agent?.state == "working" && tray.isEmpty
+                val stop = empty && working && tray.isEmpty
                 Box(
                     Modifier.align(Alignment.BottomEnd).size(44.dp).clip(CircleShape)
                         .clickable(enabled = stop || !(empty || tray.uploading)) { if (stop) link.stop(id) else send() }

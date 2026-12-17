@@ -154,7 +154,8 @@ object Demo {
                 PrItem("check", "e2e / pricing.spec.ts failed", "Expected 3 cards in a row, got 1."),
                 PrItem("comment", "Use the shared breakpoint", "We have `\$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", "src/pricing.css", 12, "reviewer", "https://github.com/acme/shop/pull/128#discussion_r1931204"),
             ), canKeep = true)
-            else -> Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "You've reached your Fable limit.", outOf = "Fable")))
+            else -> if (id.startsWith("n")) Detail(agent = a, steps = listOf(Step("$id-1", a.title, "running", a.at, items = listOf(Item(k = "tool", name = "Grep", what = "login", open = true)))))
+            else Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "You've reached your Fable limit.", outOf = "Fable")))
         }
     }
 
