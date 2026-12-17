@@ -1,5 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Branch, TurnEvent } from '../shared/types.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // Small, tool-less model calls: commit messages, thread titles, dictation fixes, reading images.
 // Same SDK and same sign-in as the agents themselves.
@@ -68,7 +69,7 @@ export async function ask<T>(prompt: string, system: string, schema: object, cwd
       tools: [],
       settingSources: [],
       strictMcpConfig: true,
-      persistSession: false,
+      persistSession: false, settings: keepTranscripts(),
       maxTurns: 3,
       systemPrompt: system,
       outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },
@@ -200,7 +201,7 @@ export async function readImageText(bytes: Buffer, mediaType: string, cwd: strin
   }
   const q = query({
     prompt: input() as any,
-    options: { model: MODEL, cwd, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false, maxTurns: 1, systemPrompt: 'You copy text out of images accurately.' },
+    options: { model: MODEL, cwd, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false, settings: keepTranscripts(), maxTurns: 1, systemPrompt: 'You copy text out of images accurately.' },
   });
   let text = '';
   for await (const msg of q as AsyncIterable<any>) {

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { loadPty } from './terminal.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // What an agent here can reach, and the buttons to fix it: its MCP servers and claude.ai
 // connectors (Linear, Gmail…), GitHub through the gh command line, the Claude account agents run
@@ -92,7 +93,7 @@ async function withSession<T>(cwd: string, fn: (q: Query) => Promise<T>): Promis
   async function* nothing() {
     await held;
   }
-  const q = query({ prompt: nothing() as any, options: { cwd, abortController: abort, persistSession: false } });
+  const q = query({ prompt: nothing() as any, options: { cwd, abortController: abort, persistSession: false, settings: keepTranscripts() } });
   // The stream must be read, though nothing arrives without a prompt.
   void (async () => {
     try {

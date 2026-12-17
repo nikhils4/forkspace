@@ -5,6 +5,7 @@ import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import { emitBoard, emitToast, startTurn } from './runner.ts';
 import { getBoard, save, state } from './store.ts';
 import { ask } from './tutor.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // What a Team mode project remembers between tasks.
 //
@@ -205,7 +206,7 @@ export async function runSweep(boardId: string) {
         maxTurns: 80,
         // Reading notes against code is careful but simple work: the teacher's model, not the builder's.
         model: process.env.FORKSPACE_TEACHER_MODEL || 'sonnet',
-        persistSession: false,
+        persistSession: false, settings: keepTranscripts(),
       },
     });
     let out: any = null;

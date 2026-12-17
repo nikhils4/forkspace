@@ -8,7 +8,7 @@ import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { AGENTS, FORKSPACE_NOTES, customAgents, emitNode, plugins, touch } from './runner.ts';
 import { explainCommand } from './tutor.ts';
-import { ensureSessionAt } from './sessions.ts';
+import { ensureSessionAt, keepTranscripts } from './sessions.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { THREAD_TOOLS, linesNote, threadTools } from './threads.ts';
 import { RECALL_TOOLS, elsewhereNote, readsElsewhere } from './recall.ts';
@@ -268,7 +268,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           includePartialMessages: true,
           systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + elsewhereNote(board) + linesNote(node) + SYSTEM },
           hooks: hooksFor(() => ({ mode: board.permissionMode, protect: board.protectedBranches })),
-          settings: NO_CREDIT,
+          settings: { ...NO_CREDIT, ...keepTranscripts() },
           canUseTool,
         },
       });

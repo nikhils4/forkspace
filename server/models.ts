@@ -1,6 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import os from 'node:os';
 import type { ModelChoice } from '../shared/types.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // The models your Claude account can use, straight from Claude Code (the same list its /model
 // shows), so new ones appear here without a Forkspace update. Asking is free: no prompt is sent.
@@ -28,7 +29,7 @@ async function read(): Promise<ModelChoice[]> {
     await new Promise(() => {});
   }
   try {
-    const q = query({ prompt: nothing() as any, options: { cwd: os.homedir(), settingSources: [], persistSession: false, abortController: abort } });
+    const q = query({ prompt: nothing() as any, options: { cwd: os.homedir(), settingSources: [], persistSession: false, settings: keepTranscripts(), abortController: abort } });
     const models = await Promise.race([q.supportedModels(), new Promise<never>((_, no) => setTimeout(() => no(new Error('timed out')), 20_000))]);
     const list = models.map((m) => ({ value: m.value, name: m.displayName, description: m.description, resolved: m.resolvedModel, efforts: m.supportedEffortLevels }));
     if (list.length) cache = { at: Date.now(), list };

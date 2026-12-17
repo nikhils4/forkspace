@@ -11,6 +11,7 @@ import { HOME, getBoard, getBranch } from './store.ts';
 import { defaultBaseSync, markReviewed } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
 import { LENSES, type Lens } from './reviewlens.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // The review: what a pull request gets before it goes up. Pull request bots (Cursor Bugbot and the
 // like) read the whole branch against its base, with the repo's own review rules, and they find what
@@ -287,7 +288,7 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
       options: {
         cwd: o.cwd,
         // A review is never resumed, and its transcript would only clutter past-work search.
-        persistSession: false,
+        persistSession: false, settings: keepTranscripts(),
         abortController: ctl,
         permissionMode: 'default',
         canUseTool: readOnly,
