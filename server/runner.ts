@@ -449,7 +449,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
       // Paused by a safety rule: say why, and offer no "Always" (each one gets its own yes).
-      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches)?.reason;
+      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches, branch.id)?.reason;
       // Reading their own other projects needs no yes (writing there still asks).
       if (!safety && readsElsewhere(toolName, input, [branch.cwd, board.cwd, board.repoRoot ?? board.cwd])) return resolve({ behavior: 'allow', updatedInput: input });
       // Switched to Go (or Full access) while it works: nothing left to ask about here.
@@ -472,6 +472,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const live = () => ({
     mode: node.lookOnly ? 'default' : board.permissionMode,
     protect: board.protectedBranches,
+    chat: branch.id,
   });
   const startedFree = sdkMode(board.permissionMode) === 'bypassPermissions';
   r.modeChanged = () => {
