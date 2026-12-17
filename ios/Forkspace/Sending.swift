@@ -44,6 +44,8 @@ import SwiftUI
             link.toast = nil
             self?.arrived(id)
         }
+        // Its bubble already says it's waiting.
+        if link.status != .online, !link.demo { link.toast = nil }
     }
 
     func start(project: String, _ text: String, _ files: [Attachment], team: Bool, link: Link) -> UUID {
@@ -55,6 +57,7 @@ import SwiftUI
             self?.edit(id) { $0.agent = a }
             self?.arrived(id)
         }
+        if link.status != .online, !link.demo { link.toast = nil }
         return id
     }
 
