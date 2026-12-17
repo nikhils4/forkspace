@@ -16,11 +16,21 @@ function rel(branch: Branch | undefined, p: unknown) {
   return p.startsWith(branch.cwd + '/') ? p.slice(branch.cwd.length + 1) : p;
 }
 
+/** A question card in words: what the agent asked, with its options, and what the person answered. */
+export function askedText(input: any, result?: string): string {
+  const qs = (Array.isArray(input?.questions) ? input.questions : []).map((q: any) => {
+    const options = (Array.isArray(q?.options) ? q.options : []).map((o: any) => o?.label).filter(Boolean);
+    return `- ${clip(q?.question ?? '', 600)}${options.length ? ` (options: ${clip(options.join(' / '), 600)})` : ''}`;
+  });
+  return `The agent asked the person:\n${qs.join('\n')}${result ? `\n${clip(result, 2000)}` : ''}`;
+}
+
 /** A compact, model-friendly account of what happened in these events. */
 export function describe(events: TurnEvent[], branch?: Branch): string {
   const out: string[] = [];
   for (const e of events) {
     if (e.t === 'text' && !e.partial) out.push(`Agent said: ${clip(e.text, 500)}`);
+    if (e.t === 'you') out.push(`The person wrote while it worked: ${clip(e.text, 1000)}`);
     if (e.t !== 'tool') continue;
     const i = (e.input ?? {}) as any;
     switch (e.name) {
@@ -38,6 +48,9 @@ export function describe(events: TurnEvent[], branch?: Branch): string {
         break;
       case 'Read':
         out.push(`Read ${rel(branch, i.file_path)}`);
+        break;
+      case 'AskUserQuestion':
+        out.push(askedText(i, e.result));
         break;
       default:
         out.push(`${e.name}: ${clip(i.pattern ?? i.url ?? i.query ?? i.description ?? '', 150)}`);
