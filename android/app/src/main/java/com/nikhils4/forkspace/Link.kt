@@ -58,7 +58,7 @@ class PairOffer(val relay: String, val room: String, val macKey: String, val sec
 }
 
 /** The Mac's answer to one command. */
-class Reply(val ok: Boolean, val note: String?, val error: String?, val data: JsonElement?, val raw: JsonElement? = null) {
+class Reply(val ok: Boolean, val note: String?, val error: String?, val data: JsonElement?, val raw: JsonElement? = null, val snapshot: Snapshot? = null, val page: Detail? = null) {
     fun <T> decode(s: KSerializer<T>): T? =
         data?.let { runCatching { Wire.decodeFromJsonElement(s, it) }.getOrNull() } ?: raw?.let { runCatching { Wire.decodeFromJsonElement(s, it) }.getOrNull() }
     fun str(key: String): String? = (data as? JsonObject)?.get(key)?.let { (it as? JsonPrimitive)?.contentOrNull }
@@ -132,6 +132,16 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     var proto by mutableIntStateOf(2); private set
     /** The Mac's answer is late: say so instead of an empty screen. */
     var slow by mutableStateOf(false); private set
+    /** The lists are from before: the Mac hasn't confirmed them since this phone last connected. */
+    var stale by mutableStateOf(true); private set
+    /** The open agent's page is from before, the same way. */
+    var detailStale by mutableStateOf(true); private set
+    /** When the Mac last confirmed the lists (milliseconds). null: never. */
+    var asOf by mutableStateOf<Long?>(null); private set
+    /** Finished agents on the Mac beyond the ones in `history`. */
+    var historyMore by mutableIntStateOf(0); private set
+    /** What you did that never reached the Mac, or that it refused, for you to send again or let go. */
+    var unsent by mutableStateOf<List<Unsent>>(emptyList()); private set
     var toast by mutableStateOf<String?>(null)
     /** The toast is a problem: it shows longer, marked, with a buzz. */
     var toastError by mutableStateOf(false)
@@ -149,11 +159,23 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     var watching by mutableStateOf<String?>(null); private set
     /** The open agent was deleted on the Mac: its page says so instead of spinning. */
     var lost by mutableStateOf<String?>(null); private set
-    private class Out(val id: String, val body: Map<String, Any?>, val done: (Reply) -> Unit)
-    /** Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once. */
-    private val outbox = mutableStateListOf<Out>()
+    /** Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once.
+     *  Kept on disk too, so closing the app loses nothing. */
+    private val outbox = mutableStateListOf<OutItem>()
+    private var unsentItems: List<Pair<OutItem, String?>> = emptyList()
+    /** This Mac's folder on the phone. null in the demo and before pairing. */
+    private var disk: MacDisk? = null
+    /** The outbox file was read (or there was none): only then may it be written. */
+    private var outboxReady = false
+    private var can: Set<String> = emptySet()
+    /** The last pages shown, newest last, by agent and chat. */
+    private val recent = LinkedHashMap<String, Detail>()
+    private var homeDirty = false
+    private var pageDirty = false
+    private var saving = false
+    private var historyWant = 60
     /** Things you did that haven't reached the Mac yet (they go when it's back). */
-    val waiting: Int get() = outbox.count { (it.body["op"] as? String ?: "") !in listOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot") }
+    val waiting: Int get() = outbox.count { it.op !in Outbox.reads }
     /** Requests from a project's app open on this phone: sent at most 6 at a time, never sent again. */
     private val webOpen = HashMap<String, WebWaiting>()
     private val webLine = ArrayDeque<Triple<String, Map<String, Any?>, (WebAnswer?, String?) -> Unit>>()
@@ -268,6 +290,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         main.postDelayed({ t?.close(1000, null) }, 600)
         task = null
         pairing?.let { Vault.remove(ctx, it.room) }
+        forgetDisk()
         pairing = null
         demo = false
         // What this phone kept to open faster: screenshots, and pages of your apps.
@@ -282,6 +305,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun startDemo() {
         demo = true
         status = Status.online
+        detailStale = false
         apply(Demo.snapshot())
         activity = Demo.activity()
     }
@@ -294,6 +318,15 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         activity = emptyList()
         detail = null
         outbox.clear()
+        unsentItems = emptyList()
+        unsent = emptyList()
+        recent.clear()
+        can = emptySet()
+        stale = true
+        detailStale = true
+        asOf = null
+        historyMore = 0
+        historyWant = 60
         dropWeb("Lost your Mac.")
         keys = null
         loaded = false
@@ -306,6 +339,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     fun connect() {
         wantOnline = true
+        openDisk()
         val p = pairing
         if (demo || p == null || task != null) return
         keys = runCatching { Crypto.linkKeys(p) }.getOrNull()
@@ -327,15 +361,18 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     /** Leaving the app: close the socket. The Mac keeps working; notifications cover the gap. */
     fun disconnect() {
         wantOnline = false
+        saveShown()
         task?.close(1001, null)
         task = null
-        if (!demo) status = Status.offline
+        if (!demo) { status = Status.offline; stale = true; detailStale = true }
     }
 
     private fun dropped(t: WebSocket) {
         if (task !== t) return
         task = null
         status = Status.offline
+        stale = true
+        detailStale = true
         dropWeb("Lost the link to your Mac. Tap Reload.")
         if (!wantOnline) return
         val wait = min(30.0, 2.0.pow(retry)) * Random.nextDouble(0.7, 1.3)
@@ -352,6 +389,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         val rows: List<Agent>? = null,
         val projects: List<Project>? = null,
         val repeats: List<RepeatTask>? = null,
+        val snapshot: Snapshot? = null,
     )
 
     private fun unseal(raw: String, k: Crypto.Keys?): Opened? {
@@ -371,6 +409,15 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                 projects = body["projects"]?.takeIf { it !is JsonNull }?.let { p -> runCatching { Wire.decodeFromJsonElement(LossyProjects, p) }.getOrNull() },
                 repeats = body["repeats"]?.takeIf { it !is JsonNull }?.let { p -> runCatching { Wire.decodeFromJsonElement(LossyRepeats, p) }.getOrNull() },
             )
+            "ack" -> {
+                // The two big answers, the lists and an agent's page, are read here too.
+                val d = body["data"] as? JsonObject
+                when {
+                    d != null && "agents" in d && "mac" in d -> Opened(obj, body, snapshot = runCatching { Wire.decodeFromJsonElement(Snapshot.serializer(), d) }.getOrNull())
+                    d?.get("agent") is JsonObject -> Opened(obj, body, detail = Detail.parse(d))
+                    else -> Opened(obj, body)
+                }
+            }
             else -> Opened(obj, body)
         }
     }
@@ -378,7 +425,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private fun handle(m: Opened) {
         val obj = m.envelope
         if (obj.s("t") == "mac") {
-            if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else { status = Status.macAway; dropWeb("Your Mac went away. Tap Reload when it's back.") }
+            if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else { status = Status.macAway; stale = true; detailStale = true; dropWeb("Your Mac went away. Tap Reload when it's back.") }
             return
         }
         obj.s("err")?.let { err ->
@@ -398,7 +445,10 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                 val i = outbox.indexOfFirst { it.id == re }
                 if (i < 0) return
                 val item = outbox.removeAt(i)
-                item.done(Reply(body.b("ok") == true, body.s("note"), body.s("error"), body["data"]?.takeIf { it !is JsonNull }, body))
+                if (item.lasts) saveOutbox()
+                val r = Reply(body.b("ok") == true, body.s("note"), body.s("error"), body["data"]?.takeIf { it !is JsonNull }, body, m.snapshot, m.detail)
+                // From an earlier launch, so no screen waits for it: a refusal is handed back.
+                if (item.done != null) item.done.invoke(r) else if (!r.ok) handBack(item, r.error ?: "That didn't work.")
             }
             "agents" -> {
                 val gone = (body["gone"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
@@ -408,18 +458,18 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             }
             "detail" -> {
                 val d = m.detail
-                if (d != null && d.agent.id == watching) detail = d
+                if (d != null && d.agent.id == watching && !awaitingPage) show(d)
             }
             "detailPatch" -> {
                 // Only the steps that changed, and the order of all of them: the rest are the ones we hold.
                 val d = m.detail ?: return
                 val order = m.order ?: return
-                if (d.agent.id != watching) return
+                if (d.agent.id != watching || awaitingPage) return
                 val have = (if (detail?.agent?.id == d.agent.id) detail?.steps.orEmpty() else emptyList()).associateBy { it.id }.toMutableMap()
                 for (st in d.steps) have[st.id] = st
                 val steps = order.mapNotNull { have[it] }
                 if (steps.size != order.size) { watchNow(d.agent.id); return }
-                detail = d.copy(steps = steps)
+                show(d.copy(steps = steps))
             }
             "alert" -> {
                 val a = Alert(body.s("kind") ?: "done", body.s("title") ?: "", body.s("body") ?: "", body.s("agent") ?: "")
@@ -431,6 +481,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             "removed" -> {
                 toast = "${macName.ifBlank { "Your Mac" }} removed this phone. Pair again."
                 pairing?.let { Vault.remove(ctx, it.room) }
+                forgetDisk()
                 pairing = null
                 task?.close(1000, null)
                 task = null
@@ -450,6 +501,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             seen(a, before?.stage)
             if (a.live) { live[a.id] = a; old.remove(a.id) } else { old[a.id] = a; live.remove(a.id) }
         }
+        disk?.dropPages(gone)
+        if (gone.isNotEmpty()) recent.values.removeAll { it.agent.id in gone }
         for (g in gone) {
             live.remove(g); old.remove(g)
             if (g == watching) lost = g
@@ -460,6 +513,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         val h = old.values.sortedByDescending { it.at }
         if (a != agents) agents = a
         if (h != history) history = h
+        homeDirty = true
+        saveSoon()
     }
 
     /** Finished while you weren't on it: Ready until you open it. Working again, or done: not. */
@@ -490,7 +545,18 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         }
     }
 
-    private fun apply(s: Snapshot) {
+    /** `kept`: from this phone, as it was at that time, to show until the Mac answers. */
+    private fun apply(s: Snapshot, kept: Long? = null) {
+        // Pages from before can hold code: none stays once Show code is off.
+        if (kept == null && !demo && s.showCode == false && showCode) {
+            recent.clear()
+            disk?.dropPages()
+            detailStale = true
+        }
+        can = s.can.orEmpty().toSet()
+        historyMore = s.historyMore ?: 0
+        asOf = kept ?: System.currentTimeMillis()
+        stale = kept != null
         proto = s.proto
         macOwnName = s.mac
         showCode = s.showCode ?: true
@@ -498,11 +564,15 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         projects = s.projects
         repeats = s.repeats
         val before = agents.associate { it.id to it.stage }
-        for (a in s.agents) seen(a, before[a.id])
+        if (kept == null) for (a in s.agents) seen(a, before[a.id])
         agents = s.agents.sortedWith(order)
         history = (s.history ?: emptyList()).sortedByDescending { it.at }
         loaded = true
+        // Nothing more from what was kept: it's not news, and the Mac's name is as it was.
+        if (kept != null) return
         slow = false
+        homeDirty = true
+        saveSoon()
         if (activity.isEmpty()) {
             // Seed the sidebar with what's happening now.
             activity = agents.take(12).map { Activity(it.id, it.title, it.project, it.stage, it.last, it.atMs) }
@@ -516,15 +586,16 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
 
     private fun hello() {
-        outbox.removeAll { (it.body["op"] as? String) in listOf("hello", "watch", "unwatch") }
-        val h = mutableMapOf<String, Any?>("op" to "hello", "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone))
+        outbox.removeAll { it.op in listOf("hello", "watch", "unwatch") }
+        expire()
+        val h = mutableMapOf<String, Any?>("op" to "hello", "history" to historyWant, "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone))
         pushToken?.let { h["fcm"] = it }
         slow = false
-        send(h) { r -> r.decode(Snapshot.serializer())?.let { apply(it) } ?: run { toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." } }
-        main.postDelayed({ if (!loaded && status == Status.online) slow = true }, 8000)
+        send(h) { r -> (r.snapshot ?: r.decode(Snapshot.serializer()))?.let { apply(it) } ?: run { toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." } }
+        main.postDelayed({ if (stale && status == Status.online) slow = true }, 8000)
         watching?.let { watchNow(it) }
         // Anything still unconfirmed from before goes again, with the same id.
-        for (item in outbox.toList()) if ((item.body["op"] as? String) !in listOf("hello", "watch")) transmit(item.id, item.body)
+        for (item in outbox.toList()) if (item.op !in listOf("hello", "watch")) transmit(item.id, item.body)
     }
 
     /** Pull to refresh: ask again when online, or try to reach the Mac now instead of waiting out the backoff. */
@@ -542,13 +613,175 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         if (status != Status.online) return
         val b = body + mapOf("id" to id, "at" to System.currentTimeMillis())
         val (n, c) = runCatching { Crypto.seal(k.out, json(b).toString().toByteArray()) }.getOrNull() ?: return
+        outbox.firstOrNull { it.id == id && !it.tried }?.let { it.tried = true; if (it.lasts) saveOutbox() }
         t.send(json(mapOf("v" to 1, "dev" to p.deviceId, "n" to n, "c" to c)).toString())
     }
 
     private fun send(body: Map<String, Any?>, done: (Reply) -> Unit) {
-        val id = UUID.randomUUID().toString().uppercase()
-        outbox.add(Out(id, body, done))
-        transmit(id, body)
+        val item = OutItem(UUID.randomUUID().toString().uppercase(), withLine(body), done = done)
+        outbox.add(item)
+        if (item.lasts) saveOutbox()
+        transmit(item.id, item.body)
+    }
+
+    /** Commands about one chat of an agent carry the chat they were written in, so one that waits for
+     *  a connection still goes there. */
+    private val inLine = setOf("send", "challenge", "askPr", "keep", "saveRepeat", "run", "unqueue", "sendQueued", "team", "pr", "diff", "explain", "stop")
+    private fun withLine(body: Map<String, Any?>): Map<String, Any?> {
+        if (body["op"] !in inLine || "branch" in body || "all" in body || body["agent"] == null || body["agent"] != watching) return body
+        return body + ("branch" to (onBranch ?: detail?.branch ?: return body))
+    }
+
+    // MARK: kept on this phone
+
+    private fun openDisk() {
+        val room = pairing?.room ?: return
+        if (demo) return
+        val first = disk == null
+        val d = disk ?: MacDisk(ctx.noBackupFilesDir, room) { main.post(it) }
+        disk = d
+        if (!outboxReady) d.loadOutbox { items, back ->
+            if (disk !== d || outboxReady) return@loadOutbox
+            outboxReady = true
+            val here = outbox.map { it.id }.toSet()
+            val old = items.filter { it.id !in here }
+            outbox.addAll(0, old)
+            unsentItems = back + unsentItems
+            expire()
+            showUnsent()
+            saveOutbox()
+            if (status == Status.online) for (i in old) if (outbox.any { it.id == i.id }) transmit(i.id, i.body)
+        }
+        // Unless the Mac was faster, or this Mac is gone: then there's nothing to show from before.
+        if (first) d.loadSnapshot { s, at -> if (disk === d && !loaded) apply(s, kept = at) }
+    }
+
+    private fun forgetDisk() {
+        disk?.dropAll()
+        disk = null
+        outboxReady = false
+    }
+
+    private fun saveOutbox() { if (outboxReady) disk?.saveOutbox(outbox.filter { it.lasts }, unsentItems) }
+
+    /** Too old to send without asking you: it's handed back. */
+    private fun expire() {
+        val now = System.currentTimeMillis()
+        val old = outbox.filter { now - it.made > it.age }
+        if (old.isEmpty()) return
+        outbox.removeAll(old)
+        for (o in old) {
+            if (o.lasts) handBack(o, null)
+            else o.done?.invoke(Reply(false, null, if (o.tried) "Your Mac never confirmed that. Check it there." else "Your Mac was away too long, so that wasn't sent.", null))
+        }
+        saveOutbox()
+    }
+
+    private fun handBack(item: OutItem, error: String?) {
+        // An answer to a question that's long gone is nothing to send again.
+        if ((item.op == "answer" || item.op == "asideAnswer") && error != null) { toastError = true; toast = error; return }
+        unsentItems = (unsentItems + (item to error)).takeLast(50)
+        showUnsent()
+        saveOutbox()
+    }
+
+    private fun showUnsent() {
+        unsent = unsentItems.map { (i, error) ->
+            Unsent(i.id, i.op, i.body["agent"] as? String, i.body["project"] as? String, i.body["branch"] as? String, i.body["text"] as? String ?: "", i.files, i.made, i.tried, error)
+        }
+    }
+
+    /** Send something that was handed back again, to the same chat. */
+    fun resend(u: Unsent) {
+        val (old, error) = unsentItems.firstOrNull { it.first.id == u.id } ?: return
+        unsentItems = unsentItems.filter { it.first.id != u.id }
+        showUnsent()
+        // Refused: the Mac remembers that id as refused. Never answered: the same id, so it can't happen twice.
+        val item = OutItem(if (error == null) old.id else UUID.randomUUID().toString().uppercase(), old.body, tried = error == null && old.tried) { r ->
+            toastError = !r.ok
+            toast = if (r.ok) (r.note ?: "Done.") else (r.error ?: "That didn't work.")
+            if (!r.ok) handBack(OutItem(UUID.randomUUID().toString().uppercase(), old.body), r.error ?: "That didn't work.")
+        }
+        outbox.add(item)
+        saveOutbox()
+        if (status != Status.online) toast = "Sends when your Mac is back."
+        transmit(item.id, item.body)
+    }
+
+    /** Let go of something that was handed back (or after you put its words in the reply box). */
+    fun dismiss(u: Unsent) {
+        unsentItems = unsentItems.filter { it.first.id != u.id }
+        showUnsent()
+        saveOutbox()
+    }
+
+    /** Your messages to this agent that the Mac hasn't confirmed, oldest first. */
+    fun outgoing(agent: String): List<Outgoing> = outbox.filter { it.op == "send" && it.body["agent"] == agent }
+        .map { Outgoing(it.id, it.body["text"] as? String ?: "", it.files, it.made, it.body["branch"] as? String) }
+
+    /** Take back a message that hasn't gone out. False: it may already have reached the Mac. */
+    fun takeBack(o: Outgoing): Boolean {
+        val i = outbox.firstOrNull { it.id == o.id && !it.tried } ?: return false
+        outbox.remove(i)
+        saveOutbox()
+        return true
+    }
+
+    /** Your answer to this question is on its way (it waits for the Mac when that's away). */
+    fun answering(requestId: String): Boolean = outbox.any { it.body["requestId"] == requestId }
+
+    /** The whole page is on its way: an update sent before it can be for the chat you just left. */
+    private val awaitingPage: Boolean get() = outbox.any { it.op == "watch" }
+
+    private fun pageKey(agent: String) = "$agent~${onBranch ?: ""}"
+
+    /** A page from the Mac: shown, and kept for next time. */
+    private fun show(d: Detail) {
+        detail = d
+        detailStale = false
+        if (demo) return
+        val key = pageKey(d.agent.id)
+        recent.remove(key)
+        recent[key] = d
+        if (recent.size > 8) recent.remove(recent.keys.first())
+        pageDirty = true
+        saveSoon()
+    }
+
+    /** The page as you last saw it, at once, until the Mac answers. */
+    private fun showKept(agent: String) {
+        if (demo) return
+        val key = pageKey(agent)
+        recent[key]?.let { detail = it; detailStale = true; return }
+        disk?.loadPage(agent, onBranch) { d, _ ->
+            if (watching == agent && pageKey(agent) == key && detailStale && (detail?.agent?.id != agent || detail?.branch != d.branch)) detail = d
+        }
+    }
+
+    /** While an agent works the page changes three times a second: write it now and then, and when you leave. */
+    private fun saveSoon() {
+        if (saving || disk == null) return
+        saving = true
+        main.postDelayed({ saving = false; saveShown() }, 10_000)
+    }
+
+    private fun saveShown() {
+        val disk = disk ?: return
+        if (demo) return
+        val d = detail
+        if (pageDirty && !detailStale && d != null && d.agent.id == watching) {
+            pageDirty = false
+            // It opens on the last 10 steps, like a fresh page.
+            val p = if (d.steps.size > 10) d.copy(earlier = (d.earlier ?: 0) + d.steps.size - 10, steps = d.steps.takeLast(10)) else d
+            disk.savePage(p, onBranch, System.currentTimeMillis())
+        }
+        if (homeDirty && !stale) {
+            homeDirty = false
+            disk.saveSnapshot(
+                Snapshot(proto, macOwnName, showCode, allowRun, projects, agents, history.take(60), repeats, can.toList(), historyMore + maxOf(0, history.size - 60)),
+                asOf ?: System.currentTimeMillis(),
+            )
+        }
     }
 
     /** A command that reports back in a toast. */
@@ -580,15 +813,18 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     fun watch(agent: String?) {
         if (agent == watching) return
+        saveShown()
+        pageDirty = false
         watching = agent
         lost = null
         onBranch = nextLine?.takeIf { it.first == agent }?.second
         nextLine = null
         more = 0
         detail = null
+        detailStale = !demo
         agent?.let { Seen.clear(it); Push.clear(ctx, it) }
         if (demo) { agent?.let { detail = Demo.detail(it, this) }; return }
-        if (agent != null) watchNow(agent) else send(mapOf("op" to "unwatch")) {}
+        if (agent != null) { showKept(agent); watchNow(agent) } else send(mapOf("op" to "unwatch")) {}
     }
 
     /** The branch picked on this agent's page. Unset: the one that ran last, like the desktop's tab. */
@@ -597,8 +833,12 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     /** Show another line of the open agent. Messages then go to that line. */
     fun switchBranch(branch: String) {
         val agent = watching ?: return
+        saveShown()
+        pageDirty = false
         onBranch = branch
         if (demo) { detail = Demo.detail(agent, this); return }
+        detailStale = true
+        showKept(agent)
         watchNow(agent)
     }
 
@@ -627,13 +867,15 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
 
     private fun watchNow(agent: String, then: ((Detail) -> Unit)? = null) {
-        val body = mutableMapOf<String, Any?>("op" to "watch", "agent" to agent, "more" to more, "delta" to true)
-        onBranch?.let { body["branch"] = it }
+        val body = mutableMapOf<String, Any?>("op" to "watch", "agent" to agent, "more" to more, "delta" to true, "elsewhere" to true)
+        val line = onBranch
+        line?.let { body["branch"] = it }
         send(body) { r ->
-            if (watching != agent) return@send
-            val d = (r.data ?: r.raw)?.let { Detail.parse(it) }?.takeIf { r.ok }
+            // You moved to another agent, or another chat of it, meanwhile: that one's answer is on its way.
+            if (watching != agent || line != onBranch) return@send
+            val d = if (r.ok) r.page ?: (r.data ?: r.raw)?.let { Detail.parse(it) } else null
             when {
-                d != null -> { detail = d; then?.invoke(d) }
+                d != null -> { show(d); then?.invoke(d) }
                 r.ok -> toast = "Couldn't read this agent. Update Forkspace on your phone or your Mac."
                 !r.ok && r.error?.contains("gone from your Mac") == true -> { lost = agent; detail = null }
                 !r.ok -> toast = r.error
@@ -643,7 +885,15 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     /** `failed` gets the words back when the Mac says no, so nothing typed is lost. */
     fun reply(agent: String, text: String, files: List<Attachment> = emptyList(), failed: (() -> Unit)? = null, sent: (() -> Unit)? = null) {
-        act(mapOf("op" to "send", "agent" to agent, "text" to text, "attachments" to files.map { it.dict })) { r -> if (r.ok) sent?.invoke() else failed?.invoke() }
+        val body = withLine(mapOf("op" to "send", "agent" to agent, "text" to text, "attachments" to files.map { it.dict }))
+        act(body) { r ->
+            when {
+                r.ok -> sent?.invoke()
+                // The reply box it came from is closed: the words go to the list of things that didn't go.
+                failed != null && watching != agent && !demo -> handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
+                else -> failed?.invoke()
+            }
+        }
     }
     /** Keep something for when you're back at the Mac: it lands in Notes there, to review, and the
      *  Mac reminds you. A step on its own saves what it said; a quote saves that bit. */
@@ -656,7 +906,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun branch(agent: String, from: String, text: String, redo: Boolean = false, files: List<Attachment> = emptyList(), then: ((Boolean) -> Unit)? = null) {
         act(mapOf("op" to "branch", "agent" to agent, "step" to from, "text" to text, "redo" to redo, "attachments" to files.map { it.dict })) { r ->
             then?.invoke(r.ok)
-            r.str("branch")?.let { onBranch = it }
+            // It opens on the new line, unless you've gone to another agent meanwhile.
+            r.str("branch")?.let { if (watching == agent) { onBranch = it; if (!demo) watchNow(agent) } }
         }
     }
     /** Send a photo or file up to the Mac. It comes back as an attachment to put on a message. */
@@ -692,7 +943,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun applyMacUpdate() = act(mapOf("op" to "update", "action" to "apply"))
     fun challenge(agent: String, focus: String = "") = act(mapOf("op" to "challenge", "agent" to agent, "text" to focus))
     fun openPr(agent: String) = act(mapOf("op" to "askPr", "agent" to agent))
-    fun stop(agent: String) = act(mapOf("op" to "stop", "agent" to agent))
+    /** Stops the chat you're in. `all`: every chat of the agent (from a list, and before Mark done or Discard). */
+    fun stop(agent: String, all: Boolean = false) = act(if (all) mapOf("op" to "stop", "agent" to agent, "all" to true) else mapOf("op" to "stop", "agent" to agent))
     fun markDone(agent: String) = act(mapOf("op" to "done", "agent" to agent))
     fun reopen(agent: String) = act(mapOf("op" to "reopen", "agent" to agent))
     fun discard(agent: String) = act(mapOf("op" to "discard", "agent" to agent))
@@ -720,13 +972,19 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         act(b, quiet = action == "hide", then = then)
     }
 
-    /** Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
-     *  and two quick edits build on each other). A refusal asks the Mac for the real values. */
     /** Run a failed step again. With a model, the project uses that one from now on. */
     fun again(agent: String, step: String, model: String) = act(mapOf("op" to "again", "agent" to agent, "step" to step, "model" to model))
+
+    /** Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
+     *  and two quick edits build on each other). A refusal asks the Mac for the real values.
+     *  To-dos go as what changed, so a list that's hours old can't undo what the Mac did since. */
     fun updateProject(id: String, patch: Map<String, Any?>, todos: List<Todo>? = null) {
+        @Suppress("NAME_SHADOWING")
+        val patch = if (todos != null && "todos" in can) mapOf("todoEdits" to todoEdits(project(id)?.todos.orEmpty(), todos)) else patch
+        // One list for every project (0.147): they all show the change.
+        val shared = todos != null && projects.sharedTodos
         projects = projects.map { p ->
-            if (p.id != id) p else p.copy(
+            if (p.id != id) { if (shared) p.copy(todos = todos) else p } else p.copy(
                 permissionMode = patch["permissionMode"] as? String ?: p.permissionMode,
                 model = patch["model"] as? String ?: p.model,
                 effort = patch["effort"] as? String ?: p.effort,
@@ -758,6 +1016,18 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         toast = "Added ${fresh.size} to-do${if (fresh.size == 1) "" else "s"}."
     }
 
+    private fun todoEdits(old: List<Todo>, new: List<Todo>): Map<String, Any?> {
+        val was = old.associateBy { it.id }
+        val ids = new.map { it.id }
+        val keep = ids.toSet()
+        return mapOf(
+            "set" to new.filter { was[it.id] != it }.map { t -> mapOf("id" to t.id, "text" to t.text, "status" to t.status, "priority" to (t.priority ?: 0), "at" to (t.at ?: System.currentTimeMillis().toDouble())) },
+            "del" to old.map { it.id }.filter { it !in keep },
+            "order" to ids,
+            "moved" to (old.map { it.id }.filter { it in keep } != ids.filter { it in was }),
+        )
+    }
+
     fun answer(agent: String, step: String, requestId: String, decision: String, answers: Map<String, String>? = null, note: String = "") {
         val b = mutableMapOf<String, Any?>("op" to "answer", "agent" to agent, "step" to step, "requestId" to requestId, "decision" to decision, "text" to note)
         answers?.let { b["answers"] = it }
@@ -765,8 +1035,13 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
 
     fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), failed: (() -> Unit)? = null, opened: (String) -> Unit) {
-        act(mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "attachments" to files.map { it.dict })) { r ->
-            if (!r.ok) { failed?.invoke(); return@act }
+        val body = mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "attachments" to files.map { it.dict })
+        act(body) { r ->
+            if (!r.ok) {
+                // The sheet closed when it was started offline: keep the words for you.
+                if (failed != null) failed() else if (!demo) handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
+                return@act
+            }
             r.str("agent")?.let(opened)
         }
     }
@@ -793,10 +1068,34 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun peek(term: String, then: (RunPeek?) -> Unit) = ask(mapOf("op" to "peek", "term" to term)) { r -> then(if (r.ok) r.decode(RunPeek.serializer()) else null) }
     fun interrupt(term: String) = act(mapOf("op" to "interrupt", "term" to term))
 
-    fun diff(agent: String, step: String?, then: (Result<String>) -> Unit) {
+    fun diff(agent: String, step: String?, then: (Result<String>) -> Unit) = changes(agent, step) { r -> then(r.map { it.diff }) }
+
+    /** The same, with which files were cut short to fit (Forkspace 0.177). */
+    fun changes(agent: String, step: String?, then: (Result<DiffText>) -> Unit) {
         val b = mutableMapOf<String, Any?>("op" to "diff", "agent" to agent)
         step?.let { b["step"] = it }
-        ask(b) { r -> if (r.ok && r.data is JsonObject) then(Result.success(r.str("diff") ?: "")) else then(Result.failure(LinkError(r.error ?: "Couldn't load the changes."))) }
+        ask(b) { r ->
+            val d = if (r.ok && r.data is JsonObject) r.decode(DiffText.serializer()) ?: DiffText("") else null
+            then(if (d != null) Result.success(d) else Result.failure(LinkError(r.error ?: "Couldn't load the changes.")))
+        }
+    }
+
+    /** 60 more finished agents. `historyMore` says how many are left. */
+    fun loadHistory() {
+        if (demo || historyMore <= 0 || "history" !in can) return
+        historyWant = minOf(600, maxOf(60, history.size) + 60)
+        ask(mapOf("op" to "history", "count" to historyWant)) { r ->
+            val p = r.decode(HistoryPage.serializer()) ?: return@ask
+            history = p.agents.sortedByDescending { it.at }
+            historyMore = p.more
+        }
+    }
+
+    /** Finished agents on the Mac whose name, first message, project or note has these words, also ones not
+     *  in `history`. The second value: how many more it found. null: an older Mac, or it's away. */
+    fun searchHistory(q: String, then: (Pair<List<Agent>, Int>?) -> Unit) {
+        if (demo || status != Status.online || "history" !in can) return then(null)
+        ask(mapOf("op" to "history", "q" to q)) { r -> then(r.decode(HistoryPage.serializer())?.let { it.agents to it.more }) }
     }
 
     /** outOf: only the models worth switching to when that one has run out. */
@@ -909,6 +1208,9 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
     fun demoProjects(p: List<Project>) { projects = p }
 }
+
+@kotlinx.serialization.Serializable
+private class HistoryPage(@kotlinx.serialization.Serializable(with = LossyAgents::class) val agents: List<Agent>, val more: Int = 0)
 
 /** What the app on the Mac answered to one request. */
 class WebAnswer(val status: Int, val headers: Map<String, String>, val body: ByteArray)

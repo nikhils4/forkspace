@@ -1,3 +1,4 @@
+import { mergeTodos, type TodoEdits } from './todomerge.ts';
 import { forgetSent, slim } from '../shared/nodepatch.ts';
 import { listModels } from './models.ts';
 import fs from 'node:fs';
@@ -529,6 +530,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
             broadcast({ type: 'node', node: n });
           }
       }
+      // From a phone: what it changed, put into the list as it is now.
+      if (p.todoEdits && typeof p.todoEdits === 'object') p.todos = mergeTodos(state.todos ?? [], p.todoEdits as TodoEdits);
       if (Array.isArray(p.todos)) {
         const seen = new Set<string>();
         // One list for all of Forkspace: a change from any project is everyone's list.
