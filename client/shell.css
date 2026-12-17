@@ -4934,3 +4934,108 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .tx-err-go button:disabled {
   opacity: 0.5;
 }
+
+/* The pull request you clicked, or one that needs you: above the reply box. */
+.pr-bar {
+  margin: 8px 12px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-family: var(--font);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.pr-bar.needs {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+  background: color-mix(in srgb, var(--warn) 7%, var(--surface));
+}
+.pr-bar-h {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text);
+}
+.pr-bar-t {
+  flex: 1;
+  min-width: 0;
+}
+.pr-bar-h a {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.pr-bar-h a:hover {
+  color: var(--text);
+}
+.pr-bar-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-3);
+}
+.pr-bar-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pr-bar p {
+  margin: 3px 0 0;
+}
+.pr-bar p b {
+  color: var(--warn);
+}
+.pr-bar ul {
+  max-height: 168px;
+  margin: 7px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.pr-bar li + li {
+  margin-top: 7px;
+}
+.pr-bar-k {
+  display: block;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.pr-bar li > :is(a, span):not(.pr-bar-k) {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.pr-bar li > a:hover {
+  text-decoration: underline;
+}
+.pr-bar-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pr-bar-go button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+.pr-bar-go button:hover:not(:disabled) {
+  border-color: var(--text-3);
+}

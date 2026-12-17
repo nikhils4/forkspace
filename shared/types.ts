@@ -341,6 +341,8 @@ export interface PrChase {
   ask?: { nodeId: string; sha?: string };
   /** The last fix is done here but not on GitHub yet: you push it. */
   push?: boolean;
+  /** What moves it on: your answer in its chat, or sending it to the agent again. */
+  how?: 'answer' | 'fix';
   /** Over to you: why it stopped chasing. Cleared when the pull request is clean again. */
   need?: string;
 }
