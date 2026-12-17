@@ -45,7 +45,7 @@ struct SidebarHome: View {
             if query.isEmpty, !link.unsent.isEmpty {
                 Section { ForEach(link.unsent) { UnsentRow(u: $0) } } header: { plain("Not sent", link.unsent.count) }.listRowBackground(Color.fsPanel)
             }
-            let starting = Sending.shared.starting.filter { m in (only == nil || m.project == only) && !link.unsent.contains { $0.op == "new" && $0.text == m.text } }
+            let starting = Sending.shared.starting.filter { m in m.room == link.room && (only == nil || m.project == only) && !link.unsent.contains { $0.op == "new" && $0.text == m.text } }
             if query.isEmpty, !starting.isEmpty {
                 Section { ForEach(starting) { startingRow($0) } }.listRowBackground(Color.fsPanel)
             }
