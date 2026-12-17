@@ -199,7 +199,7 @@ export function Composer({
             ref={ref}
             value={text}
             rows={1}
-            placeholder={placeholder ?? (target?.status === 'waiting' ? 'The agent is waiting on you: answer above, or send a message…' : targetBusy ? 'Working. It reads this now…' : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…')}
+            placeholder={(target?.status === 'waiting' ? (target.pending?.toolName === 'AskUserQuestion' ? 'Pick above, or type your answer here…' : 'Allow or skip above first. It reads what you send after that…') : placeholder) ?? ( targetBusy ? 'Working. It reads this now…' : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…')}
             onChange={(e) => setText(e.target.value)}
             onPaste={attach.onPaste}
             onKeyDown={(e) => {
@@ -226,7 +226,7 @@ export function Composer({
             // Keep focus in the textarea.
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
-            disabled={!canSend} onClick={go} aria-label="Send" title={targetBusy ? 'Send. The agent reads it while it works (Enter)' : uploading ? 'Attaching…' : 'Send (Enter)'}>
+            disabled={!canSend} onClick={go} aria-label="Send" title={target?.pending?.toolName === 'AskUserQuestion' ? 'Send as your answer (Enter)' : target?.status === 'waiting' ? 'Send. The agent reads it after you allow or skip (Enter)' : targetBusy ? 'Send. The agent reads it while it works (Enter)' : uploading ? 'Attaching…' : 'Send (Enter)'}>
             {busy ? <span className="spinner light" /> : <Icon name={targetBusy ? 'clock' : 'send'} size={18} strokeWidth={2.25} />}
           </button>
         </div>

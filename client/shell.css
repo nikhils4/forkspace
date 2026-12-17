@@ -1233,6 +1233,11 @@ code {
 .tx-worked {
   color: var(--text-3);
 }
+.tx-info {
+  padding: 2px 0 2px 20px;
+  font-size: 12px;
+  color: var(--text-3);
+}
 .tx-forks {
   display: flex;
   flex-wrap: wrap;

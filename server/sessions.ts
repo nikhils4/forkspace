@@ -28,12 +28,24 @@ function findSession(sessionId: string): string | null {
   return null;
 }
 
+/** The chat's transcript isn't on this Mac any more. */
+export class TranscriptGone extends Error {}
+
+/** Claude Code deletes transcripts nobody wrote to for 30 days, and a chat can't go on without its own.
+ * So agents keep them for years, unless you chose a time yourself in Claude Code's settings. */
+export function keepTranscripts(): { cleanupPeriodDays?: number } {
+  try {
+    if (JSON.parse(fs.readFileSync(path.join(CONFIG, 'settings.json'), 'utf8')).cleanupPeriodDays !== undefined) return {};
+  } catch {}
+  return { cleanupPeriodDays: 3650 };
+}
+
 /** Make `sessionId` resumable from `cwd`. Safe because Forkspace always resumes with forkSession. */
 export function ensureSessionAt(sessionId: string, cwd: string) {
   const target = projectDir(cwd);
   if (fs.existsSync(path.join(target, `${sessionId}.jsonl`))) return;
   const source = findSession(sessionId);
-  if (!source) throw new Error(`Transcript for session ${sessionId} not found under ${PROJECTS}`);
+  if (!source) throw new TranscriptGone(`Transcript for session ${sessionId} not found under ${PROJECTS}`);
   fs.mkdirSync(target, { recursive: true });
   fs.copyFileSync(path.join(source, `${sessionId}.jsonl`), path.join(target, `${sessionId}.jsonl`));
   const extras = path.join(source, sessionId);

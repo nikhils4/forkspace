@@ -39,6 +39,13 @@ export async function hasCommits(root: string): Promise<boolean> {
   }
 }
 
+/** Files with changes that aren't in any commit, new ones included. */
+export async function uncommitted(dir: string): Promise<string[]> {
+  const out = await git(dir, '-c', 'core.quotepath=off', 'status', '--porcelain', '--untracked-files=all');
+  // The first line may have lost its leading space.
+  return out.split('\n').flatMap((l) => l.match(/^\s*\S{1,2}\s+(?:.* -> )?(.+)$/)?.[1] ?? []);
+}
+
 const SNAP_SUBJECT = 'forkspace: snapshot of the folder';
 
 /** True for a hidden snapshot made by snapshot(), not a real commit on any branch. */

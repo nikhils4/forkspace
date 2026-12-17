@@ -88,6 +88,9 @@ const lastText = (node: TurnNode) => {
   return '';
 };
 
+/** Most of an answer check_task passes on. Cut at the start: what it came to is at the end. */
+const ANSWER = 12_000;
+
 /** start_task calls still on their way in (startTurn awaits before the step exists). */
 let starting = 0;
 
@@ -112,12 +115,13 @@ export function homeTools(me: TurnNode) {
         if (b.permissionMode === 'go' || b.permissionMode === 'bypassPermissions')
           return fail(`${b.name} runs without asking for approval, so only they can start work there. Give them the task to paste into ${b.name}.`);
         // A few at a time, so nothing can set off a flood of agents.
+        if (a.task.trim().length > 20_000) return fail('That task is too long to pass on whole (20,000 characters at most). Put the detail in a file in the project and point to it.');
         const busy = starting + state.nodes.filter((n) => n.kind === 'turn' && n.fromHome && (n.status === 'running' || n.status === 'waiting')).length;
         if (busy >= 3) return fail('Three tasks you started are still going. Check on them with check_task first.');
         starting++;
         try {
         const low = state.nodes.filter((n) => n.boardId === b.id).reduce((y, n) => Math.max(y, n.position.y), 0);
-          const node = await startTurn(b.id, null, a.task.trim().slice(0, 20_000), { x: 0, y: low + 400 }, [], false, undefined, undefined, true);
+          const node = await startTurn(b.id, null, a.task.trim(), { x: 0, y: low + 400 }, [], false, undefined, undefined, true);
           return text(`Started in ${b.name}. Task id ${node.id}. Check on it with check_task.`);
         } finally {
           starting--;
@@ -144,7 +148,7 @@ export function homeTools(me: TurnNode) {
           : p.toolName === 'AskUserQuestion'
             ? ` It is asking them: ${asks.join(' / ').slice(0, 1200) || '(a question)'}. They answer in Forkspace on the Mac or their phone, or tell you and you pass it on.`
             : ` It is waiting for them to allow ${p.toolName}${what ? `: ${what}` : ''}. They can allow it in Forkspace on the Mac or their phone.`;
-        return text(`${b?.name ?? 'Project'}: ${STATE[tip.status] ?? tip.status}.${waiting}\n\n${said ? said.slice(0, 4000) : '(No answer yet.)'}`);
+        return text(`${b?.name ?? 'Project'}: ${STATE[tip.status] ?? tip.status}.${waiting}\n\n${said ? (said.length > ANSWER ? `[Long answer: the first ${said.length - ANSWER} characters are left out. All of it is in its chat.]\n${said.slice(-ANSWER)}` : said) : '(No answer yet.)'}`);
       },
     ),
   ];
