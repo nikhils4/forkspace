@@ -1,3 +1,4 @@
+import { SizeGrip } from './Grip.tsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, ChangedFile, FileResult, FilesResult, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
@@ -478,6 +479,8 @@ export function CodeView({
       {sidebar}
       {editor}
       {rail}
+      <SizeGrip name="code" className="grip-code" label="Width of the file list" of={(g) => g.parentElement?.querySelector('.code-side')} min={180} max={(el) => el.parentElement!.clientWidth * 0.6} />
+      <SizeGrip name="rail" dir={-1} className="grip-rail" label="Width of the steps list" of={(g) => g.parentElement?.querySelector('.code-rail')} min={180} max={(el) => el.parentElement!.clientWidth * 0.4} />
     </div>
   );
 }

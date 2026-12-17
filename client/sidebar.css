@@ -5,7 +5,8 @@
   --sb-slot: 18px;
   --sb-gap: 8px;
   --sb-pad: 8px;
-  width: 264px;
+  position: relative;
+  width: min(var(--sz-sidebar, 264px), 45vw);
   flex: none;
   min-height: 0;
   display: flex;

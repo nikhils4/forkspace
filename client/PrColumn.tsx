@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TurnNode } from '../shared/types.ts';
 import { PrBar, prLabel, prNeeds, usePrPick, type PrHere } from './PrBar.tsx';
 import { Icon } from './icons.tsx';
+import { Grip } from './Grip.tsx';
 import { useStore } from './store.ts';
 
 // Right of the main chat: one card for each of its pull requests, joined to it by a line. Each card is
@@ -38,6 +39,8 @@ export function PrColumn({
   const busy = (p: PrHere) => (prNeeds(p) ? 0 : p.line ? 1 : p.pr.items?.length || p.pr.checks?.failing ? 2 : 3);
   for (const p of now.filter((x) => first.current[x.pr.url] === undefined).sort((a, b) => busy(a) - busy(b)))
     first.current[p.pr.url] = now.filter((x) => first.current[x.pr.url]).length < OPEN_AT_FIRST;
+  // A card you made taller or shorter stays that way while it's on screen.
+  const [tall, setTall] = useState<Record<string, number>>({});
   const isOpen = (url: string) => open[url] ?? first.current[url];
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -58,14 +61,14 @@ export function PrColumn({
         </button>
       </header>
       <div className="pc-list" ref={list}>
-        {now.map((at) => {
+        {now.map((at, i) => {
           const { pr, line } = at;
           const on = pr.url === pick?.url;
           const shown = isOpen(pr.url);
           const st = prLabel(pr, line);
           const own = line && branches[line.branchId]?.changes;
           return (
-            <article key={pr.url} data-pr={pr.url} className={`pc ${shown ? 'open' : ''} ${on ? 'on' : ''} ${st.kind}`} onMouseDown={() => !on && shown && onPick(at)} aria-label={`Pull request #${pr.number}`}>
+            <article key={pr.url} style={shown && tall[pr.url] ? { flex: 'none', height: tall[pr.url] } : undefined} data-pr={pr.url} className={`pc ${shown ? 'open' : ''} ${on ? 'on' : ''} ${st.kind}`} onMouseDown={() => !on && shown && onPick(at)} aria-label={`Pull request #${pr.number}`}>
               <header className="pc-head">
                 <button
                   className="pc-fold"
@@ -103,6 +106,19 @@ export function PrColumn({
                     <div className="px-input">{talk(at)}</div>
                   </div>
                 ))}
+              {shown && i < now.length - 1 && (
+                <Grip
+                  axis="y"
+                  className="grip-card"
+                  label={`Height of #${pr.number}`}
+                  start={(g) => {
+                    const card = g.parentElement!;
+                    const to = (h: number) => setTall((t) => ({ ...t, [pr.url]: h }));
+                    return { at: card.offsetHeight, min: 180, max: Math.max(list.current!.clientHeight, 320), to, done: to };
+                  }}
+                  reset={() => setTall(({ [pr.url]: _, ...t }) => t)}
+                />
+              )}
             </article>
           );
         })}

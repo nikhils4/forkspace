@@ -2,7 +2,7 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Attachment, NoteNode, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
 import { ShotViewer } from './Shots.tsx';
@@ -40,6 +40,7 @@ import { inMacApp, toMac } from './native.ts';
 import { dismissToast, request, send, snapshotNodes, toast, useStore } from './store.ts';
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
 import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
+import { ColumnGrips, columns, SizeGrip, useSizesFromOtherWindows } from './Grip.tsx';
 import { AgentPeek } from './AgentPeek.tsx';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
 import { RepeatList, RepeatSheet, type RepeatAsk } from './Repeats.tsx';
@@ -225,6 +226,7 @@ function Shell() {
   useEffect(() => ls.set('forkspace:panes', JSON.stringify(panesBy)), [panesBy]);
   // The left rail with projects and agents.
   const [railOpen, setRailOpen] = useState(() => ls.get('forkspace:rail') !== 'closed');
+  useSizesFromOtherWindows();
   useEffect(() => ls.set('forkspace:rail', railOpen ? 'open' : 'closed'), [railOpen]);
   const view: View = desk === 'map' ? 'map' : 'code';
   const targetId = board ? (targets[board.id] ?? null) : null;
@@ -797,6 +799,12 @@ function Shell() {
     return prSide[root] ?? list.some((p) => p.pr.state === 'OPEN' && (p.line || p.pr.chase?.need || p.pr.items?.length));
   };
   const prCol = [...prLists.keys()].find(wantsPrs);
+  // Chats side by side, each arrangement with its own widths: "2" is two chats, "2p1" the same with pull requests after the first.
+  const prAt = prCol ? panes.findIndex((e) => paneRoot(e) === prCol) : -1;
+  const cols = panes.length + (prCol ? 1 : 0);
+  const colKey = `${panes.length}${prCol ? `p${prAt + 1}` : ''}`;
+  // The side panel never takes more than leaves every chat readable.
+  const room = cols > 1 ? cols * 240 : 320;
   const picked = usePrPick(prCol ?? '')?.url;
   const cardOn = !!prCol && !!picked && prLists.get(prCol)!.some((p) => p.pr.url === picked);
   const openPr = (root: string, url?: string) => {
@@ -944,10 +952,10 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${(reading && sideOpen) || todoOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoOpen) ? 'solo' : ''}`}>
+          <div className={`tp-panes ${(reading && sideOpen) || todoOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoOpen) ? 'solo' : ''}`} style={{ '--room': `${room}px` } as CSSProperties}>
             {reading && panes.length ? (
               <div className="px-wrap">
-              <div className={`px-grid ${prCol ? 'with-prs' : ''}`} style={{ gridTemplateColumns: `repeat(${panes.length + (prCol ? 1 : 0)}, minmax(0, 1fr))` }}>
+              <div className={`px-grid ${prCol ? 'with-prs' : ''}`} style={{ gridTemplateColumns: columns(colKey, cols) }}>
                 {panes.flatMap((id, i) => [
                   <AgentPane
                     key={`${i}:${paneRoot(id)}`}
@@ -971,6 +979,7 @@ function Shell() {
                   // Two panes can show the same agent: its pull requests go next to the first.
                   ...(prCol === paneRoot(id) && panes.findIndex((e) => paneRoot(e) === prCol) === i ? [cards(prCol, i)] : []),
                 ])}
+                <ColumnGrips key={colKey} id={colKey} n={cols} />
               </div>
               </div>
             ) : (
@@ -982,6 +991,7 @@ function Shell() {
                 {todoOpen && <TodoPanel board={board} onClose={() => setTodoOpen(false)} />}
               </div>
             )}
+            {((reading && sideOpen) || todoOpen) && <SizeGrip name="side" dir={-1} className="grip-side" label="Width of the side panel" of={(g) => g.parentElement?.querySelector(':scope > .tp-side')} min={260} max={(el) => el.parentElement!.clientWidth - room} />}
           </div>
         )}
         {termOpen && board && (

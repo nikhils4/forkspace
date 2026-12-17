@@ -1,3 +1,4 @@
+import { SizeGrip } from './Grip.tsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Aside, Attachment, TurnNode } from '../shared/types.ts';
@@ -392,6 +393,7 @@ function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose 
 
   return createPortal(
     <section className="sa-side" role="dialog" aria-label="Side question">
+      <SizeGrip name="side" dir={-1} className="grip-ask" label="Width of the side question" of={(g) => g.parentElement} min={260} max={() => innerWidth * 0.7} />
       <header className="sa-head">
         <Icon name="spark" size={13} />
         <b>Side question</b>

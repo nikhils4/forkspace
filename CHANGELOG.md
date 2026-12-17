@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.172.0
+
+- **Make every part the size you like.** Point at the edge between two parts and drag. It works on the sidebar, the to-do list, chats side by side, pull requests beside a chat, a side question, the file and step lists in Code, the details in Map, the file list in Changes and the terminal
+- Sizes are remembered on your computer. Double-click an edge to put it back. Two chats, three chats and a chat with pull requests each keep their own widths
+- Pull request cards get taller or shorter when you drag the edge between them, until you leave that view
+- With the keyboard: Tab to an edge, then the arrow keys. Shift moves further, Enter puts it back
+- A panel always leaves the chats enough room to read, also after you make the window smaller
+
 ## 0.171.0
 
 - **Tabs line up.** The close button sits in the middle of its circle, and tab names, close buttons, the plus and the tools on the right share one line, whichever tab is open

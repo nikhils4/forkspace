@@ -34,10 +34,10 @@
 .chm-head b { font-size: 14px; }
 .chm-count { font-size: 12px; color: var(--text-3); }
 .chm-hint { font-size: 11.5px; color: var(--text-3); }
-.chm-body { flex: 1; min-height: 0; display: flex; }
+.chm-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .chm-files {
   flex: none;
-  width: 260px;
+  width: min(var(--sz-files, 260px), 70%);
   overflow-y: auto;
   padding: 8px;
   border-right: 1px solid var(--border);

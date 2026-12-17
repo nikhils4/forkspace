@@ -1,3 +1,4 @@
+import { SizeGrip } from './Grip.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
@@ -519,6 +520,7 @@ export function Sidebar({
 
   return (
     <aside className="sb" aria-label="Projects and agents">
+      <SizeGrip name="sidebar" className="grip-sb" label="Width of the sidebar" of={(g) => g.parentElement} min={200} max={() => Math.min(560, innerWidth * 0.45)} />
       <div className="sb-head">
         <span className="sb-mark">
           <Icon name="branch" size={13} strokeWidth={2.2} />

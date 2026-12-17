@@ -1,3 +1,4 @@
+import { SizeGrip } from './Grip.tsx';
 import { Background, BackgroundVariant, Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Board, CodeMap, MapAnswer, MapTrace, MapTraceStep, MapZoom, TableOp, TurnNode } from '../shared/types.ts';
@@ -1017,6 +1018,7 @@ export function MapView({ board, onOpenFile, onStartThread, onOpenThread }: { bo
             <MapCanvas map={map} sel={sel} setSel={setSel} answer={shown} walk={walk} search={search} ctx={ctx} />
           </ReactFlowProvider>
 
+          {(item || shown) && <SizeGrip name="map" dir={-1} className={`grip-map ${walk ? 'wide' : ''}`} label="Width of the details" of={(g) => g.parentElement?.querySelector('.map-side')} min={280} max={(el) => el.parentElement!.clientWidth * 0.75} />}
           {(item || shown) && (
             <aside className={`map-side ${walk ? 'wide' : ''}`}>
               {item ? (

@@ -1,3 +1,4 @@
+import { Grip } from './Grip.tsx';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as XTerm, type IDecoration, type IDecorationOptions, type IMarker } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
@@ -416,24 +417,11 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     if (active === id) setActive(list.filter((t) => t.id !== id).at(-1)?.id ?? null);
   };
 
-  const drag = (e: React.PointerEvent) => {
-    // Don't select text across the app while dragging.
-    e.preventDefault();
-    const startY = e.clientY;
-    const startH = height;
-    const move = (ev: PointerEvent) => setHeight(Math.max(140, Math.min(innerHeight - 160, startH + (startY - ev.clientY))));
-    const up = () => {
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', up);
-      setHeight((h) => {
-        try {
-          localStorage.setItem('forkspace:term-h', String(h));
-        } catch {}
-        return h;
-      });
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
+  const keepHeight = (h: number) => {
+    setHeight(h);
+    try {
+      localStorage.setItem('forkspace:term-h', String(h));
+    } catch {}
   };
 
   // A tab is named after its place: the project folder, or the thread a card's own copy belongs to.
@@ -537,7 +525,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
 
   return (
     <div className={`term-panel ${docked ? 'docked' : ''} ${max ? 'max' : ''}`} ref={panel} style={{ height: max ? undefined : height }}>
-      <div className="term-grip" onPointerDown={drag} title="Drag to resize" />
+      <Grip axis="y" dir={-1} className="term-grip" label="Height of the terminal" start={() => ({ at: height, min: 140, max: innerHeight - 160, to: setHeight, done: keepHeight })} reset={() => keepHeight(280)} />
       {menu && <ContextMenu x={menu.x} y={menu.y} right={menu.right} items={menu.items} onClose={() => setMenu(null)} />}
       <div className="term-bar">
         <div className="term-tabs" ref={tabsBox} role="tablist" aria-label="Terminals">

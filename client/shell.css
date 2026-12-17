@@ -621,6 +621,7 @@ code {
    Panes: agents side by side, each read like a terminal.
    ========================================================= */
 .tp-panes {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
@@ -630,7 +631,7 @@ code {
   background: var(--bg);
 }
 .tp-panes.with-side {
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(0, 1fr) min(var(--sz-side, 380px), max(260px, 100% - var(--room, 320px)));
 }
 /* A narrow window: the side panel goes under the agent instead of squeezing it out. */
 @media (max-width: 900px) {
@@ -646,6 +647,7 @@ code {
   background: var(--surface);
 }
 .px-grid {
+  position: relative;
   min-height: 0;
   min-width: 0;
   display: grid;
@@ -3612,7 +3614,7 @@ code {
   bottom: 34px;
   z-index: 60;
   /* The right column's width: it sits where the To-do panel is, never over the thread. */
-  width: min(380px, 40vw);
+  width: min(var(--sz-side, min(380px, 40vw)), 70vw);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-2);
@@ -3649,7 +3651,7 @@ code {
 }
 /* No side panel to sit on: the thread moves over to make room. */
 body:has(> .sa-side) .tp-panes:not(.with-side) {
-  padding-right: calc(min(380px, 40vw) + 16px);
+  padding-right: calc(min(var(--sz-side, min(380px, 40vw)), 70vw) + 16px);
 }
 @media (max-width: 760px) {
   body:has(> .sa-side) .tp-panes:not(.with-side) {
@@ -5265,4 +5267,124 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .td-title,
 .sb-agent-t {
   line-height: 20px;
+}
+
+/* ---------- edges you can drag (Grip.tsx): a line appears where you point, nothing moves until you pull ---------- */
+.grip {
+  position: absolute;
+  z-index: 8;
+  border: 0 !important;
+  background: none !important;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.grip-x {
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+}
+.grip-y {
+  left: 0;
+  right: 0;
+  height: 9px;
+  cursor: row-resize;
+}
+.grip::after {
+  content: '';
+  position: absolute;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.grip-x::after {
+  inset: 0 3.5px;
+}
+.grip-y::after {
+  inset: 3.5px 0;
+}
+.grip:hover::after {
+  opacity: 0.55;
+  transition-delay: 0.12s;
+}
+.grip.on::after,
+.grip:focus-visible::after {
+  opacity: 1;
+  transition-delay: 0s;
+}
+.sizing,
+.sizing * {
+  user-select: none !important;
+}
+.sizing-x * {
+  cursor: col-resize !important;
+}
+.sizing-y * {
+  cursor: row-resize !important;
+}
+/* Nothing under the pointer reacts while you drag, web pages in frames included. */
+.sizing iframe {
+  pointer-events: none;
+}
+.grip-sb {
+  right: -5px;
+}
+.grip-col,
+.grip-side {
+  left: -5px;
+}
+.grip-side {
+  grid-column: 2;
+}
+.grip-ask {
+  left: -1px;
+}
+.grip-card {
+  bottom: -9px;
+}
+/* The message box floats over the code: its edges stay under it. */
+.code-view {
+  isolation: isolate;
+}
+.grip-code {
+  grid-column: 2;
+  left: -5px;
+}
+.grip-rail {
+  grid-column: 3;
+  left: -5px;
+}
+.grip-files {
+  left: calc(min(var(--sz-files, 260px), 70%) - 5px);
+}
+.grip-map {
+  top: 24px;
+  bottom: 108px;
+  right: calc(12px + min(var(--sz-map, min(380px, 42%)), 80%) - 5px);
+}
+.grip-map.wide {
+  right: calc(12px + min(var(--sz-map, min(480px, 48%)), 80%) - 5px);
+}
+/* Parts with a gap between them: the edge is in the middle of it. */
+:root[data-theme='terminal'] :is(.grip-col, .grip-side) {
+  left: -8.5px;
+}
+/* Under each other instead of side by side: no edge to drag. */
+@container panes (max-width: 640px) {
+  .px-grid.with-prs > .grip {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .grip-side {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .grip-ask,
+  .grip-files {
+    display: none;
+  }
 }

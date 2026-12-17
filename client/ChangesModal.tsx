@@ -1,3 +1,4 @@
+import { SizeGrip } from './Grip.tsx';
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { DiffFile } from './DiffReview.tsx';
@@ -130,6 +131,7 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
               <FileTree files={files} onPick={go} />
             </nav>
           )}
+          {files.length > 1 && <SizeGrip name="files" className="grip-files" label="Width of the file list" of={(g) => g.parentElement?.querySelector('.chm-files')} min={160} max={(el) => el.parentElement!.clientWidth * 0.6} />}
           <div className="chm-scroll" ref={scroll}>
             {branch?.pr && <PrSection branch={branch} last={last} />}
             {ex.open && <ChangesExplained ex={{ ...ex, run: (fresh?: boolean) => ((told.current = diff), ex.run(fresh)) }} stale={told.current !== diff} onFile={go} />}
