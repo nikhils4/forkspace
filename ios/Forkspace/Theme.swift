@@ -395,6 +395,8 @@ struct TableBlock: View {
             grid(wrap: false)
             ScrollView(.horizontal, showsIndicators: false) { grid(wrap: true).fixedSize() }.scrollClipDisabled()
         }
+        // Never wider than the page: a table a few points too wide pushed the whole chat sideways.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 
