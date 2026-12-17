@@ -24,6 +24,8 @@ import { ROOT } from './updater.ts';
 // pin a model for side questions only.
 const MODEL = process.env.FORKSPACE_ASK_MODEL || '';
 const SAVE_NOTE = 'mcp__forkspace__save_note';
+/** The longest side question. Over it, it's refused and says so: a cut one could lose what you asked for. */
+const QUESTION_MAX = 100_000;
 const running = new Map<string, AbortController>();
 
 // Tools waiting for your OK, by side question. Each answer resolves its promise.
@@ -114,6 +116,8 @@ const lastText = (node: TurnNode) => {
   return '';
 };
 
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n[cut: ${(s.length - n).toLocaleString('en-US')} more characters]` : s);
+
 /** Small images go in as images; everything else (and images too big to send) as paths it reads. */
 function files(list: Attachment[]) {
   const images: { type: 'image'; source: { type: 'base64'; media_type: 'image/png'; data: string } }[] = [];
@@ -133,20 +137,22 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   const branch = getBranch(node.branchId);
   const board = getBoard(node.boardId);
   if (!branch || !board) throw new Error('Card not found');
+  if (question.length > QUESTION_MAX) throw new Error(`That question is ${question.length.toLocaleString('en-US')} characters. The most is ${QUESTION_MAX.toLocaleString('en-US')}. Attach the long part as a file instead.`);
+  if (!root && quote.length > QUESTION_MAX) throw new Error(`The text you selected is ${quote.length.toLocaleString('en-US')} characters. The most is ${QUESTION_MAX.toLocaleString('en-US')}. Select a shorter part.`);
   // A follow-up keeps the quote and the earlier questions and answers of its conversation.
   const first = root ? node.asides?.find((a) => a.id === root && !a.root) : undefined;
   const earlier = first ? (node.asides ?? []).filter((a) => (a.id === first.id || a.root === first.id) && a.answer) : [];
   const aside: Aside = {
     id: nanoid(8),
-    quote: (first?.quote ?? quote).slice(0, 4000),
-    question: question.slice(0, 2000),
+    quote: first?.quote ?? quote,
+    question,
     answer: '',
     at: Date.now(),
     busy: true,
     ...(first ? { root: first.id } : {}),
     ...(attachments.length ? { attachments } : {}),
   };
-  node.asides = [...(node.asides ?? []), aside].slice(-80);
+  node.asides = [...(node.asides ?? []), aside];
   touch(node);
   // Still answering the last one (say it's waiting for you to log in): this message goes straight in.
   if (first && live.get(first.id)?.(aside, attachments)) return aside;
@@ -180,10 +186,10 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
       ensureSessionAt(node.sessionId, branch.cwd);
       resume = node.sessionId;
     } catch {}
-  const context = resume ? '' : `The task was:\n${node.prompt}\n\nThe answer was:\n${lastText(node).slice(0, 12000)}\n\n`;
+  const context = resume ? '' : `The task was:\n${node.prompt}\n\nThe answer was:\n${cut(lastText(node), 60_000)}\n\n`;
   const named = (a: Aside) => (a.attachments?.length ? ` [attached: ${a.attachments.map((x) => x.name).join(', ')}]` : '');
   const before = earlier.length
-    ? `\n\nAlready answered in this side conversation (don't repeat it):\n${earlier.map((a) => `Q: ${a.question}${named(a)}\nA: ${a.answer.slice(0, 3000)}`).join('\n\n')}`
+    ? `\n\nAlready answered in this side conversation (don't repeat it):\n${earlier.map((a) => `Q: ${a.question}${named(a)}\nA: ${cut(a.answer, 20_000)}`).join('\n\n')}`
     : '';
   // This question's files, plus the ones sent earlier in this side conversation (so a follow-up
   // like "and in the second screenshot?" still has them). At most the 6 newest images go in as images.
