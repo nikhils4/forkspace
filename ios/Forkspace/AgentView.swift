@@ -529,7 +529,7 @@ struct AgentView: View {
     }
 
     private var composer: some View {
-        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), tray: tray, quoted: quoted)
+        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), asks: d?.pending?.questions?.isEmpty == false && d?.busy != nil, tray: tray, quoted: quoted)
     }
 }
 
@@ -549,6 +549,8 @@ struct ReplyBox: View {
     let busy: Bool
     /// This chat is at work, so the button stops it.
     let working: Bool
+    /// It asked you a question: what you write is the answer (Forkspace 0.177).
+    var asks = false
     let tray: Tray
     let quoted: Quote?
     @State private var text = ""
@@ -562,7 +564,7 @@ struct ReplyBox: View {
             TrayRow(tray: tray)
             HStack(alignment: .bottom, spacing: 4) {
                 AttachButton(tray: tray).padding(.bottom, 5)
-                ComposerField(text: $text, focused: $typing, placeholder: agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…")
+                ComposerField(text: $text, focused: $typing, placeholder: asks ? "Type your answer…" : agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…")
                     .padding(.leading, 16).padding(.trailing, 44).padding(.vertical, 11)
                     .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
