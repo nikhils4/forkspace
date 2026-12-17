@@ -20,8 +20,8 @@ const KEEP = 300;
 let log: RunEntry[] = (() => {
   try {
     const list = JSON.parse(fs.readFileSync(FILE, 'utf8')) as RunEntry[];
-    // Nothing is still running after a restart: the shells went with it.
-    return list.map((e) => (e.state === 'running' ? { ...e, state: 'done' as const } : e));
+    // Nothing is still running after a restart: the shells went with it, finished or not.
+    return list.map((e) => (e.state === 'running' ? { ...e, state: 'stopped' as const } : e));
   } catch {
     return [];
   }
@@ -59,10 +59,10 @@ type Watch = { term: string; before: number; at: number; seen: boolean; marked: 
 const watches = new Map<string, Watch>();
 let timer: ReturnType<typeof setInterval> | null = null;
 
-function finish(e: RunEntry, code?: number) {
+function finish(e: RunEntry, code?: number, stopped = false) {
   watches.delete(e.id);
   if (e.state !== 'running') return;
-  e.state = code ? 'failed' : 'done';
+  e.state = stopped ? 'stopped' : code ? 'failed' : 'done';
   e.code = code;
   e.ended = Date.now();
   changed();
@@ -110,7 +110,7 @@ export function commandEnded(t: TerminalInfo, code: number) {
 
 /** The terminal closed (Fresh, or it exited): whatever ran there has stopped. */
 export function terminalGone(id: string) {
-  for (const e of log) if (e.term === id && e.state === 'running') finish(e);
+  for (const e of log) if (e.term === id && e.state === 'running') finish(e, undefined, true);
 }
 
 function tick() {
@@ -127,7 +127,7 @@ function tick() {
     }
     const t = peek(w.term);
     if (!t || t.exited !== undefined) {
-      finish(e);
+      finish(e, undefined, true);
       continue;
     }
     if (t.busy) w.marked = true;
@@ -144,5 +144,7 @@ function tick() {
 
 export const runList = () => log;
 
-/** Runs a task's buttons can match: its own, and ones typed in any shell of its project. */
-export const runsFor = (rootId: string, boardId: string, since: number) => log.filter((e) => e.at >= since && (e.rootId === rootId || (!e.rootId && e.boardId === boardId)));
+/** Runs a task's buttons on the phone can match: its own, and ones typed in any shell of its project.
+ * The phone apps know running, done and failed. One that was cut off didn't finish: failed, with no exit code. */
+export const runsFor = (rootId: string, boardId: string, since: number) =>
+  log.filter((e) => e.at >= since && (e.rootId === rootId || (!e.rootId && e.boardId === boardId))).map((e) => (e.state === 'stopped' ? { ...e, state: 'failed' as const } : e));

@@ -1077,7 +1077,8 @@ export interface RunEntry {
   cmd: string;
   at: number;
   ended?: number;
-  state: 'running' | 'done' | 'failed';
+  /** stopped: its terminal closed, or Forkspace restarted, before it finished. */
+  state: 'running' | 'done' | 'failed' | 'stopped';
   code?: number;
   term?: string;
   /** You typed it yourself rather than pressing Run. */
