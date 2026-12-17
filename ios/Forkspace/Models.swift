@@ -107,6 +107,9 @@ struct Ask: Codable, Hashable {
     var what: String?
     var canAlways: Bool?
     var question: Bool?
+    /// Which of its chats asks ("PR #12"), when it isn't the main one (Forkspace 0.177).
+    var branch: String?
+    var label: String?
 }
 
 struct Agent: Codable, Identifiable, Hashable {
@@ -224,10 +227,14 @@ struct Step: Codable, Identifiable, Hashable {
     /// Started by Forkspace from what's on GitHub (0.175).
     var auto: AutoStep?
     var items: [Item]
+    /// Tool calls the Mac left out because the step is so long (Forkspace 0.177). What was said is always here.
+    var hidden: Int?
+    /// The AI service is busy and it's trying again, in words.
+    var slow: String?
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, auto, items, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, auto, items, hidden, slow, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -240,6 +247,8 @@ struct Step: Codable, Identifiable, Hashable {
         at = c.maybe(.at) ?? 0
         ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto)
         items = c.list(.items)
+        hidden = c.maybe(.hidden)
+        slow = c.maybe(.slow)
         asides = c.list(.asides)
     }
 }
@@ -349,7 +358,12 @@ struct Detail: Codable {
     var agent: Agent
     var earlier: Int?
     var steps: [Step]
+    /// What this chat asks you. Another chat's question is in `pendingElsewhere`, never here.
     var pending: Pending?
+    /// Another chat of this agent waits for you, and this one doesn't (Forkspace 0.177).
+    var pendingElsewhere: Elsewhere?
+    /// This chat is at work or waiting for you, whatever the agent's other chats do. Nil: an older Mac.
+    var busy: Bool?
     var queued: [Queued]
     var plan: [PlanItem]
     var team: Team?
@@ -365,8 +379,9 @@ struct Detail: Codable {
 
     struct BranchLine: Codable, Hashable, Identifiable { let id: String; let label: String; var from: String?; var at: Double?; var busy: Bool? }
     struct TeamTab: Codable, Hashable { var on: Bool?; var reviewer: String? }
+    struct Elsewhere: Codable, Hashable { let branch: String; let label: String }
 
-    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab, runs }
+    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab, runs, pendingElsewhere, busy }
     init(agent: Agent, earlier: Int? = nil, steps: [Step], pending: Pending?, queued: [Queued], plan: [PlanItem], team: Team?, prItems: [PrItem], canKeep: Bool? = nil) {
         self.agent = agent; self.earlier = earlier; self.steps = steps; self.pending = pending; self.queued = queued
         self.plan = plan; self.team = team; self.prItems = prItems; self.canKeep = canKeep
@@ -397,10 +412,17 @@ struct Detail: Codable {
         prItems = c.list(.prItems)
         canKeep = c.maybe(.canKeep)
         branch = c.maybe(.branch); branches = c.maybe(.branches); teamTab = c.maybe(.teamTab); runs = c.maybe(.runs)
+        pendingElsewhere = c.maybe(.pendingElsewhere); busy = c.maybe(.busy)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
-        try c.encode(agent, forKey: .agent); try c.encode(steps, forKey: .steps); try c.encodeIfPresent(pending, forKey: .pending)
+        // Everything the page shows: this is also how it's kept on the phone between launches.
+        try c.encode(agent, forKey: .agent); try c.encodeIfPresent(earlier, forKey: .earlier); try c.encode(steps, forKey: .steps)
+        try c.encodeIfPresent(pending, forKey: .pending); try c.encodeIfPresent(pendingElsewhere, forKey: .pendingElsewhere); try c.encodeIfPresent(busy, forKey: .busy)
+        try c.encode(queued, forKey: .queued); try c.encode(plan, forKey: .plan); try c.encodeIfPresent(team, forKey: .team)
+        try c.encode(prItems, forKey: .prItems); try c.encodeIfPresent(canKeep, forKey: .canKeep)
+        try c.encodeIfPresent(branch, forKey: .branch); try c.encodeIfPresent(branches, forKey: .branches)
+        try c.encodeIfPresent(teamTab, forKey: .teamTab); try c.encodeIfPresent(runs, forKey: .runs)
     }
 }
 
@@ -414,8 +436,12 @@ struct Snapshot: Codable {
     var history: [Agent]?
     /// nil: this Mac is older than repeating tasks.
     var repeats: [RepeatTask]?
+    /// What this Mac understands (Forkspace 0.177): line, todos, history.
+    var can: [String]?
+    /// Finished agents it has beyond the ones in `history`.
+    var historyMore: Int?
 
-    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history, repeats }
+    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history, repeats, can, historyMore }
     init(proto: Int? = 2, mac: String, showCode: Bool?, projects: [Project], agents: [Agent], history: [Agent]?) {
         self.proto = proto; self.mac = mac; self.showCode = showCode; self.projects = projects; self.agents = agents; self.history = history
     }
@@ -429,7 +455,20 @@ struct Snapshot: Codable {
         agents = c.list(.agents)
         history = c.list(.history)
         repeats = c.maybe(.repeats)
+        can = c.maybe(.can)
+        historyMore = c.maybe(.historyMore)
     }
+}
+
+/// A change as the Mac sends it. Too big: every file is still listed, the biggest ones cut short.
+struct DiffText: Decodable, Hashable {
+    var diff: String
+    var cut: Bool?
+    /// The files cut short, with what they really add and remove.
+    var cutFiles: [CutFile]?
+    /// Files that aren't listed at all (only with thousands of them).
+    var moreFiles: Int?
+    struct CutFile: Codable, Hashable { let path: String; let add: Int; let del: Int }
 }
 
 /// A command's terminal on the Mac, as the phone last saw it.

@@ -1,0 +1,152 @@
+// Checks what Forkspace makes of a pull request: what counts as open, when it's called ready, when it
+// needs you and when that goes, and how work is laid into a folder.   Run: npm run check:pr
+// With links after it, also reads those from GitHub (read only): npm run check:pr -- <url> <url>
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forkspace-check-pr-'));
+process.env.FORKSPACE_HOME = path.join(tmp, 'home');
+const { boilPr, prKey, readPr } = await import('../server/github.ts');
+const { onPrRead, prSettled } = await import('../server/team.ts');
+const { layPatch } = await import('../server/git.ts');
+const { workIn } = await import('../server/prline.ts');
+const { state } = await import('../server/store.ts');
+const { cleanMarkup, prLabel } = await import('../shared/pr.ts');
+const { prStage } = await import('../shared/stage.ts');
+
+const T = (min: number) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString();
+const SHA = (c: string) => c.repeat(40);
+const url = 'https://github.com/o/r/pull/1';
+const by = (login: string, __typename = 'User') => ({ login, __typename });
+const check = (name: string, conclusion: string) => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion: conclusion || null, startedAt: T(1) });
+const thread = (id: number, at: number, o: any = {}, more: any[] = []) => {
+  const c = { author: by(o.who ?? 'rev', o.type), body: o.body ?? 'Please rename this', url: `${url}#d${id}`, createdAt: T(at) };
+  return { isResolved: false, isOutdated: !!o.moved, path: 'a.ts', line: 3, comments: { nodes: [c] }, latest: { nodes: [c, ...more] } };
+};
+const raw = (o: any = {}) => ({
+  url, number: 1, title: 'x', body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: o.decision ?? null, headRefName: 'b', headRefOid: SHA(o.sha ?? 'a'), author: by('me'),
+  commits: { nodes: [{ commit: { committedDate: T(o.at ?? 10), statusCheckRollup: { state: o.rollup ?? 'SUCCESS', contexts: { nodes: o.checks ?? [check('ci', 'SUCCESS')], pageInfo: { hasNextPage: !!o.cut } } } } }] },
+  reviewThreads: { nodes: o.threads ?? [], pageInfo: { hasPreviousPage: false } },
+  comments: { nodes: o.comments ?? [] }, reviews: { nodes: o.reviews ?? [] },
+});
+const said = (id: number, at: number, body = 'Why this way?') => ({ author: by('rev'), body, url: `${url}#c${id}`, createdAt: T(at) });
+const chased = (c: any = {}) => ({ url, number: 1, chase: { handled: [], fixes: 0, from: Date.parse(T(0)), kept: Date.parse(T(0)), waits: [], ...c } });
+
+// Code in a comment stays; GitHub's own markup goes.
+const code = 'Type it `Map<string, User[]>`\n```suggestion\n<Button a={b}>Save</Button>\n<!-- keep -->\n```\nif a < b skip, when c > d crash, use <Button>';
+assert.equal(cleanMarkup(code), code);
+assert.equal(cleanMarkup('<!-- x --><h3 align="left">Hi</h3><img src="a>b"/> <details><summary>Log</summary>boom</details>'), 'Hi Logboom');
+assert.equal(cleanMarkup('Bug<details><summary>Prompt</summary>```\nlong\n```</details>.', '', true), 'Bug.');
+
+// Ready only when it is.
+const stage = (o: any) => prStage(boilPr(raw(o)));
+assert.equal(stage({}), 'ready');
+assert.equal(prLabel(boilPr(raw({ decision: 'REVIEW_REQUIRED' }))).label, 'Waiting for approval');
+assert.equal(prLabel(boilPr(raw({ rollup: 'FAILURE', cut: true }))).label, 'Check GitHub');
+assert.equal(stage({ rollup: 'FAILURE' }), 'review', 'a failure GitHub counts but we did not see');
+assert.equal(stage({ rollup: 'FAILURE', checks: [check('ci', 'FAILURE')] }), 'failing');
+const many = boilPr(raw({ rollup: 'FAILURE', checks: Array.from({ length: 90 }, (_, i) => check(`c${i}`, 'FAILURE')), comments: [said(1, 20)] }));
+assert.deepEqual([many.items!.length, many.moreItems, many.items!.some((i) => i.kind === 'comment')], [60, 31, true]);
+
+// A thread whose lines moved: kept when it's new or waiting, gone once dealt with, never a flood of old ones.
+const moved = (at: number, prev?: any, more: any[] = []) => boilPr(raw({ threads: [thread(1, at, { moved: true }, more)] }), prev).items!.length;
+assert.deepEqual([moved(5), moved(20), moved(5, chased()), moved(5, chased({ kept: Date.parse(T(8)) }))], [0, 1, 1, 0]);
+assert.equal(moved(5, chased({ handled: [`comment|${url}#d1|another first line`] })), 0);
+assert.equal(moved(5, chased({ handled: [`comment|${url}#d1|x`], waits: [`comment|${url}#d1|x`] })), 1);
+assert.equal(moved(5, chased(), [{ ...said(9, 6, 'Done'), author: by('me') }]), 0, 'the author answered');
+
+// Needs you, through the real rules: a board, the thread and the pull request's own chat.
+let now = Date.now();
+const turn = (id: string, branchId: string, parentId: string | null, o: any = {}): any => ({ kind: 'turn', id, boardId: 'b', branchId, parentId, prompt: 'hi', events: o.text ? [{ t: 'text', text: o.text }] : [], status: 'done', position: { x: 0, y: 0 }, createdAt: (now += 5), finishedAt: (now += 5), ...o });
+const board: any = { id: 'b', name: 'B', cwd: tmp, permissionMode: 'auto' };
+const main: any = { id: 'm', boardId: 'b', cwd: tmp, headNodeId: 'n1' };
+const line: any = { id: 'l', boardId: 'b', cwd: tmp, headNodeId: 'n2', prLine: { of: 'm', url, number: 1 } };
+const first = boilPr(raw({ comments: [said(1, 20)] }), chased() as any);
+const key = prKey(first.items![0]);
+const read = async (o: any) => ((main.prs = [{ ...boilPr(raw(o), main.prs[0], board.autoFix !== false), chase: main.prs[0].chase }]), await onPrRead(main), main.prs[0].chase.need);
+/** Nothing here may start an agent: every comment in a solo case is one that was already read. */
+const setup = () => {
+  Object.assign(main, { team: undefined, prs: [{ ...first, chase: { ...chased().chase, handled: [key], waits: [key], ask: { nodeId: 'n2', sha: SHA('a') } } }] });
+  line.headNodeId = 'n2';
+  state.boards = [board];
+  state.branches = [main, line];
+  state.nodes = [turn('n1', 'm', null), turn('n2', 'l', 'n1', { forPr: 1, lookOnly: true, prompt: 'The pull request #1 has a comment', text: 'Suggested: rename it\nNeeds you: rename it?' })];
+};
+setup();
+assert.equal(await read({ comments: [said(1, 20)] }), 'rename it?');
+assert.equal(await read({ at: 30, sha: 'c', comments: [said(1, 20)] }), 'rename it?', 'a commit landing answers nothing');
+prSettled('l');
+assert.equal(await read({ at: 30, sha: 'c', comments: [said(1, 20)] }), undefined, 'put away');
+assert.equal(await read({ at: 40, sha: 'd', comments: [said(1, 20)] }), undefined, 'and it stays away');
+assert.equal(main.prs[0].items.length, 0);
+setup();
+state.nodes.push(turn('n3', 'l', 'n2', { forPr: 1, prompt: 'leave it' }));
+line.headNodeId = 'n3';
+assert.equal(await read({ at: 30, sha: 'c', comments: [said(1, 20)] }), undefined, 'answered in its chat');
+setup();
+assert.equal(await read({}), undefined, 'the comment is gone from GitHub');
+
+// Team mode: each pull request on its own, whatever the project's default is.
+const u2 = url.replace('/1', '/2');
+setup();
+Object.assign(main, { team: { stage: 'done', brief: {}, rounds: [], prHandled: [key] }, prs: [{ ...first, chase: chased().chase }, { ...boilPr(raw({ comments: [said(2, 20), said(3, 20)] })), url: u2, number: 2, chase: chased().chase }] });
+await onPrRead(main);
+assert.deepEqual(main.prs.map((p: any) => p.chase.need), [undefined, '2 new comments for you to decide on.']);
+prSettled('m', u2);
+await onPrRead(main);
+assert.equal(main.prs[1].chase.need, undefined);
+// Three tries in a row are three, though the checks run again after each push.
+main.prs = [{ ...boilPr(raw({ rollup: 'PENDING', checks: [check('ci', '')] })), chase: { ...chased().chase, fixes: 3 } }];
+await onPrRead(main);
+assert.equal(main.prs[0].chase.fixes, 3);
+assert.match((await read({ rollup: 'FAILURE', checks: [check('ci', 'FAILURE')] })) ?? '', /already fixed it 3 times/);
+
+// Laying work into a folder: an empty last line, a binary file, a real clash.
+const repo = path.join(tmp, 'repo');
+fs.mkdirSync(repo);
+const sh = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const file = path.join(repo, 'f.js');
+const put = (s: string) => fs.writeFileSync(file, s);
+const commit = () => (sh('add', '-A'), sh('commit', '-qm', 'x'), sh('rev-parse', 'HEAD'));
+sh('init', '-q');
+put('1\n2\n3\n4\n\n6\n7\n8\n');
+const base = commit();
+put('1\nA\n3\n4\n\n6\n7\n8\n');
+fs.writeFileSync(path.join(repo, 'z.png'), Buffer.from([0, 255, 254, 0, 10]));
+const a = commit();
+sh('checkout', '-q', base);
+put('1\nB\n3\n4\n\n6\n7\n8\n');
+const b = commit();
+sh('checkout', '-q', base);
+assert.equal(await layPatch(repo, repo, base, a, true), 'ok');
+assert.equal(await layPatch(repo, repo, base, b, true), 'clash');
+assert.match(fs.readFileSync(file, 'utf8'), /<<<<<<<[\s\S]*A[\s\S]*B[\s\S]*>>>>>>>/);
+await assert.rejects(layPatch(repo, repo, base, b));
+
+// Is the fix on GitHub? Someone else's commit there doesn't make it so; the same change by another commit does.
+sh('checkout', '-qf', b);
+sh('clean', '-fdq');
+put('1\nB\n3\n4\n\n6\n7\nFIX\n');
+const fix = [{ baseCommit: b, commit: sh('commit-tree', (sh('add', '-A'), sh('write-tree')), '-p', b, '-m', 'fix') }];
+sh('reset', '-q');
+const other = (text: string) => (sh('stash', '-q'), put(text), commit(), sh('rev-parse', 'HEAD'));
+const theirs = other('1\nB\n3\n4\n\n6x\n7\n8\n');
+sh('checkout', '-q', b);
+sh('stash', 'pop', '-q');
+assert.equal(await workIn(repo, theirs, fix), false);
+const squashed = other('1\nB\n3\n4\n\n6\n7\nFIX\n');
+sh('checkout', '-q', b);
+sh('stash', 'pop', '-q');
+assert.equal(await workIn(repo, squashed, fix), true);
+
+for (const link of process.argv.slice(2)) {
+  const p = await readPr(link, process.cwd());
+  console.log(`${link}: ${prLabel(p).label}`, JSON.stringify({ ...p.checks, unread: p.unread, approval: p.needsApproval, bugs: p.bugs, comments: p.comments, items: p.items?.length, more: p.moreItems }));
+}
+assert.equal(state.nodes.some((n) => n.kind === 'turn' && n.status === 'running'), false, 'no agent was started');
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log('Pull requests: all good.');
+process.exit(0);

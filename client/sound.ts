@@ -152,11 +152,14 @@ void sendToMac();
 
 // Several agents finishing at once make one sound, not a chord of them.
 let last = 0;
+let lastKind: SoundKind = 'done';
 export function playSound(kind: SoundKind) {
   // The Mac app chimes on its own; playing here too would sound twice.
   if (!prefs.enabled || inMacApp) return;
   const now = Date.now();
-  if (now - last < 1200) return;
+  // Needing you matters more than finishing: it's heard even right after.
+  if (now - last < 1200 && !(kind === 'needs' && lastKind === 'done')) return;
   last = now;
+  lastKind = kind;
   playTone(prefs[kind], kind);
 }

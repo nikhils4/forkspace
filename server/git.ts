@@ -22,6 +22,14 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim();
 }
 
+/** Like git(), with text on its input. */
+export async function gitIn(cwd: string, input: string, ...args: string[]): Promise<string> {
+  const p = run('git', args, { cwd, env: GIT_ENV, maxBuffer: 64 * 1024 * 1024 });
+  p.child.stdin?.on('error', () => {});
+  p.child.stdin?.end(input);
+  return (await p).stdout.trim();
+}
+
 export async function repoRoot(dir: string): Promise<string | null> {
   try {
     return await git(dir, 'rev-parse', '--show-toplevel');
@@ -39,7 +47,14 @@ export async function hasCommits(root: string): Promise<boolean> {
   }
 }
 
-const SNAP_SUBJECT = 'forkspace: snapshot of the folder';
+/** Files with changes that aren't in any commit, new ones included. */
+export async function uncommitted(dir: string): Promise<string[]> {
+  const out = await git(dir, '-c', 'core.quotepath=off', 'status', '--porcelain', '--untracked-files=all');
+  // The first line may have lost its leading space.
+  return out.split('\n').flatMap((l) => l.match(/^\s*\S{1,2}\s+(?:.* -> )?(.+)$/)?.[1] ?? []);
+}
+
+export const SNAP_SUBJECT = 'forkspace: snapshot of the folder';
 
 /** True for a hidden snapshot made by snapshot(), not a real commit on any branch. */
 export async function isSnapshot(dir: string, ref: string) {
@@ -110,6 +125,46 @@ export async function diffStat(dir: string, from: string, to: string) {
   const out = await git(dir, 'diff', '--shortstat', from, to);
   const num = (re: RegExp) => Number(out.match(re)?.[1] ?? 0);
   return { files: num(/(\d+) files? changed/), insertions: num(/(\d+) insertions?/), deletions: num(/(\d+) deletions?/) };
+}
+
+/** A patch between two commits to lay somewhere else: every byte as git wrote it. (git() trims its
+ * output, which breaks a patch that ends in an empty line or a binary file.) */
+async function patchBetween(dir: string, from: string, to: string): Promise<Buffer> {
+  const args = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', 'diff', '--binary', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', from, to];
+  return (await run('git', args, { cwd: dir, env: GIT_ENV, encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 })).stdout;
+}
+
+/**
+ * Lay what changed between two commits (of `src`) on the files in `dir`. 'clash': it's in, and where it
+ * touched lines that had changed there, git left conflict markers (only with `mark`, and only in a copy
+ * of Forkspace's own: the index is reset after). Throws when it doesn't go in; nothing is changed then.
+ */
+export async function layPatch(dir: string, src: string, from: string, to: string, mark = false): Promise<'ok' | 'clash'> {
+  const patch = await patchBetween(src, from, to);
+  if (!patch.length) return 'ok';
+  const os = await import('node:os');
+  const file = path.join(os.tmpdir(), `forkspace-patch-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.patch`);
+  fs.writeFileSync(file, patch);
+  try {
+    try {
+      await git(dir, 'apply', '--whitespace=nowarn', file);
+      return 'ok';
+    } catch (e) {
+      if (!mark) throw e;
+    }
+    // git marks clashes only in files whose index matches the folder, so what's there goes in it first.
+    await git(dir, 'add', '-A');
+    try {
+      const why = await git(dir, 'apply', '--3way', '--whitespace=nowarn', file).then(() => null, (e) => e);
+      if (!why) return 'ok';
+      if (await git(dir, 'diff', '--name-only', '--diff-filter=U')) return 'clash';
+      throw why;
+    } finally {
+      await git(dir, 'reset', '-q').catch(() => {});
+    }
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 }
 
 export async function diff(dir: string, from: string, to: string) {
@@ -194,6 +249,12 @@ export async function snapshot(root: string): Promise<string> {
   } finally {
     fs.rmSync(tmpIndex, { force: true });
   }
+}
+
+/** A hidden snapshot of this tree, on the commit the folder is on (or another one). */
+export async function snapshotOf(root: string, tree: string, on = 'HEAD'): Promise<string> {
+  const env = { ...GIT_ENV, ...((await hasIdentity(root)) ? {} : FALLBACK_IDENTITY) };
+  return (await run('git', ['commit-tree', tree, '-p', on, '-m', SNAP_SUBJECT], { cwd: root, env })).stdout.trim();
 }
 
 /** The tree a commit (or tree) holds. */

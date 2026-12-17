@@ -147,6 +147,8 @@ enum Demo {
                 PrItem(kind: "check", title: "e2e / pricing.spec.ts failed", body: "Expected 3 cards in a row, got 1.", path: nil, line: nil, who: nil, url: nil),
                 PrItem(kind: "comment", title: "Use the shared breakpoint", body: "We have `$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", path: "src/pricing.css", line: 12, who: "reviewer", url: "https://github.com/acme/shop/pull/128#discussion_r1931204"),
             ], canKeep: true)
+        case _ where id.hasPrefix("n"):
+            return Detail(agent: a, steps: [Step(id: "\(id)-1", prompt: a.title, status: "running", at: a.at, items: [Item(k: "tool", name: "Grep", what: "login", open: true)])], pending: nil, queued: [], plan: [], team: nil, prItems: [])
         default:
             var s5 = Step(id: "s5", prompt: "Update the README badges.", status: "error", at: ago(45), error: "You've reached your Fable limit.", items: [])
             s5.outOf = "Fable"

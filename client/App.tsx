@@ -3,7 +3,7 @@ import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Attachment, NoteNode, TurnNode } from '../shared/types.ts';
+import type { Attachment, FilesResult, NoteNode, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
 import { ShotViewer } from './Shots.tsx';
 // The terminal (xterm) loads only when you open it.
@@ -40,7 +40,7 @@ import { Settings, settingsTab } from './Settings.tsx';
 import { inMacApp, toMac } from './native.ts';
 import { dismissToast, request, send, snapshotNodes, toast, useStore } from './store.ts';
 import { branchColor, STATUS_LABEL } from './nodes.tsx';
-import { isLive, isTurn, latestLeaf, leaves, pathTo } from './tree.ts';
+import { isLive, isTurn, latestLeaf, leaves, pathTo, plain } from './tree.ts';
 import { ColumnGrips, columns, SizeGrip, useSizesFromOtherWindows } from './Grip.tsx';
 import { AgentPeek } from './AgentPeek.tsx';
 import { clearReady, setAttentionHandler, setLooking, useReady, useWatchFinishes } from './review.ts';
@@ -147,7 +147,7 @@ function Shell() {
   const [codeOpen, setCodeOpen] = useState<{ path: string; line?: number; n: number } | null>(null);
   // Views are mounted on first visit and then kept alive, so switching never loses your place.
   const [visited, setVisited] = useState<Record<string, View[]>>({});
-  const { waiting, running } = useAgents();
+  const { waiting, running, needs } = useAgents();
   // Branches that need you: a question, a failure, failing checks or open PR comments.
   const readySet = useReady();
   const workCount = useMemo(
@@ -279,9 +279,9 @@ function Shell() {
     if (board) ls.set('forkspace:board', board.id);
   }, [board?.id]);
   useEffect(() => {
-    document.title = waiting.length ? `(${waiting.length}) Forkspace` : running.length ? '● Forkspace' : 'Forkspace';
-    toMac({ type: 'badge', n: waiting.length });
-  }, [waiting.length, running.length]);
+    document.title = needs ? `(${needs}) Forkspace` : running.length ? '● Forkspace' : 'Forkspace';
+    toMac({ type: 'badge', n: needs });
+  }, [needs, running.length]);
 
   const setTargetId = useCallback(
     (id: string | null) => {
@@ -572,6 +572,17 @@ function Shell() {
     <Welcome onNew={() => setSheet('new')} />
   );
 
+  // The files to search: read when the palette opens, so they're there without opening Code first.
+  const paletteBranch = palette && board ? (target?.branchId ?? `main:${board.id}`) : undefined;
+  const [, filesRead] = useState(0);
+  useEffect(() => {
+    if (!paletteBranch) return;
+    request<FilesResult>({ type: 'files', branchId: paletteBranch }).then(
+      (r) => (fileCache.set(paletteBranch, r.files), filesRead((n) => n + 1)),
+      () => {},
+    );
+  }, [paletteBranch]);
+
   const paletteItems: PaletteItem[] = [];
   if (palette) {
     const views: [View, string, 'code' | 'grid'][] = [
@@ -597,11 +608,24 @@ function Shell() {
     for (const x of THEMES) paletteItems.push({ id: `t-${x.id}`, group: 'Themes', label: `Theme: ${x.label}`, hint: x.note, icon: x.dark ? 'moon' : 'sun', run: () => setTheme(x.id) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
     paletteItems.push({ id: 'a-journal', group: 'Actions', label: 'Journal: what you learned while coding', icon: 'cap', run: () => setPage('journal') });
-    for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Boards', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => setBoardId(b.id) });
-    if (board)
-      for (const t of leaves(store.nodes, board.id))
-        paletteItems.push({ id: `t-${t.id}`, group: 'Branches', label: t.prompt, hint: STATUS_LABEL[t.status], color: branchColor(t.branchId), run: () => goTo(t) });
-    const branchFiles = target ? fileCache.get(target.branchId) : undefined;
+    for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Projects', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => setBoardId(b.id) });
+    // Every agent, by the name the sidebar shows, this project's first. Found by its messages too.
+    for (const b of board ? [board, ...store.boards.filter((x) => x.id !== board.id)] : store.boards)
+      for (const t of leaves(store.nodes, b.id)) {
+        const path = pathTo(store.nodes, t.id);
+        const root = path[0];
+        const line = t.branchId === root.branchId ? '' : store.branches[t.branchId]?.purpose || plain(path.find((x) => x.branchId === t.branchId)?.prompt ?? '').slice(0, 60);
+        paletteItems.push({
+          id: `t-${t.id}`,
+          group: 'Agents',
+          label: root.title || plain(root.prompt).slice(0, 120) || 'Agent',
+          hint: [line, b.name, root.discarded ? 'In History' : STATUS_LABEL[t.status]].filter(Boolean).join(' · '),
+          keywords: path.map((x) => x.prompt.slice(0, 2000)).join('\n'),
+          color: branchColor(t.branchId),
+          run: () => goTo(t),
+        });
+      }
+    const branchFiles = paletteBranch ? fileCache.get(paletteBranch) : undefined;
     if (board && branchFiles)
       for (const f of branchFiles)
         paletteItems.push({

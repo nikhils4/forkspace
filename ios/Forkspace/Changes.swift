@@ -21,6 +21,8 @@ struct DiffFile: Hashable, Identifiable {
     var lines: [DiffLine] = []
     var add = 0
     var del = 0
+    /// Only its start came to the phone; the counts are the whole file's.
+    var cut = false
 
     var name: String { (path as NSString).lastPathComponent }
     var folder: String { let d = (path as NSString).deletingLastPathComponent; return d.isEmpty ? "" : d + "/" }
@@ -83,6 +85,8 @@ struct ChangesPage: View {
     @State var step: String?
     @State private var files: [DiffFile]?
     @State private var error: String?
+    /// Files the Mac left off the list (only with thousands of them).
+    @State private var unlisted = 0
     @State private var explaining: ExplainTarget?
 
     private var detail: Detail? { link.detail?.agent.id == agent ? link.detail : nil }
@@ -117,6 +121,11 @@ struct ChangesPage: View {
                         EmptyNote(icon: "doc", title: "No changes", text: step == nil ? "Nothing changed yet." : "This step changed nothing.")
                     } else {
                         list(files)
+                        let cut = files.filter(\.cut).count
+                        if cut > 0 || unlisted > 0 {
+                            Text([cut > 0 ? "\(cut) big file\(cut == 1 ? " shows" : "s show") only the start here." : nil, unlisted > 0 ? "\(unlisted) more files aren't listed." : nil].compactMap { $0 }.joined(separator: " ") + " See the rest on your Mac.")
+                                .font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                        }
                     }
                 } else if link.showCode {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -144,7 +153,7 @@ struct ChangesPage: View {
                 Text(st.prompt.isEmpty ? "Team step" : st.prompt).font(.fs(.footnote)).foregroundStyle(Color.fsDim).lineLimit(2)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(files == nil ? " " : "\(n) file\(n == 1 ? "" : "s")").font(.fs(.title2).weight(.semibold))
+                Text(files == nil ? " " : "\(n + unlisted) file\(n + unlisted == 1 ? "" : "s")").font(.fs(.title2).weight(.semibold))
                 Spacer()
                 if files != nil {
                     Text("+\(add.formatted())").foregroundStyle(Color.fsAdd)
@@ -193,10 +202,17 @@ struct ChangesPage: View {
         guard link.showCode else { files = nil; return }
         files = nil
         error = nil
-        link.diff(agent, step: step) { r in
+        link.changes(agent, step: step) { r in
             switch r {
-            case let .success(text):
-                files = DiffSet.parse(text)
+            case let .success(d):
+                let cut = Dictionary((d.cutFiles ?? []).map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+                unlisted = d.moreFiles ?? 0
+                files = DiffSet.parse(d.diff).map { f in
+                    guard let c = cut[f.path] else { return f }
+                    var f = f
+                    f.add = c.add; f.del = c.del; f.cut = true
+                    return f
+                }
                 #if DEBUG
                 let args = CommandLine.arguments
                 if let i = args.firstIndex(of: "-openfile"), i + 1 < args.count, let n = Int(args[i + 1]), let f = files, n < f.count {
@@ -299,13 +315,14 @@ struct FileDiffPage: View {
                     if file.binary {
                         EmptyNote(icon: "doc.zipper", title: "Binary file", text: "It can't be shown as text.")
                     } else if file.lines.isEmpty {
-                        EmptyNote(icon: "doc", title: file.status == "renamed" ? "Only renamed" : "No line changes")
+                        EmptyNote(icon: "doc", title: file.cut ? "Too big for the phone" : file.status == "renamed" ? "Only renamed" : "No line changes", text: file.cut ? "See it on your Mac." : nil)
                     } else if wrap {
                         lines.padding(.vertical, 8)
                     } else {
                         ScrollView(.horizontal, showsIndicators: true) { lines.padding(.vertical, 8) }
                     }
                 }
+                if file.cut, !file.lines.isEmpty { QuietLine(text: "Only the start of this file. See the rest on your Mac.").padding(.vertical, 8) }
                 if diff.files.count > 1 { pager(proxy) }
             }
         }

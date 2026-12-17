@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { loadPty } from './terminal.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // What an agent here can reach, and the buttons to fix it: its MCP servers and claude.ai
 // connectors (Linear, Gmail…), GitHub through the gh command line, the Claude account agents run
@@ -36,6 +37,8 @@ export type Connections = {
   github: { ok: boolean; account?: string; error?: string };
   account?: Account;
   chrome: { bridge: boolean };
+  /** Claude Code couldn't be asked, so the list and the account aren't known. */
+  error?: string;
 };
 
 const cache = new Map<string, Connections>();
@@ -92,16 +95,21 @@ async function withSession<T>(cwd: string, fn: (q: Query) => Promise<T>): Promis
   async function* nothing() {
     await held;
   }
-  const q = query({ prompt: nothing() as any, options: { cwd, abortController: abort, persistSession: false } });
+  const q = query({ prompt: nothing() as any, options: { cwd, abortController: abort, persistSession: false, settings: keepTranscripts() } });
   // The stream must be read, though nothing arrives without a prompt.
+  let died: unknown;
   void (async () => {
     try {
       for await (const _ of q) {
       }
-    } catch {}
+    } catch (e) {
+      died = e;
+    }
   })();
   try {
     return await fn(q);
+  } catch (e) {
+    throw died ?? e;
   } finally {
     hold();
     abort.abort();
@@ -110,15 +118,17 @@ async function withSession<T>(cwd: string, fn: (q: Query) => Promise<T>): Promis
 
 /** Wait for every server to finish connecting (up to 9 seconds), then read them. */
 async function settled(q: Query): Promise<any[]> {
-  let list: any[] = [];
+  let list: any[] | null = null;
   const start = Date.now();
   while (Date.now() - start < 9000) {
     await new Promise((r) => setTimeout(r, 400));
     list = (await q.mcpServerStatus().catch(() => null)) ?? list;
+    if (!list) continue;
     const pending = list.some((x) => x.status === 'pending');
     // claude.ai connectors arrive a moment after the rest.
     if (!pending && (list.some((x) => x.scope === 'claudeai') || Date.now() - start > 3000)) break;
   }
+  if (!list) throw new Error('Claude Code did not answer.');
   return list;
 }
 
@@ -131,6 +141,9 @@ const toRow = (x: any): Connection => ({
   ...(x.tools?.length ? { tools: x.tools.map((t: any) => ({ name: String(t.name), ...(t.description ? { description: String(t.description).split('\n')[0].slice(0, 140) } : {}) })) } : {}),
 });
 
+/** Claude Code doesn't name a key or token it got from the environment until it uses it. */
+const envKey = (a: any) => (a.email || (a.tokenSource && a.tokenSource !== 'none') ? undefined : ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'].find((k) => process.env[k]));
+
 async function read(cwd: string, act?: (q: Query) => Promise<void>): Promise<Connections> {
   const [s, gh] = await Promise.all([
     withSession(cwd, async (q) => {
@@ -142,7 +155,7 @@ async function read(cwd: string, act?: (q: Query) => Promise<void>): Promise<Con
       const list = await settled(q);
       const a: any = await q.accountInfo().catch(() => null);
       if (actErr) throw actErr;
-      return { list: list.map(toRow), account: a ? { email: a.email, plan: a.subscriptionType, provider: a.apiProvider, apiKeySource: a.apiKeySource, tokenSource: a.tokenSource } : undefined };
+      return { list: list.map(toRow), account: a ? { email: a.email, plan: a.subscriptionType, provider: a.apiProvider, apiKeySource: a.apiKeySource ?? envKey(a), tokenSource: a.tokenSource } : undefined };
     }),
     github(),
   ]);
@@ -154,7 +167,7 @@ async function read(cwd: string, act?: (q: Query) => Promise<void>): Promise<Con
 export async function connections(cwd = os.homedir(), fresh = false): Promise<Connections> {
   const hit = cache.get(cwd);
   if (hit && !fresh && Date.now() - hit.at < 60_000) return hit;
-  return read(cwd).catch(async () => ({ at: Date.now(), cwd, list: [], github: await github(), chrome: chrome() }));
+  return read(cwd).catch(async (e) => ({ at: Date.now(), cwd, list: [], github: await github(), chrome: chrome(), error: String(e?.message ?? e).slice(0, 300) }));
 }
 
 // ---- changing them ----

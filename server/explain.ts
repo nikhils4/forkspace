@@ -6,7 +6,7 @@ import { threadDiff } from './changes.ts';
 import { DIAGRAM_TOOL, markEntry } from './journal.ts';
 import { touch, world } from './runner.ts';
 import { HOME, getBoard, getBranch, getTurn } from './store.ts';
-import { ask, describe } from './tutor.ts';
+import { ask, askedText, describe } from './tutor.ts';
 
 // Explain, on a click: what a thread changed and why, what one file's change does, or where an
 // agent has got to. One small model call with no tools, made only when you ask, and remembered
@@ -89,6 +89,8 @@ const SCHEMAS = {
 };
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n… (cut: ${(s.length - n).toLocaleString()} more characters)` : s);
+/** The end of a long text: for where an agent stands now, the latest matters. */
+const ending = (s: string, n: number) => (s.length > n ? `(${(s.length - n).toLocaleString()} earlier characters left out) …\n${s.slice(-n)}` : s);
 const lastSaid = (n: TurnNode) => {
   for (let i = n.events.length - 1; i >= 0; i--) {
     const e = n.events[i];
@@ -113,10 +115,51 @@ function story(turn: TurnNode, own: boolean) {
   for (const s of shown) {
     const yours = [s.prompt, ...s.events.flatMap((e) => (e.t === 'you' ? [e.text] : []))].filter(Boolean);
     out.push(`The person wrote: ${clip(yours.join('\n'), 1500)}`);
+    for (const e of s.events) if (e.t === 'tool' && e.name === 'AskUserQuestion' && e.result) out.push(clip(askedText(e.input, e.result), 2500));
     const said = lastSaid(s);
     if (said) out.push(`The agent finished with: ${clip(said, 1500)}`);
   }
   return out.join('\n\n');
+}
+
+/** What a paused agent waits for: its question, or the action it wants a yes for. */
+function waitsFor(turn: TurnNode) {
+  const p = turn.pending;
+  if (!p) return 'waiting for the person';
+  if (p.toolName === 'AskUserQuestion') return `waiting for the person to answer. ${askedText(p.input)}`;
+  const what = p.input?.command ?? p.input?.file_path ?? p.input?.url ?? p.input?.description;
+  return `waiting for the person to allow: ${p.toolName}${what ? ` (${clip(String(what), 600)})` : ''}`;
+}
+
+/** Files nobody reads line by line: a lockfile must not use up the room of the real change. */
+const NOISE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|Gemfile\.lock|composer\.lock|poetry\.lock|uv\.lock|Podfile\.lock|go\.sum)$|(^|\/)(dist|build|vendor|node_modules|__snapshots__)\/|\.(min\.(js|css)|map|snap|svg)$/;
+
+/**
+ * The diff as it fits in `max` characters, whole files first. Short ones win the room, so as many
+ * files as possible are read, lockfiles and generated files last. Says what didn't fit.
+ */
+export function fitDiff(diff: string, max: number): { text: string; left: { file: string; part?: boolean }[] } {
+  if (diff.length <= max) return { text: diff, left: [] };
+  const files = diff
+    .split(/^(?=diff --git )/m)
+    .filter((p) => p.startsWith('diff --git '))
+    .map((text, i) => ({ text, i, file: /^\+\+\+ b\/(.+)$/m.exec(text)?.[1] ?? /^--- a\/(.+)$/m.exec(text)?.[1] ?? /^diff --git a\/.+ b\/(.+)$/m.exec(text)?.[1] ?? 'a file' }));
+  const left: { file: string; part?: boolean }[] = [];
+  const kept: typeof files = [];
+  let room = max;
+  for (const f of [...files].sort((a, b) => Number(NOISE.test(a.file)) - Number(NOISE.test(b.file)) || a.text.length - b.text.length)) {
+    if (f.text.length <= room) kept.push(f);
+    else if (room > 4000 && !NOISE.test(f.file)) {
+      kept.push({ ...f, text: `${f.text.slice(0, room)}\n… (cut: the rest of this file is not shown)\n` });
+      left.push({ file: f.file, part: true });
+    } else {
+      left.push({ file: f.file });
+      continue;
+    }
+    room -= f.text.length;
+  }
+  kept.sort((a, b) => a.i - b.i);
+  return { text: `${kept.map((f) => f.text).join('')}\n(Not shown here, too long: ${left.map((l) => (l.part ? `the end of ${l.file}` : l.file)).join(', ')}. Say nothing about what is in them.)`, left };
 }
 
 /** One file's part of a diff. */
@@ -125,15 +168,15 @@ function fileDiff(diff: string, file: string) {
   return parts.find((p) => p.startsWith(`diff --git a/${file} b/${file}\n`)) ?? parts.find((p) => new RegExp(`^(\\+\\+\\+ b|--- a)/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm').test(p)) ?? '';
 }
 
-async function build(turn: TurnNode, scope: 'changes' | 'file' | 'thread', file?: string): Promise<{ scope: keyof typeof SCHEMAS; prompt: string } | null> {
+async function build(turn: TurnNode, scope: 'changes' | 'file' | 'thread', file?: string): Promise<{ scope: keyof typeof SCHEMAS; prompt: string; left?: { file: string; part?: boolean }[]; cut?: boolean } | null> {
   if (scope === 'thread') {
     const branch = getBranch(turn.branchId);
     const steps = pathTo(turn).slice(-4);
-    const state = turn.status === 'running' ? 'still working' : turn.status === 'waiting' ? `waiting for the person to allow: ${turn.pending?.toolName ?? 'something'}` : turn.status === 'error' ? `failed: ${turn.error ?? ''}` : turn.status;
+    const state = turn.status === 'running' ? 'still working' : turn.status === 'waiting' ? waitsFor(turn) : turn.status === 'error' ? `failed: ${turn.error ?? ''}` : turn.status;
     const team = branch?.team ? `\nTeam mode stage: ${branch.team.stage}${branch.team.note ? ` (${branch.team.note})` : ''}` : '';
     return {
       scope,
-      prompt: `Explain where this agent has got to.\n\n${story(turn, false)}\n\nThe latest steps in detail:\n\n${steps.map((s) => clip(describe(s.events.slice(-40), branch), 5000)).join('\n\n---\n\n')}\n\nThe latest step is: ${state}${team}`,
+      prompt: `Explain where this agent has got to.\n\n${story(turn, false)}\n\nThe latest steps in detail:\n\n${steps.map((s) => ending(describe(s.events.slice(-40), branch), 5000)).join('\n\n---\n\n')}\n\nThe latest step is: ${state}${team}`,
     };
   }
   const diff = await threadDiff(world, turn);
@@ -141,9 +184,10 @@ async function build(turn: TurnNode, scope: 'changes' | 'file' | 'thread', file?
   if (scope === 'file') {
     const part = file ? fileDiff(diff, file) : '';
     if (!part) return null;
-    return { scope, prompt: `Explain the change to one file, ${file}. The thread changed other files too; they are explained on their own, so speak only about this file and never remark that the rest is missing.\n\nWhat led to it:\n\n${story(turn, true)}\n\nThe file's diff:\n\`\`\`diff\n${clip(part, 60_000)}\n\`\`\`` };
+    return { scope, cut: part.length > 60_000, prompt: `Explain the change to one file, ${file}. The thread changed other files too; they are explained on their own, so speak only about this file and never remark that the rest is missing.\n\nWhat led to it:\n\n${story(turn, true)}\n\nThe file's diff:\n\`\`\`diff\n${clip(part, 60_000)}\n\`\`\`` };
   }
-  return { scope, prompt: `Explain everything this thread changed.\n\nWhat led to it:\n\n${story(turn, true)}\n\nThe whole diff:\n\`\`\`diff\n${clip(diff, 90_000)}\n\`\`\`` };
+  const fit = fitDiff(diff, 90_000);
+  return { scope, left: fit.left, prompt: `Explain everything this thread changed.\n\nWhat led to it:\n\n${story(turn, true)}\n\n${fit.left.length ? 'The diff' : 'The whole diff'}:\n\`\`\`diff\n${fit.text}\n\`\`\`` };
 }
 
 /** Explain a thread's changes, one changed file, or where the thread stands. */
@@ -160,7 +204,7 @@ export async function explain(nodeId: string, scope: 'changes' | 'file' | 'threa
   const job = (async () => {
     const out = await ask<Omit<Explained, 'scope'>>(made.prompt, SYSTEM, SCHEMAS[made.scope], branch.cwd, MODEL);
     if (!out) throw new Error("Couldn't write an explanation. Try again.");
-    const data = { ...out, scope: made.scope } as Explained;
+    const data = { ...out, scope: made.scope, ...(made.left?.length ? { left: made.left } : {}), ...(made.cut ? { cut: true } : {}) } as Explained;
     remember(key, data);
     return data;
   })();

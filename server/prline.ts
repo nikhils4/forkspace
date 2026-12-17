@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { nanoid } from 'nanoid';
 import type { Board, Branch, PrInfo, TurnNode } from '../shared/types.ts';
-import { addWorktree, git } from './git.ts';
+import { addWorktree, changedFiles, git, mergeTrees, snapshot } from './git.ts';
 import { getBranch, getTurn, HOME, save, state } from './store.ts';
 
 // A pull request's own line. Work on a pull request (failing checks, conflicts, reading comments)
@@ -80,6 +80,30 @@ export async function freshenLine(board: Board, line: Branch, pr: PrInfo) {
     () => false,
   );
   if (behind) await git(dir, 'merge', '-q', '--ff-only', REF(pr.number));
+}
+
+/** Is the work of these steps in the pull request on GitHub? It's compared by content: the commit there
+ * moving on (a teammate's push, GitHub's "Update branch") says nothing about work that's only in this copy. */
+export async function onGitHub(board: Board, line: Branch, pr: PrInfo, steps: TurnNode[]): Promise<boolean> {
+  const dir = line.worktree;
+  const remote = board.repoRoot && (await remotes(board.repoRoot)).get(baseRepo(pr));
+  if (!dir || !board.repoRoot || !remote) throw new Error('There is no copy to compare.');
+  await fetchPr(board.repoRoot, remote, pr);
+  const there = (await git(dir, 'rev-parse', REF(pr.number))).trim();
+  return workIn(dir, there, steps);
+}
+
+/** Is what these steps changed in the folder already in the commit `there`? */
+export async function workIn(dir: string, there: string, steps: Pick<TurnNode, 'baseCommit' | 'commit'>[]): Promise<boolean> {
+  const here = await git(dir, 'rev-parse', 'HEAD');
+  const committed = await git(dir, 'merge-base', '--is-ancestor', here, there).then(() => true, () => false);
+  if (committed && !(await git(dir, 'status', '--porcelain'))) return true;
+  const files = new Set<string>();
+  for (const s of steps) if (s.baseCommit && s.commit) for (const f of await changedFiles(dir, s.baseCommit, s.commit)) files.add(f);
+  // Lay this copy's work on what GitHub has: nothing new in those files means it's all there.
+  const now = await snapshot(dir);
+  const both = (await mergeTrees(dir, await git(dir, 'merge-base', here, there), there, now)) ?? now;
+  return !(await changedFiles(dir, there, both)).some((f) => !files.size || files.has(f));
 }
 
 /** Told to the agent in front of work on a pull request: where it is, and how its work gets to GitHub. */

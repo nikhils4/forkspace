@@ -17,8 +17,10 @@ import { forgetJars, MAX_UPLOAD, previewFetch, previewHome, previewLabel, previe
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
 import { runsFor } from './runs.ts';
+import { fitDiff, trimItems } from './phonefit.ts';
 import { answer, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, HOME, state } from './store.ts';
+import { editsFrom, todoKey, type TodoEdits } from './todomerge.ts';
 import { peekTerminal, writeTerminal } from './terminal.ts';
 
 // The phone link. Forkspace never opens a port for it: it dials out to a relay, and the relay only
@@ -284,6 +286,8 @@ interface Peer {
   branch?: string;
   /** Earlier steps the phone asked to see, beyond the last 10. */
   more?: number;
+  /** The phone knows 'pendingElsewhere'. */
+  elsewhere?: boolean;
 }
 const peers = new Map<string, Peer>();
 
@@ -309,6 +313,8 @@ function connect() {
     retry = 0;
     changed();
     pinger = setInterval(() => sock.ping(), 25_000);
+    // What couldn't go out while the relay was away goes now. Phones that are open get a moment to join first.
+    setTimeout(() => ws === sock && sendOwed(), 4000).unref();
   });
   sock.on('message', (raw) => {
     let m: any;
@@ -360,28 +366,38 @@ function tell(peer: string, body: Record<string, unknown>) {
 }
 
 /** Commands that only look: asking twice is harmless, and answers can be big. */
-const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot'];
+const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot', 'history'];
 /** Commands running now: a second copy of one waits for the first one's answer. */
 const inFlight = new Set<string>();
 const answerTo = new Map<string, string>();
 /** Ids of what phones had this Mac do lately, kept on disk: after a restart, an old message sent again still does nothing. */
 const RAN_FILE = path.join(HOME, 'phone-ran.json');
-const ran = new Map<string, { at: number; done: boolean }>();
+interface Ran {
+  at: number;
+  done: boolean;
+  /** Why it was refused: a copy sent again hears the same, not "Already done". */
+  error?: string;
+  /** A preview request: only kept while a copy of it could still be accepted. */
+  short?: boolean;
+}
+const ran = new Map<string, Ran>();
+/** A phone keeps what it couldn't send for 24 hours, so a copy can come that late. */
+const RAN_KEEP = 25 * 3_600_000;
 try {
-  for (const [id, at, done] of JSON.parse(fs.readFileSync(RAN_FILE, 'utf8'))) ran.set(id, { at, done });
+  for (const [id, at, done, error, short] of JSON.parse(fs.readFileSync(RAN_FILE, 'utf8'))) ran.set(id, { at, done, error: error || undefined, short: short || undefined });
 } catch {}
-function noteRan(id: string, done: boolean) {
-  ran.set(id, { at: ran.get(id)?.at ?? Date.now(), done });
-  for (const [k, v] of ran) if (Date.now() - v.at > SKEW_MS * 2) ran.delete(k);
+function noteRan(id: string, done: boolean, extra: { error?: string; short?: boolean } = {}) {
+  ran.set(id, { at: ran.get(id)?.at ?? Date.now(), done, ...extra });
+  for (const [k, v] of ran) if (Date.now() - v.at > (v.short ? SKEW_MS * 2 : RAN_KEEP)) ran.delete(k);
   try {
-    fs.writeFileSync(RAN_FILE, JSON.stringify([...ran].map(([k, v]) => [k, v.at, v.done])), { mode: 0o600 });
+    fs.writeFileSync(RAN_FILE, JSON.stringify([...ran].map(([k, v]) => [k, v.at, v.done, v.error ?? 0, v.short ? 1 : 0])), { mode: 0o600 });
   } catch {}
 }
 /** Recent message ids, so a resent command (after a dropped connection) runs once. */
 const seen = new Map<string, { at: number; reply: Record<string, unknown> }>();
 const remember = (id: string, reply: Record<string, unknown>) => {
   seen.set(id, { at: Date.now(), reply });
-  noteRan(id, true);
+  noteRan(id, true, reply.ok === false ? { error: String(reply.error ?? '').slice(0, 300) } : {});
   if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
 };
 
@@ -448,7 +464,7 @@ function onPeer(peer: string, d: string) {
   if (m.op === 'web') {
     // Not replayed: the relay could send the same sealed request again within SKEW_MS.
     if (webSeen.has(m.id) || ran.has(m.id)) return;
-    if (!['GET', 'HEAD'].includes(String(m.method ?? 'GET').toUpperCase())) noteRan(m.id, true);
+    if (!['GET', 'HEAD'].includes(String(m.method ?? 'GET').toUpperCase())) noteRan(m.id, true, { short: true });
     webSeen.set(m.id, Date.now());
     if (webSeen.size > 4000) for (const [k, at] of webSeen) if (Date.now() - at > SKEW_MS * 2) webSeen.delete(k);
     return void web(peer, p, m);
@@ -459,7 +475,7 @@ function onPeer(peer: string, d: string) {
   if (inFlight.has(m.id)) return void (answerTo.set(m.id, peer));
   if (!LOOKS.includes(m.op)) {
     const before = ran.get(m.id);
-    if (before) return tell(peer, before.done ? { op: 'ack', re: m.id, ok: true, note: 'Already done.' } : { op: 'ack', re: m.id, ok: false, error: 'Forkspace restarted while doing this. Check before you send it again.' });
+    if (before) return tell(peer, before.error ? { op: 'ack', re: m.id, ok: false, error: before.error } : before.done ? { op: 'ack', re: m.id, ok: true, note: 'Already done.' } : { op: 'ack', re: m.id, ok: false, error: 'Forkspace restarted while doing this. Check before you send it again.' });
     noteRan(m.id, false);
     inFlight.add(m.id);
   }
@@ -506,7 +522,7 @@ function tellDesk(m: any, out: Out | void) {
   let verb = PHONE_DID[m.op];
   if (m.op === 'team' && (m.action === 'approve' || m.action === 'resume' || m.action === 'stop')) verb = m.action === 'approve' ? 'approved the brief in' : m.action === 'resume' ? 'carried on the team in' : 'stopped the team in';
   if (m.op === 'pr' && (m.action === 'link' || m.action === 'unlink' || m.action === 'fix')) verb = m.action === 'fix' ? 'asked for a pull request fix in' : `${m.action}ed a pull request in`;
-  if (m.op === 'project') verb = m.patch && 'todos' in m.patch ? 'changed the to-dos in' : 'changed the settings of';
+  if (m.op === 'project') verb = m.patch && ('todos' in m.patch || 'todoEdits' in m.patch) ? 'changed the to-dos in' : 'changed the settings of';
   if (!verb) return;
   const made = m.op === 'new' ? (out as { data?: { agent?: string } } | undefined)?.data?.agent : undefined;
   const root = getTurn(made ?? String(m.agent ?? ''));
@@ -685,6 +701,8 @@ function branchesOf(root: TurnNode, steps: TurnNode[]) {
     });
 }
 
+const lineLabel = (root: TurnNode, steps: TurnNode[], id: string) => branchesOf(root, steps).find((b) => b.id === id)?.label ?? 'another chat';
+
 /** The desktop's stage for a whole task: each line's (its agent, its team, its PR), most urgent first. */
 function taskStage(root: TurnNode, steps: TurnNode[]) {
   const lines = new Map<string, TurnNode[]>();
@@ -707,6 +725,12 @@ function stageOf(root: TurnNode, steps: TurnNode[]): Stage {
 const oneLine = (s: string, max: number) => {
   const t = s.replace(/\s+/g, ' ').trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+/** Too long for a phone: the start and the end stay (the end is where the answer is), and it says what's missing. */
+const clipMiddle = (s: string, max: number) => {
+  if (s.length <= max) return s;
+  const head = Math.floor(max / 3);
+  return `${s.slice(0, head)}\n\n(${(s.length - max).toLocaleString('en-US')} characters left out here. Read it all on your Mac.)\n\n${s.slice(-(max - head))}`;
 };
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n…` : s);
 
@@ -818,7 +842,9 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
       .map((e) => ({ what: oneLine(String((e.input as any)?.description ?? e.subTask ?? 'Sub-agent'), 80), tools: e.subTools ?? 0, start: e.subStart })),
     ask:
       asking && ask
-        ? { step: asking.id, requestId: ask.requestId, tool: repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName, what: oneLine(String(repeatAsk(ask.toolName, ask.input)?.what ?? ask.input.command ?? ask.input.file_path ?? ask.input.url ?? ''), 300), canAlways: ask.canAlways, question: ask.toolName === 'AskUserQuestion' }
+        ? { step: asking.id, requestId: ask.requestId, tool: repeatAsk(ask.toolName, ask.input)?.name ?? ask.toolName, what: oneLine(String(repeatAsk(ask.toolName, ask.input)?.what ?? ask.input.command ?? ask.input.file_path ?? ask.input.url ?? ''), 300), canAlways: ask.canAlways, question: ask.toolName === 'AskUserQuestion',
+            /** Which of its chats asks, when it isn't the main one. */
+            ...(asking.branchId !== root.branchId ? { branch: asking.branchId, label: lineLabel(root, steps, asking.branchId) } : {}) }
         : undefined,
   };
 }
@@ -862,18 +888,27 @@ const repeatRows = () =>
     failed: r.last?.how === 'failed' || !!r.offWhy || undefined,
   }));
 
-function snapshot() {
+/** History, newest first. */
+const finishedRoots = () =>
+  state.nodes
+    .filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId && finished(n))
+    .sort((a, b) => (b.kept?.at ?? b.discarded ?? b.createdAt) - (a.kept?.at ?? a.discarded ?? a.createdAt));
+/** How many finished agents a phone gets at first, and at most when it asks for more. */
+const HISTORY = 60;
+const HISTORY_MAX = 600;
+const historyCount = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(HISTORY, Math.min(HISTORY_MAX, Math.floor(n))) : HISTORY);
+
+function snapshot(count = HISTORY) {
   const kids = kidsIndex();
   const firsts = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !n.parentId);
   const done = new Set(firsts.filter((r) => finished(r)).map((r) => r.id));
   const live = firsts.filter((r) => !done.has(r.id));
-  const old = firsts
-    .filter((r) => done.has(r.id))
-    .sort((a, b) => (b.kept?.at ?? b.discarded ?? b.createdAt) - (a.kept?.at ?? a.discarded ?? a.createdAt))
-    .slice(0, 60);
+  const old = finishedRoots();
   return {
     /** What this Mac speaks. The app tells you to update the Mac when it's older than the app expects. */
     proto: 2,
+    /** What newer phones may ask of this Mac: a chat named in each command, to-do changes, and older history. */
+    can: ['line', 'todos', 'history'],
     mac: macName(),
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
@@ -881,7 +916,9 @@ function snapshot() {
     projects: state.boards.map(projectRow),
     repeats: repeatRows(),
     agents: live.map((r) => agentRow(r, kids)),
-    history: old.map((r) => agentRow(r, kids)),
+    history: old.slice(0, count).map((r) => agentRow(r, kids)),
+    /** Finished agents not sent: the phone can ask for them, or search them here. */
+    historyMore: Math.max(0, old.length - count) || undefined,
   };
 }
 
@@ -983,12 +1020,16 @@ function fit(page: ReturnType<typeof buildDetail>) {
   const size = () => JSON.stringify(page).length;
   if (size() <= PAGE_MAX / 2) return page;
   const strip = (from: number, to: number) => {
-    for (const s of page.steps.slice(from, to))
+    for (const s of page.steps.slice(from, to)) {
       for (const it of s.items) {
-        if (it.out) it.out = '(long output: open it on your Mac)';
+        if (it.edit && !it.out) it.out = '(the change: open it on your Mac)';
+        else if (it.out) it.out = '(long output: open it on your Mac)';
         delete it.edit;
-        if (it.k === 'think') it.text = '';
       }
+      const kept = s.items.filter((it) => it.k !== 'think');
+      s.hidden = (s.hidden ?? 0) + s.items.length - kept.length || undefined;
+      s.items = kept;
+    }
   };
   // Older steps keep only the end of each output; the latest step keeps all of it.
   for (const s of page.steps.slice(0, -1))
@@ -1001,11 +1042,21 @@ function fit(page: ReturnType<typeof buildDetail>) {
     page.steps.shift();
     page.earlier += 1;
   }
-  for (const s of page.steps) if (size() > PAGE_MAX) s.items = s.items.slice(-40);
+  // One enormous step: its tools go first, then long words in the middle, and only then its oldest items.
+  const trim = (most: number, all = false) => {
+    for (const s of page.steps) {
+      const cut = trimItems(s.items, most, all);
+      s.hidden = (s.hidden ?? 0) + cut.hidden || undefined;
+      s.items = cut.items;
+    }
+  };
+  if (size() > PAGE_MAX) trim(40);
+  if (size() > PAGE_MAX) for (const s of page.steps) for (const it of s.items) if (typeof it.text === 'string') it.text = clipMiddle(it.text, 4000);
+  if (size() > PAGE_MAX) trim(40, true);
   return page;
 }
 
-const detail = (rootId: string, branchId?: string, more = 0) => fit(buildDetail(rootId, branchId, more));
+const detail = (rootId: string, branchId?: string, more = 0, elsewhere = false) => fit(buildDetail(rootId, branchId, more, elsewhere));
 
 /** Each step of a page as JSON, by id: what the phone now holds. */
 function stepsSent(page: ReturnType<typeof detail>) {
@@ -1013,7 +1064,7 @@ function stepsSent(page: ReturnType<typeof detail>) {
 }
 
 /** One agent's page: its path from the first step to the latest, newest last. */
-function buildDetail(rootId: string, branchId?: string, more = 0) {
+function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = false) {
   const root = getTurn(rootId);
   if (!root || root.parentId) return null;
   const kids = kidsIndex();
@@ -1034,13 +1085,16 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
         if (prev?.k === 'said') prev.text = `${prev.text}${e.text}`;
         else items.push({ k: 'said', text: e.text });
       } else if (e.t === 'you') items.push({ k: 'you', text: clip(e.text, 4000) });
+      // What happened to the chat itself (summed up, another model took over). Apps before 0.177 would draw it as a tool.
+      else if (e.t === 'info') elsewhere && items.push({ k: 'info', text: e.text });
       else if (e.t === 'thinking' && e.text.trim()) items.push({ k: 'think', text: clip(e.text, 1500) });
       else if (e.t === 'tool' && (learn || (e.name !== NOTE_TOOL && e.name !== DIAGRAM_TOOL))) items.push(toolItem(e, cwd, full));
     }
-    for (const it of items) if (it.k === 'said' && typeof it.text === 'string') it.text = clip(it.text.replace(/```forkspace-(brief|evidence|handoff)[\s\S]*?(```|$)/g, '').trimEnd(), 12000);
+    for (const it of items) if (it.k === 'said' && typeof it.text === 'string') it.text = clipMiddle(it.text.replace(/```forkspace-(brief|evidence|handoff)[\s\S]*?(```|$)/g, '').trimEnd(), 40_000);
+    const kept = trimItems(items, 150);
     return {
       id: s.id,
-      prompt: clip(s.prompt, 6000),
+      prompt: clipMiddle(s.prompt, 12_000),
       /** Started by Forkspace from what's on GitHub: what came in. The whole message is folded under it. */
       auto: fromGitHub(s),
       status: s.status,
@@ -1052,7 +1106,11 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
       outOf: s.status === 'error' ? outOfUsage(s.error) : undefined,
       diff: s.diffStat?.files ? { files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions } : undefined,
       role: s.teamRole,
-      items: items.slice(-150),
+      items: kept.items,
+      /** Tool calls left out to keep the page small (what was said always stays). */
+      hidden: kept.hidden || undefined,
+      /** The AI service is busy and it's trying again. */
+      slow: s.slow || undefined,
       asides: (s.asides ?? []).slice(-30).map((a) => ({
         id: a.id,
         quote: clip(a.quote, 1500),
@@ -1069,7 +1127,12 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
       })),
     };
   });
-  const waiting = steps.find((s) => s.pending);
+  // Only what this chat asks. Another chat's question is named, never shown as if it were this one's.
+  const here = steps.find((s) => s.pending && s.branchId === tip.branchId);
+  const other = here ? undefined : steps.find((s) => s.pending);
+  const otherLabel = other ? lineLabel(root, steps, other.branchId) : '';
+  // Phones before 0.177 have no other way to answer it: they still get it, and it says where it's from.
+  const waiting = here ?? (elsewhere ? undefined : other);
   const p = waiting?.pending;
   const qs = p?.toolName === 'AskUserQuestion' && Array.isArray((p.input as any).questions) ? ((p.input as any).questions as any[]) : null;
   const branch = prOwner(getBranch(tip.branchId));
@@ -1084,7 +1147,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
           tool: repeatAsk(p.toolName, p.input)?.name ?? p.toolName,
           what: clip(String(repeatAsk(p.toolName, p.input)?.what ?? p.input.command ?? p.input.file_path ?? p.input.url ?? p.input.notebook_path ?? (qs || cfg.showCode === false ? '' : JSON.stringify(p.input, null, 1))), 2000),
           why: p.safety,
-          does: p.explain?.does,
+          does: waiting === other ? `This is from another chat of this agent: ${otherLabel}. ${p.explain?.does ?? ''}`.trim() : p.explain?.does,
           risk: p.explain?.risk,
           canAlways: p.canAlways,
           // An edit waiting on you: show the change itself, not just the file name (only when code may show).
@@ -1097,6 +1160,10 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
           questions: qs?.map((q) => ({ question: String(q.question ?? ''), header: q.header, multi: !!q.multiSelect, options: (q.options ?? []).map((o: any) => ({ label: String(o.label ?? ''), description: o.description })) })),
         }
       : null,
+    /** Another chat of this agent waits for you. */
+    pendingElsewhere: other && elsewhere ? { branch: other.branchId, label: otherLabel } : undefined,
+    /** This chat is at work or waiting for you, whatever the agent's other chats do. */
+    busy: steps.some((s) => s.branchId === tip.branchId && (s.status === 'running' || s.status === 'waiting')),
     queued: (tip.queued ?? []).map((q) => ({ id: q.id, text: oneLine(q.prompt, 300) })),
     plan: planOf(pathNodes),
     team: teamOf(tip.branchId),
@@ -1136,8 +1203,12 @@ const attachList = (v: unknown) => (Array.isArray(v) ? v.slice(0, 10) : []);
 
 type Out = { note?: string; data?: unknown } | void;
 
+/** The longest message a phone can send. Longer is refused, never cut. */
+const TEXT_MAX = 100_000;
+
 async function run(peer: string, p: Peer, m: any): Promise<Out> {
-  const text = typeof m.text === 'string' ? m.text.trim().slice(0, 20_000) : '';
+  const text = typeof m.text === 'string' ? m.text.trim() : '';
+  if (text.length > TEXT_MAX) throw new Error(`That is too long to send from your phone (${TEXT_MAX.toLocaleString('en-US')} characters at most).`);
   const root = typeof m.agent === 'string' ? getTurn(m.agent) : undefined;
   const needRoot = () => {
     if (!root || root.parentId) throw new Error('That agent is gone from your Mac.');
@@ -1150,6 +1221,11 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     return m.item;
   };
   const dev = cfg.devices.find((d) => d.id === p.dev);
+  // The chat a command was written in. It comes with the command (phones from 0.177), so a message that
+  // waited for a connection still goes where you wrote it. Older phones: the chat open on them now.
+  const named = typeof m.branch === 'string' && m.op !== 'watch' ? m.branch : undefined;
+  const line = named ?? (root && p.watching === root.id ? p.branch : undefined);
+  if (named && root && !root.parentId && !stepsOf(root).some((s) => s.branchId === named)) throw new Error('That chat is gone from this agent on your Mac.');
   switch (m.op) {
     case 'hello':
       if (dev) {
@@ -1159,15 +1235,28 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
         if (m.notify && typeof m.notify === 'object') dev.notify = { needs: m.notify.needs !== false, done: m.notify.done !== false };
         if (typeof m.name === 'string' && m.name.trim()) dev.name = m.name.trim().slice(0, 60);
         persist();
+        sawTodos(dev.id, m.at);
       }
-      return { data: snapshot() };
+      return { data: snapshot(historyCount(m.history)) };
+    case 'history': {
+      const kids = kidsIndex();
+      const all = finishedRoots();
+      const q = typeof m.q === 'string' ? m.q.trim().toLowerCase().slice(0, 200) : '';
+      if (!q) {
+        const n = historyCount(m.count);
+        return { data: { agents: all.slice(0, n).map((r) => agentRow(r, kids)), more: Math.max(0, all.length - n) } };
+      }
+      const hits = all.filter((r) => `${r.title ?? ''} ${r.prompt} ${getBoard(r.boardId)?.name ?? ''} ${r.memo ?? ''}`.toLowerCase().includes(q));
+      return { data: { agents: hits.slice(0, HISTORY).map((r) => agentRow(r, kids)), more: Math.max(0, hits.length - HISTORY) } };
+    }
     case 'watch':
       if (p.watching !== needRoot().id || typeof m.branch === 'string') p.branch = typeof m.branch === 'string' ? m.branch : undefined;
       if (p.watching !== needRoot().id) p.more = 0;
       if (typeof m.more === 'number') p.more = Math.max(0, Math.min(90, Math.floor(m.more)));
       p.watching = needRoot().id;
       p.delta = m.delta === true;
-      const page = detail(p.watching, p.branch, p.more);
+      p.elsewhere = m.elsewhere === true;
+      const page = detail(p.watching, p.branch, p.more, p.elsewhere);
       p.lastDetail = JSON.stringify(page);
       p.sentSteps = stepsSent(page);
       return { data: page };
@@ -1176,11 +1265,11 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return;
     case 'send':
       if (!text && !attachList(m.attachments).length) throw new Error('Type a message first.');
-      return { note: await sendTo(needRoot(), text, p.branch, attachList(m.attachments)) };
+      return { note: await sendTo(needRoot(), text, line, attachList(m.attachments)) };
     case 'challenge':
-      return { note: await sendTo(needRoot(), text ? `${CHALLENGE}\nFocus on: ${text}` : CHALLENGE, p.branch) };
+      return { note: await sendTo(needRoot(), text ? `${CHALLENGE}\nFocus on: ${text}` : CHALLENGE, line) };
     case 'askPr':
-      return { note: await sendTo(needRoot(), PR_PROMPT, p.branch) };
+      return { note: await sendTo(needRoot(), PR_PROMPT, line) };
     case 'attach': {
       // One photo or file at a time, before the message that uses it. The relay caps a message at 2 MB,
       // and the file is base64 twice over by then, so the phone keeps each one under 1 MB.
@@ -1221,7 +1310,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const scope = ['thread', 'changes', 'file'].includes(m.scope) ? m.scope : null;
       if (!scope) throw new Error('Unknown kind of explanation.');
       if (scope !== 'thread' && cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
-      const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, p.branch);
+      const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, line);
       if (!step || step.boardId !== r.boardId) throw new Error('Step not found.');
       return { data: await desk?.({ type: 'explain', nodeId: step.id, scope, file: typeof m.file === 'string' ? m.file : undefined, fresh: m.fresh === true }) };
     }
@@ -1241,8 +1330,10 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: made?.id } };
     }
     case 'stop': {
-      const steps = stepsOf(needRoot()).filter((s) => s.status === 'running' || s.status === 'waiting');
-      if (!steps.length) return { note: 'It had already stopped.' };
+      // One chat when the phone names it; every chat of the agent from the list, or with 'all'.
+      const one = m.all === true ? undefined : named;
+      const steps = stepsOf(needRoot()).filter((s) => (s.status === 'running' || s.status === 'waiting') && (!one || s.branchId === one));
+      if (!steps.length) return { note: one ? 'Nothing is running in this chat.' : 'It had already stopped.' };
       const next = steps.some((s) => s.queued?.length);
       for (const s of steps) stop(s.id, true);
       return { note: next ? 'Stopped. Sending your message.' : 'Stopped.' };
@@ -1254,7 +1345,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'answer': {
       const step = getTurn(String(m.step));
-      if (!step || step.pending?.requestId !== m.requestId) return { note: 'Already answered on your Mac.' };
+      if (!step || step.pending?.requestId !== m.requestId) return { note: step?.status === 'waiting' || step?.status === 'running' ? 'Already answered on your Mac.' : 'It no longer waits for that.' };
       const decision = ['allow', 'always', 'deny', 'skip', 'self'].includes(m.decision) ? m.decision : null;
       if (!decision) throw new Error('Unknown answer.');
       const answers = m.answers && typeof m.answers === 'object' ? Object.fromEntries(Object.entries(m.answers).map(([k, v]) => [String(k), String(v)])) : undefined;
@@ -1271,7 +1362,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'keep': {
       const r = needRoot();
-      const tip = headOf(r, p.branch);
+      const tip = headOf(r, line);
       if (m.mode !== 'commit' && m.mode !== 'folder') throw new Error('Commit or folder only.');
       const kept = (await desk?.({ type: 'keep', nodeId: tip.id, mode: m.mode, message: text || undefined })) as any;
       return { note: m.mode === 'commit' ? `Committed${kept?.commit ? ` ${kept.commit}` : ''}.` : 'Put in your folder.' };
@@ -1286,11 +1377,11 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'save': {
       // Saved on the phone to deal with at the Mac: a note in Notes, marked to review, linked back
       // to the step. The desktop reminds you about it when you're back.
-      const quote = typeof m.quote === 'string' ? m.quote.trim().slice(0, 20_000) : '';
+      const quote = typeof m.quote === 'string' ? m.quote.trim().slice(0, TEXT_MAX) : '';
       const step = typeof m.step === 'string' ? getTurn(m.step) : undefined;
       const r = root && !root.parentId ? root : undefined;
       let body = [text, quote ? quote.split('\n').map((l: string) => `> ${l}`).join('\n') : ''].filter(Boolean).join('\n\n');
-      if (!body && step) body = step.events.filter((e) => e.t === 'text').map((e) => (e as { text: string }).text).join('').trim().slice(0, 20_000);
+      if (!body && step) body = step.events.filter((e) => e.t === 'text').map((e) => (e as { text: string }).text).join('').trim().slice(0, TEXT_MAX);
       if (!body) throw new Error('Nothing to save.');
       const board = getBoard(r?.boardId ?? String(m.project ?? '')) ?? state.boards.find((b) => !b.home) ?? state.boards[0];
       if (!board) throw new Error('Add a project on your Mac first.');
@@ -1316,7 +1407,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
         type: 'saveRepeat',
         reqId: '',
         repeat: {
-          ...(typeof m.item === 'string' ? { id: m.item } : root ? { rootId: headOf(needRoot(), p.branch).id } : { boardId: String(m.project ?? '') }),
+          ...(typeof m.item === 'string' ? { id: m.item } : root ? { rootId: headOf(needRoot(), line).id } : { boardId: String(m.project ?? '') }),
           ...(text ? { prompt: text } : {}),
           ...(typeof m.time === 'string' ? { when: { kind: 'daily', at: m.time, days: m.days } } : typeof m.every === 'number' ? { when: { kind: 'every', minutes: m.every } } : {}),
           ...(typeof m.fresh === 'boolean' ? { fresh: m.fresh } : {}),
@@ -1354,7 +1445,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!cmd.trim()) throw new Error('Type a command.');
       if (cmd.length > 8000) throw new Error('That command is too long.');
       const root = needRoot();
-      const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: headOf(root, p.branch).branchId, cmd })) as { id: string; finished?: number } | undefined;
+      const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: headOf(root, line).branchId, cmd })) as { id: string; finished?: number } | undefined;
       return { note: 'Running on your Mac.', data: { term: t?.id, base: t?.finished ?? 0 } };
     }
     case 'peek': {
@@ -1371,12 +1462,12 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: 'Stopped.' };
     case 'unqueue':
     case 'sendQueued': {
-      const tip = headOf(needRoot(), p.branch);
+      const tip = headOf(needRoot(), line);
       await desk?.(m.op === 'unqueue' ? { type: 'unqueue', nodeId: tip.id, id: needItem() } : { type: 'sendQueued', nodeId: tip.id });
       return { note: m.op === 'unqueue' ? 'Removed.' : 'Sending now.' };
     }
     case 'team': {
-      const tip = headOf(needRoot(), p.branch);
+      const tip = headOf(needRoot(), line);
       if (m.action === 'on' || m.action === 'off' || m.action === 'reviewer') {
         const reviewer = m.reviewer === 'sonnet' || m.reviewer === 'builder' ? m.reviewer : undefined;
         await desk?.({ type: 'teamTab', branchId: tip.branchId, on: m.action === 'reviewer' ? undefined : m.action === 'on', reviewer });
@@ -1388,7 +1479,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: m.action === 'approve' ? 'Brief approved. Building.' : m.action === 'stop' ? 'Team stopped.' : 'Team carries on.' };
     }
     case 'pr': {
-      const tip = headOf(needRoot(), p.branch);
+      const tip = headOf(needRoot(), line);
       // One pull request by its link (phones from 0.175): whichever line of this agent opened it.
       const url = typeof m.url === 'string' ? m.url : undefined;
       if (url && m.action !== 'link' && m.action !== 'unlink') {
@@ -1416,16 +1507,23 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'diff': {
       if (cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
-      const tip = headOf(needRoot(), p.branch);
+      const tip = headOf(needRoot(), line);
       const step = typeof m.step === 'string' ? getTurn(m.step) : tip;
       if (!step || step.boardId !== tip.boardId) throw new Error('Step not found.');
       const d = String((await desk?.({ type: 'diff', nodeId: step.id, whole: !m.step })) ?? '');
-      return { data: { diff: d.length > 400_000 ? `${d.slice(0, 400_000)}\n… (cut: open it on your Mac for the rest)` : d } };
+      return { data: fitDiff(d, 400_000) };
     }
     case 'project': {
       const board = getBoard(String(m.project));
       if (!board) throw new Error('That project is gone from your Mac.');
-      const patch = Object.fromEntries(Object.entries(m.patch ?? {}).filter(([k]) => BOARD_PATCH.has(k)));
+      const patch: Record<string, unknown> = Object.fromEntries(Object.entries(m.patch ?? {}).filter(([k]) => BOARD_PATCH.has(k)));
+      // To-dos go in as changes, by id. A phone's list can be hours old, so it never replaces the Mac's.
+      if (Array.isArray(patch.todos)) {
+        const { base, late } = todoBase(p.dev, m.at);
+        patch.todoEdits = editsFrom(patch.todos as any[], base, late);
+      }
+      else if (m.patch?.todoEdits && typeof m.patch.todoEdits === 'object') patch.todoEdits = m.patch.todoEdits as TodoEdits;
+      delete patch.todos;
       if (!Object.keys(patch).length) throw new Error('Nothing to change.');
       await desk?.({ type: 'updateBoard', id: board.id, patch });
       return { note: 'Saved.' };
@@ -1473,6 +1571,20 @@ const pendingGone = new Set<string>();
 let projectsChanged = false;
 let repeatsChanged = false;
 let flushTimer: NodeJS.Timeout | null = null;
+
+/** The to-dos each phone was last sent, so a whole list from an older phone shows what it changed. */
+const todosSent = new Map<string, { at: number; now: Map<string, string>; before?: Map<string, string> }>();
+const todoMap = () => new Map((state.todos ?? []).map((t) => [t.id, todoKey({ ...t, status: t.status ?? (t.done ? 'done' : 'todo') })]));
+const sawTodos = (dev: string, at?: number) => {
+  const old = todosSent.get(dev);
+  todosSent.set(dev, at === undefined ? { at: old?.at ?? 0, now: todoMap(), before: old?.before } : { at, now: todoMap(), before: old?.now });
+};
+/** A list sent together with a hello is one that waited for the connection: it goes by what the phone had before. */
+const todoBase = (dev: string | undefined, at: number) => {
+  const s = dev ? todosSent.get(dev) : undefined;
+  const late = !!s && at - s.at < 1500;
+  return { base: late ? s.before : s?.now, late };
+};
 
 const anyPhone = () => [...peers.values()].some((p) => p.keys);
 
@@ -1523,8 +1635,9 @@ function flush() {
   for (const [peer, p] of peers) {
     if (!p.keys) continue;
     tell(peer, { op: 'agents', agents: rows, gone, ...(projects ? { projects } : {}), ...(repeats ? { repeats } : {}) });
+    if (projects && p.dev) sawTodos(p.dev);
     if (p.watching && (pendingRows.has(p.watching) || projectsChanged)) {
-      const built = detail(p.watching, p.branch, p.more);
+      const built = detail(p.watching, p.branch, p.more, p.elsewhere);
       const page = JSON.stringify(built);
       if (page !== p.lastDetail) {
         p.lastDetail = page;
@@ -1581,18 +1694,51 @@ export function phoneNotify(node: TurnNode, kind: 'waiting' | 'finished') {
     tell(peer, { op: 'alert', kind: state_, title, body, agent: root.id });
   }
   for (const dev of cfg.devices) {
-    if (online.has(dev.id) || !(dev.apns || dev.fcm)) continue;
-    if (state_ === 'needs' ? dev.notify?.needs === false : dev.notify?.done === false) continue;
-    // One push per agent per state every 20 s at most.
-    const key = `${dev.id}:${root.id}:${state_}`;
-    if (Date.now() - (lastPush.get(key) ?? 0) < 20_000) continue;
-    lastPush.set(key, Date.now());
-    const keys = linkKeys(dev.pk);
-    const sealed = seal(keys.out, { title, body, agent: root.id, kind: state_, at: Date.now() });
-    if (ws?.readyState !== WebSocket.OPEN) continue;
-    const d = `${sealed.n}.${sealed.c}`;
-    if (dev.apns) ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: state_, d, thread: root.id }));
-    if (dev.fcm) ws.send(JSON.stringify({ t: 'push', fcm: dev.fcm, kind: state_, d, thread: root.id }));
+    if (online.has(dev.id)) continue;
+    // Each question gets its own notification. Anything else: one per agent and state every 20 s at most.
+    const key = ask ? `${dev.id}:${ask.requestId}` : state_ === 'needs' ? `${dev.id}:${node.id}:${body}` : `${dev.id}:${root.id}:${state_}`;
+    const last = lastPush.get(key);
+    if (last !== undefined && (ask || Date.now() - last < 20_000)) continue;
+    const note: Owed = { dev: dev.id, key, kind: state_, title, body, agent: root.id, at: Date.now(), step: ask ? node.id : undefined, request: ask?.requestId };
+    if (!push(dev, note)) owed.set(key, note);
+  }
+}
+
+interface Owed {
+  dev: string;
+  key: string;
+  kind: 'needs' | 'failed' | 'done';
+  title: string;
+  body: string;
+  agent: string;
+  at: number;
+  /** The question it's about: not sent late once it's answered. */
+  step?: string;
+  request?: string;
+}
+/** Notifications that couldn't go because the relay was away. They go when it's back, up to an hour late. */
+const owed = new Map<string, Owed>();
+
+/** False: the relay isn't there right now. */
+function push(dev: PhoneDevice, n: Owed): boolean {
+  if (!(dev.apns || dev.fcm) || (n.kind === 'needs' ? dev.notify?.needs === false : dev.notify?.done === false)) return true;
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  const sealed = seal(linkKeys(dev.pk).out, { title: n.title, body: n.body, agent: n.agent, kind: n.kind, at: n.at });
+  const d = `${sealed.n}.${sealed.c}`;
+  if (dev.apns) ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: n.kind, d, thread: n.agent }));
+  if (dev.fcm) ws.send(JSON.stringify({ t: 'push', fcm: dev.fcm, kind: n.kind, d, thread: n.agent }));
+  lastPush.set(n.key, Date.now());
+  for (const [k, at] of lastPush) if (Date.now() - at > 24 * 3_600_000) lastPush.delete(k);
+  return true;
+}
+
+function sendOwed() {
+  const online = new Set([...peers.values()].map((p) => p.dev));
+  for (const [key, n] of [...owed]) {
+    const dev = cfg.devices.find((d) => d.id === n.dev);
+    const answered = n.request && getTurn(n.step!)?.pending?.requestId !== n.request;
+    // An open app has already been told what it missed.
+    if (!dev || answered || online.has(n.dev) || Date.now() - n.at > 3_600_000 || push(dev, n)) owed.delete(key);
   }
 }
 

@@ -3,6 +3,48 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.177.0
+
+Forkspace was checked feature by feature for things that went missing without a word. These are the fixes.
+
+**Asks before it acts**
+- Agents ask before publishing, deploying, posting, dropping data or changing something on another machine, in every mode, Go included. In Go they still open pull requests, comment on them and push their own branch without asking
+- Package scripts are read before they run, so a harmless name can't hide a deploy or a database reset
+- Replacing a file git doesn't have asks first. Files the agent made itself in the chat don't
+- The safety checks now work in folders with a space in the name
+
+**Chats**
+- **A message you sent is not lost when you press Stop.** If the agent hadn't read it yet, it goes next. The same after an error or a restart
+- **Type your answer to a question.** What you write in the message box is the answer. Permissions still need the button
+- **Old chats open again.** Claude Code deletes a chat's history after 30 days. Forkspace now asks it to keep them, and if one is already gone the agent starts again from the saved steps and tells you
+- An agent in its own copy works from your last commit. If your folder has uncommitted files, the chat says so and the agent knows which ones
+- A quiet line shows when a long chat was summed up or another model took over, and the Working line says when the AI service is busy
+- Too many attached files, or one that is gone, now says so. Repeating tasks keep their files
+- When an agent needs two approvals, the second one notifies you too
+
+**Pull requests**
+- A reviewer's comment stays on Needs you until you answer it or put it away. A new commit no longer makes it disappear
+- Agents see reviewers' comments with their code intact. Things like `<Button>` and `Map<string, User>` used to be dropped
+- "Ready to merge" no longer shows too early. One that still needs a review says "Waiting for approval", and up to 500 checks are read. Past that it says "Check GitHub"
+- Team tasks look after every pull request they have, also when Team mode is on for just that tab, and no longer lose a part when two parts change the same lines
+- "Push it" stays until your fix is on GitHub, even if someone else pushes first
+- The review no longer says "Clean" when one of its reviewers couldn't finish. It reads code in build folders too and lists what it skipped
+- An agent that keeps failing to fix the same pull request stops after 3 tries and asks you
+
+**Finding and keeping things**
+- **Move to another Mac** brings uncommitted work, to-dos, the journal, repeating tasks, attached files and project settings. It lists what stays behind and why. Repeating tasks arrive switched off
+- Agents searching your past chats read whole messages, your answers to their questions and what you typed while they worked. Long cuts are named, with a way to read the rest
+- ⌘K finds agents in every project by name or message, and finds files right away
+- Side questions can be up to 100,000 characters. Longer ones are refused with a message, never cut
+- Explain says what an agent is waiting for, and names any file that was too long to read
+- The Journal shows every entry. Bringing in a Claude Code session keeps its newest 500 steps and says how many were left
+
+**On the Mac**
+- The browser chimes, shows a note and counts in the tab title when a team or a pull request needs you
+- Connections says when Claude isn't signed in, or when it couldn't check
+- A command cut off before it finished shows Stopped, not Ran
+- The terminal's Run menu lists every script, not just the first 12
+
 ## 0.176.0
 
 - **The agent reads the reason behind "Request changes".** What a reviewer writes in the summary of their review now reaches it, and you, like any other comment. Before, Forkspace only knew that changes were asked

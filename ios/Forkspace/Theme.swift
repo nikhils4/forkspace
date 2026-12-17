@@ -104,6 +104,11 @@ extension View {
 }
 
 enum Fmt {
+    /// "10:42", or the day when it's older.
+    static func at(_ d: Date?) -> String {
+        guard let d else { return "before" }
+        return Calendar.current.isDateInToday(d) ? d.formatted(date: .omitted, time: .shortened) : d.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
     static func ago(_ ms: Double) -> String { ago(Date(timeIntervalSince1970: ms / 1000)) }
     static func ago(_ d: Date) -> String {
         let s = -d.timeIntervalSinceNow

@@ -33,7 +33,7 @@ export function prStage(pr?: PrInfo): Stage | undefined {
   if ((pr.checks?.failing ?? 0) > 0 || pr.conflicts) return 'failing';
   if ((pr.bugs ?? 0) + (pr.comments ?? 0) > 0 || pr.changesRequested) return 'feedback';
   if ((pr.checks?.pending ?? 0) > 0) return 'checking';
-  return pr.draft ? 'review' : 'ready';
+  return pr.draft || pr.needsApproval || pr.unread ? 'review' : 'ready';
 }
 
 /** A line's stage: the agent first (it needs you, it's working, it failed), then its PR. 'idle' when

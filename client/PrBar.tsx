@@ -22,7 +22,7 @@ export const usePrPick = (rootId: string) => useSyncExternalStore(listen, () => 
 
 const KIND: Record<PrItem['kind'], string> = { check: 'Failing check', bug: 'Bug report', comment: 'Comment', conflict: 'Conflict', changes: 'Changes asked' };
 /** What's open on it, in GitHub's words. */
-const Items = ({ items }: { items: PrItem[] }) => (
+const Items = ({ items, more = 0 }: { items: PrItem[]; more?: number }) => (
   <ul>
     {items.slice(0, 6).map((i, n) => (
       <li key={n}>
@@ -30,6 +30,7 @@ const Items = ({ items }: { items: PrItem[] }) => (
           {KIND[i.kind]}
           {i.who ? ` from ${i.who}` : ''}
           {i.path ? ` on ${i.path.split('/').pop()}${i.line ? `:${i.line}` : ''}` : ''}
+          {i.moved ? ', lines changed since' : ''}
         </span>
         {i.url ? (
           <a href={i.url} target="_blank" rel="noreferrer" title="Open it on GitHub">
@@ -40,7 +41,7 @@ const Items = ({ items }: { items: PrItem[] }) => (
         )}
       </li>
     ))}
-    {items.length > 6 && <li className="pr-bar-k">and {items.length - 6} more on GitHub</li>}
+    {items.length + more > 6 && <li className="pr-bar-k">and {items.length + more - Math.min(items.length, 6)} more on GitHub</li>}
   </ul>
 );
 
@@ -113,7 +114,7 @@ export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean;
           <span>It suggests:</span> {c.suggest.replace(/`/g, '')}
         </p>
       )}
-      {here && more && !folded && <Items items={items} />}
+      {here && more && !folded && <Items items={items} more={pr.moreItems} />}
       {!folded && <div className="pn-go">
         {!here ? (
           <button className="pn-yes" onClick={onOpen}>
@@ -157,7 +158,13 @@ export function PrStart({ at }: { at: PrHere }) {
             ? pr.conflicts ? 'It conflicts with its base branch.' : 'A check is failing.'
             : s === 'feedback'
               ? 'A reviewer asked for changes.'
-              : 'Nothing for you to do.';
+              : pr.draft
+                ? 'A draft. Nothing for you to do.'
+                : pr.unread
+                  ? `Forkspace couldn't read all of its ${pr.unread === 'checks' ? 'checks' : 'review comments'}. Look on GitHub before you merge.`
+                  : pr.needsApproval
+                    ? 'Nothing open. A reviewer still has to approve it.'
+                    : 'Nothing for you to do.';
   const fix = () => {
     setBusy(true);
     request({ type: 'prFix', branchId: owner.id, url: pr.url })
@@ -170,7 +177,7 @@ export function PrStart({ at }: { at: PrHere }) {
         {need && <b>Needs you: </b>}
         {say}
       </p>
-      {items.length > 0 && <Items items={items} />}
+      {items.length > 0 && <Items items={items} more={pr.moreItems} />}
       {items.length > 0 && (
         <div className="pr-bar-go">
           <button onClick={fix} disabled={busy}>

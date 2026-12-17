@@ -8,7 +8,7 @@ struct ChatList: View {
     /// Ask about picked text (a side question) or quote it in your reply.
     var onAsk: ((AskTarget) -> Void)?
     var onQuote: ((String) -> Void)?
-    var onEdit: (Outgoing.Msg) -> Void = { _ in }
+    var onEdit: (Unsent) -> Void = { _ in }
     /// Whether the end of the chat is on screen. New lines only pull you down when it is.
     @State private var atEnd = true
     @State private var pin = AskPin()
@@ -17,7 +17,7 @@ struct ChatList: View {
         // A plain stack, not a lazy one: the page holds at most 10 steps, and a lazy stack guesses the
         // heights it hasn't drawn, so after new content (or coming back to the app) it could sit past
         // the end and show a blank screen until you scrolled.
-        let out = Outgoing.shared.to(id, detail)
+        let out = ChatTail.count(id, detail, link)
         GeometryReader { outer in
         ScrollViewReader { proxy in
             ScrollView {
@@ -40,13 +40,13 @@ struct ChatList: View {
                                 Color.clear.preference(key: StepMarks.self, value: [s.id: StepMark(top: g.frame(in: .named("chat")).minY)])
                             })
                         }
-                        ForEach(out) { OutgoingBubble(msg: $0, edit: onEdit) }
+                        ChatTail(agent: id, detail: detail, edit: onEdit)
                         Color.clear.frame(height: 1).id("end")
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: EndY.self, value: g.frame(in: .named("chat")).minY)
                             })
-                    } else if !out.isEmpty {
-                        ForEach(out) { OutgoingBubble(msg: $0, edit: onEdit) }
+                    } else if out > 0 {
+                        ChatTail(agent: id, detail: detail, edit: onEdit)
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
@@ -92,7 +92,7 @@ struct ChatList: View {
             }
             .animation(.easeOut(duration: 0.15), value: atEnd)
             // Your own message always comes into view, wherever you were reading.
-            .onChange(of: out.count) { was, now in
+            .onChange(of: out) { was, now in
                 if now > was { DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) } } }
             }
             .onChange(of: detail == nil) { _, gone in
@@ -295,7 +295,7 @@ struct StepView: View, Equatable {
     private var parts: [Part] {
         var out: [Part] = []
         for it in step.items {
-            let tool = !["said", "you", "think", "changed"].contains(it.k) && it.sub == nil && it.nk == nil && it.dg?.drawable != true
+            let tool = !["said", "you", "think", "changed", "info"].contains(it.k) && it.sub == nil && it.nk == nil && it.dg?.drawable != true
             let shots = it.shots ?? []
             if tool, shots.isEmpty, case let .tools(list)? = out.last { out[out.count - 1] = .tools(list + [it]) }
             else if tool { out.append(.tools([it])) }
@@ -321,6 +321,7 @@ struct StepView: View, Equatable {
                 .foregroundStyle(Color.fsDim)
                 .padding(.top, 4)
             }
+            if let n = step.hidden, n > 0 { QuietLine(text: "\(n) earlier tool call\(n == 1 ? "" : "s") left out. They're on your Mac.") }
             ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
                 switch p {
                 case let .item(it): ItemView(item: it)
@@ -336,7 +337,7 @@ struct StepView: View, Equatable {
                     ProgressView().controlSize(.small)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         let ms = max(0, ctx.date.timeIntervalSince1970 * 1000 - step.at)
-                        Text("Working… \(Fmt.dur(ms) ?? "")").font(.fs(.footnote)).foregroundStyle(Color.fsDim).monospacedDigit()
+                        (Text(step.slow.map { "Working: \($0)… " } ?? "Working… ") + Text(Fmt.dur(ms) ?? "")).font(.fs(.footnote)).foregroundStyle(Color.fsDim).monospacedDigit()
                     }
                 }
             }
@@ -440,6 +441,15 @@ struct YouBubble: View {
     }
 }
 
+/// Something that happened to the chat itself, not said by anyone.
+struct QuietLine: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.fs(.caption)).foregroundStyle(Color.fsDim).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity).padding(.vertical, 2)
+    }
+}
+
 struct ItemView: View {
     let item: Item
     @State private var open = false
@@ -465,6 +475,8 @@ struct ItemView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        case "info":
+            QuietLine(text: item.text ?? "")
         case "changed":
             DiffChip(add: item.add ?? 0, del: item.del ?? 0, files: item.files)
         default:

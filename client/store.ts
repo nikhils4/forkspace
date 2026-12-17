@@ -110,6 +110,12 @@ export function onRuns(f: (l: RunEntry[]) => void) {
   runListeners.add(f);
   return () => void runListeners.delete(f);
 }
+const noticeListeners = new Set<(id: string, kind: 'needs' | 'done') => void>();
+/** A task needs you, or a team finished, without one of its steps saying so. */
+export function onNotice(f: (id: string, kind: 'needs' | 'done') => void) {
+  noticeListeners.add(f);
+  return () => void noticeListeners.delete(f);
+}
 type TermMsg = Extract<ServerMsg, { type: 'termData' | 'termExit' | 'termList' }>;
 const termListeners = new Set<(m: TermMsg) => void>();
 /** Terminal output and changes, as they stream in. */
@@ -249,6 +255,9 @@ function onMessage(msg: ServerMsg) {
       break;
     case 'runs':
       runListeners.forEach((f) => f(msg.list));
+      break;
+    case 'notice':
+      noticeListeners.forEach((f) => f(msg.id, msg.kind));
       break;
     case 'mapProgress':
       mapListeners.forEach((f) => f(msg));
