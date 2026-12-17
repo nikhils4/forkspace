@@ -4952,7 +4952,7 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   opacity: 0.5;
 }
 
-/* The pull request you clicked, or one that needs you: above the reply box. */
+/* A pull request with no chat yet: where it stands. */
 .pr-bar {
   margin: 8px 12px 0;
   padding: 9px 12px;
@@ -4963,29 +4963,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-2);
-}
-.pr-bar.needs {
-  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
-  background: color-mix(in srgb, var(--warn) 7%, var(--surface));
-}
-.pr-bar-h {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  color: var(--text);
-}
-.pr-bar-t {
-  flex: 1;
-  min-width: 0;
-}
-.pr-bar-h a {
-  flex: none;
-  font-size: 11px;
-  color: var(--text-3);
-}
-.pr-bar-h a:hover {
-  color: var(--text);
 }
 .pr-bar p {
   margin: 3px 0 0;
@@ -5403,20 +5380,167 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .ws .pc-new .px-input {
   padding: 2px 4px 4px;
 }
-.pr-bar.in-card {
-  margin: 8px 8px 2px;
-  padding: 8px 10px;
-}
-.pr-bar.in-card ul {
-  max-height: 84px;
-}
-.pc-new .pr-bar.in-card {
+.pc-new .pr-bar {
   margin: 0;
   border: 0;
   background: none;
+  font-size: 12.5px;
 }
-.pc-new .pr-bar.in-card ul {
+.pc-new .pr-bar ul {
   max-height: none;
+}
+/* ---- a pull request needs you: one question, above the reply box ---- */
+.pn {
+  margin: 8px 8px 4px;
+  padding: 8px 8px 10px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--warn) 9%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--warn);
+  font-family: var(--font);
+  color: var(--text-2);
+}
+.pn-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  min-width: 0;
+  font-size: 11.5px;
+}
+.pn-h b {
+  flex: none;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--warn) 80%, var(--text));
+}
+.pn-h .px-btn {
+  width: 22px;
+  height: 22px;
+}
+.pn.fold {
+  padding-block: 5px;
+}
+.pn-one {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+}
+.pn.fold .pn-yes {
+  flex: none;
+  height: 22px;
+  padding: 0 9px;
+}
+/* The one that needs you gets more of the column than the others. */
+.pc.open.warn {
+  flex-grow: 2;
+}
+.pn-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pn-link:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.pn p {
+  margin: 0;
+  padding-right: 6px;
+  overflow-wrap: anywhere;
+}
+.pn-q {
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--text);
+}
+.pn-s {
+  margin-top: 4px !important;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.pn-s span {
+  color: var(--text-3);
+}
+.pn ul {
+  max-height: 140px;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--warn) 22%, var(--border));
+  overflow-y: auto;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pn li + li {
+  margin-top: 7px;
+}
+.pn li > :is(a, span):not(.pr-bar-k) {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.pn li > a:hover {
+  text-decoration: underline;
+}
+.pn-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pn-yes {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+}
+.pn-yes:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 86%, var(--bg));
+}
+.pn-yes:disabled {
+  opacity: 0.6;
+}
+/* What Forkspace sent the agent from GitHub: what came in, the instructions folded. */
+.tx-gh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  font-family: var(--font);
+  font-size: 12.5px;
+}
+.tx-gh b {
+  font-weight: 560;
+}
+.tx-gh-l {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+:root[data-theme='terminal'] :is(.pn, .pn-yes, .pn-link) {
+  border-radius: 0;
 }
 .pc-past {
   flex: none;

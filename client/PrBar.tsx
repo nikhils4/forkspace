@@ -1,11 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { Branch, PrInfo, PrItem, TurnNode } from '../shared/types.ts';
 import { prStage, prsOf } from './status.ts';
-import { request, toast } from './store.ts';
+import { Icon } from './icons.tsx';
+import { request, send, toast } from './store.ts';
 import { isLive } from './tree.ts';
 
-// Above the reply box: a pull request that needs you. What it needs in plain
-// words, the comments or failing checks themselves, and the one button that moves it on.
+// What a pull request needs from you, and what Forkspace says about one in general.
 
 /** The pull request picked for each agent (its first step's id), from the sidebar or by clicking its card. */
 type PrPick = { url?: string; seq: number };
@@ -65,104 +65,171 @@ export const MERGED_SHOWN = 3;
 /** Waiting on the person, with nothing at work on it. */
 export const prNeeds = (p: PrHere) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (!!p.pr.chase?.need && !(p.line && isLive(p.line))));
 
-/** `here`: shown in its own chat. `card`: in its card, which already has its name and state on top. */
-export function PrBar({ at, here, card, onOpen, onSay }: { at: PrHere; here: boolean; card?: boolean; onOpen?: () => void; onSay?: (text: string) => void }) {
+/** A step Forkspace started by itself from what's on GitHub: what came in, without the instructions around it. */
+export function fromGitHub(n: TurnNode): { title: string; lines: string[] } | undefined {
+  const m = n.forPr && n.prompt.match(/^The pull request #(\d+)[\s\S]*?:\n\n([\s\S]*)/);
+  if (!m) return;
+  const body = m[2].split(/\n\n(?:The person decides on every comment|This is the pull request's own chat|Fix what is right to fix)/)[0].replace(/```[\s\S]*?```/g, '');
+  const lines = [...body.matchAll(/^(?:\d+\.|-) (.+)/gm)].map((x) => plainText(x[1]).replace(/\s*\(https?:\S+\)/, '').slice(0, 300));
+  if (!lines.length) return;
+  return { title: n.lookOnly ? (lines.length === 1 ? 'New comment on GitHub' : `${lines.length} comments on GitHub`) : 'To fix, from GitHub', lines };
+}
+
+/** What's open on it, in GitHub's words. */
+const Items = ({ items }: { items: PrItem[] }) => (
+  <ul>
+    {items.slice(0, 6).map((i, n) => (
+      <li key={n}>
+        <span className="pr-bar-k">
+          {KIND[i.kind]}
+          {i.who ? ` from ${i.who}` : ''}
+          {i.path ? ` on ${i.path.split('/').pop()}${i.line ? `:${i.line}` : ''}` : ''}
+        </span>
+        {i.url ? (
+          <a href={i.url} target="_blank" rel="noreferrer" title="Open it on GitHub">
+            {plainText(i.body ?? i.title).slice(0, 600)}
+          </a>
+        ) : (
+          <span>{plainText(i.body ?? i.title).slice(0, 600)}</span>
+        )}
+      </li>
+    ))}
+    {items.length > 6 && <li className="pr-bar-k">and {items.length - 6} more on GitHub</li>}
+  </ul>
+);
+
+const openItems = (pr: PrInfo) => (pr.items ?? []).filter((i) => i.kind !== 'changes');
+const fail = (e: any) => toast(String(e?.message ?? e), 'error');
+
+/**
+ * Above the reply box, only while a pull request needs you: the question, what the agent would do, and
+ * the way on. It folds to one line. It goes as soon as you answer, and the × puts it away without answering.
+ * `here`: shown in its own chat. Anywhere else its name is on it, and the way on is its chat.
+ */
+export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean; onOpen?: () => void; onSay?: (text: string) => void }) {
   const { pr, owner, line } = at;
   const [busy, setBusy] = useState(false);
-  const need = pr.chase?.need;
-  const how = need ? (pr.chase?.push ? 'push' : (pr.chase?.how ?? 'fix')) : undefined;
-  const live = !!line && isLive(line);
+  const [more, setMore] = useState(false);
+  // In the main chat it's one line: the question, and the way to its chat.
+  const [folded, setFolded] = useState(!here);
+  const items = openItems(pr);
   const waits = line?.status === 'waiting';
-  const items = (pr.items ?? []).filter((i) => i.kind !== 'changes');
+  // Its own chat has the permission it asks for, with the buttons.
+  if (!prNeeds(at) || (here && waits)) return null;
+  const c = pr.chase;
+  const run = (msg: Parameters<typeof request>[0]) => {
+    setBusy(true);
+    request(msg)
+      .catch(fail)
+      .finally(() => setBusy(false));
+  };
+  const tell = (text: string) => (setBusy(true), setTimeout(() => setBusy(false), 4000), onSay?.(text));
+  const ask = waits ? 'It wants your OK to go on.' : (c?.need ?? '').replace(/`/g, '');
+  return (
+    <section className={`pn ${folded ? 'fold' : ''}`} aria-label={`Pull request #${pr.number} needs you`}>
+      <header className="pn-h">
+        <b>{c?.push && !waits ? 'Ready to push' : 'Needs you'}</b>
+        {!here && (
+          <span className="ellipsis" title={pr.title}>
+            #{pr.number}{folded ? '' : ` ${pr.title}`}
+          </span>
+        )}
+        {folded ? (
+          <button className="pn-one ellipsis" onClick={() => setFolded(false)} title={ask}>
+            {ask}
+          </button>
+        ) : (
+          <span className="spacer" />
+        )}
+        {folded && !here && (
+          <button className="pn-yes" onClick={onOpen}>
+            Answer
+          </button>
+        )}
+        {here && !folded && items.length > 0 && (
+          <button className="pn-link" aria-expanded={more} onClick={() => setMore(!more)} title="What's open on GitHub">
+            {items.length === 1 ? `1 ${KIND[items[0].kind].toLowerCase()}` : `${items.length} open`}
+            <Icon name={more ? 'chevronDown' : 'chevronRight'} size={10} />
+          </button>
+        )}
+        <button className="px-btn" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={folded ? 'Show it' : 'Fold to one line'} aria-label={folded ? 'Show it' : 'Fold to one line'}>
+          <Icon name={folded ? 'chevronUp' : 'chevronDown'} size={11} />
+        </button>
+        {!waits && (
+          <button className="px-btn" onClick={() => send({ type: 'prHide', branchId: owner.id, url: pr.url })} title="Put this away. It comes back only for something new" aria-label="Put this away">
+            <Icon name="x" size={11} />
+          </button>
+        )}
+      </header>
+      {!folded && <p className="pn-q">{ask}</p>}
+      {!folded && c?.suggest && !waits && (
+        <p className="pn-s">
+          <span>It suggests:</span> {c.suggest.replace(/`/g, '')}
+        </p>
+      )}
+      {here && more && !folded && <Items items={items} />}
+      {!folded && <div className="pn-go">
+        {!here ? (
+          <button className="pn-yes" onClick={onOpen}>
+            Answer
+          </button>
+        ) : c?.push ? (
+          <button className="pn-yes" disabled={busy} onClick={() => run({ type: 'refreshPr', branchId: owner.id, url: pr.url })}>
+            {busy ? 'Checking…' : 'I pushed it'}
+          </button>
+        ) : c?.how === 'answer' ? (
+          <button className="pn-yes" disabled={busy} onClick={() => tell(`Go with what you suggested for pull request #${pr.number}.`)}>
+            {c.suggest ? 'Yes, do that' : 'Do what it suggests'}
+          </button>
+        ) : items.length > 0 ? (
+          <button className="pn-yes" disabled={busy} onClick={() => run({ type: 'prFix', branchId: owner.id, url: pr.url })}>
+            {busy ? 'Starting…' : 'Try again'}
+          </button>
+        ) : null}
+        {here && !c?.push && <span>or write your answer below</span>}
+      </div>}
+    </section>
+  );
+}
+
+/** A pull request with no chat yet: where it stands, what's open on it, and a way to hand it over. */
+export function PrStart({ at }: { at: PrHere }) {
+  const { pr, owner } = at;
+  const [busy, setBusy] = useState(false);
+  const items = openItems(pr);
+  const need = pr.chase?.need;
   const s = prStage(pr);
-  // New ones start a step by themselves, so what's left in a pull request's own chat has been gone through.
-  const dealt = !!line && !live && !need && items.length > 0 && items.every((i) => i.kind === 'comment' || i.kind === 'bug');
-  const say = waits
-    ? here
-      ? 'It asks for your OK above.'
-      : 'Its chat is waiting for your OK.'
-    : live
-      ? line.lookOnly
-        ? 'The agent is reading the comments. It will ask you what to do.'
-        : 'The agent is working on it.'
-      : need
-        ? need.replace(/`/g, '')
-        : dealt
-          ? `The agent has answered ${items.length === 1 ? 'this' : 'these'} in ${here ? 'this' : 'its own'} chat. Still open on GitHub until someone replies or resolves ${items.length === 1 ? 'it' : 'them'} there.`
-          : items.length
-          ? `${items.length === 1 ? 'This is' : 'These are'} still open on GitHub. The agent isn't working on ${items.length === 1 ? 'it' : 'them'}.`
-          : s === 'merged'
-            ? 'Merged.'
-            : s === 'ready'
-              ? 'Nothing open. Ready to merge.'
-              : s === 'checking'
-                ? 'Checks are running. Nothing for you to do.'
-                : s === 'failing'
-                  ? pr.conflicts ? 'It conflicts with its base branch.' : 'A check is failing.'
-                : s === 'feedback'
-                  ? 'A reviewer asked for changes.'
-                  : 'Nothing for you to do.';
+  const say = need
+    ? need.replace(/`/g, '')
+    : items.length
+      ? `${items.length === 1 ? 'This is' : 'These are'} still open on GitHub. The agent isn't working on ${items.length === 1 ? 'it' : 'them'}.`
+      : s === 'ready'
+        ? 'Nothing open. Ready to merge.'
+        : s === 'checking'
+          ? 'Checks are running. Nothing for you to do.'
+          : s === 'failing'
+            ? pr.conflicts ? 'It conflicts with its base branch.' : 'A check is failing.'
+            : s === 'feedback'
+              ? 'A reviewer asked for changes.'
+              : 'Nothing for you to do.';
   const fix = () => {
     setBusy(true);
     request({ type: 'prFix', branchId: owner.id, url: pr.url })
-      .catch((e) => toast(String(e?.message ?? e), 'error'))
+      .catch(fail)
       .finally(() => setBusy(false));
   };
-  const needs = waits || (!!need && !live);
-  // Only its own chat has the question and the answer box; from anywhere else, go there first.
-  const go = !!line && !here;
-  // Its own chat says the rest: what it's doing, or the permission it asks for.
-  if (card && line && (live || (!needs && !items.length))) return null;
   return (
-    <section className={`pr-bar ${needs ? 'needs' : ''} ${card ? 'in-card' : ''}`} aria-label={`Pull request #${pr.number}`}>
-      {!card && (
-      <div className="pr-bar-h">
-        <b>#{pr.number}</b>
-        <span className="pr-bar-t ellipsis">{pr.title ?? 'Pull request'}</span>
-        <a href={pr.url} target="_blank" rel="noreferrer">
-          Open on GitHub
-        </a>
-      </div>
-      )}
+    <section className="pr-bar" aria-label={`Pull request #${pr.number}`}>
       <p>
-        {needs && <b>Needs you: </b>}
+        {need && <b>Needs you: </b>}
         {say}
       </p>
-      {items.length > 0 && !go && (
-        <ul>
-          {items.slice(0, 4).map((i, n) => (
-            <li key={n}>
-              <span className="pr-bar-k">
-                {KIND[i.kind]}
-                {i.who ? ` from ${i.who}` : ''}
-                {i.path ? ` on ${i.path.split('/').pop()}${i.line ? `:${i.line}` : ''}` : ''}
-              </span>
-              {i.url ? (
-                <a href={i.url} target="_blank" rel="noreferrer" title="Open it on GitHub">
-                  {plainText(i.body ?? i.title).slice(0, 400)}
-                </a>
-              ) : (
-                <span>{plainText(i.body ?? i.title).slice(0, 400)}</span>
-              )}
-            </li>
-          ))}
-          {items.length > 4 && <li className="pr-bar-k">and {items.length - 4} more on GitHub</li>}
-        </ul>
-      )}
-      {(go || (!live && (how === 'answer' || (items.length > 0 && how !== 'push' && !dealt)))) && (
+      {items.length > 0 && <Items items={items} />}
+      {items.length > 0 && (
         <div className="pr-bar-go">
-          {go ? (
-            <button onClick={onOpen}>{needs ? 'Open its chat to answer' : 'Open its chat'}</button>
-          ) : how === 'answer' ? (
-            <>
-              <button onClick={() => onSay?.(`Go with what you suggested for pull request #${pr.number}.`)}>Do what it suggests</button>
-              <span>or reply below with what you want</span>
-            </>
-          ) : (
-            <button onClick={fix} disabled={busy}>
-              {busy ? 'Starting…' : `Have the agent handle ${items.length === 1 ? 'it' : 'them'}`}
-            </button>
-          )}
+          <button onClick={fix} disabled={busy}>
+            {busy ? 'Starting…' : `Have the agent handle ${items.length === 1 ? 'it' : 'them'}`}
+          </button>
         </div>
       )}
     </section>

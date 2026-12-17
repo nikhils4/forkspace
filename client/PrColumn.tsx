@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TurnNode } from '../shared/types.ts';
-import { MERGED_SHOWN, PrBar, prLabel, prNeeds, usePrPick, type PrHere } from './PrBar.tsx';
+import { MERGED_SHOWN, PrStart, prLabel, prNeeds, usePrPick, type PrHere } from './PrBar.tsx';
 import { Icon } from './icons.tsx';
 import { Grip } from './Grip.tsx';
 import { useStore } from './store.ts';
@@ -20,7 +20,7 @@ export const PrChat = ({ at, on, chat, talk }: { at: PrHere; on: boolean; chat: 
   ) : (
     <div className="pc-new">
       <div className="pc-new-in">
-        <PrBar at={at} here card />
+        <PrStart at={at} />
       </div>
       <div className="px-input">{talk(at)}</div>
     </div>

@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.174.0
+
+- **"Needs you" is one clear question now.** It says what the agent needs from you in plain words and what it would do, with a button for yes. The comments from GitHub are a click away instead of filling the box
+- **It goes when you answer.** Before, it came back once the agent had finished, until GitHub was read again, and then a second box took its place. Both are gone
+- Fold it to one line, or put it away with the ×. It comes back only for something new. In the main chat it starts as one line
+- If the agent answers you with another question, that one shows too
+- The card that needs you gets more room than the others
+- What Forkspace sends the agent from GitHub shows as the comment or the failing check itself. The long instructions are folded under it
+
 ## 0.173.0
 
 - **Merged pull requests stay.** They keep their line under the agent in the sidebar, tagged Merged, until you close the agent. The same goes for their cards beside the chat. The newest three show; the rest are one click away

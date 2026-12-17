@@ -345,6 +345,10 @@ export interface PrChase {
   how?: 'answer' | 'fix';
   /** Over to you: why it stopped chasing. Cleared when the pull request is clean again. */
   need?: string;
+  /** What the agent would do about it, in a few words. */
+  suggest?: string;
+  /** A need you answered or put away: not raised again until it's a different one. */
+  hid?: string;
 }
 
 /** A thread's note, rewritten by Claude after each step. */
@@ -832,6 +836,7 @@ export type ClientMsg =
   | { type: 'sweep'; boardId: string; action: 'run' | 'fix' | 'dismiss' }
   /** A message to a pull request's own chat. Starts that chat when there is none yet. */
   | { type: 'prSay'; reqId: string; branchId: string; url: string; prompt: string; attachments?: Attachment[] }
+  | { type: 'prHide'; branchId: string; url: string }
   | { type: 'prFix'; reqId: string; branchId: string; /** Which pull request (default: the one that needs you most). */ url?: string }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }

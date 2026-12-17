@@ -26,7 +26,7 @@ import { stepDiff, threadFiles, threadView } from './changes.ts';
 import { explain, learnCard } from './explain.ts';
 import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
-import { fixPr, onPrRead, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
+import { fixPr, onPrRead, prSettled, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
@@ -586,14 +586,17 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         if (msg.fork) throw new Error('Wait for that step to finish before branching from it.');
         // It reads it straight away, so a step waiting on you ("tell me when you've logged in") can go on.
         if (sayTo(parent, prompt, attachments)) {
+          prSettled(parent.branchId, undefined, true);
           saveNow();
           return { id: parent.id, sent: true };
         }
+        prSettled(parent.branchId, undefined, true);
         queueMessage(parent, prompt, goodPos(msg.position) ? msg.position : { x: parent.position.x, y: parent.position.y + 300 }, attachments);
         saveNow();
         return { id: parent.id, queued: true };
       }
       const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined);
+      prSettled(node.branchId, undefined, true);
       saveNow();
       return { id: node.id };
     }
@@ -621,6 +624,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       save();
       return;
     }
+    case 'prHide':
+      prSettled(msg.branchId, String(msg.url));
+      return;
     case 'prFix':
       await fixPr(msg.branchId, undefined, typeof msg.url === 'string' ? msg.url : undefined);
       return;
@@ -630,6 +636,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!prompt) throw new Error('Empty prompt');
       const r = await sayPr(msg.branchId, msg.url, prompt, attachments);
       if ('started' in r) {
+        prSettled(r.started.branchId, undefined, true);
         saveNow();
         return { id: r.started.id };
       }

@@ -15,7 +15,7 @@ import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
-import { PrBar, prNeeds, type PrHere } from './PrBar.tsx';
+import { PrNeed, fromGitHub, prNeeds, type PrHere } from './PrBar.tsx';
 import { StepError } from './StepError.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -406,6 +406,8 @@ const StepBlock = memo(StepBlockNow, (a, b) => a.node === b.node && a.cwd === b.
 function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: string; others: TurnNode[]; acts: { current: StepActs } }) {
   const branches = useSelect((s) => s.branches);
   const rootIdOf = (n: TurnNode) => pathTo(getSnapshot().nodes, n.id)[0]?.id ?? n.id;
+  const auto = fromGitHub(node);
+  const [whole, setWhole] = useState(false);
   const live = isLive(node);
   const beats = beatsOf(node, useLearn(node));
   const said = [...node.events].reverse().find((e) => e.t === 'text' && e.text.trim());
@@ -421,7 +423,20 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
           <span className="tx-caret">›</span>
         )}
         <div className="tx-you-text">
-          <PromptText text={node.prompt} />
+          {auto ? (
+            <>
+              <div className="tx-gh">
+                <b>{auto.title}</b>
+                <button className="pn-link" aria-expanded={whole} onClick={() => setWhole(!whole)} title="Everything Forkspace told the agent">
+                  {whole ? 'Hide instructions' : 'Instructions'}
+                  <Icon name={whole ? 'chevronDown' : 'chevronRight'} size={10} />
+                </button>
+              </div>
+              {whole ? <PromptText text={node.prompt} /> : auto.lines.map((l, i) => <p key={i} className="tx-gh-l">{l}</p>)}
+            </>
+          ) : (
+            <PromptText text={node.prompt} />
+          )}
         </div>
         {!live && (
           <span className="tx-you-acts">
@@ -1025,7 +1040,7 @@ export function AgentPane({
               <div className="px-pin-at">
                 <div ref={pinBox} className="px-pin" style={{ transform: `translateY(${pin.push}px)` }} onClick={goTo} title="Go to this ask">
                   <span className="tx-caret">›</span>
-                  <span className="px-pin-text">{t.prompt.replace(/<([A-Za-z_][\w.-]*)(\s[^>]*)?>[\s\S]*?<\/\1>/g, ' [pasted] ').replace(/\s+/g, ' ').trim()}</span>
+                  <span className="px-pin-text">{(fromGitHub(t)?.lines.join(' ') ?? t.prompt).replace(/<([A-Za-z_][\w.-]*)(\s[^>]*)?>[\s\S]*?<\/\1>/g, ' [pasted] ').replace(/\s+/g, ' ').trim()}</span>
                 </div>
               </div>
             );
@@ -1069,7 +1084,7 @@ export function AgentPane({
             </div>
           )}
           {prBars.map((p) => (
-            <PrBar key={p.pr.url} at={p} here={!!card} card={!!card} onOpen={() => prs?.open(p.pr.url)} onSay={(text) => (toBottom(), onAsk(tip.id, text))} />
+            <PrNeed key={p.pr.url} at={p} here={!!card} onOpen={() => prs?.open(p.pr.url)} onSay={(text) => (toBottom(), onAsk(tip.id, text))} />
           ))}
           {!card && <RepeatLine rootId={rootId} />}
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
