@@ -641,6 +641,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     said.delete(node.id);
     if (ending) return;
     node.slow = undefined;
+    // Stop answers an open question with "no", which lets the agent read on for an instant before it ends.
+    if (node.status !== 'done') for (const m of justRead.get(node.id) ?? []) if (node.events.length <= m.after) m.e.unread = m.id;
+    justRead.delete(node.id);
     unreadToQueue(node);
     void noteAgents();
     node.pending = undefined;
@@ -872,6 +875,8 @@ function subTask(node: TurnNode, msg: any) {
 
 /** Which events each of the agent's messages became, for when Claude Code takes one back. */
 const said = new Map<string, Map<string, TurnEvent[]>>();
+/** Messages the agent has just taken in, and how much it had done by then. Stopped before it does anything more, they count as unread. */
+const justRead = new Map<string, { e: Extract<TurnEvent, { t: 'you' }>; id: string; after: number }[]>();
 const modelName = (id: unknown) => String(id ?? '').replace(/^claude-/, '').replace(/\[.*$/, '').replace(/-\d{8}$/, '').replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1') || 'The model';
 
 /** What Claude Code says about the chat itself, not the work. */
@@ -946,6 +951,7 @@ function handle(node: TurnNode, msg: any) {
       if (msg.isReplay) {
         const mine = node.events.find((e) => e.t === 'you' && e.unread === msg.uuid);
         if (mine?.t === 'you') {
+          justRead.set(node.id, [...(justRead.get(node.id) ?? []), { e: mine, id: msg.uuid, after: node.events.length }]);
           delete mine.unread;
           touch(node);
         }
