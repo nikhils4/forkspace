@@ -15,6 +15,8 @@ import SwiftUI
         let text: String
         let files: [Attachment]
         var branch: String?
+        /// The Mac it went to: with two paired, each home shows only its own.
+        var room: String?
         /// Same words already in the chat before this one was sent.
         var before = 0
         var sent = false
@@ -49,7 +51,8 @@ import SwiftUI
     }
 
     func start(project: String, _ text: String, _ files: [Attachment], team: Bool, link: Link) -> UUID {
-        let m = Msg(agent: nil, project: project, team: team, text: text, files: files)
+        var m = Msg(agent: nil, project: project, team: team, text: text, files: files)
+        m.room = link.room
         list.append(m)
         let id = m.id
         link.start(project: project, text: text, team: team, files: files, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] a in
