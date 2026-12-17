@@ -25,6 +25,7 @@ fun sym(name: String): ImageVector = when (name) {
     "arrow.up" -> Icons.Rounded.ArrowUpward
     "arrow.up.right", "arrow.up.right.square" -> Icons.AutoMirrored.Rounded.OpenInNew
     "arrow.uturn.backward" -> Icons.AutoMirrored.Rounded.Undo
+    "bell" -> Icons.Rounded.NotificationsNone
     "bookmark" -> Icons.Rounded.BookmarkBorder
     "camera" -> Icons.Rounded.PhotoCamera
     "chart.bar" -> Icons.Outlined.BarChart
@@ -56,6 +57,7 @@ fun sym(name: String): ImageVector = when (name) {
     "folder" -> Icons.Outlined.Folder
     "folder.badge.plus" -> Icons.Rounded.CreateNewFolder
     "folder.fill" -> Icons.Rounded.Folder
+    "house" -> Icons.Outlined.Home
     "house.fill" -> Icons.Rounded.Home
     "folder.fill.badge.gearshape" -> Icons.Rounded.FolderSpecial
     "forward" -> Icons.Rounded.FastForward

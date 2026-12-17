@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -188,7 +189,7 @@ fun AttachButton(tray: Tray) {
         ),
     ) { open ->
         Box(
-            Modifier.size(34.dp).clickable(onClick = open).semantics { contentDescription = "Attach" },
+            Modifier.size(44.dp).clip(CircleShape).clickable(onClick = open).semantics { contentDescription = "Attach" },
             contentAlignment = Alignment.Center,
         ) { Icon(sym("paperclip"), null, Modifier.size(20.dp), tint = C.dim) }
     }

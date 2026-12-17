@@ -25,13 +25,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,8 +67,9 @@ fun StageDot(stage: String, size: Dp = 10.dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).semantics { contentDescription = s.label }, contentAlignment = Alignment.Center) {
         if (live) {
             val t = rememberInfiniteTransition(label = "pulse")
-            val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "p")
-            Box(Modifier.size(size).scale(1f + 1.2f * p).alpha(1f - p).border(2.dp, s.color.copy(alpha = 0.5f), CircleShape))
+            // Read while drawing only: a dot that pulses never lays its row out again.
+            val p = t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "p")
+            Box(Modifier.size(size).graphicsLayer { scaleX = 1f + 1.2f * p.value; scaleY = scaleX; alpha = 1f - p.value }.border(2.dp, s.color.copy(alpha = 0.5f), CircleShape))
         }
         Box(Modifier.size(size).background(s.color, CircleShape))
     }
