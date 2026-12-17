@@ -82,6 +82,7 @@ import com.nikhils4.forkspace.Agent
 import com.nikhils4.forkspace.BuildConfig
 import com.nikhils4.forkspace.Link
 import com.nikhils4.forkspace.Pending
+import com.nikhils4.forkspace.PrLine
 import com.nikhils4.forkspace.Prefs
 import com.nikhils4.forkspace.Question
 import com.nikhils4.forkspace.Team
@@ -170,6 +171,13 @@ private fun AgentPage(id: String) {
     val agent: Agent? = d?.agent ?: link.agent(id)
     val busy = agent?.state == "working" || agent?.state == "needs"
     val team: Team? = d?.team
+    /** The pull request whose own chat this is. */
+    val onPr = d?.branch?.let { b -> agent?.prs?.firstOrNull { it.branch == b } }
+    /** With no chat of its own yet, its question belongs to the main one. */
+    fun isHere(p: PrLine) = if (p.branch == null) onPr == null else p.branch == d?.branch
+    // In a pull request's chat only its own. A permission it asks for has its own buttons there.
+    val needs = if (agent?.open == false || d == null) emptyList() else (agent?.prs ?: emptyList())
+        .filter { it.need != null && (onPr == null || isHere(it)) && !(it.waits == true && isHere(it)) }
     val teamOn = team != null || (agent?.team != null && agent.team != "next")
 
     LaunchedEffect(Unit) {
@@ -244,9 +252,17 @@ private fun AgentPage(id: String) {
 
     @Composable
     fun prPill() {
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        // In a pull request's own chat it's that one.
+        if (onPr != null) {
+            pill({ runCatching { uri.openUri(onPr.url) } }) {
+                Icon(sym("arrow.triangle.pull"), null, Modifier.size(14.dp), tint = onPr.color)
+                Text(onPr.label, style = pillText, color = C.text, maxLines = 1, softWrap = false)
+            }
+            return
+        }
         val pr = agent?.pr ?: return
         val bad = pr.bad
-        val uri = androidx.compose.ui.platform.LocalUriHandler.current
         // The number goes straight to the pull request; ⋯ has the checks and comments.
         pill({ runCatching { uri.openUri(pr.url) }.onFailure { sheet = AgentSheet.pr } }) {
             Icon(sym("arrow.triangle.pull"), null, Modifier.size(14.dp), tint = if (bad) C.del else C.accent)
@@ -271,14 +287,20 @@ private fun AgentPage(id: String) {
         // Each line is measured whole, so big text drops pills instead of pushing the page wider than the screen.
         FitFirst(
             listOf(
-                { fill -> StatusLine(a, fill = fill) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); planPill(); prPill(); changesPill(a) } } },
-                { fill -> StatusLine(a, fill = fill) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); prPill(); changesPill(a) } } },
-                { fill -> StatusLine(a, fill = fill) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); changesPill(a) } } },
-                { fill -> StatusLine(a, fill = fill) { changesPill(a) } },
-                { fill -> StatusLine(a, fill = fill) { branchPill() } },
-                { fill -> StatusLine(a, fill = fill) {} },
+                { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); planPill(); prPill(); changesPill(a) } } },
+                { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); prPill(); changesPill(a) } } },
+                // In a pull request's chat its name and its way to GitHub matter more than the agent's changes.
+                *(if (onPr != null) arrayOf<@Composable (Boolean) -> Unit>(
+                    { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); prPill() } } },
+                    { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { branchPill() } },
+                    { fill -> StatusLine(a, meta = false, fill = fill, working = onPr?.working == true) { branchPill() } },
+                ) else emptyArray()),
+                { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { branchPill(); changesPill(a) } } },
+                { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { changesPill(a) } },
+                { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) { branchPill() } },
+                { fill -> StatusLine(a, fill = fill, working = onPr?.working == true) {} },
                 // Very big text: just how it's doing.
-                { fill -> StatusLine(a, meta = false, fill = fill) {} },
+                { fill -> StatusLine(a, meta = false, fill = fill, working = onPr?.working == true) {} },
             ),
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
         )
@@ -408,6 +430,8 @@ private fun AgentPage(id: String) {
                 if (!qs.isNullOrEmpty()) QuestionCard(agent = id, pending = p, questions = qs)
                 else ApprovalCard(agent = id, pending = p)
             }
+            // Its own chat shows the question in full; anywhere else it's one line each.
+            for (p in needs) androidx.compose.runtime.key(p.url, isHere(p)) { PrNeed(id, p, isHere(p)) }
             val q = d?.queued
             if (!q.isNullOrEmpty()) {
                 Column(Modifier.card(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -548,15 +572,17 @@ private fun AgentPage(id: String) {
 }
 
 @Composable
-private fun StatusLine(a: Agent, meta: Boolean = true, fill: Boolean, pills: @Composable () -> Unit) {
+private fun StatusLine(a: Agent, meta: Boolean = true, fill: Boolean, working: Boolean, pills: @Composable () -> Unit) {
     val link = LocalLink.current
-    val s = StageStyle.of(a.state)
+    // In a pull request's chat: the agent is at work here, whatever its main chat is doing.
+    val state = if (working) "working" else a.state
+    val s = StageStyle.of(state)
     // The time redraws every 30 seconds, like TimelineView(.periodic(by: 30)).
     val tick by produceState(0) { while (true) { delay(30_000); value++ } }
     Row(if (fill) Modifier.fillMaxWidth() else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (a.state == "working") Spinner(12.dp, s.color) else StageDot(a.state, 8.dp)
+        if (state == "working") Spinner(12.dp, s.color) else StageDot(state, 8.dp)
         Text(
-            if (a.closedBy == "merged") "Merged" else if (a.closedBy == "closed") "PR closed" else if (a.live) (if (a.state == "idle" && a.active) "Finished" else s.label) else (if (a.discarded == true) "Discarded" else "Done"),
+            if (working) s.label else if (a.closedBy == "merged") "Merged" else if (a.closedBy == "closed") "PR closed" else if (a.live) (if (a.state == "idle" && a.active) "Finished" else s.label) else (if (a.discarded == true) "Discarded" else "Done"),
             style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = s.color, maxLines = 1, softWrap = false,
         )
         if (!meta) {

@@ -231,7 +231,7 @@ fun PRView(agent: String, pr: PrSummary?, items: List<PrItem>) {
                                 Box(Modifier.weight(1f)) {
                                     Text("#${pr.number}", style = fs(Fs.headline), color = C.accent, modifier = Modifier.clickable { runCatching { uri.openUri(pr.url) } })
                                 }
-                                Chip(text = pr.label, color = if (pr.state == "MERGED") PrPurple else if (pr.bad) C.del else C.add)
+                                Chip(text = pr.label, color = if (pr.state == "MERGED") C.merged else if (pr.bad) C.del else C.add)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 PrCount(pr.passing, "passing", C.add)
@@ -326,9 +326,6 @@ private fun PrCount(n: Int?, label: String, color: Color) {
         Text(label, style = fs(Fs.caption2), color = C.secondary)
     }
 }
-
-/** iOS .purple, for a merged pull request. Look.kt has no purple yet. */
-private val PrPurple = Color(0xFFAF52DE)
 
 /** A step that reads as a shell command rather than a sentence, same test as the desktop (Team.command). */
 fun teamCommand(s: String): Boolean =

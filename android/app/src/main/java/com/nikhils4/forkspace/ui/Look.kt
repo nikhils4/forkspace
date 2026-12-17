@@ -188,6 +188,8 @@ object C {
     val secondary: Color @Composable @ReadOnlyComposable get() = LocalPal.current.text.copy(alpha = 0.6f)
     val tertiary: Color @Composable @ReadOnlyComposable get() = LocalPal.current.text.copy(alpha = 0.35f)
     val amber = Color(0.93f, 0.6f, 0.2f)
+    /** A merged pull request, GitHub's purple. */
+    val merged = Color(0xFFAF52DE)
     /** A live note's colour, by kind (the same hues as the desktop). */
     @Composable @ReadOnlyComposable
     fun note(kind: String?): Color = when (kind) {

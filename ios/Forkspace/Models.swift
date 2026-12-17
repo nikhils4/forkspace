@@ -128,6 +128,9 @@ struct Agent: Codable, Identifiable, Hashable {
     /// The team's stage when it runs as a team; "next" when the next message starts one.
     var team: String?
     var pr: PrSummary?
+    /// Every pull request it opened, oldest first (Forkspace 0.175). The oldest merged ones are only counted.
+    var prs: [PrLine]?
+    var morePrs: Int?
     var kept: Kept?
     var discarded: Bool?
     /** Finished because its pull request was merged or closed, not marked done. You can still reply. */
@@ -218,11 +221,13 @@ struct Step: Codable, Identifiable, Hashable {
     var outOf: String?
     var diff: DiffStat?
     var role: String?
+    /// Started by Forkspace from what's on GitHub (0.175).
+    var auto: AutoStep?
     var items: [Item]
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, items, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, auto, items, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -233,7 +238,7 @@ struct Step: Codable, Identifiable, Hashable {
         prompt = c.maybe(.prompt) ?? ""
         status = c.maybe(.status) ?? "done"
         at = c.maybe(.at) ?? 0
-        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); diff = c.maybe(.diff); role = c.maybe(.role)
+        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto)
         items = c.list(.items)
         asides = c.list(.asides)
     }

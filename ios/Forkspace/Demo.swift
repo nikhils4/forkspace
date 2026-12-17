@@ -34,7 +34,13 @@ enum Demo {
                   ask: Ask(step: "s2", requestId: "r2", tool: "AskUserQuestion", what: "", canAlways: false, question: true)),
             Agent(id: "a3", project: "p2", title: "Move sessions to Redis", stage: "working", at: ago(0.5), startedAt: ago(30), steps: 3, last: "Running the checks from the brief", cost: 0.64, files: 7, add: 212, del: 90, gitBranch: "redis-sessions", team: "challenging", subs: [SubRun(what: "Adversary", tools: 12, start: ago(2))]),
             Agent(id: "a4", project: "p1", title: "Make the pricing page responsive", stage: "ready", at: ago(12), startedAt: ago(50), steps: 2, last: "Done. The cards stack under 640px and the table scrolls.", cost: 0.31, files: 2, add: 54, del: 18, gitBranch: "pricing-mobile",
-                  pr: PrSummary(number: 128, url: "https://github.com", state: "OPEN", draft: false, failing: 1, pending: 0, passing: 6, comments: 2, conflicts: false, changes: false)),
+                  pr: PrSummary(number: 128, url: "https://github.com", state: "OPEN", draft: false, failing: 1, pending: 0, passing: 6, comments: 2, conflicts: false, changes: false),
+                  prs: [
+                    PrLine(number: 121, title: "Shared price table", url: "https://github.com/#121", label: "Merged", kind: "done", branch: "p121"),
+                    PrLine(number: 128, title: "Pricing page on phones", url: "https://github.com/#128", label: "Needs you", kind: "warn", branch: "p128",
+                           need: "Should tablets show two cards in a row or three? The reviewer asked for two. The design file shows three.", suggest: "Two cards, as the reviewer asked. Prices stay readable at 768 px.", how: "answer"),
+                    PrLine(number: 131, title: "Yearly and monthly switch", url: "https://github.com/#131", label: "Working", kind: "fix", working: true, branch: "p131"),
+                  ], morePrs: 2),
             Agent(id: "a5", project: "p1", title: "Update the README badges", stage: "failed", at: ago(40), startedAt: ago(45), steps: 1, last: "Fable is out of usage for now.", cost: 0.02),
         ]
     }
@@ -60,8 +66,23 @@ enum Demo {
             d.runs = [RunLog(cmd: "npm test -- login", at: ago(4), state: "done", code: 0)]
             d.branches = [Detail.BranchLine(id: "b1", label: "Main", at: ago(1), busy: true), Detail.BranchLine(id: "b2", label: "Retry instead of waiting", from: "The login test fails about one run in five", at: ago(30))]
         }
+        if id == "a4", let prs = d.agent.prs {
+            d.branch = link.onBranch ?? "m4"
+            d.branches = [Detail.BranchLine(id: "m4", label: "Main", at: ago(12))] + prs.map { Detail.BranchLine(id: $0.branch ?? "", label: "PR #\($0.number)", from: "Make the pricing page work on phones.", at: ago(8), busy: $0.working) }
+            if let pr = prs.first(where: { $0.branch == d.branch }) { d.steps = prSteps(pr) }
+        }
         d.teamTab = Detail.TeamTab(on: d.team != nil, reviewer: "sonnet")
         return d
+    }
+
+    /// A pull request's own chat.
+    private static func prSteps(_ pr: PrLine) -> [Step] {
+        var s = Step(id: "s\(pr.number)", prompt: "The pull request #\(pr.number) has new comments.\n\nRead them in the code and say what you would do. Don't change anything.", status: pr.working == true ? "running" : "done", at: ago(8), ms: 42000, cost: 0.04, items: [
+            Item(k: "tool", name: "Read", what: "src/pricing.css"),
+            Item(k: "said", text: pr.working == true ? "The switch keeps its place when you scroll. Running the tests before I finish." : pr.need == nil ? "Both comments are answered and the checks pass." : "The reviewer wants two cards in a row on tablets. The design shows three, so this one is your call.\n\nI haven't changed anything yet."),
+        ])
+        s.auto = AutoStep(title: pr.working == true ? "To fix, from GitHub" : "New comment on GitHub", lines: [pr.working == true ? "The switch jumps when you scroll." : "Three cards are too narrow on a tablet. Can we show two?"])
+        return [s]
     }
 
     static func baseDetail(_ id: String, link: Link) -> Detail? {
@@ -226,9 +247,10 @@ enum Demo {
         func done(_ note: String, data: Data? = nil) -> Reply { Reply(ok: true, note: note, error: nil, data: data) }
         func set(_ stage: String, last: String) {
             guard let a = link.agent(id) else { return }
-            let b = Agent(id: a.id, tip: a.tip, project: a.project, title: a.title, stage: stage, at: now, startedAt: a.startedAt, steps: a.steps, last: last, cost: a.cost, files: a.files, add: a.add, del: a.del, gitBranch: a.gitBranch, team: a.team, pr: a.pr, kept: a.kept, discarded: a.discarded, memo: a.memo, ask: nil)
+            var b = Agent(id: a.id, tip: a.tip, project: a.project, title: a.title, stage: stage, at: now, startedAt: a.startedAt, steps: a.steps, last: last, cost: a.cost, files: a.files, add: a.add, del: a.del, gitBranch: a.gitBranch, team: a.team, pr: a.pr, kept: a.kept, discarded: a.discarded, memo: a.memo, ask: nil)
+            b.prs = a.prs; b.morePrs = a.morePrs
             var d = link.detail
-            if d?.agent.id == id, let old = d { d = Detail(agent: b, earlier: old.earlier, steps: old.steps, pending: nil, queued: old.queued, plan: old.plan, team: old.team, prItems: old.prItems, canKeep: old.canKeep) }
+            if d?.agent.id == id, let old = d { d = Detail(agent: b, earlier: old.earlier, steps: old.steps, pending: nil, queued: old.queued, plan: old.plan, team: old.team, prItems: old.prItems, canKeep: old.canKeep); d?.branch = old.branch; d?.branches = old.branches }
             link.demoSet([b], detail: d)
         }
         switch op {
@@ -239,6 +261,16 @@ enum Demo {
         case "send", "challenge", "askPr":
             set("working", last: op == "challenge" ? "The adversary is looking for problems" : "Working on it")
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { set("ready", last: "Done. (Demo)") }
+            return done("Sent. (Demo)")
+        case "pr" where body["url"] != nil && body["action"] as? String != "link":
+            // Answered or put away: it's gone at once, like on the Mac.
+            if var a = link.agent(id), let i = a.prs?.firstIndex(where: { $0.url == body["url"] as? String }), let p = a.prs?[i] {
+                let say = body["action"] as? String != "hide"
+                a.prs?[i] = PrLine(number: p.number, title: p.title, url: p.url, label: say ? "Working" : "1 comment", kind: say ? "fix" : nil, working: say ? true : nil, branch: p.branch)
+                var d = link.detail
+                if d?.agent.id == id { d?.agent = a }
+                link.demoSet([a], detail: d)
+            }
             return done("Sent. (Demo)")
         case "stop": set("ready", last: "Stopped."); return done("Stopped. (Demo)")
         case "done": set("done", last: "Marked done."); return done("Marked done. (Demo)")

@@ -209,6 +209,12 @@ struct AgentView: View {
         ViewThatFits(in: .horizontal) {
             statusLine(a) { HStack(spacing: 6) { branchPill; planPill; prPill; changesPill(a) } }
             statusLine(a) { HStack(spacing: 6) { branchPill; prPill; changesPill(a) } }
+            // In a pull request's chat its way to GitHub matters more than the agent's changes.
+            if onPr != nil {
+                statusLine(a) { HStack(spacing: 6) { branchPill; prPill } }
+                statusLine(a) { branchPill }
+                statusLine(a, meta: false) { branchPill }
+            }
             statusLine(a) { HStack(spacing: 6) { branchPill; changesPill(a) } }
             statusLine(a) { changesPill(a) }
             statusLine(a) { branchPill }
@@ -224,9 +230,11 @@ struct AgentView: View {
 
     private func statusLine<P: View>(_ a: Agent, meta: Bool = true, @ViewBuilder pills: () -> P) -> some View {
         HStack(spacing: 8) {
-            let s = StageStyle.of(a.state)
-            if a.state == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: a.state, size: 8) }
-            Text(a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? a.stateLabel : (a.discarded == true ? "Discarded" : "Done"))
+            // In a pull request's chat: the agent is at work here, whatever its main chat is doing.
+            let state = onPr?.working == true ? "working" : a.state
+            let s = StageStyle.of(state)
+            if state == "working" { ProgressView().controlSize(.mini).tint(s.color) } else { StageDot(stage: state, size: 8) }
+            Text(state != a.state ? s.label : a.closedBy == "merged" ? "Merged" : a.closedBy == "closed" ? "PR closed" : a.live ? a.stateLabel : (a.discarded == true ? "Discarded" : "Done"))
                 .font(.fs(.subheadline).weight(.semibold)).foregroundStyle(s.color)
                 .lineLimit(1).fixedSize()
             if !meta {
@@ -259,7 +267,13 @@ struct AgentView: View {
     }
 
     @ViewBuilder private var prPill: some View {
-        if let pr = agent?.pr {
+        if let pr = onPr {
+            // In a pull request's own chat it's that one.
+            pill { if let u = URL(string: pr.url) { openURL(u) } } label: {
+                Image(systemName: "arrow.triangle.pull").foregroundStyle(pr.color)
+                Text(pr.label).foregroundStyle(Color.fsText)
+            }
+        } else if let pr = agent?.pr {
             let bad = pr.bad
             // The number goes straight to the pull request; ⋯ has the checks and comments.
             pill { if let u = URL(string: pr.url) { openURL(u) } else { sheet = .pr } } label: {
@@ -404,6 +418,17 @@ struct AgentView: View {
         }
     }
 
+    /// The pull request whose own chat this is.
+    private var onPr: PrLine? { d?.branch.flatMap { b in agent?.prs?.first { $0.branch == b } } }
+    /// With no chat of its own yet, its question belongs to the main one.
+    private func isHere(_ p: PrLine) -> Bool { p.branch == nil ? onPr == nil : p.branch == d?.branch }
+    private var needs: [PrLine] {
+        guard agent?.open != false, d != nil else { return [] }
+        let all = (agent?.prs ?? []).filter { $0.need != nil }
+        // In a pull request's chat only its own. A permission it asks for has its own buttons there.
+        return all.filter { onPr == nil || isHere($0) }.filter { !($0.waits == true && isHere($0)) }
+    }
+
     // MARK: bottom: approvals, queued messages, composer
 
     private var bottom: some View {
@@ -414,6 +439,10 @@ struct AgentView: View {
                 } else {
                     ApprovalCard(agent: id, pending: p)
                 }
+            }
+            // Its own chat shows the question in full; anywhere else it's one line each.
+            ForEach(needs) { p in
+                PrNeed(agent: id, pr: p, here: isHere(p)).id("\(p.url) \(isHere(p)) \(p.need ?? "")")
             }
             if let q = d?.queued, !q.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {

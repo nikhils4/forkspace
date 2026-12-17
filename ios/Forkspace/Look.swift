@@ -222,6 +222,8 @@ extension Color {
     static var fsAccent: Color { Look.shared.color(\.accent) }
     static var fsAdd: Color { Look.shared.color(\.add) }
     static var fsDel: Color { Look.shared.color(\.del) }
+    /// A merged pull request, GitHub's purple.
+    static var fsMerged: Color { .purple }
     /// A live note's colour, by kind (the same hues as the desktop).
     static func fsNote(_ kind: String?) -> Color {
         switch kind {
@@ -302,4 +304,5 @@ extension ShapeStyle where Self == Color {
     static var fsAccent: Color { Color.fsAccent }
     static var fsAdd: Color { Color.fsAdd }
     static var fsDel: Color { Color.fsDel }
+    static var fsMerged: Color { Color.fsMerged }
 }

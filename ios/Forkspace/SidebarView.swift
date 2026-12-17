@@ -338,7 +338,7 @@ struct SideAgentRow: View {
     @State private var confirming: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { router.open(.agent(agent.id)) } label: {
+            Button { link.openLine(agent.id, nil); router.open(.agent(agent.id)) } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Group {
                         if agent.state == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: agent.state, size: 9) }
@@ -361,7 +361,7 @@ struct SideAgentRow: View {
                                     Text(p.name).font(.fs(.caption2).weight(.medium)).foregroundStyle(Color.fsDim).lineLimit(1)
                                 }
                                 if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .fsAccent) }
-                                if let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.bad ? .fsDel : .fsAccent) }
+                                if agent.prs == nil, let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.state == "MERGED" ? .fsMerged : pr.bad ? .fsDel : .fsAccent) }
                                 Spacer(minLength: 0)
                                 Text(Fmt.ago(agent.at)).font(.fs(.caption2)).foregroundStyle(.tertiary)
                                 if let f = agent.files, f > 0 { DiffChip(add: agent.add ?? 0, del: agent.del ?? 0) }
@@ -392,6 +392,7 @@ struct SideAgentRow: View {
                 }
                 .buttonStyle(.plain)
             }
+            PrRows(agent: agent)
             if !compact, agent.state == "needs", let ask = agent.ask { QuickAnswer(agent: agent, ask: ask) }
         }
         .contextMenu {

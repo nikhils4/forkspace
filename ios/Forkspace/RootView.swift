@@ -92,7 +92,7 @@ struct RootView: View {
             default: break
             }
             if let p = arg("-project") { router.agents = [.project(p)] }
-            if let a = arg("-agent") { router.open(.agent(a)) }
+            if let a = arg("-agent") { link.openLine(a, arg("-line")); router.open(.agent(a)) }
             if let a = arg("-diff") { router.open(.changes(agent: a, step: nil)) }
             if args.contains("-drawer") { router.drawer = true }
             if args.contains("-compose") { router.compose = ComposeRequest() }

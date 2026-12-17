@@ -132,7 +132,7 @@ An envelope is `{v: 1, dev, n, c}`: the device id, then base64url nonce and ciph
 | `keep` | commit (`mode: commit`, message in `text`) or put in your folder |
 | `unqueue`, `sendQueued` | queued messages |
 | `team` | `action`: approve (with `parallel`), stop, resume, on, off |
-| `pr` | `action`: refresh, fix |
+| `pr` | `action`: refresh, fix, link, unlink. With `url`, one pull request: refresh, fix, hide (put its question away), say (`text` goes to its own chat) |
 | `diff` | the whole task, or one `step`. Refused when Show code is off |
 | `project` | patch a project: permissionMode, model, effort, team, autoFix, todos, protectedBranches |
 | `models` | the models this Mac can use |

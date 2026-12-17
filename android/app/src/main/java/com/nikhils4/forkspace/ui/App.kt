@@ -132,7 +132,7 @@ fun RootView() {
         LaunchedEffect(Unit) {
             when (DebugArgs.arg("-tab")) { "history" -> router.tab = Tab.history; "todo" -> router.tab = Tab.todo; "settings" -> router.tab = Tab.settings }
             DebugArgs.arg("-project")?.let { router.agents.clear(); router.agents.add(Route.Project(it)) }
-            DebugArgs.arg("-agent")?.let { router.open(Route.Agent(it)) }
+            DebugArgs.arg("-agent")?.let { link.openLine(it, DebugArgs.arg("-line")); router.open(Route.Agent(it)) }
             DebugArgs.arg("-diff")?.let { router.open(Route.Changes(it, null)) }
             if (DebugArgs.has("-drawer")) router.drawer = true
             if (DebugArgs.has("-compose")) router.compose = ComposeRequest()

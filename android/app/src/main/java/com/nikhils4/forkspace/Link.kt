@@ -582,7 +582,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         if (agent == watching) return
         watching = agent
         lost = null
-        onBranch = null
+        onBranch = nextLine?.takeIf { it.first == agent }?.second
+        nextLine = null
         more = 0
         detail = null
         agent?.let { Seen.clear(it); Push.clear(ctx, it) }
@@ -597,8 +598,19 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun switchBranch(branch: String) {
         val agent = watching ?: return
         onBranch = branch
-        if (demo) return
+        if (demo) { detail = Demo.detail(agent, this); return }
         watchNow(agent)
+    }
+
+    /** The line to show when an agent's page opens next. */
+    private var nextLine: Pair<String, String>? = null
+
+    /** Open an agent on one of its lines: a pull request's own chat. No line: its main chat. */
+    fun openLine(agent: String, branch: String?) {
+        if (watching == agent) {
+            val b = branch ?: detail?.branches?.firstOrNull()?.id ?: return
+            if (b != (onBranch ?: detail?.branch)) switchBranch(b)
+        } else nextLine = branch?.let { agent to it }
     }
 
     /** Earlier steps shown beyond the last 10 (tap "earlier steps" to see more). */
@@ -700,6 +712,13 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun sendQueued(agent: String) = act(mapOf("op" to "sendQueued", "agent" to agent))
     fun team(agent: String, action: String, parallel: Boolean = false) = act(mapOf("op" to "team", "agent" to agent, "action" to action, "parallel" to parallel))
     fun pr(agent: String, action: String, quiet: Boolean = false, then: ((Reply) -> Unit)? = null) = act(mapOf("op" to "pr", "agent" to agent, "action" to action), quiet, then)
+
+    /** Answer, retry, check or put away one pull request. */
+    fun prDo(agent: String, pr: PrLine, action: String, text: String? = null, then: ((Reply) -> Unit)? = null) {
+        val b = mutableMapOf<String, Any?>("op" to "pr", "agent" to agent, "action" to action, "url" to pr.url)
+        text?.let { b["text"] = it }
+        act(b, quiet = action == "hide", then = then)
+    }
 
     /** Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
      *  and two quick edits build on each other). A refusal asks the Mac for the real values. */

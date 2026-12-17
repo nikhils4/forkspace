@@ -588,7 +588,8 @@ final class Link {
         guard agent != watching else { return }
         watching = agent
         lost = nil
-        onBranch = nil
+        onBranch = nextLine?.agent == agent ? nextLine?.branch : nil
+        nextLine = nil
         more = 0
         detail = nil
         if let agent { Seen.shared.clear(agent) }
@@ -606,8 +607,20 @@ final class Link {
     func switchBranch(_ branch: String) {
         guard let agent = watching else { return }
         onBranch = branch
-        if demo { return }
+        if demo { detail = Demo.detail(agent, link: self); return }
         watchNow(agent)
+    }
+
+    /// The line to show when an agent's page opens next.
+    private var nextLine: (agent: String, branch: String)?
+
+    /// Open an agent on one of its lines: a pull request's own chat. No line: its main chat.
+    func openLine(_ agent: String, _ branch: String?) {
+        if watching == agent {
+            if let b = branch ?? detail?.branches?.first?.id, b != (onBranch ?? detail?.branch) { switchBranch(b) }
+        } else {
+            nextLine = branch.map { (agent, $0) }
+        }
     }
 
     /// Earlier steps shown beyond the last 10 (tap "earlier steps" to see more).
@@ -713,6 +726,12 @@ final class Link {
     func sendQueued(_ agent: String) { act(["op": "sendQueued", "agent": agent]) }
     func team(_ agent: String, _ action: String, parallel: Bool = false) { act(["op": "team", "agent": agent, "action": action, "parallel": parallel]) }
     func pr(_ agent: String, _ action: String, quiet: Bool = false, then: ((Reply) -> Void)? = nil) { act(["op": "pr", "agent": agent, "action": action], quiet: quiet, then: then) }
+    /// Answer, retry, check or put away one pull request.
+    func prDo(_ agent: String, _ pr: PrLine, _ action: String, text: String? = nil, then: ((Reply) -> Void)? = nil) {
+        var b: [String: Any] = ["op": "pr", "agent": agent, "action": action, "url": pr.url]
+        if let text { b["text"] = text }
+        act(b, quiet: action == "hide", then: then)
+    }
     /// Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
     /// and two quick edits build on each other). A refusal asks the Mac for the real values.
     func updateProject(_ id: String, _ patch: [String: Any], todos: [Todo]? = nil) {

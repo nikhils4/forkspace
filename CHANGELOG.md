@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.175.0
+
+- **Your pull requests on iPhone and Android, like on the Mac.** Each one has its own line under its agent, with where it stands. Merged ones stay, marked merged. Tap one to open its own chat
+- A line glows softly while the agent works on that pull request
+- **The new "Needs you" is on the phones too**: the question, what the agent suggests, a button for yes, a fold and an ×. It goes as soon as you answer
+- Comments and failing checks from GitHub show as they are in the chat. The long instructions are folded under them
+- In a pull request's chat, the line at the top says where that one stands and opens it on GitHub
+- The phones need this version on the Mac for all of it. With an older Mac they show what they did before
+
 ## 0.174.0
 
 - **"Needs you" is one clear question now.** It says what the agent needs from you in plain words and what it would do, with a button for yes. The comments from GitHub are a click away instead of filling the box

@@ -135,7 +135,7 @@ private final class AskPin {
         if next != n { next = n }
         if step != steps[i].id {
             step = steps[i].id
-            text = Self.short(steps[i].prompt)
+            text = Self.short(steps[i].auto.map { "\($0.title): \($0.lines.first ?? "")" } ?? steps[i].prompt)
         }
     }
 
@@ -299,7 +299,7 @@ struct StepView: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !step.prompt.isEmpty && step.role != "fix" && step.role != "build" {
-                YouBubble(text: step.prompt)
+                Group { if let auto = step.auto { AutoBubble(auto: auto, prompt: step.prompt) } else { YouBubble(text: step.prompt) } }
                     .background(GeometryReader { g in
                         Color.clear.preference(key: StepMarks.self, value: [step.id: StepMark(askEnd: g.frame(in: .named("chat")).maxY)])
                     })

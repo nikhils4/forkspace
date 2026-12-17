@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { prOwner } from './prline.ts';
+import { MERGED_SHOWN, fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
 import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
@@ -728,6 +729,43 @@ const lastLoud = (steps: TurnNode[]) => {
   return s.finishedAt ?? s.createdAt;
 };
 
+/** Its pull requests like the desktop's sidebar: the open ones and the newest merged, each with its own line. */
+function prRows(steps: TurnNode[]) {
+  const ids = new Set(steps.map((s) => s.branchId));
+  const heads = Object.fromEntries([...ids].map((id) => [getBranch(id)?.headNodeId ?? '', steps.find((s) => s.id === getBranch(id)?.headNodeId)]));
+  const all = prsHere(Object.fromEntries([...ids].map((id) => [id, getBranch(id)])), heads, ids);
+  const merged = all.filter((p) => p.pr.state === 'MERGED');
+  const old = new Set(merged.slice(0, -MERGED_SHOWN));
+  if (!all.length) return {};
+  return {
+    morePrs: old.size || undefined,
+    prs: all
+      .filter((p) => !old.has(p))
+      .slice(-20)
+      .map((p) => {
+        const { label, kind, working } = prLabel(p.pr, p.line);
+        const c = prNeeds(p) ? p.pr.chase : undefined;
+        const waits = p.line?.status === 'waiting' || undefined;
+        return {
+          number: p.pr.number,
+          title: p.pr.title ? oneLine(p.pr.title, 140) : undefined,
+          url: p.pr.url,
+          label,
+          kind: kind || undefined,
+          working: working || undefined,
+          /** The line its own chat is on, once it has one. */
+          branch: p.line?.branchId,
+          /** It asks for your OK in its own chat. */
+          waits,
+          need: waits ? 'It wants your OK to go on.' : c?.need ? clip(c.need.replace(/`/g, ''), 1200) : undefined,
+          suggest: waits || !c?.suggest ? undefined : clip(c.suggest.replace(/`/g, ''), 600),
+          push: (!waits && c?.push) || undefined,
+          how: waits ? undefined : c?.how,
+        };
+      }),
+  };
+}
+
 function agentRow(root: TurnNode, kids = kidsIndex()) {
   const steps = stepsOf(root, kids);
   const tip = tipOf(mainOf(steps));
@@ -762,6 +800,8 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
     pr: pr
       ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, failing: pr.checks?.failing ?? 0, pending: pr.checks?.pending ?? 0, passing: pr.checks?.passing ?? 0, comments: pr.comments ?? 0, conflicts: !!pr.conflicts, changes: !!pr.changesRequested, need: pr.chase?.need }
       : undefined,
+    /** Every pull request it opened, on any of its lines (phones from 0.175). */
+    ...prRows(steps),
     kept: root.kept ? { mode: root.kept.mode, commit: root.kept.commit, files: root.kept.files } : undefined,
     discarded: root.discarded ? true : undefined,
     memo: root.memo || undefined,
@@ -1001,6 +1041,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
     return {
       id: s.id,
       prompt: clip(s.prompt, 6000),
+      /** Started by Forkspace from what's on GitHub: what came in. The whole message is folded under it. */
+      auto: fromGitHub(s),
       status: s.status,
       at: s.createdAt,
       ms: s.durationMs,
@@ -1347,6 +1389,20 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'pr': {
       const tip = headOf(needRoot(), p.branch);
+      // One pull request by its link (phones from 0.175): whichever line of this agent opened it.
+      const url = typeof m.url === 'string' ? m.url : undefined;
+      if (url && m.action !== 'link' && m.action !== 'unlink') {
+        const owner = stepsOf(needRoot()).map((s) => getBranch(s.branchId)).find((b) => prsOf(b).some((x) => x.url === url));
+        if (!owner) throw new Error('That pull request is gone from this agent.');
+        if (m.action === 'hide') await desk?.({ type: 'prHide', branchId: owner.id, url });
+        else if (m.action === 'refresh') await desk?.({ type: 'refreshPr', branchId: owner.id, url });
+        else if (m.action === 'fix') await desk?.({ type: 'prFix', branchId: owner.id, url });
+        else if (m.action === 'say') {
+          if (!text) throw new Error('Write something first.');
+          await desk?.({ type: 'prSay', branchId: owner.id, url, prompt: text, attachments: [] });
+        } else throw new Error('Unknown PR action.');
+        return { note: m.action === 'hide' ? 'Put away.' : m.action === 'refresh' ? 'Checking the pull request.' : m.action === 'fix' ? 'Working on it.' : 'Sent.' };
+      }
       if (m.action === 'link' || m.action === 'unlink') {
         const url = m.action === 'link' ? String(m.url ?? '').trim() : null;
         if (url !== null && !/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)) throw new Error('Paste a GitHub pull request link, like https://github.com/you/repo/pull/12.');

@@ -114,6 +114,32 @@ data class PrSummary(
         }
 }
 
+/** One of an agent's pull requests, in the Mac's own words (Forkspace 0.175). */
+@Serializable
+data class PrLine(
+    val number: Int,
+    val title: String? = null,
+    val url: String,
+    val label: String,
+    /** Its colour: done (merged), ok, bad, warn, fix, run. Nothing: grey. */
+    val kind: String? = null,
+    val working: Boolean? = null,
+    /** The line its own chat is on, once it has one. */
+    val branch: String? = null,
+    /** It asks for your OK in its own chat. */
+    val waits: Boolean? = null,
+    /** The question for you, and what the agent would do. */
+    val need: String? = null,
+    val suggest: String? = null,
+    /** The fix is done on the Mac: you push it. */
+    val push: Boolean? = null,
+    /** What moves it on: your answer, or sending it to the agent again ("fix"). */
+    val how: String? = null,
+)
+
+/** A step Forkspace started by itself from what's on GitHub: what came in, without the instructions around it. */
+@Serializable data class AutoStep(val title: String, val lines: List<String> = emptyList())
+
 @Serializable data class Kept(val mode: String, val commit: String? = null, val files: Int? = null)
 
 /** A quick look at what an agent is asking, so you can answer from a list. */
@@ -149,6 +175,9 @@ data class Agent(
     /** The team's stage when it runs as a team; "next" when the next message starts one. */
     val team: String? = null,
     val pr: PrSummary? = null,
+    /** Every pull request it opened, oldest first (Forkspace 0.175). The oldest merged ones are only counted. */
+    val prs: List<PrLine>? = null,
+    val morePrs: Int? = null,
     val kept: Kept? = null,
     val discarded: Boolean? = null,
     /** Finished because its pull request was merged or closed, not marked done. You can still reply. */
@@ -325,6 +354,8 @@ data class Step(
     val outOf: String? = null,
     val diff: DiffStat? = null,
     val role: String? = null,
+    /** Started by Forkspace from what's on GitHub (0.175). */
+    val auto: AutoStep? = null,
     @Serializable(with = LossyItems::class) val items: List<Item> = emptyList(),
     /** Side questions about this step's answer. */
     @Serializable(with = LossySideQs::class) val asides: List<SideQ> = emptyList(),

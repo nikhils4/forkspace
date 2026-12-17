@@ -172,7 +172,7 @@ struct PRView: View {
                                 Text("#\(pr.number)").font(.fs(.headline))
                             }
                             Spacer()
-                            Chip(text: pr.label, color: pr.state == "MERGED" ? .purple : pr.bad ? .fsDel : .fsAdd)
+                            Chip(text: pr.label, color: pr.state == "MERGED" ? .fsMerged : pr.bad ? .fsDel : .fsAdd)
                         }
                         HStack(spacing: 14) {
                             count(pr.passing, "passing", .fsAdd)

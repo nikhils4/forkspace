@@ -225,7 +225,7 @@ private fun PinnedAsk(state: LazyListState, detail: Detail, heights: Map<String,
     val p = pin ?: return
     var height by remember { mutableIntStateOf(0) }
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
-    val text = remember(p.step.prompt) { p.step.prompt.replace(pasted, " [pasted] ").replace(spaces, " ").trim() }
+    val text = remember(p.step.prompt, p.step.auto) { (p.step.auto?.let { "${it.title}: ${it.lines.firstOrNull() ?: ""}" } ?: p.step.prompt).replace(pasted, " [pasted] ").replace(spaces, " ").trim() }
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         Column(
             Modifier.fillMaxWidth()
@@ -350,7 +350,10 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
         Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val role = step.role
             if (step.prompt.isNotEmpty() && role != "fix" && role != "build") {
-                Box(Modifier.onSizeChanged { onAskHeight?.invoke(it.height) }) { YouBubble(step.prompt) }
+                Box(Modifier.onSizeChanged { onAskHeight?.invoke(it.height) }) {
+                    val auto = step.auto
+                    if (auto != null) AutoBubble(auto, step.prompt) else YouBubble(step.prompt)
+                }
             } else if (role != null) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(sym("person.3.fill"), null, Modifier.size(12.dp), tint = C.dim)

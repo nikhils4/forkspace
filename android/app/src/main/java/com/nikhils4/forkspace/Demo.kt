@@ -38,7 +38,13 @@ object Demo {
             ask = Ask("s2", "r2", "AskUserQuestion", "", false, true)),
         Agent(id = "a3", project = "p2", title = "Move sessions to Redis", stage = "working", at = ago(0.5), startedAt = ago(30.0), steps = 3, last = "Running the checks from the brief", cost = 0.64, files = 7, add = 212, del = 90, gitBranch = "redis-sessions", team = "challenging", subs = listOf(SubRun("Adversary", 12, ago(2.0)))),
         Agent(id = "a4", project = "p1", title = "Make the pricing page responsive", stage = "ready", at = ago(12.0), startedAt = ago(50.0), steps = 2, last = "Done. The cards stack under 640px and the table scrolls.", cost = 0.31, files = 2, add = 54, del = 18, gitBranch = "pricing-mobile",
-            pr = PrSummary(128, "https://github.com", "OPEN", false, 1, 0, 6, 2, false, false)),
+            pr = PrSummary(128, "https://github.com", "OPEN", false, 1, 0, 6, 2, false, false),
+            prs = listOf(
+                PrLine(121, "Shared price table", "https://github.com/#121", "Merged", "done", branch = "p121"),
+                PrLine(128, "Pricing page on phones", "https://github.com/#128", "Needs you", "warn", branch = "p128",
+                    need = "Should tablets show two cards in a row or three? The reviewer asked for two. The design file shows three.", suggest = "Two cards, as the reviewer asked. Prices stay readable at 768 px.", how = "answer"),
+                PrLine(131, "Yearly and monthly switch", "https://github.com/#131", "Working", "fix", working = true, branch = "p131"),
+            ), morePrs = 2),
         Agent(id = "a5", project = "p1", title = "Update the README badges", stage = "failed", at = ago(40.0), startedAt = ago(45.0), steps = 1, last = "Fable is out of usage for now.", cost = 0.02),
     )
 
@@ -66,7 +72,29 @@ object Demo {
                 branches = listOf(Detail.BranchLine("b1", "Main", null, ago(1.0), true), Detail.BranchLine("b2", "Retry instead of waiting", "The login test fails about one run in five", ago(30.0))),
             )
         }
+        val prs = d.agent.prs
+        if (id == "a4" && prs != null) {
+            val on = link.onBranch ?: "m4"
+            d = d.copy(
+                branch = on,
+                branches = listOf(Detail.BranchLine("m4", "Main", null, ago(12.0))) + prs.map { Detail.BranchLine(it.branch ?: "", "PR #${it.number}", "Make the pricing page work on phones.", ago(8.0), it.working) },
+                steps = prs.firstOrNull { it.branch == on }?.let { prSteps(it) } ?: d.steps,
+            )
+        }
         return d.copy(teamTab = Detail.TeamTab(on = d.team != null, reviewer = "sonnet"))
+    }
+
+    /** A pull request's own chat. */
+    private fun prSteps(pr: PrLine): List<Step> {
+        val on = pr.working == true
+        return listOf(
+            Step("s${pr.number}", "The pull request #${pr.number} has new comments.\n\nRead them in the code and say what you would do. Don't change anything.", if (on) "running" else "done", ago(8.0), 42000.0, 0.04,
+                auto = AutoStep(if (on) "To fix, from GitHub" else "New comment on GitHub", listOf(if (on) "The switch jumps when you scroll." else "Three cards are too narrow on a tablet. Can we show two?")),
+                items = listOf(
+                    Item(k = "tool", name = "Read", what = "src/pricing.css"),
+                    Item(k = "said", text = if (on) "The switch keeps its place when you scroll. Running the tests before I finish." else if (pr.need == null) "Both comments are answered and the checks pass." else "The reviewer wants two cards in a row on tablets. The design shows three, so this one is your call.\n\nI haven't changed anything yet."),
+                )),
+        )
     }
 
     private fun baseDetail(id: String, link: Link): Detail? {
@@ -274,6 +302,17 @@ deleted file mode 100644
             "send", "challenge", "askPr" -> {
                 set("working", if (op == "challenge") "The adversary is looking for problems" else "Working on it")
                 later(3.0) { set("ready", "Done. (Demo)") }
+                done("Sent. (Demo)")
+            }
+            // Answered or put away: it's gone at once, like on the Mac.
+            "pr" -> {
+                val say = body["action"] != "hide"
+                link.agent(id)?.takeIf { body["url"] != null && body["action"] != "link" }?.let { a ->
+                    val b = a.copy(prs = a.prs?.map { p ->
+                        if (p.url != body["url"]) p else PrLine(p.number, p.title, p.url, if (say) "Working" else "1 comment", if (say) "fix" else null, if (say) true else null, p.branch)
+                    })
+                    link.demoSet(listOf(b), link.detail?.let { if (it.agent.id == id) it.copy(agent = b) else it })
+                }
                 done("Sent. (Demo)")
             }
             "stop" -> { set("ready", "Stopped."); done("Stopped. (Demo)") }
