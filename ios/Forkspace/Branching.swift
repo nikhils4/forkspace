@@ -15,7 +15,7 @@ struct BranchSheet: View {
     @State private var text = ""
     @State private var sending = false
     @State private var tray = Tray()
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty }
 
@@ -36,9 +36,8 @@ struct BranchSheet: View {
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(target.redo ? "Ask it this time" : "What should it try?").font(.fs(.caption).weight(.semibold)).foregroundStyle(Color.fsDim)
-                        TextField(target.redo ? "Same as before" : "Try a retry instead of waiting…", text: $text, axis: .vertical)
-                            .lineLimit(4...12)
-                            .focused($focused)
+                        ComposerField(text: $text, focused: $focused, placeholder: target.redo ? "Same as before" : "Try a retry instead of waiting…", maxLines: 12)
+                            .frame(minHeight: 96, alignment: .top)
                             .padding(12)
                             .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.fsLine))

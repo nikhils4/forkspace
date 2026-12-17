@@ -8,6 +8,7 @@ struct ChatList: View {
     /// Ask about picked text (a side question) or quote it in your reply.
     var onAsk: ((AskTarget) -> Void)?
     var onQuote: ((String) -> Void)?
+    var onEdit: (Outgoing.Msg) -> Void = { _ in }
     /// Whether the end of the chat is on screen. New lines only pull you down when it is.
     @State private var atEnd = true
     @State private var pin = AskPin()
@@ -16,6 +17,7 @@ struct ChatList: View {
         // A plain stack, not a lazy one: the page holds at most 10 steps, and a lazy stack guesses the
         // heights it hasn't drawn, so after new content (or coming back to the app) it could sit past
         // the end and show a blank screen until you scrolled.
+        let out = Outgoing.shared.to(id, detail)
         GeometryReader { outer in
         ScrollViewReader { proxy in
             ScrollView {
@@ -38,10 +40,13 @@ struct ChatList: View {
                                 Color.clear.preference(key: StepMarks.self, value: [s.id: StepMark(top: g.frame(in: .named("chat")).minY)])
                             })
                         }
+                        ForEach(out) { OutgoingBubble(msg: $0, edit: onEdit) }
                         Color.clear.frame(height: 1).id("end")
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: EndY.self, value: g.frame(in: .named("chat")).minY)
                             })
+                    } else if !out.isEmpty {
+                        ForEach(out) { OutgoingBubble(msg: $0, edit: onEdit) }
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
@@ -86,6 +91,10 @@ struct ChatList: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: atEnd)
+            // Your own message always comes into view, wherever you were reading.
+            .onChange(of: out.count) { was, now in
+                if now > was { DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) } } }
+            }
             .onChange(of: detail == nil) { _, gone in
                 // A fresh page (reconnect, branch switch): start at the end again.
                 if !gone { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }

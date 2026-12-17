@@ -66,7 +66,7 @@ struct AgentView: View {
             if teamOn { TeamBar(agent: id, team: team, stage: agent?.team) { sheet = .team }.padding(.horizontal, 12).padding(.bottom, 8) }
             Rectangle().fill(Color.fsLine).frame(height: 1)
             // Ask needs Forkspace 0.126 on the Mac (the one that also reports allowRun).
-            ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote)
+            ChatList(id: id, detail: d, onAsk: link.allowRun == nil ? nil : { asking = $0 }, onQuote: link.allowRun == nil ? nil : quote, onEdit: edit)
                 .environment(\.runCommand, link.allowRun == true ? { running = RunTarget(cmd: $0) } : nil)
                 .environment(\.runLog, d?.runs ?? [])
                 .environment(\.prLink, agent?.pr)
@@ -463,12 +463,33 @@ struct AgentView: View {
                 }
                 .card(padding: 12)
             }
+            if d?.pending == nil, needs.isEmpty, let next { nextUp(next) }
             if agent?.open != false { composer } else { reopenBar }
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
         .background(Color.fsPage)
+    }
+
+    /// Another agent waiting for you, so you can go from one answer to the next without the list.
+    private var next: Agent? { link.agents.first { $0.id != id && $0.state == "needs" } }
+    private func nextUp(_ a: Agent) -> some View {
+        let more = link.agents.filter { $0.id != id && $0.state == "needs" }.count - 1
+        return Button { link.openLine(a.id, nil); router.open(.agent(a.id)) } label: {
+            HStack(spacing: 8) {
+                Circle().fill(StageStyle.amber).frame(width: 7, height: 7)
+                Text(a.title).font(.fs(.footnote).weight(.medium)).foregroundStyle(Color.fsText).lineLimit(1)
+                Text(more > 0 ? "and \(more) more need you" : "needs you").font(.fs(.footnote)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.fsDim)
+            }
+            .padding(.horizontal, 14).frame(height: 38)
+            .background(StageStyle.amber.opacity(0.1), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens that agent")
     }
 
     private var reopenBar: some View {
@@ -486,6 +507,13 @@ struct AgentView: View {
         quoted = Quote(text: q)
     }
 
+    /// A message that didn't go: its words and files back in the box, to change.
+    private func edit(_ m: Outgoing.Msg) {
+        Outgoing.shared.drop(m.id)
+        tray.restore(m.files)
+        quoted = Quote(text: m.text, quote: false)
+    }
+
     private var composer: some View {
         ReplyBox(id: id, agent: agent, busy: busy, tray: tray, quoted: quoted)
     }
@@ -493,6 +521,8 @@ struct AgentView: View {
 
 struct Quote: Equatable {
     let text: String
+    /// False: your own words, put back as they were.
+    var quote = true
     let n = UUID()
 }
 
@@ -537,7 +567,8 @@ struct ReplyBox: View {
         }
         .onChange(of: quoted) { _, q in
             guard let q else { return }
-            text = text.isEmpty ? "\(q.text)\n\n" : "\(text)\n\n\(q.text)\n\n"
+            let end = q.quote ? "\n\n" : ""
+            text = text.isEmpty ? q.text + end : "\(text)\n\n\(q.text)\(end)"
             typing = true
         }
     }
@@ -570,15 +601,11 @@ struct ReplyBox: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty || !tray.ready.isEmpty, !tray.uploading else { return }
         let files = tray.ready
-        link.reply(id, t, files: files) { [tray] in
-            // The Mac said no: put the words (and files) back.
-            if text.isEmpty { text = t }
-            if tray.isEmpty { tray.restore(files) }
-        }
         saving?.cancel()
         text = ""
         Drafts.set(id, "")
         tray.clear()
+        Outgoing.shared.reply(id, t, files, detail: link.detail?.agent.id == id ? link.detail : nil, link: link)
     }
 }
 
@@ -703,7 +730,7 @@ struct ApprovalCard: View {
             HStack(spacing: 8) {
                 Button(role: .destructive) { denying = true } label: { Text("Deny").frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered)
-                Button { allow("allow") } label: { Text("Allow").frame(maxWidth: .infinity) }
+                Button { allow("allow") } label: { Text("Allow").foregroundStyle(.white).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
                     .tint(Color.fsAdd)
                 Menu {
@@ -744,6 +771,7 @@ struct ApprovalCard: View {
     private func decide(_ decision: String) { link.answer(agent, step: pending.step, requestId: pending.requestId, decision: decision) }
 }
 
+/// A question from the agent. Several come one at a time: picking an answer moves on to the next.
 struct QuestionCard: View {
     @Environment(Link.self) private var link
     let agent: String
@@ -751,71 +779,97 @@ struct QuestionCard: View {
     let questions: [Question]
     @State private var picked: [String: Set<String>] = [:]
     @State private var other: [String: String] = [:]
+    @State private var at = 0
 
-    private var ready: Bool {
-        questions.allSatisfy { !(picked[$0.question] ?? []).isEmpty || !(other[$0.question] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
-    }
+    private func answered(_ q: Question) -> Bool { !(picked[q.question] ?? []).isEmpty || !(other[q.question] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    private var q: Question { questions[min(at, questions.count - 1)] }
+    private var isLast: Bool { at >= questions.count - 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("It has a question", systemImage: "questionmark.bubble.fill").font(.fs(.subheadline).weight(.semibold)).foregroundStyle(.fsAccent)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(questions, id: \.question) { q in
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let h = q.header { Text(h.uppercased()).font(.fs(.caption2).weight(.semibold)).foregroundStyle(.secondary) }
-                            Text(q.question).font(.fs(.subheadline).weight(.medium))
-                            ForEach(q.options, id: \.label) { o in
-                                let on = picked[q.question]?.contains(o.label) == true
-                                Button {
-                                    var s = picked[q.question] ?? []
-                                    if q.multi == true { if on { s.remove(o.label) } else { s.insert(o.label) } } else { s = on ? [] : [o.label]; if !on { other[q.question] = nil } }
-                                    picked[q.question] = s
-                                } label: {
-                                    HStack(alignment: .top, spacing: 10) {
-                                        Image(systemName: on ? (q.multi == true ? "checkmark.square.fill" : "largecircle.fill.circle") : (q.multi == true ? "square" : "circle"))
-                                            .foregroundStyle(on ? Color.fsAccent : .secondary)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(o.label).font(.fs(.subheadline))
-                                            if let d = o.description { Text(d).font(.fs(.caption)).foregroundStyle(.secondary) }
-                                        }
-                                        Spacer(minLength: 0)
-                                    }
-                                    .padding(10)
-                                    .background(on ? Color.fsAccent.opacity(0.1) : Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(on ? .isSelected : [])
-                            }
-                            TextField("Something else…", text: Binding(get: { other[q.question] ?? "" }, set: { other[q.question] = $0; if q.multi != true, !$0.isEmpty { picked[q.question] = [] } }))
-                                .font(.fs(.subheadline))
-                                .padding(10)
-                                .background(Color.fsRaised, in: RoundedRectangle(cornerRadius: 10))
-                        }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Label(q.header ?? "It has a question", systemImage: "questionmark.bubble.fill").font(.fs(.footnote).weight(.semibold)).foregroundStyle(.fsAccent).lineLimit(1)
+                Spacer()
+                if questions.count > 1 {
+                    if at > 0 {
+                        Button { move(-1) } label: { Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.fsDim).frame(width: 32, height: 28).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).accessibilityLabel("Back")
                     }
+                    Text("\(at + 1) of \(questions.count)").font(.fs(.footnote).monospacedDigit()).foregroundStyle(Color.fsDim)
                 }
+            }
+            ViewThatFits(in: .vertical) {
+                choices
+                ScrollView { choices }
             }
             .frame(maxHeight: 340)
             .fixedSize(horizontal: false, vertical: true)
+            .id(at)
+            .transition(.opacity)
             HStack {
                 Button("Skip") { link.answer(agent, step: pending.step, requestId: pending.requestId, decision: "deny", note: "Skip the question and use your best judgement.") }
                     .buttonStyle(.bordered)
-                Button {
-                    var answers: [String: String] = [:]
-                    for q in questions {
-                        var parts = q.options.map(\.label).filter { picked[q.question]?.contains($0) == true }
-                        let o = (other[q.question] ?? "").trimmingCharacters(in: .whitespaces)
-                        if !o.isEmpty { parts.append(o) }
-                        answers[q.question] = parts.joined(separator: ", ")
-                    }
-                    link.answer(agent, step: pending.step, requestId: pending.requestId, decision: "allow", answers: answers)
-                } label: { Text("Answer").frame(maxWidth: .infinity) }
+                Button { if isLast { send() } else { move(1) } } label: { Text(isLast ? "Answer" : "Next").foregroundStyle((isLast ? questions.allSatisfy(answered) : answered(q)) ? Color.white : Color.fsDim).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!ready)
+                    .disabled(isLast ? !questions.allSatisfy(answered) : !answered(q))
             }
         }
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.fsAccent.opacity(0.35)))
+        .onChange(of: pending.requestId) { _, _ in at = 0; picked = [:]; other = [:] }
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(q.question).font(.fs(.callout).weight(.medium)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 2)
+            ForEach(q.options, id: \.label) { o in
+                let on = picked[q.question]?.contains(o.label) == true
+                Button { pick(o.label, on) } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: on ? (q.multi == true ? "checkmark.square.fill" : "largecircle.fill.circle") : (q.multi == true ? "square" : "circle"))
+                            .foregroundStyle(on ? Color.fsAccent : Color.fsDim)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(o.label).font(.fs(.subheadline)).multilineTextAlignment(.leading)
+                            if let d = o.description { Text(d).font(.fs(.caption)).foregroundStyle(Color.fsDim).multilineTextAlignment(.leading) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 11)
+                    .background(on ? Color.fsAccent.opacity(0.1) : Color.fsRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            TextField("Something else…", text: Binding(get: { other[q.question] ?? "" }, set: { other[q.question] = $0; if q.multi != true, !$0.isEmpty { picked[q.question] = [] } }))
+                .font(.fs(.subheadline))
+                .padding(.horizontal, 12).padding(.vertical, 11)
+                .background(Color.fsRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private func pick(_ label: String, _ on: Bool) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        var s = picked[q.question] ?? []
+        if q.multi == true { if on { s.remove(label) } else { s.insert(label) } } else { s = on ? [] : [label]; if !on { other[q.question] = nil } }
+        picked[q.question] = s
+        // One choice is the whole answer: on to the next question by itself.
+        if q.multi != true, !on, !isLast {
+            let from = at
+            Task { try? await Task.sleep(for: .milliseconds(220)); if at == from { move(1) } }
+        }
+    }
+
+    private func move(_ by: Int) { withAnimation(.snappy(duration: 0.22)) { at = min(max(at + by, 0), questions.count - 1) } }
+
+    private func send() {
+        var answers: [String: String] = [:]
+        for q in questions {
+            var parts = q.options.map(\.label).filter { picked[q.question]?.contains($0) == true }
+            let o = (other[q.question] ?? "").trimmingCharacters(in: .whitespaces)
+            if !o.isEmpty { parts.append(o) }
+            answers[q.question] = parts.joined(separator: ", ")
+        }
+        link.answer(agent, step: pending.step, requestId: pending.requestId, decision: "allow", answers: answers)
     }
 }
-

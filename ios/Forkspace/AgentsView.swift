@@ -10,7 +10,7 @@ struct QuickAnswer: View {
     var body: some View {
         HStack(spacing: 8) {
             if ask.question == true {
-                Button { router.open(.agent(agent.id)) } label: { Text("Answer").frame(maxWidth: .infinity) }
+                Button { router.open(.agent(agent.id)) } label: { Text("Answer").foregroundStyle(.white).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
             } else {
                 Button(role: .destructive) {
@@ -22,7 +22,7 @@ struct QuickAnswer: View {
                         guard await confirmOwner("Allow \(ask.tool) on your Mac") else { return }
                         link.answer(agent.id, step: ask.step, requestId: ask.requestId, decision: "allow")
                     }
-                } label: { Text("Allow").frame(maxWidth: .infinity) }
+                } label: { Text("Allow").foregroundStyle(.white).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
                     .tint(Color.fsAdd)
             }

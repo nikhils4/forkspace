@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Text handed to the new agent sheet (from a to-do).
+/// Words to put in the new agent's box when it opens (starting an agent from a to-do).
 @MainActor enum ComposeDraft { static var text = "" }
 
 /// What you were typing to each agent, kept until you send it (even if the app closes).
@@ -17,123 +17,144 @@ import SwiftUI
     }
 }
 
+/// Start an agent: a page to write on, and everything you can set in one row above the keyboard.
+/// Send closes it at once and opens the agent's chat with your words already in it.
 struct NewAgentView: View {
+    static let draft = "new"
     @Environment(Link.self) private var link
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     let request: ComposeRequest
+    @AppStorage("lastProject") private var last = ""
     @State private var project = ""
     @State private var team = false
     @State private var text = ""
     @State private var tray = Tray()
-    @State private var starting = false
-    @FocusState private var focused: Bool
+    @State private var typing = false
+    @State private var sent = false
 
     private var p: Project? { link.project(project) }
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var can: Bool { !project.isEmpty && !tray.uploading && (!words.isEmpty || !tray.ready.isEmpty) }
+    private var todos: [Todo] {
+        let all = link.projects.sharedTodos ? link.projects.first?.todos : p?.todos
+        return Array((all ?? []).filter { $0.status != "done" }.sorted { ($0.priority ?? 9) < ($1.priority ?? 9) }.prefix(4))
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Project").font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
-                        Menu {
-                            ForEach(link.projects) { p in
-                                Button { project = p.id; team = p.team == true } label: {
-                                    if p.id == project { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                Image(systemName: p?.home == true ? "house.fill" : "folder.fill").foregroundStyle(Color.fsAccent)
-                                Text(p?.name ?? "Pick a project").foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.up.chevron.down").font(.fs(.caption)).foregroundStyle(.secondary)
-                            }
-                            .padding(12)
-                            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        if link.projects.isEmpty {
-                            Text(link.loaded || link.demo ? "No projects yet. Add one in Forkspace on your Mac." : "Your projects show once your Mac answers.")
-                                .font(.fs(.caption)).foregroundStyle(.secondary)
-                        }
-                        if let p { Text("\(Modes.label(p.permissionMode)) · \(p.model?.isEmpty == false ? p.model! : "default model")").font(.fs(.caption)).foregroundStyle(.secondary) }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("How").font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
-                            mode(false, "Solo", "person.fill", "One agent does it. Quick.")
-                            mode(true, "Team", "person.3.fill", "Brief, build, then an adversary checks it.")
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("What should it do?").font(.fs(.caption).weight(.semibold)).foregroundStyle(.secondary)
-                        TextField("Fix the flaky login test, then…", text: $text, axis: .vertical)
-                            .lineLimit(6...16)
-                            .focused($focused)
-                            .padding(12)
-                            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        HStack(spacing: 6) {
-                            AttachButton(tray: tray)
-                            if tray.isEmpty { Text("Add a screenshot or a file").font(.fs(.footnote)).foregroundStyle(Color.fsDim) }
-                            TrayRow(tray: tray)
-                        }
-                    }
-                }
-                .padding(16)
+            VStack(spacing: 0) {
+                ComposerField(text: $text, focused: $typing, placeholder: "What should it do?", style: .title3, maxLines: 11)
+                    .padding(.horizontal, 20).padding(.top, 12)
+                if text.isEmpty { ideas.transition(.opacity) }
+                // Anywhere on the empty page is the box.
+                Color.clear.contentShape(Rectangle()).onTapGesture { typing = true }
             }
             .background(Color.fsPage)
+            .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             .navigationTitle("New agent")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if starting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button("Start") {
-                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            // Offline it waits in the outbox; online, stay open until the Mac takes it.
-                            guard link.status == .online else {
-                                link.start(project: project, text: t, team: team, files: tray.ready) { id in router.open(.agent(id)) }
-                                dismiss(); return
-                            }
-                            starting = true
-                            link.start(project: project, text: t, team: team, files: tray.ready, failed: { starting = false }) { id in
-                                dismiss()
-                                router.open(.agent(id))
-                            }
-                        }
-                        .fontWeight(.semibold)
-                        .disabled(project.isEmpty || tray.uploading || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty))
-                    }
-                }
-            }
-            .onAppear {
-                project = request.project ?? link.projects.first?.id ?? ""
-                team = request.team || link.project(project)?.team == true
-                if !ComposeDraft.text.isEmpty { text = ComposeDraft.text; ComposeDraft.text = "" }
-                focused = true
-            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .fsBars()
         }
         .presentationDragIndicator(.visible)
+        .onAppear {
+            let known = Set(link.projects.map(\.id))
+            project = [request.project, known.contains(last) ? last : nil, link.agents.max { $0.at < $1.at }?.project, link.projects.first?.id].compactMap { $0 }.first ?? ""
+            team = request.team || p?.team == true
+            if !ComposeDraft.text.isEmpty { text = ComposeDraft.text; ComposeDraft.text = "" } else { text = Drafts.get(Self.draft) }
+            typing = true
+        }
+        .onDisappear { if !sent { Drafts.set(Self.draft, text) } }
     }
 
-    private func mode(_ on: Bool, _ title: String, _ icon: String, _ hint: String) -> some View {
-        let picked = team == on
-        return Button { team = on } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: icon).font(.fs(.title3)).foregroundStyle(picked ? Color.fsAccent : .secondary)
-                Text(title).font(.fs(.subheadline).weight(.semibold)).foregroundStyle(.primary)
-                Text(hint).font(.fs(.caption)).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+    /// With nothing written yet: your open to-dos, one tap from being the task.
+    @ViewBuilder private var ideas: some View {
+        if !todos.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("From your to-dos").font(.fs(.caption).weight(.semibold)).foregroundStyle(Color.fsDim).padding(.bottom, 4)
+                ForEach(todos) { t in
+                    Button { text = t.text } label: {
+                        HStack(spacing: 10) {
+                            PriorityIcon(p: t.priority ?? 0, faint: true).frame(width: 16)
+                            Text(t.text).font(.fs(.subheadline)).foregroundStyle(Color.fsText).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 9).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-            .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked ? Color.fsAccent : .clear, lineWidth: 2))
+            .padding(.horizontal, 20).padding(.top, 22)
         }
-        .buttonStyle(.plain)
+    }
+
+    private var bar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if link.projects.isEmpty {
+                Text(link.loaded || link.demo ? "No projects yet. Add one in Forkspace on your Mac." : "Your projects show once your Mac answers.")
+                    .font(.fs(.caption)).foregroundStyle(Color.fsDim)
+            }
+            TrayRow(tray: tray)
+            if let p {
+                Text("\(Modes.label(p.permissionMode)) · \(p.model?.isEmpty == false ? p.model! : "default model")")
+                    .font(.fs(.caption)).foregroundStyle(Color.fsDim).lineLimit(1).padding(.horizontal, 8)
+            }
+            HStack(spacing: 8) {
+                AttachButton(tray: tray)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Menu {
+                            Picker("Project", selection: Binding(get: { project }, set: { project = $0; team = p?.team == true })) {
+                                ForEach(link.projects) { Text($0.name).tag($0.id) }
+                            }
+                        } label: { chip(p?.home == true ? "house" : "folder", p?.name ?? "Pick a project") }
+                            .accessibilityLabel("Project: \(p?.name ?? "none")")
+                        Menu {
+                            Picker("How", selection: $team) {
+                                Label("Solo: one agent does it", systemImage: "person").tag(false)
+                                Label("Team: brief, build, then a review", systemImage: "person.3").tag(true)
+                            }
+                        } label: { chip(team ? "person.3" : "person", team ? "Team" : "Solo") }
+                            .accessibilityLabel(team ? "Team" : "Solo")
+                    }
+                }
+                Button(action: start) {
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(can ? Color.white : Color.fsDim)
+                        .frame(width: 40, height: 40)
+                        .background(can ? Color.fsAccent : Color.fsRaised, in: Circle())
+                }
+                .disabled(!can)
+                .accessibilityLabel("Start")
+                .onReceive(NotificationCenter.default.publisher(for: Composer.testSend)) { _ in start() }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Color.fsPage)
+        .overlay(alignment: .top) { Rectangle().fill(Color.fsLine).frame(height: 1) }
+    }
+
+    private func chip(_ icon: String, _ label: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fsDim)
+            Text(label).font(.fs(.subheadline).weight(.medium)).foregroundStyle(Color.fsText).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.fsDim)
+        }
+        .padding(.horizontal, 12).frame(height: 36)
+        .background(Color.fsPanel, in: Capsule())
+        .overlay(Capsule().stroke(Color.fsLine))
+    }
+
+    private func start() {
+        guard can else { return }
+        last = project
+        sent = true
+        let id = Outgoing.shared.start(project: project, words, tray.ready, team: team, link: link)
+        text = ""
+        Drafts.set(Self.draft, "")
+        tray.clear()
+        dismiss()
+        router.open(.starting(id))
     }
 }

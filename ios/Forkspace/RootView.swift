@@ -4,6 +4,8 @@ enum Tab: Hashable { case agents, history, todo, settings }
 
 enum Route: Hashable {
     case agent(String)
+    /// A new agent the Mac is still making.
+    case starting(UUID)
     case project(String)
     case changes(agent: String, step: String?)
     case file(DiffSet, Int)
@@ -29,7 +31,19 @@ final class Router {
         default:
             tab = .agents
             // From the sidebar drawer: swap the open agent instead of stacking pages.
+            if case .starting = agents.last { agents.removeLast() }
             if case .agent = r, case .agent = agents.last { agents[agents.count - 1] = r } else { agents.append(r) }
+        }
+    }
+
+    /// The Mac made the agent: its page takes the place of the one that was waiting, if you're still on it.
+    func started(_ id: UUID, _ agent: String) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            if let i = agents.lastIndex(of: .starting(id)) { agents[i] = .agent(agent) }
+            if let i = history.lastIndex(of: .starting(id)) { history[i] = .agent(agent) }
+            if let i = todo.lastIndex(of: .starting(id)) { todo[i] = .agent(agent) }
         }
     }
 }
@@ -118,6 +132,7 @@ extension View {
         navigationDestination(for: Route.self) { r in
             switch r {
             case let .agent(id): AgentView(id: id).id(id)
+            case let .starting(id): StartingView(id: id)
             case let .project(id): ProjectView(id: id)
             case let .changes(agent, step): ChangesPage(agent: agent, step: step)
             case let .file(set, i): FileDiffPage(diff: set, index: i)

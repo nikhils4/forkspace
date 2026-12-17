@@ -52,7 +52,7 @@ struct Drawer: View {
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 12))
 
-                SidebarContent(compact: true)
+                SidebarContent()
 
                 section("Activity", count: nil) {
                     if link.activity.isEmpty {
