@@ -4,7 +4,7 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { seenAt, useReady } from './review.ts';
-import { prLabel, usePrPick } from './PrBar.tsx';
+import { MERGED_SHOWN, prLabel, usePrPick } from './PrBar.tsx';
 import { prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
@@ -85,6 +85,7 @@ export function Sidebar({
   onBoard,
   onPick,
   onPickPr,
+  onPickPrWindow,
   onPickBeside,
   onNew,
   onNewBoard,
@@ -104,6 +105,8 @@ export function Sidebar({
   /** Open this very branch: a pull request's tag. */
   /** A pull request: the agent's main chat (its last step), its first step's id, and the pull request. */
   onPickPr: (tip: TurnNode, root: string, url: string) => void;
+  /** The same, in a window of its own. */
+  onPickPrWindow: (tip: TurnNode, root: string, url: string) => void;
   onPickBeside: (tip: TurnNode) => void;
   onNew: (boardId?: string) => void;
   onNewBoard: () => void;
@@ -258,6 +261,7 @@ export function Sidebar({
     const other = list[list.findIndex((x) => x.root.id === t.root.id) + dir];
     if (other) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
   };
+  const [allMerged, setAllMerged] = useState<Record<string, boolean>>({});
   const [drag, setDrag] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   // Dragging an agent to the other part: onto Active, or onto its own project to put it away.
@@ -391,12 +395,13 @@ export function Sidebar({
               const own = boards.find((b) => b.id === t.root.boardId);
               const prs = prsIn(t);
               const open = prs.filter((p) => p.pr.state === 'OPEN');
-              const merged = !open.length && prs.some((p) => p.pr.state === 'MERGED');
+              const merged = prs.filter((p) => p.pr.state === 'MERGED');
+              // Merged ones stay under their agent, the newest few, until you close the agent.
+              const hidden = allMerged[t.root.id] ? 0 : Math.max(0, merged.length - MERGED_SHOWN);
+              const rowsOf = [...open, ...merged.slice(hidden)].sort((a, b) => a.pr.number - b.pr.number);
               // Active: under the name. Idle: at the end of its one line.
               const state =
-                t.state === 'idle' ? (
-                  merged && <span className="sb-pill merged" title="Its pull request is merged">Merged</span>
-                ) : (
+                t.state === 'idle' ? null : (
                   <motion.span
                     key={t.state}
                     className={`sb-pill ${t.state}`}
@@ -482,7 +487,29 @@ export function Sidebar({
                     )}
                   </div>
                 )}
-                {up && open.map(({ pr, line }) => <PrRow key={pr.url} rootId={t.root.id} pr={pr} line={line} here={on} onOpen={() => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url)} />)}
+                {rowsOf.map(({ pr, line }) => (
+                  <PrRow
+                    key={pr.url}
+                    rootId={t.root.id}
+                    pr={pr}
+                    line={line}
+                    here={on}
+                    onOpen={() => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url)}
+                    onMenu={(e) =>
+                      at(e, [
+                        { label: 'Open its chat', icon: 'chevronRight', onClick: () => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url) },
+                        { label: 'Open in its own window', icon: 'expand', onClick: () => onPickPrWindow(tipFrom(nodes, t.root.id), t.root.id, pr.url) },
+                        { label: 'Open on GitHub', icon: 'external', hint: '⌘-click', onClick: () => void window.open(pr.url, '_blank', 'noopener') },
+                      ])
+                    }
+                  />
+                ))}
+                {hidden > 0 && (
+                  <button className="sb-kid k-done" onClick={() => setAllMerged((x) => ({ ...x, [t.root.id]: true }))}>
+                    <span className="sb-elbow" aria-hidden />
+                    <span className="sb-kid-t faint">{hidden} more merged</span>
+                  </button>
+                )}
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -628,15 +655,16 @@ const prsIn = (t: AgentRow) =>
   );
 
 /** A pull request, branching off its agent: its number, what it is, and where it stands. Lit while its card is the one you're in. */
-function PrRow({ rootId, pr, line, here, onOpen }: { rootId: string; pr: PrInfo; line?: TurnNode; here: boolean; onOpen: () => void }) {
+function PrRow({ rootId, pr, line, here, onOpen, onMenu }: { rootId: string; pr: PrInfo; line?: TurnNode; here: boolean; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const st = prLabel(pr, line);
   const need = pr.chase?.need;
   const on = usePrPick(rootId)?.url === pr.url && here;
   return (
     <button
-      className={`sb-kid ${on ? 'on' : ''}`}
+      className={`sb-kid ${on ? 'on' : ''} k-${st.kind} ${st.working ? 'busy' : ''}`}
+      onContextMenu={onMenu}
       onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(pr.url, '_blank', 'noopener') : onOpen())}
-      title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open its chat beside the main one. ⌘-click for GitHub`}
+      title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open its chat beside the main one. Right-click for its own window. ⌘-click for GitHub`}
     >
       <span className="sb-elbow" aria-hidden />
       <span className="sb-pr-n">#{pr.number}</span>

@@ -27,7 +27,8 @@ import { AgentPane, type Pick } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { prsOf, threadsOf } from './status.ts';
 import { prsHere, showPr, usePrPick, type PrHere } from './PrBar.tsx';
-import { PrColumn } from './PrColumn.tsx';
+import { PrWindow } from './PrWindow.tsx';
+import { PrChat, PrColumn } from './PrColumn.tsx';
 import { ImportSessions } from './Import.tsx';
 import { JournalPage } from './Journal.tsx';
 import { NotesPage } from './Notes.tsx';
@@ -210,6 +211,7 @@ function Shell() {
   useEffect(() => ls.set('forkspace:pr-side', JSON.stringify(prSide)), [prSide]);
   // With several agents on screen there is room for one agent's pull requests: the one you picked last.
   const [prRoot, setPrRoot] = useState<string | null>(null);
+  const [prWin, setPrWin] = useState<{ root: string; url: string } | null>(null);
   /** Show a step where it belongs: a pull request's own chat in its card, anything else in the main chat. */
   const showCard = useCallback(
     (t: TurnNode) => {
@@ -831,6 +833,37 @@ function Shell() {
       return false;
     }
   };
+  // One pull request's chat in a window of its own, over everything else.
+  const prWinList = prWin && board && store.nodes[prWin.root]?.boardId === board.id ? prsOfRoot(prWin.root) : [];
+  const prWinAt = prWinList.find((p) => p.pr.url === prWin?.url);
+  const openPrWindow = (root: string, at: PrHere) => {
+    setPrWin({ root, url: at.pr.url });
+    showPr(root, at.pr.url);
+    if (at.line) setOpenId(at.line.id);
+  };
+  const closePrWindow = useCallback(() => setPrWin(null), []);
+  const prChat = (root: string, i: number, inWin: boolean) => (at: PrHere, line: TurnNode, on: boolean) => {
+    const branchOff = (id: string) => (setPrWin(null), openBranch(root, id));
+    return (
+      <AgentPane
+        key={line.branchId}
+        card={at}
+        rootId={root}
+        pinBranch={line.branchId}
+        onUnhold={() => {}}
+        onSendBeside={() => {}}
+        onOpenBeside={branchOff}
+        focused={inWin || (on && i === focusIdx && !prWinAt)}
+        canClose={false}
+        onFocus={() => {}}
+        onClose={() => {}}
+        onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork).then((id) => fork && typeof id === 'string' && branchOff(id))}
+        onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true).then((id) => typeof id === 'string' && branchOff(id))}
+        composer={paneComposer(i)}
+      />
+    );
+  };
+  const prTalk = (at: PrHere) => <Composer key={at.pr.url} draftId={`pr:${at.pr.url}`} docked board={board!} placeholder={`Message #${at.pr.number}…`} onSubmit={(p, a) => sayPr(at, p, a)} />;
   const cards = (root: string, i: number) => (
     <PrColumn
       key={`prs:${root}`}
@@ -841,25 +874,13 @@ function Shell() {
         openPr(root, at.pr.url);
       }}
       onClose={() => closePrs(root)}
-      chat={(at, line, on) => (
-        <AgentPane
-          key={line.branchId}
-          card={at}
-          rootId={root}
-          pinBranch={line.branchId}
-          onUnhold={() => {}}
-          onSendBeside={() => {}}
-          onOpenBeside={(id) => openBranch(root, id)}
-          focused={on && i === focusIdx}
-          canClose={false}
-          onFocus={() => {}}
-          onClose={() => {}}
-          onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork).then((id) => fork && typeof id === 'string' && openBranch(root, id))}
-          onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true).then((id) => typeof id === 'string' && openBranch(root, id))}
-          composer={paneComposer(i)}
-        />
-      )}
-      talk={(at) => <Composer key={at.pr.url} draftId={`pr:${at.pr.url}`} docked board={board!} placeholder={`Message #${at.pr.number}…`} onSubmit={(p, a) => sayPr(at, p, a)} />}
+      onWindow={(at) => {
+        setFocusBy((x) => ({ ...x, [board!.id]: i }));
+        openPrWindow(root, at);
+      }}
+      inWindow={prWinAt?.pr.url}
+      chat={prChat(root, i, false)}
+      talk={prTalk}
     />
   );
   // Send something to a branch and watch it in a pane beside (PR comments, say), leaving yours be.
@@ -892,6 +913,11 @@ function Shell() {
           onPickPr={(tip, root, url) => {
             openTip(tip);
             openPr(root, url);
+          }}
+          onPickPrWindow={(tip, root, url) => {
+            openTip(tip);
+            const at = prsOfRoot(root).find((p) => p.pr.url === url);
+            if (at) openPrWindow(root, at);
           }}
           onPickBeside={openBeside}
           onNew={(id) => (setPage('board'), newThread(id))}
@@ -966,7 +992,7 @@ function Shell() {
                     onUnhold={() => unpinPane(i)}
                     onSendBeside={(parentId, prompt, holdAt) => void sendBeside(i, parentId, prompt, holdAt)}
                     onOpenBeside={(stepId) => addBeside(stepId, i)}
-                    focused={i === focusIdx && !(cardOn && prCol === paneRoot(id))}
+                    focused={i === focusIdx && !prWinAt && !(cardOn && prCol === paneRoot(id))}
                     canClose={panes.length > 1}
                     solo={panes.length === 1 && !prCol}
                     onFocus={(tipId) => (showPr(paneRoot(id)), setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
@@ -1002,6 +1028,11 @@ function Shell() {
       </main>
       </div>
       </div>
+      {prWin && prWinAt && board && page === 'board' && (
+        <PrWindow prs={prWinList} url={prWin.url} onPick={(at) => openPrWindow(prWin.root, at)} onClose={closePrWindow}>
+          <PrChat at={prWinAt} on chat={prChat(prWin.root, focusIdx, true)} talk={prTalk} />
+        </PrWindow>
+      )}
       {changes && board && reading && (
         <ChangesModal
           node={tipFrom(store.nodes, reading.id)}

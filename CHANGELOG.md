@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.173.0
+
+- **Merged pull requests stay.** They keep their line under the agent in the sidebar, tagged Merged, until you close the agent. The same goes for their cards beside the chat. The newest three show; the rest are one click away
+- **A pull request's chat in its own window.** Use the expand button on its card, or right-click it in the sidebar. The agent's other pull requests are along the top, so you can go from one to the next. Esc closes the window and never stops the agent
+- **You see which ones are being worked on.** A soft light goes round the card and its line in the sidebar breathes. With reduced motion on, it's a still tint
+- The lines from the main chat to its pull requests are unbroken, and each branch has the colour of where its pull request stands
+- Sending a message no longer makes the pull requests or their chats disappear for a moment
+
 ## 0.172.0
 
 - **Make every part the size you like.** Point at the edge between two parts and drag. It works on the sidebar, the to-do list, chats side by side, pull requests beside a chat, a side question, the file and step lists in Code, the details in Map, the file list in Changes and the terminal

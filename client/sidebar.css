@@ -399,32 +399,103 @@
   width: 11px;
   pointer-events: none;
 }
+/* The trunk: one unbroken line in one colour. Each row draws its own stretch, a little past
+   its edges so no gap shows between rows. The last one stops where its branch leaves. */
+.sb-elbow::after,
+.sb-meta:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  left: 0;
+  width: 2px;
+  background: var(--trunk);
+}
+:is(.sb-kid, .sb-sub):last-child > .sb-elbow::after {
+  bottom: auto;
+  height: calc(50% - 4px);
+}
+/* The branch: leaves the trunk in a curve, in the colour of where its pull request stands. */
 .sb-elbow::before {
   content: '';
   position: absolute;
-  inset: 0 0 calc(50% - 2px) 0;
-  border: solid color-mix(in srgb, var(--text-3) 50%, var(--bg-2));
-  border-width: 0 0 1.5px 1.5px;
-  border-bottom-left-radius: 6px;
+  z-index: 1;
+  left: 0;
+  top: calc(50% - 5px);
+  box-sizing: border-box;
+  width: 11px;
+  height: 8px;
+  border: solid var(--line, var(--trunk));
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 8px;
 }
-/* Not the last one: the line goes on down to the next. */
-:is(.sb-kid, .sb-sub):not(:last-child) > .sb-elbow::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-left: 1.5px solid color-mix(in srgb, var(--text-3) 50%, var(--bg-2));
+.sb-agent-wrap {
+  --trunk: color-mix(in srgb, var(--accent) 45%, var(--bg-2));
 }
 .sb-meta:not(:last-child) {
   position: relative;
   padding-bottom: 4px;
 }
 .sb-meta:not(:last-child)::before {
+  top: -2px;
+  bottom: -2px;
+  left: calc(var(--sb-pad) + var(--sb-slot) / 2);
+}
+/* One colour per state, the same in the sidebar, on the cards and in the window. */
+.k-fix,
+.pc.fix {
+  --line: var(--accent);
+}
+.k-warn,
+.pc.warn {
+  --line: var(--warn);
+}
+.k-bad,
+.pc.bad {
+  --line: var(--err);
+}
+.k-ok,
+.pc.ok {
+  --line: var(--ok);
+}
+.k-run,
+.pc.run {
+  --line: #3aa9c9;
+}
+.k-done,
+.pc.done {
+  --line: #9a6bff;
+}
+/* Being worked on: its row breathes, softly. */
+.sb-kid.busy::after {
   content: '';
   position: absolute;
-  top: -1px;
-  bottom: 0;
-  left: calc(var(--sb-pad) + var(--sb-slot) / 2);
-  border-left: 1.5px solid color-mix(in srgb, var(--text-3) 50%, var(--bg-2));
+  inset: 1px 4px 1px 28px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.sb-kid.busy > .sb-elbow::before,
+.pc.busy::before {
+  animation: breathe-line 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes breathe-line {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-kid.busy::after,
+  .sb-kid.busy > .sb-elbow::before,
+  .pc.busy::before {
+    animation: none;
+  }
 }
 .sb-kid {
   display: flex;

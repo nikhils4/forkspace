@@ -267,6 +267,7 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     createdAt: Date.now(),
   };
   state.nodes.push(node);
+  const goesOn = !!branch.headNodeId;
   branch.headNodeId = node.id;
   // You (or the restart) moved past a step that was cut off: it's settled.
   if (parent?.cutAt) {
@@ -275,6 +276,10 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   }
   // New work on a closed branch brings its tab back.
   delete branch.closed;
+  // The step before the branch that points at it: a window never has a branch whose last step it
+  // doesn't know, which emptied that chat for a moment. A new branch comes first: its step needs it.
+  // Sent right away: touch() waits a moment to send several at once.
+  if (goesOn) emit({ type: 'node', node });
   emit({ type: 'branch', branch });
   touch(node);
 

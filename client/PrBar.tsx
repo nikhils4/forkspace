@@ -47,7 +47,7 @@ export interface PrHere {
   line?: TurnNode;
 }
 
-/** An agent's pull requests, oldest first, each with its own chat. One that's merged or closed stays while it has a chat to read. */
+/** An agent's pull requests, oldest first, each with its own chat. A merged one stays, marked merged; a closed one stays while it has a chat to read. */
 export function prsHere(branches: Record<string, Branch | undefined>, nodes: Record<string, unknown>, ids: Set<string>): PrHere[] {
   const all = Object.values(branches).filter((b): b is Branch => !!b && ids.has(b.id));
   return all
@@ -57,9 +57,11 @@ export function prsHere(branches: Record<string, Branch | undefined>, nodes: Rec
         return { pr, owner, line: own?.headNodeId ? (nodes[own.headNodeId] as TurnNode | undefined) : undefined };
       }),
     )
-    .filter((p) => p.pr.state === 'OPEN' || p.line)
+    .filter((p) => p.pr.state === 'OPEN' || p.pr.state === 'MERGED' || p.line)
     .sort((a, b) => a.pr.number - b.pr.number);
 }
+/** Merged ones that still show as a line of their own: the newest few. The rest are one click away. */
+export const MERGED_SHOWN = 3;
 /** Waiting on the person, with nothing at work on it. */
 export const prNeeds = (p: PrHere) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (!!p.pr.chase?.need && !(p.line && isLive(p.line))));
 

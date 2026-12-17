@@ -826,6 +826,7 @@ export function AgentPane({
   const closedLines = allLines.filter((l) => !lines.includes(l));
   const branchCount = lines.length;
   // In the main chat, only while their cards are hidden: the ones that need you.
+  const prCount = prs?.list.filter((p) => p.pr.state === 'OPEN').length ?? 0;
   const prBars = card ? [card] : prs && !prs.shown ? prs.list.filter(prNeeds).slice(0, 3) : [];
   const openLine = (l: Line) => {
     if (branches[l.id]?.closed) send({ type: 'closeBranch', branchId: l.id, closed: false });
@@ -920,7 +921,7 @@ export function AgentPane({
           {prs && !prs.shown && prs.list.length > 0 && (
             <button className="px-prs" onClick={() => prs.open()} title="Show its pull requests beside this chat, each with its own chat">
               <Icon name="branch" size={11} />
-              {prs.list.filter((p) => p.pr.state === 'OPEN').length || ''} <span className="px-lbl">pull request{prs.list.filter((p) => p.pr.state === 'OPEN').length === 1 ? '' : 's'}</span>
+              {prCount || prs.list.length} <span className="px-lbl">{prCount ? `pull request${prCount === 1 ? '' : 's'}` : 'merged'}</span>
               {prs.list.some(prNeeds) && <span className="px-line-dot" title="Needs you" />}
             </button>
           )}
