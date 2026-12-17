@@ -151,6 +151,9 @@ data class Ask(
     val what: String? = null,
     val canAlways: Boolean? = null,
     val question: Boolean? = null,
+    /** Which of its chats asks ("PR #12"), when it isn't the main one (Forkspace 0.177). */
+    val branch: String? = null,
+    val label: String? = null,
 )
 
 @Serializable data class SubRun(val what: String, val tools: Int? = null, val start: Double? = null)
@@ -331,7 +334,7 @@ object LossyDgMessages : Lossy<DgMessage>(DgMessage.serializer())
 /** A diagram if it can be read and drawn; otherwise null, and the item shows as a plain tool row. */
 object LossyDiagram : KSerializer<Diagram?> {
     override val descriptor: SerialDescriptor = Diagram.serializer().descriptor
-    override fun serialize(encoder: Encoder, value: Diagram?) { if (value != null) Diagram.serializer().serialize(encoder, value) }
+    override fun serialize(encoder: Encoder, value: Diagram?) { if (value != null) Diagram.serializer().serialize(encoder, value) else @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) encoder.encodeNull() }
     override fun deserialize(decoder: Decoder): Diagram? {
         val d = decoder as? JsonDecoder ?: return null
         val el = d.decodeJsonElement()
@@ -359,6 +362,8 @@ data class Step(
     @Serializable(with = LossyItems::class) val items: List<Item> = emptyList(),
     /** Side questions about this step's answer. */
     @Serializable(with = LossySideQs::class) val asides: List<SideQ> = emptyList(),
+    /** Tool calls the Mac left out because the step is so long (Forkspace 0.177). What was said is always here. */
+    val hidden: Int? = null,
 )
 
 @Serializable data class SideAsk(val requestId: String, val tool: String, val what: String? = null, val canAlways: Boolean? = null)
@@ -456,6 +461,7 @@ data class Detail(
     val agent: Agent,
     val earlier: Int? = null,
     @Serializable(with = LossySteps::class) val steps: List<Step> = emptyList(),
+    /** What this chat asks you. Another chat's question is in `pendingElsewhere`, never here. */
     val pending: Pending? = null,
     @Serializable(with = LossyQueued::class) val queued: List<Queued> = emptyList(),
     @Serializable(with = LossyPlan::class) val plan: List<PlanItem> = emptyList(),
@@ -469,7 +475,12 @@ data class Detail(
     val teamTab: TeamTab? = null,
     /** What ran in this agent's shells, from anywhere. */
     val runs: List<RunLog>? = null,
+    /** Another chat of this agent waits for you, and this one doesn't (Forkspace 0.177). */
+    val pendingElsewhere: Elsewhere? = null,
+    /** This chat is at work or waiting for you, whatever the agent's other chats do. null: an older Mac. */
+    val busy: Boolean? = null,
 ) {
+    @Serializable data class Elsewhere(val branch: String, val label: String)
     @Serializable data class BranchLine(val id: String, val label: String, val from: String? = null, val at: Double? = null, val busy: Boolean? = null)
     @Serializable data class TeamTab(val on: Boolean? = null, val reviewer: String? = null)
 
@@ -504,7 +515,24 @@ data class Snapshot(
     @Serializable(with = LossyAgents::class) val history: List<Agent>? = null,
     /** null: this Mac is older than repeating tasks. */
     @Serializable(with = LossyRepeats::class) val repeats: List<RepeatTask>? = null,
+    /** What this Mac understands (Forkspace 0.177): line, todos, history. */
+    val can: List<String>? = null,
+    /** Finished agents it has beyond the ones in `history`. */
+    val historyMore: Int? = null,
 )
+
+/** A change as the Mac sends it. Too big: every file is still listed, the biggest ones cut short. */
+@Serializable
+data class DiffText(
+    val diff: String,
+    val cut: Boolean? = null,
+    /** The files cut short, with what they really add and remove. */
+    val cutFiles: List<CutFile>? = null,
+    /** Files that aren't listed at all (only with thousands of them). */
+    val moreFiles: Int? = null,
+) {
+    @Serializable data class CutFile(val path: String, val add: Int = 0, val del: Int = 0)
+}
 
 /** A task the Mac runs by itself (Forkspace 0.162). `when` and `status` are the Mac's own words. */
 @Serializable
