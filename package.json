@@ -17,6 +17,7 @@
     "start": "npm run build && node build/server/index.js",
     "typecheck": "tsc",
     "check:changes": "node scripts/check-changes.ts",
+    "check:pr": "node scripts/check-pr.ts",
     "check:guard": "node scripts/check-guard.ts",
     "check:store": "node scripts/check-store.ts",
     "check:patch": "node scripts/check-patch.mjs",

@@ -1,13 +1,12 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import type { Attachment, Board, Branch, PermissionMode, PrInfo, PrItem, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
 import { isGo, safetyHooks } from './guard.ts';
-import { prKey, refocus } from './github.ts';
+import { addKeys, hasKey, isComment, prKey, refocus } from './github.ts';
 import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
-import { addLine, freshenLine, lineNote, makeLine, prLine, prOwner } from './prline.ts';
+import { addLine, freshenLine, lineNote, makeLine, onGitHub, prLine, prOwner } from './prline.ts';
 import { emitBranch, isRunning, lastAgentText, notifyNode, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { learn, ruleHit, rulesNote } from './teamlearn.ts';
@@ -350,6 +349,7 @@ async function prove(board: Board, branch: Branch, node: TurnNode) {
     delete round.busy;
     round.verdict = verdict.verdict;
     round.summary = verdict.summary;
+    round.unread = verdict.unread.length ? verdict.unread : undefined;
     round.costUsd = verdict.costUsd;
     for (const f of verdict.findings) {
       (mustFix(f) ? round.findings : round.setAside).push(f);
@@ -377,7 +377,10 @@ async function prove(board: Board, branch: Branch, node: TurnNode) {
 async function decide(board: Board, branch: Branch, node: TurnNode, round: TeamRound) {
   const t = branch.team!;
   const failing = round.checks.filter((c) => !c.ok && !c.skipped);
-  if (round.verdict === 'rethink') {
+  if (round.unread?.length && !failing.length && !round.findings.length && round.verdict !== 'rethink') {
+    set(branch, { stage: 'stuck', note: `Nothing to fix in what was reviewed, but this part could not finish: ${round.unread.join(', ')}. Press Carry on to review again.` });
+    notifyNode(node, 'waiting');
+  } else if (round.verdict === 'rethink') {
     set(branch, { stage: 'stuck', note: 'The adversary thinks the approach needs a rethink. Read its findings and decide.' });
     notifyNode(node, 'waiting');
   } else if (!failing.length && !round.findings.length) {
@@ -491,7 +494,7 @@ async function adversary(board: Board, branch: Branch, node: TurnNode, round: Te
       set(branch, {});
     },
   });
-  return { verdict: r.verdict, summary: r.summary, findings: [...r.mustFix, ...r.setAside], evidence: r.evidence, costUsd: r.costUsd };
+  return { verdict: r.verdict, summary: r.summary, findings: [...r.mustFix, ...r.setAside], evidence: r.evidence, costUsd: r.costUsd, unread: r.unread };
 }
 
 /** After a restart nothing is checking any more: say so instead of spinning forever. */
@@ -537,33 +540,28 @@ async function partSettled(branchId: string) {
     const dir = branch.worktree!;
     const from = t.startCommit!;
     const clashes: string[] = [];
+    /** Parts git couldn't lay in at all: the agent brings them over from their own commits. */
+    const missing: string[] = [];
     for (const { p, b } of kids) {
       const tip = b!.headNodeId ? getTurn(b!.headNodeId) : undefined;
       const to = tip?.commit ?? (await g.snapshot(b!.worktree ?? b!.cwd));
-      const patch = await g.git(dir, 'diff', '--binary', '--no-renames', from, to);
-      if (!patch.trim()) continue;
-      const file = path.join(os.tmpdir(), `forkspace-part-${process.pid}-${Date.now()}.patch`);
-      fs.writeFileSync(file, patch + '\n');
-      try {
-        await g.git(dir, 'apply', '--whitespace=nowarn', file);
-      } catch {
-        // Overlapping edits: let git mark the clash in the files, then keep the index as it was.
-        await g.git(dir, 'apply', '--3way', '--whitespace=nowarn', file).catch(() => {});
-        await g.git(dir, 'reset', '-q').catch(() => {});
-        clashes.push(p.id);
-      } finally {
-        fs.rmSync(file, { force: true });
-      }
+      // Overlapping edits: git marks the clash in the files.
+      const laid = await g.layPatch(dir, dir, from, to, true).catch(() => null);
+      if (laid === 'clash') clashes.push(p.id);
+      else if (!laid) missing.push(`${p.id} (${p.title}): \`git diff --binary ${from} ${to}\``);
     }
     set(branch, { note: undefined });
     // Clean join: no agent step needed. Forkspace checks and reviews the whole thing straight away.
-    if (!clashes.length) {
+    if (!clashes.length && !missing.length) {
       set(branch, { note: `${parts.length === 2 ? 'Both' : `All ${parts.length}`} parts joined cleanly. Checking the whole task.` });
       void prove(board, branch, head).catch((err) => set(branch, { stage: 'stuck', note: `Checking failed: ${String(err?.message ?? err).slice(0, 300)}` }));
       return;
     }
     const prompt = [
-      `All ${parts.length} parts were built at once, each in its own copy, and each passed its own checks and adversary. Forkspace has laid their changes into this folder: ${parts.map((p) => `${p.id} (${p.title})`).join(', ')}.`,
+      `All ${parts.length} parts were built at once, each in its own copy, and each passed its own checks. ${
+        missing.length < parts.length ? `Forkspace has laid their changes into this folder: ${parts.filter((p) => !missing.some((m) => m.startsWith(`${p.id} (`))).map((p) => `${p.id} (${p.title})`).join(', ')}.` : ''
+      }`.trim(),
+      missing.length ? `These are NOT in this folder yet, because git couldn't lay them on top. Their work is saved. See it with the command after each one and bring all of it over by hand:\n${missing.map((m) => `- ${m}`).join('\n')}` : '',
       clashes.length ? `Part ${clashes.join(' and ')} touched the same lines as another part. Look for conflict markers (<<<<<<<) and settle them.` : '',
       'Make sure the parts work together, fix anything that broke where they meet, then show every check in the brief.',
     ]
@@ -609,7 +607,7 @@ async function failedLog(it: PrItem, cwd: string) {
  * Every line after the first is set in, so a list inside a comment isn't taken for the next comment. */
 function quoteItem(it: PrItem, room = Infinity) {
   const who = it.kind === 'bug' ? 'A bug finder' : (it.who ?? 'A reviewer');
-  const at = it.path ? ` on ${it.path}${it.line ? `:${it.line}` : ''}` : it.review === 'changes' ? ', asking for changes in their review' : it.review ? ', in their review' : '';
+  const at = it.path ? ` on ${it.path}${it.line ? `:${it.line}` : ''}${it.moved ? ' (the lines changed since: check whether it still applies)' : ''}` : it.review === 'changes' ? ', asking for changes in their review' : it.review ? ', in their review' : '';
   const text = `${who}${at}: ${(it.thread ? (it.body ?? it.title).replace(/\n\(In reply to [\s\S]*$/, '') : (it.body ?? it.title)).slice(0, room)}${it.thread ? `\n\nThe whole conversation there, oldest first:\n\n${it.thread.slice(0, room)}` : ''}`;
   return text.replace(/\n+(?=\S)/g, (n) => `${n}   `);
 }
@@ -665,8 +663,6 @@ async function prPrompt(branch: Branch, pr: PrInfo, items: PrItem[], head: TurnN
     .join('\n\n');
 }
 
-const isComment = (i: PrItem) => i.kind === 'comment' || i.kind === 'bug';
-
 /** Lines being set up right now (fetching, copying), so a second read doesn't start another. */
 const lining = new Map<string, Promise<unknown>>();
 const tipOf = (b: Branch) => (b.headNodeId ? getTurn(b.headNodeId) : undefined);
@@ -686,10 +682,9 @@ export async function fixPr(branchId: string, auto?: 'fix' | 'look', url?: strin
   const key = `${branch.id} ${pr.url}`;
   if (t?.brief ? isRunning(head.id) || active.has(branch.id) : (line && isRunning(head.id)) || lining.has(key)) throw new Error('Wait for it to finish this step first.');
   const all = (pr.items ?? []).filter((i) => i.kind !== 'changes');
-  const done = t?.brief ? t.prHandled : pr.chase?.handled;
   const look = auto === 'look';
   // Comments you haven't answered yet are asked again together with the new ones, as one list.
-  const items = !auto ? all : all.filter((i) => isComment(i) === look && ((look && !!asks(pr, head)) || !rekey(done ?? [], pr).includes(prKey(i, pr.sha))));
+  const items = !auto ? all : all.filter((i) => isComment(i) === look && ((look && hasKey(pr.chase?.waits, i)) || !hasKey(rekey(pr.chase?.handled ?? [], pr), i, pr.sha)));
   if (!items.length) throw new Error('Nothing on the pull request needs fixing.');
 
   // Review comments the builder has to act on might teach the project something.
@@ -701,12 +696,16 @@ export async function fixPr(branchId: string, auto?: 'fix' | 'look', url?: strin
     set(branch, {
       stage: 'fixing',
       note: undefined,
-      prHandled: [...new Set([...rekey(t.prHandled ?? [], pr), ...items.map((i) => prKey(i, pr.sha))])].slice(-200),
       prFixes: (t.prFixes ?? 0) + (auto ? 1 : 0),
       maxRounds: t.rounds.length + MAX_ROUNDS,
       startCommit: t.startCommit ?? head.baseCommit,
       prLearn,
     });
+    const c = pr.chase ?? { handled: [], fixes: 0 };
+    pr.chase = { ...c, handled: addKeys(rekey(c.handled, pr), items, pr.sha), fixes: auto ? c.fixes + 1 : 0, need: undefined, how: undefined, push: undefined, suggest: undefined, hid: undefined };
+    refocus(branch);
+    save();
+    emitBranch(branch);
     const node = await startTurn(board.id, head.id, await prPrompt(branch, pr, items, head, board.permissionMode), below(head), [], false, 'fix');
     if (t.prLearn) t.prLearn.nodeId = node.id;
   } else {
@@ -715,7 +714,6 @@ export async function fixPr(branchId: string, auto?: 'fix' | 'look', url?: strin
     let from: TurnNode | undefined = head;
     while (from && (!from.sessionId || isRunning(from.id) || from.status === 'waiting') && from.parentId) from = getTurn(from.parentId);
     if (!from) throw new Error('Nothing to continue from yet.');
-    const c = pr.chase ?? { handled: [], fixes: 0 };
     let ready = () => {};
     lining.set(key, new Promise<void>((r) => (ready = r)));
     let node: TurnNode;
@@ -737,10 +735,15 @@ export async function fixPr(branchId: string, auto?: 'fix' | 'look', url?: strin
     // Marked handled only once the step is under way. You sending it starts a fresh count of tries.
     const step = { nodeId: node.id, sha: pr.sha };
     const now = prsOf(branch).find((p) => p.url === pr.url) ?? pr;
+    // As it stands now: you may have answered while its copy was being made.
+    const c = now.chase ?? { handled: [], fixes: 0 };
     now.chase = {
-      handled: [...new Set([...rekey(c.handled, pr), ...items.map((i) => prKey(i, pr.sha))])].slice(-200),
+      handled: addKeys(rekey(c.handled, pr), items, pr.sha),
       fixes: look ? c.fixes : auto ? c.fixes + 1 : 0,
       from: c.from,
+      kept: c.kept,
+      settled: c.settled,
+      waits: look ? addKeys([], items) : auto ? c.waits : [],
       fix: look ? c.fix : step,
       // Sending everything yourself answers what was asked.
       ask: look ? step : auto ? c.ask : undefined,
@@ -758,8 +761,24 @@ export function prSettled(branchId: string, url?: string, answer = false) {
   const pr = prsOf(branch).find((p) => p.url === (url ?? at?.prLine?.url));
   const c = pr?.chase;
   if (!branch || !pr || !c?.need) return;
-  const tried = answer && c.how === 'fix' ? (pr.items ?? []).filter((i) => i.kind !== 'changes' && !isComment(i)).map((i) => prKey(i, pr.sha)) : [];
-  pr.chase = { ...c, need: undefined, how: undefined, push: undefined, suggest: undefined, hid: c.need, ...(answer && c.how === 'fix' ? { fixes: 0, handled: [...new Set([...c.handled, ...tried])].slice(-200) } : {}) };
+  const board = getBoard(branch.boardId);
+  const line = prLine(branch, pr.url);
+  const asked = asks(pr, (line && tipOf(line)) ?? tipOf(branch));
+  // With nothing sent to the agent by itself (Team mode's comments, or fixing turned off), this is what deals with what's there.
+  const byHand = !!branch.team?.brief || board?.autoFix === false;
+  const dealt = (pr.items ?? []).filter((i) => i.kind !== 'changes' && (isComment(i) ? byHand : (answer && c.how === 'fix') || board?.autoFix === false));
+  pr.chase = {
+    ...c,
+    need: undefined,
+    how: undefined,
+    push: undefined,
+    suggest: undefined,
+    hid: c.need,
+    settled: asked?.at ?? c.settled,
+    waits: answer || asked ? [] : c.waits,
+    handled: addKeys(c.handled, dealt, pr.sha),
+    ...(answer && c.how === 'fix' ? { fixes: 0 } : {}),
+  };
   refocus(branch);
   save();
   emitBranch(branch);
@@ -807,37 +826,61 @@ export async function sayPr(branchId: string, url: string, prompt: string, attac
   }
 }
 
-/** After Forkspace reads a pull request: on Team mode tasks that are finished, failing checks and conflicts start a fix on their own. Comments wait for you. */
-export function onPrRead(branch: Branch) {
+/** After Forkspace reads a thread's pull requests: what's new on each is fixed, read, or put to you. */
+export async function onPrRead(branch: Branch) {
+  await followPushes(branch).catch(() => {});
+  if (branch.team?.brief) teamChase(branch, branch.team);
+  else chase(branch);
+}
+
+/** Every check is in and none failed. Just after a push they haven't all run, and that isn't a fix that worked. */
+const allPassed = (pr: PrInfo) => !pr.unread && !!pr.checks?.passing && !pr.checks.pending && !pr.checks.failing && !pr.conflicts;
+
+/** Team mode, on a finished task: failing checks and conflicts start a fix on their own. Comments wait for you. */
+function teamChase(branch: Branch, t: TeamRun) {
   const board = getBoard(branch.boardId);
-  const t = branch.team;
-  const pr = branch.pr;
-  if (!t?.brief) return chase(branch);
-  if (!board?.team || board.autoFix === false || !t?.brief || !pr || pr.error || pr.state !== 'OPEN') return;
-  if (t.stage !== 'done' || t.partOf) return;
-  const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !rekey(t.prHandled ?? [], pr).includes(prKey(i, pr.sha)));
-  const said = fresh.filter(isComment).length;
-  const all = said ? `${said} new comment${said === 1 ? '' : 's'} for you to decide on.` : undefined;
-  const need = all && all === pr.chase?.hid ? undefined : all;
-  if (pr.chase?.need !== need) {
-    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need };
-    const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
-    if (need && head) notifyNode(head, 'waiting');
+  if (!board || t.partOf || !['done', 'stuck', 'stopped', 'paused'].includes(t.stage)) return;
+  let changed = false;
+  // Kept on the task before 0.177: each pull request has its own now.
+  const old = t.prHandled;
+  if (old) (t.prHandled = undefined), (changed = true);
+  let start: PrInfo | undefined;
+  for (const pr of prsOf(branch)) {
+    if (pr.error) {
+      if (old && pr.chase) pr.chase = { ...pr.chase, handled: addKeys([...pr.chase.handled, ...old], []) };
+      continue;
+    }
+    const before = pr.chase;
+    const c = { ...(before ?? { handled: old ? [] : addKeys([], pr.items ?? [], pr.sha), fixes: 0, from: Date.now() }) };
+    if (old) c.handled = addKeys([...c.handled, ...old], [], pr.sha);
+    c.kept ??= Date.now();
+    const open = pr.state === 'OPEN' && !branch.closed ? (pr.items ?? []).filter((i) => i.kind !== 'changes') : [];
+    const fresh = open.filter((i) => !hasKey(rekey(c.handled, pr), i, pr.sha));
+    const said = fresh.filter(isComment).length;
+    const broken = fresh.length - said;
+    if (allPassed(pr)) c.fixes = 0;
+    const off = board.autoFix === false;
+    const spent = t.stage === 'done' && broken > 0 && (off || c.fixes >= MAX_PR_FIXES);
+    const comments = said ? `${said} new comment${said === 1 ? '' : 's'} for you to decide on.` : '';
+    const trouble = !spent ? '' : off ? `${broken} new to fix on the pull request. Fixing on its own is off for this project, so it waits for you.` : `${broken} new to fix on the pull request, and the team already fixed it ${c.fixes} times on its own. Have a look before it tries again.`;
+    const raise = [trouble, comments].filter(Boolean).join(' ') || undefined;
+    if (!raise) c.hid = undefined;
+    const need = raise && raise === c.hid ? undefined : raise;
+    const isNew = need !== c.need;
+    c.need = need;
+    c.how = need ? 'fix' : undefined;
+    if (!before || JSON.stringify(before) !== JSON.stringify(c)) (pr.chase = c), (changed = true);
+    const head = tipOf(branch);
+    if (need && isNew && head) notifyNode(head, 'waiting');
+    if (broken && !spent) start ??= pr;
+  }
+  if (changed) {
     refocus(branch);
     save();
     emitBranch(branch);
   }
-  if (fresh.length === said) return;
-  if ((t.prFixes ?? 0) >= MAX_PR_FIXES) {
-    const note = `The pull request has ${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'}, and the team already fixed it ${MAX_PR_FIXES} times on its own. Have a look before it tries again.`;
-    if (t.note !== note) {
-      set(branch, { note });
-      const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
-      if (head) notifyNode(head, 'waiting');
-    }
-    return;
-  }
-  void fixPr(branch.id, 'fix').catch(() => {});
+  // One at a time, in the task's own run. The next one starts once this is done.
+  if (start && t.stage === 'done') void fixPr(branch.id, 'fix', start.url).catch(() => {});
 }
 
 /** The steps from `head` back to step `id`, newest first. Undefined when it isn't above `head`. */
@@ -851,7 +894,29 @@ function since(head: TurnNode | undefined, id: string | undefined) {
 
 /** Files changed in or after the last fix (or the comments you answered), and GitHub still has the commit from before. */
 function unpushed(pr: PrInfo, head: TurnNode | undefined) {
-  return [pr.chase?.fix, pr.chase?.ask].some((f) => f?.sha && f.sha === pr.sha && since(head, f.nodeId)?.some((n, i, l) => (n.status === 'done' || l[i - 1]?.carried) && n.diffStat?.files));
+  return [pr.chase?.fix, pr.chase?.ask].some((f) => f?.sha && f.sha === pr.sha && worked(head, f.nodeId).length);
+}
+/** The steps from `id` on that changed files. */
+const worked = (head: TurnNode | undefined, id: string) => (since(head, id) ?? []).filter((n, i, l) => (n.status === 'done' || l[i - 1]?.carried) && n.diffStat?.files);
+
+/** The commit on GitHub moved since a fix. Is the fix in it? If not, it still waits to be pushed, on the newer commit. */
+async function followPushes(branch: Branch) {
+  const board = getBoard(branch.boardId);
+  for (const pr of prsOf(branch)) {
+    const line = prLine(branch, pr.url);
+    if (!board || !line?.worktree || pr.error || pr.state !== 'OPEN' || !pr.sha) continue;
+    const head = tipOf(line);
+    if (!head || isRunning(head.id)) continue;
+    for (const f of [pr.chase?.fix, pr.chase?.ask]) {
+      if (!f?.sha || f.sha === pr.sha || f.pushed === head.id) continue;
+      const steps = worked(head, f.nodeId);
+      if (!steps.length) continue;
+      // Can't tell now (offline): the next read looks again.
+      const there = await onGitHub(board, line, pr, steps).catch(() => null);
+      if (there) f.pushed = head.id;
+      else if (there === false) f.sha = pr.sha;
+    }
+  }
 }
 
 const FIX_PROMPT = /^The pull request #\d+/;
@@ -863,7 +928,10 @@ const needLine = (n: TurnNode) => {
   return said && !/^(nothing|none|no one|n\/a)\b/i.test(said) ? said : undefined;
 };
 /** What you have to decide: on the comments it read, or on something from its last fix. Over once you write in the chat. */
-function asks(pr: PrInfo, head: TurnNode | undefined): { need: string; suggest?: string } | undefined {
+function asks(pr: PrInfo, head: TurnNode | undefined): { need: string; suggest?: string; at: string } | undefined {
+  const c = pr.chase;
+  /** You answered or put away this step's question, or a later one. */
+  const over = (id: string) => !!c?.settled && !!since(head, id)?.some((n) => n.id === c.settled);
   // Anything after a step that isn't another one of these is you, answering.
   const waits = (id: string | undefined) => {
     const list = since(head, id);
@@ -872,20 +940,23 @@ function asks(pr: PrInfo, head: TurnNode | undefined): { need: string; suggest?:
     let i = list.length - 1;
     while (i > 0 && list[i - 1].carried) i--;
     const n = list[i];
-    return !n.cutAt && n.status !== 'running' && n.status !== 'waiting' && list.slice(0, i).every((x) => FIX_PROMPT.test(x.prompt)) ? n : undefined;
+    return !n.cutAt && n.status !== 'running' && n.status !== 'waiting' && list.slice(0, i).every((x) => FIX_PROMPT.test(x.prompt)) && !over(n.id) ? n : undefined;
   };
   const look = waits(pr.chase?.ask?.nodeId);
-  if (look && (pr.items ?? []).some(isComment)) return { need: needLine(look) ?? 'Comments are waiting for your decision. Say in the chat what to do.', suggest: ownLine(look, 'Suggested') };
+  if (look && (pr.items ?? []).some((i) => isComment(i) && (!c?.waits || hasKey(c.waits, i)))) return { need: needLine(look) ?? 'Comments are waiting for your decision. Say in the chat what to do.', suggest: ownLine(look, 'Suggested'), at: look.id };
   // You answered, and its reply asks you something more.
-  if (head?.forPr === pr.number && head.status === 'done' && !FIX_PROMPT.test(head.prompt)) {
+  if (head?.forPr === pr.number && head.status === 'done' && !FIX_PROMPT.test(head.prompt) && !over(head.id)) {
     const more = needLine(head);
-    if (more) return { need: more, suggest: ownLine(head, 'Suggested') };
+    if (more) return { need: more, suggest: ownLine(head, 'Suggested'), at: head.id };
   }
   const n = waits(pr.chase?.fix?.nodeId);
-  if (!n || n.status !== 'done' || !(pr.items ?? []).some((i) => i.kind !== 'changes')) return;
-  const said = needLine(n);
-  if (said) return { need: said, suggest: ownLine(n, 'Suggested') };
-  if (!n.diffStat?.files && !unpushed(pr, head) && pr.chase!.fix!.sha === pr.sha) return { need: 'It changed nothing for what is still open. Read its answer in the chat and decide.' };
+  if (!n || n.status !== 'done') return;
+  // Its question stands until you answer, also when its own push made the checks pass.
+  const open = (pr.items ?? []).some((i) => i.kind !== 'changes');
+  const said = open || (n.finishedAt ?? 0) > (c?.kept ?? Infinity) ? needLine(n) : undefined;
+  if (said) return { need: said, suggest: ownLine(n, 'Suggested'), at: n.id };
+  if (!open) return;
+  if (!n.diffStat?.files && !unpushed(pr, head) && pr.chase!.fix!.sha === pr.sha) return { need: 'It changed nothing for what is still open. Read its answer in the chat and decide.', at: n.id };
 }
 
 /** The thread's first step. */
@@ -955,22 +1026,34 @@ function chase(branch: Branch) {
     // Linked before chasing existed: what's already on it counts as seen, so an update doesn't start
     // a fix on every old pull request at once. Only what comes in from now on is chased.
     if (!pr.chase) {
-      pr.chase = { handled: (pr.items ?? []).map((i) => prKey(i, pr.sha)).slice(-200), fixes: 0, from: Date.now() };
+      pr.chase = { handled: addKeys([], pr.items ?? [], pr.sha), fixes: 0, from: Date.now(), kept: Date.now(), waits: [] };
       changed = true;
       continue;
+    }
+    // From before comments were kept until you answer: what it last asked about still waits, the rest is as it was.
+    if (!pr.chase.kept) (pr.chase = { ...pr.chase, kept: Date.now() }), (changed = true);
+    if (!pr.chase.waits) {
+      const open = asks(pr, tip(pr)) && pr.chase.ask ? (pr.items ?? []).filter((i) => isComment(i) && hasKey(pr.chase!.handled, i)) : [];
+      pr.chase = { ...pr.chase, waits: addKeys([], open) };
+      changed = true;
+    }
+    // You wrote in its chat after it asked: that's your answer.
+    if (pr.chase.waits?.length && pr.chase.ask && since(tip(pr), pr.chase.ask.nodeId)?.slice(0, -1).some((n) => !n.carried && !FIX_PROMPT.test(n.prompt))) {
+      pr.chase = { ...pr.chase, waits: [] };
+      changed = true;
     }
     const keys = rekey(pr.chase.handled, pr);
     if (!pr.chase.from || keys.length !== pr.chase.handled.length || keys.some((k, i) => k !== pr.chase!.handled[i])) {
       pr.chase = { ...pr.chase, handled: keys, from: pr.chase.from ?? Date.now() };
       changed = true;
     }
-    // Clean again: nothing is over to you, and the next problem gets a fresh 3 tries.
+    // Its checks pass again: the next problem gets a fresh 3 tries.
+    if (pr.chase.fixes && allPassed(pr)) (pr.chase.fixes = 0), (changed = true);
     if (!(pr.items ?? []).some((i) => i.kind !== 'changes')) {
-      if (pr.chase.fixes) (pr.chase.fixes = 0), (changed = true);
       rest(pr);
       continue;
     }
-    const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !pr.chase!.handled.includes(prKey(i, pr.sha)));
+    const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !hasKey(pr.chase!.handled, i, pr.sha));
     if (!fresh.length) {
       rest(pr);
       continue;

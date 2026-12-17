@@ -246,6 +246,8 @@ export interface TeamRound {
   findings: TeamFinding[];
   /** Raised, but outside the brief or only a guess: shown, never sent back. */
   setAside: TeamFinding[];
+  /** Reviewers that couldn't finish, by what they look for. */
+  unread?: string[];
   summary?: string;
   busy?: 'checks' | 'adversary';
   error?: string;
@@ -273,7 +275,7 @@ export interface TeamRun {
   handoff?: { why: string; do: string[] };
   /** This thread builds one part of another thread's brief. */
   partOf?: { branchId: string; partId: string };
-  /** Pull request items already sent to a fix, so each goes once. */
+  /** Before 0.177: pull request items already sent to a fix. Moved to each pull request's own chase. */
   prHandled?: string[];
   /** Fixes started from the pull request on their own. */
   prFixes?: number;
@@ -296,6 +298,8 @@ export interface PrItem {
   thread?: string;
   /** Written in a review's summary; 'changes' when that review asks for changes. */
   review?: 'changes' | 'comment';
+  /** The lines it was written on changed since. It can still be unanswered. */
+  moved?: boolean;
 }
 
 /** A linked pull request, as last read from GitHub. */
@@ -312,8 +316,14 @@ export interface PrInfo {
   comments?: number;
   conflicts?: boolean;
   changesRequested?: boolean;
+  /** The repo wants an approval before it can merge, and it has none yet. */
+  needsApproval?: boolean;
+  /** Something about it could not be read in full, so it's never called ready. */
+  unread?: 'checks' | 'comments';
   /** Everything still open, for "Fix these". */
   items?: PrItem[];
+  /** Open items past what is kept here. */
+  moreItems?: number;
   checkedAt?: number;
   error?: string;
   /** The git branch it merges from, so a fix checks out the right one. */
@@ -341,10 +351,18 @@ export interface PrChase {
   fixes: number;
   /** Chased since: comments made after this count until they're handled, even if a later commit is dated after them. */
   from?: number;
-  /** The last fix: its step, and the commit GitHub had when it started. */
-  fix?: { nodeId: string; sha?: string };
+  /** Since when a comment stays until it's handled even where the lines changed or fixing on its own is
+   * off. Later than `from` on pull requests from before that was kept, so old threads don't all come back. */
+  kept?: number;
+  /** Comments read and put to you that you haven't answered. They stay whatever lands on the branch. */
+  waits?: string[];
+  /** The step whose question you last answered or put away: it and older ones don't ask again. */
+  settled?: string;
+  /** The last fix: its step, and the commit GitHub had when it started (or later, while the fix isn't in it).
+   * pushed: GitHub has everything up to this step. */
+  fix?: { nodeId: string; sha?: string; pushed?: string };
   /** The last step that read comments for you to decide on. */
-  ask?: { nodeId: string; sha?: string };
+  ask?: { nodeId: string; sha?: string; pushed?: string };
   /** The last fix is done here but not on GitHub yet: you push it. */
   push?: boolean;
   /** What moves it on: your answer in its chat, or sending it to the agent again. */

@@ -91,7 +91,7 @@ Most feedback teaches nothing new. An empty list is the usual answer.`;
 /** Feedback the builder had to act on: does it teach the project anything? Proposes at most two rules. */
 export async function learn(boardId: string, input: { source: 'finding' | 'review'; items: string[]; link?: string; cwd: string; reply?: string }) {
   const board = getBoard(boardId);
-  if (!board?.team || !input.items.length) return;
+  if (!board || !input.items.length) return;
   prune(board);
   const existing = (board.rules ?? []).map((r) => `- ${r.text}`).join('\n') || '(none yet)';
   const prompt = `Rules this project already has:\n${existing}\n\n${input.source === 'review' ? 'Comments from a pull request review that the builder then had to fix' : 'Problems an independent reviewer found in a change, which the builder then had to fix'}:\n${input.items
