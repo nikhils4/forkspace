@@ -920,9 +920,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
         const lock = (f: string) => fs.existsSync(path.join(board?.repoRoot ?? dir, f)) || fs.existsSync(path.join(dir, f));
         const pm = lock('pnpm-lock.yaml') ? 'pnpm' : lock('yarn.lock') ? 'yarn' : lock('bun.lockb') || lock('bun.lock') ? 'bun' : 'npm';
-        return Object.keys(pkg.scripts ?? {})
-          .slice(0, 12)
-          .map((name) => ({ name, cmd: pm === 'npm' && !['start', 'test'].includes(name) ? `npm run ${name}` : `${pm} ${name}` }));
+        return Object.keys(pkg.scripts ?? {}).map((name) => ({ name, cmd: pm === 'npm' && !['start', 'test'].includes(name) ? `npm run ${name}` : `${pm} ${name}` }));
       } catch {
         return [];
       }
