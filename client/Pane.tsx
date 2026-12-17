@@ -76,10 +76,10 @@ function outcome(e: Tool): string {
   }
   switch (e.name) {
     case 'Read':
-      return `Read ${lines(out).length} lines`;
+      return `Read ${e.lines?.all ?? lines(out).length} lines`;
     case 'Grep':
     case 'Glob': {
-      const n = out ? lines(out).filter((l) => l.trim()).length : 0;
+      const n = e.lines?.full ?? (out ? lines(out).filter((l) => l.trim()).length : 0);
       return n ? `Found ${n}` : 'Nothing found';
     }
     case 'TodoWrite':
@@ -88,7 +88,7 @@ function outcome(e: Tool): string {
       const ls = lines(out).filter((l) => l.trim());
       if (!ls.length) return 'Done, no output';
       const last = ls[ls.length - 1].trim();
-      return ls.length > 1 ? `${last.slice(0, 120)}  (+${ls.length - 1} lines)` : last.slice(0, 140);
+      return ls.length > 1 ? `${last.slice(0, 120)}  (+${(e.lines?.full ?? ls.length) - 1} lines)` : last.slice(0, 140);
     }
   }
 }
@@ -221,6 +221,7 @@ function SubagentBlock({ e, cwd, live, step }: { e: Tool; cwd?: string; live: bo
       {running && e.subNow && <div className="sa-now">{e.subNow}</div>}
       {shown && (e.sub?.length ?? 0) > 0 && (
         <div className="sa-body" ref={body}>
+          {!!e.subCut && <div className="tx-info">Its first {e.subCut} actions aren't kept here.</div>}
           {e.sub!.map((x, i) =>
             x.t === 'text' ? (
               <div key={i} className="tx-say">
@@ -283,7 +284,7 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
           {editsOf(e) ? <InlineDiff e={e} /> : null}
           {cmd && <pre>{cmd}</pre>}
           {!editsOf(e) && !cmd && <pre>{JSON.stringify(e.input, null, 2)}</pre>}
-          {e.result != null && !editsOf(e) && <pre className={e.isError ? 'err' : ''}>{e.result.slice(-6000)}</pre>}
+          {e.result != null && !editsOf(e) && <pre className={e.isError ? 'err' : ''}>{e.result}</pre>}
         </div>
       )}
     </div>
@@ -399,6 +400,9 @@ function Since({ at }: { at: number }) {
   return <>{took(Date.now() - at)}</>;
 }
 
+/** Something you sent that it hasn't read: stopping it sends that next. */
+const hasWaiting = (n: TurnNode) => !!n.queued?.length || n.events.some((e) => e.t === 'you' && !!e.unread);
+
 /** What a step can ask its pane to do. Always the pane's latest, so a step never has to redraw for it. */
 type StepActs = { branchHere: (t: TurnNode) => void; redo: (t: TurnNode) => void; go: (id: string) => void };
 // Redrawn only when the step itself changes: another agent's words, or opening a menu, leave it be.
@@ -450,7 +454,7 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
                 <Icon name="refresh" size={12} />
               </button>
             )}
-            <button onClick={() => setUpRepeat({ rootId: rootIdOf(node), branchId: node.branchId, prompt: node.prompt })} title="Repeat this on a schedule">
+            <button onClick={() => setUpRepeat({ rootId: rootIdOf(node), branchId: node.branchId, prompt: node.prompt, attachments: node.attachments })} title="Repeat this on a schedule">
               <Icon name="clock" size={12} />
             </button>
             {said && said.t === 'text' && (
@@ -466,13 +470,17 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
         {beats.map((b, i) =>
           b.k === 'you' ? (
             <div key={i} className="tx-you-mid-wrap">
-              <div className="tx-you tx-you-mid" title="You sent this while it was working">
+              <div className="tx-you tx-you-mid" title={b.unread ? 'Sent. It reads this after what it is doing now' : 'You sent this while it was working'}>
                 <span className="tx-caret">›</span>
                 <div className="tx-you-text">
                   <PromptText text={b.text} />
                 </div>
               </div>
               <Attachments list={b.attachments} label={b.text} />
+            </div>
+          ) : b.k === 'info' ? (
+            <div key={i} className="tx-info">
+              {b.text}
             </div>
           ) : b.k === 'say' ? (
             <div key={i} className="tx-say">
@@ -515,10 +523,10 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
         {node.error && <StepError node={node} />}
         {live ? (
           <div className="tx-working">
-            <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}… (<Since at={node.createdAt} />
+            <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}{node.slow ? `: ${node.slow}` : ''}… (<Since at={node.createdAt} />
             {node.status === 'waiting' && node.pending && node.pending.toolName !== 'AskUserQuestion' ? ' · y allow · n skip' : ''})
             {node.status !== 'waiting' && (
-              <button onClick={() => send({ type: 'stop', nodeId: node.id })} title={node.queued?.length ? 'Stop it here and send your waiting message' : 'Stop it here. You can carry on with a new message'}>
+              <button onClick={() => send({ type: 'stop', nodeId: node.id })} title={hasWaiting(node) ? 'Stop it here and send your waiting message' : 'Stop it here. You can carry on with a new message'}>
                 esc to stop
               </button>
             )}
@@ -789,7 +797,7 @@ export function AgentPane({
       if (e.key === 'Escape' && live && live.status === 'running' && (!inField || ourEmptyBox)) {
         e.preventDefault();
         send({ type: 'stop', nodeId: live.id });
-        toast(live.queued?.length ? 'Stopping. Your waiting message goes next.' : 'Stopped. Send a message to carry on.');
+        toast(hasWaiting(live) ? 'Stopping. Your waiting message goes next.' : 'Stopped. Send a message to carry on.');
         return;
       }
       const p = pending?.pending;
