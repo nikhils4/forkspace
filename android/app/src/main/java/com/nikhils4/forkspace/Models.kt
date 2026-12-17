@@ -77,6 +77,10 @@ data class Project(
     @Serializable(with = LossyTodos::class) val todos: List<Todo>? = null,
     /** The Home agent's project (first in the list). */
     val home: Boolean? = null,
+    /** Where this project's app runs on the Mac ("localhost:3000"), when the Mac lets the phone open it. */
+    val app: String? = null,
+    /** Where the app starts when its address has a path ("/admin/"). */
+    val appHome: String? = null,
 )
 
 @Serializable

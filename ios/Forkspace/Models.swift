@@ -42,8 +42,12 @@ struct Project: Codable, Identifiable, Hashable {
     var autoFix: Bool?
     var protectedBranches: [String]?
     var todos: [Todo]?
+    /// Where this project's app runs on the Mac ("localhost:3000"), when the Mac lets the phone open it.
+    var app: String?
+    /// Where the app starts when its address has a path ("/admin/").
+    var appHome: String?
 
-    enum CodingKeys: String, CodingKey { case id, name, home, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos }
+    enum CodingKeys: String, CodingKey { case id, name, home, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos, app, appHome }
     init(id: String, name: String, path: String? = nil, git: Bool? = nil, permissionMode: String? = nil, model: String? = nil, effort: String? = nil, team: Bool? = nil, autoFix: Bool? = nil, protectedBranches: [String]? = nil, todos: [Todo]? = nil) {
         self.id = id; self.name = name; self.path = path; self.git = git; self.permissionMode = permissionMode; self.model = model
         self.effort = effort; self.team = team; self.autoFix = autoFix; self.protectedBranches = protectedBranches; self.todos = todos
@@ -55,6 +59,8 @@ struct Project: Codable, Identifiable, Hashable {
         home = c.maybe(.home); path = c.maybe(.path); git = c.maybe(.git); permissionMode = c.maybe(.permissionMode); model = c.maybe(.model)
         effort = c.maybe(.effort); team = c.maybe(.team); autoFix = c.maybe(.autoFix); protectedBranches = c.maybe(.protectedBranches)
         todos = c.list(.todos)
+        app = c.maybe(.app)
+        appHome = c.maybe(.appHome)
     }
 }
 

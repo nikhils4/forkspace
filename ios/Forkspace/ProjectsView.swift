@@ -68,6 +68,7 @@ struct ProjectView: View {
     @Environment(Router.self) private var router
     let id: String
     @State private var tab: ProjectTab = .agents
+    @State private var previewing: PreviewTarget?
 
     private var project: Project? { link.project(id) }
 
@@ -90,11 +91,28 @@ struct ProjectView: View {
         .navigationTitle(project?.name ?? "Project")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if project?.app != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { previewing = PreviewTarget(project: id) } label: { Image(systemName: "safari") }
+                        .accessibilityLabel("Open the app")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { router.compose = ComposeRequest(project: id, team: project?.team == true) } label: { Image(systemName: "square.and.pencil") }
                     .accessibilityLabel("New agent")
             }
         }
+        .fullScreenCover(item: $previewing) { PreviewSheet(project: $0.project).fsLook() }
+        #if DEBUG
+        // Tests: `-project <id> -preview` opens the project's app.
+        .task {
+            let args = CommandLine.arguments
+            guard !PreviewTarget.testShown, args.contains("-preview"), let i = args.firstIndex(of: "-project"), i + 1 < args.count, args[i + 1] == id else { return }
+            PreviewTarget.testShown = true
+            try? await Task.sleep(for: .seconds(2))
+            previewing = PreviewTarget(project: id)
+        }
+        #endif
     }
 
     private var agents: some View {

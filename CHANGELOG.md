@@ -3,6 +3,16 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.166.0
+
+- **Open your app on your phone.** A project with an app address (like http://localhost:3000) gets **Open the app** on iPhone and Android: on the project's page and in an agent's menu. Pages, scripts, images, API calls and sign-ins work. Tap Reload to see new changes
+- It goes through the same sealed link as everything else, so it works away from home and the relay can't read it. Nothing on your Mac is opened to the network
+- Only the project's own address on your Mac can open, never another port, another machine or Forkspace itself. Off until you turn on Settings → Phone → **Open your apps on your phone**. Turning it off stops every preview and forgets the app's cookies
+- A big app with many files takes a few seconds to load the first time
+- Your app's own JavaScript can't read its cookies on the phone, so apps that copy a cookie into each request (some CSRF setups) may refuse changes there
+- No live reload on the phone: the dev server's live connection waits quietly, so the page doesn't keep reloading. Tap Reload
+- Turning the setting off signs the phone out of cookie sign-ins. A sign-in your app keeps in the browser's storage stays on the phone until you sign out in the app
+
 ## 0.165.1
 
 - **Click a pull request's tag and see what it's about.** A bar above the reply box says what it needs from you, shows the open comments and failing checks themselves, and has the button that moves it on: **Do what it suggests**, **Have the agent handle it**, or **Open its chat to answer**

@@ -33,6 +33,7 @@ struct AgentView: View {
     @State private var focus = ""
     @State private var asking: AskTarget?
     @State private var running: RunTarget?
+    @State private var previewing: PreviewTarget?
     @State private var sheet: AgentSheet?
     @State private var tray = Tray()
     @State private var branching: BranchTarget?
@@ -79,6 +80,7 @@ struct AgentView: View {
         .safeAreaInset(edge: .bottom) { bottom }
         .sheet(item: $asking) { AskSheet(target: $0).environment(\.selectionActions, nil).fsLook() }
         .sheet(item: $running) { RunSheet(agent: id, target: $0).fsLook() }
+        .fullScreenCover(item: $previewing) { PreviewSheet(project: $0.project).fsLook() }
         .sheet(item: $branching) { BranchSheet(agent: id, target: $0) }
         .sheet(item: $repeating) { RepeatForm(target: $0) }
         .sheet(item: $explaining) { ExplainSheet(agent: id, target: $0) }
@@ -338,6 +340,9 @@ struct AgentView: View {
                 }
             }
             Section {
+                if let p = agent?.project, link.project(p)?.app != nil {
+                    Button { previewing = PreviewTarget(project: p) } label: { Label("Open the app", systemImage: "safari") }
+                }
                 if let f = agent?.files, f > 0 {
                     Button { router.open(.changes(agent: id, step: nil)) } label: { Label("Changes", systemImage: "plusminus") }
                 }

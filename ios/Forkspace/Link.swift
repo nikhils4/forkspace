@@ -100,6 +100,9 @@ final class Link {
     private(set) var watching: String?
     /// The open agent was deleted on the Mac: its page says so instead of spinning.
     private(set) var lost: String?
+    /// Requests from a project's app open on this phone: sent at most 6 at a time, never sent again.
+    @ObservationIgnored private var webOpen: [String: WebWaiting] = [:]
+    @ObservationIgnored private var webLine: [(id: String, body: [String: Any], done: (WebAnswer?, String?) -> Void)] = []
     /// Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once.
     private var outbox: [(id: String, body: [String: Any], done: (Reply) -> Void)] = []
     /// Things you did that haven't reached the Mac yet (they go when it's back).
@@ -221,6 +224,7 @@ final class Link {
         activity = []
         detail = nil
         outbox = []
+        dropWeb("Lost your Mac.")
         keys = nil
         loaded = false
         toldUnknown = false
@@ -252,6 +256,7 @@ final class Link {
         guard task === t else { return }
         task = nil
         status = .offline
+        dropWeb("Lost the link to your Mac. Tap Reload.")
         guard wantOnline else { return }
         let wait = min(30.0, pow(2.0, Double(retry))) * Double.random(in: 0.7...1.3)
         retry += 1
@@ -336,6 +341,7 @@ final class Link {
                 hello()
             } else {
                 status = .macAway
+                dropWeb("Your Mac went away. Tap Reload when it's back.")
             }
             return
         }
@@ -350,6 +356,10 @@ final class Link {
         }
         guard let body = m.body, let o = m.inner else { return }
         switch o["op"] as? String {
+        case "ack" where webOpen[o["re"] as? String ?? ""] != nil:
+            webAck(o)
+        case "webPart":
+            webPart(o)
         case "ack":
             guard let re = o["re"] as? String, let i = outbox.firstIndex(where: { $0.id == re }) else { return }
             let item = outbox.remove(at: i)
@@ -769,6 +779,99 @@ final class Link {
         ask(outOf.map { ["op": "models", "outOf": $0] } ?? ["op": "models"]) { r in then(r.decode([ModelChoice].self) ?? []) }
     }
 
+    // MARK: your app on this phone
+
+    /// One request from the app's page, sent to the Mac, which fetches it from the project's app
+    /// address there. The answer comes to `done` once, with an answer or with why not.
+    @discardableResult
+    func web(project: String, method: String, path: String, headers: [String: String], body: Data?, done: @escaping (WebAnswer?, String?) -> Void) -> String {
+        let id = UUID().uuidString
+        // Bigger wouldn't fit through the relay, and the whole link would drop.
+        if let body, body.count > 1024 * 1024 {
+            DispatchQueue.main.async { done(nil, "That upload is too big to send from your phone (1 MB at most).") }
+            return id
+        }
+        var b: [String: Any] = ["op": "web", "project": project, "method": method, "path": path, "headers": headers]
+        if let body, !body.isEmpty { b["body"] = body.base64EncodedString() }
+        webLine.append((id, b, done))
+        webNext()
+        return id
+    }
+
+    /// The page doesn't want it any more: its answer is dropped, and done isn't called.
+    func cancelWeb(_ id: String) {
+        webLine.removeAll { $0.id == id }
+        if webOpen.removeValue(forKey: id) != nil {
+            // Tell the Mac, so it stops fetching it. An older Mac doesn't know this and says so; that's ignored.
+            transmit(UUID().uuidString, ["op": "webCancel", "re": id])
+            webNext()
+        }
+    }
+
+    private func webNext() {
+        while webOpen.count < 6, !webLine.isEmpty {
+            let next = webLine.removeFirst()
+            guard status == .online else { next.done(nil, "Your Mac isn't reachable right now."); continue }
+            webOpen[next.id] = WebWaiting(done: next.done)
+            transmit(next.id, next.body)
+            webQuiet(next.id)
+        }
+    }
+
+    /// Gives up on a request once nothing has come for it in 90 seconds (a big answer keeps coming in parts).
+    private func webQuiet(_ id: String, after: Double = 90) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+            guard let self, let w = self.webOpen[id] else { return }
+            let idle = Date().timeIntervalSince(w.heard)
+            if idle < 89 { return self.webQuiet(id, after: 90 - idle) }
+            self.webOpen[id] = nil
+            self.transmit(UUID().uuidString, ["op": "webCancel", "re": id])
+            w.done(nil, "Your Mac took too long to answer.")
+            self.webNext()
+        }
+    }
+
+    private func webAck(_ o: [String: Any]) {
+        guard let re = o["re"] as? String, var w = webOpen[re] else { return }
+        guard o["ok"] as? Bool == true, let d = o["data"] as? [String: Any] else {
+            webOpen[re] = nil
+            w.done(nil, o["error"] as? String ?? "Your Mac couldn't open that.")
+            webNext()
+            return
+        }
+        w.status = d["status"] as? Int ?? 502
+        w.headers = d["headers"] as? [String: String] ?? [:]
+        w.parts = Array(repeating: nil, count: max(1, d["parts"] as? Int ?? 1))
+        w.parts[0] = Data(base64Encoded: d["body"] as? String ?? "") ?? Data()
+        w.heard = Date()
+        webOpen[re] = w
+        webFinish(re)
+    }
+
+    private func webPart(_ o: [String: Any]) {
+        guard let re = o["re"] as? String, var w = webOpen[re], let i = o["i"] as? Int, w.parts.indices.contains(i) else { return }
+        w.parts[i] = Data(base64Encoded: o["body"] as? String ?? "") ?? Data()
+        w.heard = Date()
+        webOpen[re] = w
+        webFinish(re)
+    }
+
+    private func webFinish(_ id: String) {
+        guard let w = webOpen[id], !w.parts.isEmpty, w.parts.allSatisfy({ $0 != nil }) else { return }
+        webOpen[id] = nil
+        w.done(WebAnswer(status: w.status, headers: w.headers, body: w.parts.reduce(into: Data()) { $0.append($1!) }), nil)
+        webNext()
+    }
+
+    private func dropWeb(_ why: String) {
+        let open = webOpen.values
+        let line = webLine
+        webOpen = [:]
+        webLine = []
+        for w in open { w.done(nil, why) }
+        for l in line { l.done(nil, why) }
+    }
+
     // Demo plumbing.
     func demoSet(_ rows: [Agent], detail: Detail?) {
         merge(rows, gone: [])
@@ -780,6 +883,22 @@ final class Link {
 enum Prefs {
     static var notifyNeeds: Bool { UserDefaults.standard.object(forKey: "notifyNeeds") as? Bool ?? true }
     static var notifyDone: Bool { UserDefaults.standard.object(forKey: "notifyDone") as? Bool ?? true }
+}
+
+/// What the app on the Mac answered to one request.
+struct WebAnswer {
+    let status: Int
+    let headers: [String: String]
+    let body: Data
+}
+
+/// An answer on its way: the first part comes with the status, the rest one by one.
+private struct WebWaiting {
+    let done: (WebAnswer?, String?) -> Void
+    var status = 0
+    var headers: [String: String] = [:]
+    var parts: [Data?] = []
+    var heard = Date()
 }
 
 enum LinkError: Error, LocalizedError {

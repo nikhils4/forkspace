@@ -12,6 +12,7 @@ import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
 import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { phoneShot } from './shots.ts';
+import { forgetJars, MAX_UPLOAD, previewFetch, previewHome, previewLabel, previewTarget } from './preview.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
 import { runsFor } from './runs.ts';
@@ -69,6 +70,8 @@ interface Saved {
   showCode?: boolean;
   /** Let the phone run commands in an agent's terminal on this Mac. */
   allowRun?: boolean;
+  /** Let the phone open each project's app (its app address on this Mac). Off until you turn it on. */
+  allowPreview?: boolean;
 }
 
 const b64 = (b: Buffer) => b.toString('base64url');
@@ -153,6 +156,7 @@ export function phoneStatus() {
     awake: { ...awakeStatus(), want: !!cfg.stayAwake },
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
+    allowPreview: cfg.allowPreview === true,
   };
 }
 
@@ -177,11 +181,19 @@ const macName = () => {
 const wantAwake = () => cfg.on && !!cfg.stayAwake && cfg.devices.length > 0;
 setInterval(() => applyAwake(wantAwake()), 60_000).unref();
 
-export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff' | 'runOn' | 'runOff'; relay?: string; id?: string }) {
+export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff' | 'runOn' | 'runOff' | 'previewOn' | 'previewOff'; relay?: string; id?: string }) {
   switch (a.action) {
     case 'runOn':
     case 'runOff':
       cfg.allowRun = a.action === 'runOn';
+      persist();
+      changed();
+      for (const [peer, p] of peers) if (p.keys) tell(peer, { op: 'reload' });
+      return phoneStatus();
+    case 'previewOn':
+    case 'previewOff':
+      cfg.allowPreview = a.action === 'previewOn';
+      if (!cfg.allowPreview) forgetJars();
       persist();
       changed();
       for (const [peer, p] of peers) if (p.keys) tell(peer, { op: 'reload' });
@@ -233,6 +245,7 @@ export async function phoneAction(a: { action: 'on' | 'off' | 'relay' | 'pair' |
       const gone = cfg.devices.find((d) => d.id === a.id);
       if (gone) cfg.removed = [...(cfg.removed ?? []).filter((x) => x.id !== gone.id), { id: gone.id, pk: gone.pk }].slice(-20);
       cfg.devices = cfg.devices.filter((d) => d.id !== a.id);
+      forgetJars(`${a.id}:`);
       for (const [peer, p] of peers) if (p.dev === a.id) tell(peer, { op: 'removed' }), sendRaw(peer, null), peers.delete(peer);
       break;
     }
@@ -405,6 +418,15 @@ function onPeer(peer: string, d: string) {
     changed();
   }
   dev.lastSeen = Date.now();
+  // The app preview has its own path: big answers, many at once, never replayed.
+  if (m.op === 'webCancel') return void webCancel(String(m.re));
+  if (m.op === 'web') {
+    // Not replayed: the relay could send the same sealed request again within SKEW_MS.
+    if (webSeen.has(m.id)) return;
+    webSeen.set(m.id, Date.now());
+    if (webSeen.size > 4000) for (const [k, at] of webSeen) if (Date.now() - at > SKEW_MS * 2) webSeen.delete(k);
+    return void web(peer, p, m);
+  }
   const again = seen.get(m.id);
   if (again) return tell(peer, again.reply);
   run(peer, p, m).then(
@@ -451,6 +473,115 @@ function tellDesk(m: any, out: Out | void) {
   const board = m.op === 'project' ? getBoard(String(m.project)) : undefined;
   const what = root ? `“${oneLine(root.title || root.prompt, 50)}”` : board ? board.name : m.op === 'save' ? 'your phone' : '';
   emitOut({ type: 'phoneDid', text: `Your phone ${verb}${what ? ` ${what}` : ''}`.replace(/ from your phone$/, ''), rootId: root && !root.parentId ? root.id : undefined });
+}
+
+// ---- your app on the phone ----
+// Each request the phone's web view makes comes here as { op: 'web' }. The answer goes back as an
+// ack with the status, headers and the first part of the body, then one 'webPart' per further part.
+// Parts are paced: the relay closes a connection that sends more than 40 messages a second, and
+// that would cut off everything else on the link too.
+
+/** Raw bytes per message. Sealed and encoded twice it stays well under the relay's 2 MB. */
+const WEB_PART = 512 * 1024;
+/** Requests one phone may have open at once. The phone itself keeps to 6. */
+const WEB_AT_ONCE = 8;
+/** Messages a second the preview may use, leaving room for the rest of the link. */
+const WEB_RATE = 20;
+/** Bytes waiting to go before new requests are turned away. */
+const WEB_QUEUED_MAX = 48 * 1024 * 1024;
+
+const webOpen = new Map<string, number>();
+/** Ids of preview requests already run, so a resent copy runs nothing. */
+const webSeen = new Map<string, number>();
+/** Requests still being fetched, so the phone can call one off. */
+const webAborts = new Map<string, AbortController>();
+/** Bytes waiting in the relay socket before the preview holds back, so the rest of the link keeps moving. */
+const WEB_BUFFERED_MAX = 4 * 1024 * 1024;
+/** Still allowed: the switch is on and this phone is still paired. */
+const webStill = (dev?: string) => cfg.allowPreview === true && cfg.devices.some((d) => d.id === dev);
+const webQueue: { peer: string; body: Record<string, unknown>; size: number }[] = [];
+let webQueued = 0;
+let webTimer: NodeJS.Timeout | null = null;
+let webTokens = WEB_RATE;
+let webAt = Date.now();
+
+/** The phone gave up on a request: stop fetching it, and drop what's queued for it. */
+function webCancel(re: string) {
+  webAborts.get(re)?.abort();
+  for (let i = webQueue.length - 1; i >= 0; i--) {
+    if (webQueue[i].body.re !== re) continue;
+    webQueued -= webQueue[i].size;
+    webQueue.splice(i, 1);
+  }
+}
+
+function webSend(peer: string, body: Record<string, unknown>, size = 0) {
+  webQueue.push({ peer, body, size });
+  webQueued += size;
+  webDrain();
+}
+
+function webDrain() {
+  if (webTimer) return;
+  const now = Date.now();
+  webTokens = Math.min(WEB_RATE, webTokens + ((now - webAt) / 1000) * WEB_RATE);
+  webAt = now;
+  while (webQueue.length && webTokens >= 1 && (ws?.bufferedAmount ?? 0) < WEB_BUFFERED_MAX) {
+    const next = webQueue.shift()!;
+    webQueued -= next.size;
+    // A phone that left takes its answers with it.
+    const p = peers.get(next.peer);
+    if (!p?.keys) continue;
+    // Switched off or removed while it waited: the app's answer stays here, and the phone hears why once.
+    if (next.body.ok !== false && !webStill(p.dev)) {
+      webTokens -= 1;
+      tell(next.peer, { op: 'ack', re: next.body.re, ok: false, error: 'Opening your apps on your phone was turned off.' });
+      webCancel(String(next.body.re));
+      continue;
+    }
+    webTokens -= 1;
+    tell(next.peer, next.body);
+  }
+  if (webQueue.length) webTimer = setTimeout(() => ((webTimer = null), webDrain()), Math.ceil(1000 / WEB_RATE));
+}
+
+async function web(peer: string, p: Peer, m: any) {
+  const fail = (error: string) => webSend(peer, { op: 'ack', re: m.id, ok: false, error });
+  if (cfg.allowPreview !== true) return fail('Opening your apps on your phone is off. Turn it on in Settings → Phone on the Mac.');
+  const board = typeof m.project === 'string' ? getBoard(m.project) : undefined;
+  if (!board) return fail('That project is gone from your Mac.');
+  const target = previewTarget(board.previewUrl);
+  if ('error' in target) return fail(target.error);
+  if ((webOpen.get(peer) ?? 0) >= WEB_AT_ONCE || webQueued > WEB_QUEUED_MAX) return fail('Your Mac is busy sending your app. Try again in a moment.');
+  let body: Buffer | undefined;
+  if (typeof m.body === 'string' && m.body) {
+    body = Buffer.from(m.body, 'base64');
+    if (body.length > MAX_UPLOAD) return fail('That upload is too big to send from your phone (1 MB at most).');
+  }
+  webOpen.set(peer, (webOpen.get(peer) ?? 0) + 1);
+  const abort = new AbortController();
+  webAborts.set(m.id, abort);
+  try {
+    const got = await previewFetch(target.url, `${p.dev}:${board.id}:${target.url.host}`, {
+      signal: abort.signal,
+      method: String(m.method ?? 'GET'),
+      path: String(m.path ?? '/'),
+      headers: m.headers && typeof m.headers === 'object' ? m.headers : {},
+      body,
+    }, () => webStill(p.dev));
+    if (abort.signal.aborted) return;
+    if (!webStill(p.dev)) return fail('Opening your apps on your phone was turned off.');
+    if (webQueued + got.body.length > WEB_QUEUED_MAX) return fail('Your Mac is busy sending your app. Try again in a moment.');
+    const parts = Math.max(1, Math.ceil(got.body.length / WEB_PART));
+    const part = (i: number) => got.body.subarray(i * WEB_PART, (i + 1) * WEB_PART);
+    webSend(peer, { op: 'ack', re: m.id, ok: true, data: { status: got.status, headers: got.headers, parts, body: part(0).toString('base64') } }, part(0).length);
+    for (let i = 1; i < parts; i++) webSend(peer, { op: 'webPart', re: m.id, i, body: part(i).toString('base64') }, part(i).length);
+  } finally {
+    webAborts.delete(m.id);
+    const left = (webOpen.get(peer) ?? 1) - 1;
+    if (left > 0) webOpen.set(peer, left);
+    else webOpen.delete(peer);
+  }
 }
 
 // ---- what the phone sees ----
@@ -625,6 +756,10 @@ function projectRow(b: Board) {
     effort: b.effort ?? '',
     team: !!b.team,
     autoFix: !!b.autoFix,
+    /** Where the project's app runs on this Mac ("localhost:3000"), when the phone may open it. */
+    app: cfg.allowPreview === true ? previewLabel(b.previewUrl) : undefined,
+    /** Where the app starts, when its address has a path ("/admin/"). */
+    appHome: cfg.allowPreview === true ? previewHome(b.previewUrl) : undefined,
     protectedBranches: b.protectedBranches,
     todos: (b.todos ?? []).map((t) => ({ id: t.id, text: t.text, status: t.status ?? (t.done ? 'done' : 'todo'), priority: t.priority ?? 0, at: t.at })),
   };
@@ -663,6 +798,7 @@ function snapshot() {
     mac: macName(),
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
+    allowPreview: cfg.allowPreview === true,
     projects: state.boards.map(projectRow),
     repeats: repeatRows(),
     agents: live.map((r) => agentRow(r, kids)),
@@ -1223,6 +1359,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: 'Removed.' };
     case 'bye': {
       cfg.devices = cfg.devices.filter((d) => d.id !== p.dev);
+      forgetJars(`${p.dev}:`);
       persist();
       applyAwake(wantAwake());
       changed();

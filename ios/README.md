@@ -123,7 +123,7 @@ An envelope is `{v: 1, dev, n, c}`: the device id, then base64url nonce and ciph
 
 | op (phone → Mac) | does |
 |---|---|
-| `hello` | answered with a snapshot: Mac name, `showCode`, `allowRun`, projects, live agents, history. Carries the phone's name, APNs token and notification choices |
+| `hello` | answered with a snapshot: Mac name, `showCode`, `allowRun`, `allowPreview`, projects (with `app`, like `localhost:3000`, when the phone may open it), live agents, history. Carries the phone's name, APNs token and notification choices |
 | `watch` / `unwatch` | open or close an agent's page; the Mac then sends `detail` on every change |
 | `send`, `challenge`, `askPr` | reply to an agent (its latest step), ask the adversary to break the work, ask it to open a PR |
 | `new` | start an agent in a project (`team` true or false) |
@@ -139,6 +139,7 @@ An envelope is `{v: 1, dev, n, c}`: the device id, then base64url nonce and ciph
 | `aside`, `asideAnswer`, `dropAside` | a side question on a `step` about a `quote` (`root` for a follow-up), its approvals, removing it. Answers come back in the step's `asides` |
 | `run` | run `cmd` in the agent's own terminal (tag `run:<task>`); answers `term` and `base` (commands finished there before). Refused when the Mac turns it off |
 | `peek`, `interrupt` | that terminal's output and state, or Ctrl-C. Only `run:` terminals; output empty when Show code is off |
+| `web` | one request from a project's app open on the phone: `project`, `method`, `path`, `headers`, `body` (base64, 1 MB at most). The Mac fetches it from the project's app address, only on localhost and never Forkspace's own port, and keeps cookies itself, per phone and project. Answered with `ack` (`data`: `status`, `headers`, `parts`, first part of `body`), then a `webPart` (`re`, `i`, `body`) for each further 512 KB. Never resent or replayed. Refused unless the Mac turns on Open your apps on your phone |
 | `bye` | this phone unpairs itself |
 
 The Mac answers every command with `ack` (`re`, `ok`, `note` or `error`, `data`) and pushes `agents` (changed and gone, plus `projects` when they change), `detail`, `alert` (needs you, done, failed) and `reload` as things happen. Pushes for a closed app go Mac → relay as `{t: 'push', tok, env, kind, d}`, where `d` is sealed for the phone.
