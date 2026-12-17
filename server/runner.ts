@@ -23,7 +23,7 @@ import { stepStat, threadStat } from './changes.ts';
 import { chromeAsked, chromeNote } from './chrome.ts';
 import { elsewhereNote, readsElsewhere } from './recall.ts';
 import { homeNote } from './home.ts';
-import { mainNote } from './prline.ts';
+import { mainNote, startNote } from './prline.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -231,14 +231,20 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
 
 // ---- turns ----
 
+const startsAlone = (line: Branch | undefined, parent: TurnNode) =>
+  !!line?.prLine && parent.branchId !== line.id && (!parent.sessionId || parent.status === 'running' || parent.status === 'waiting');
+const ALONE = "[Forkspace: this chat starts without the main chat's messages, because the main chat is still working on its first step. If you need them, read them with mcp__forkspace__read_line, line \"Main\".]\n\n";
+
 export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat'], into?: Branch): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
   if (parentId && !parent) throw new Error('Parent turn not found');
-  if (parent && (parent.status === 'running' || parent.status === 'waiting'))
+  // A pull request's chat never waits for the main chat: with no finished step to carry on from, it starts on its own.
+  const alone = !!parent && startsAlone(into, parent);
+  if (parent && !alone && (parent.status === 'running' || parent.status === 'waiting'))
     throw new Error('Wait for that turn to finish (or stop it) before replying.');
-  if (parent && !parent.sessionId && !repeat?.fresh) throw new Error('That turn never started a session, so it cannot be continued.');
+  if (parent && !alone && !parent.sessionId && !repeat?.fresh) throw new Error('That turn never started a session, so it cannot be continued.');
 
   const branch = into ?? (await pickBranch(board, parent ?? null, fork));
   const teamRole = repeat ? undefined : roleFor(board, branch, parent ?? null, role, team);
@@ -349,14 +355,15 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     lines: linesNote(node),
   };
   node.told = Object.fromEntries(Object.entries(tell).map(([k, v]) => [k, keyOf(k === 'work' ? `${go}` : v)]));
-  const news = parent?.sessionId && !node.repeat?.fresh ? whatChanged(node, parent, tell, go && !node.lookOnly) : '';
+  const alone = !!parent && startsAlone(branch, parent);
+  const news = parent?.sessionId && !node.repeat?.fresh && !alone ? whatChanged(node, parent, tell, go && !node.lookOnly) : '';
 
-  let promptText = news + mainNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
+  let promptText = news + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);
   // A repeating task can start each run without the chat's earlier messages.
-  const resume = node.repeat?.fresh ? undefined : parent?.sessionId;
+  const resume = node.repeat?.fresh || alone ? undefined : parent?.sessionId;
   if (parent && resume) {
     ensureSessionAt(resume, branch.cwd);
     const parentCwd = getBranch(parent.branchId)?.cwd;

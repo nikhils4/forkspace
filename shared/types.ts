@@ -129,7 +129,7 @@ export interface Branch {
   /** What this branch is for, in a few words (shown on the thread's map). */
   purpose?: string;
   /** This branch only works on one of the thread's pull requests: which, and the branch that has it. */
-  prLine?: { of: string; url: string; number: number };
+  prLine?: { of: string; url: string; number: number; /** You started this chat yourself: what its first step is told in front of your words. */ note?: string };
   /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
   team?: TeamRun;
   /** You turned Team mode on for this tab: your next message starts with a brief. */
@@ -830,6 +830,8 @@ export type ClientMsg =
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
   | { type: 'sweep'; boardId: string; action: 'run' | 'fix' | 'dismiss' }
+  /** A message to a pull request's own chat. Starts that chat when there is none yet. */
+  | { type: 'prSay'; reqId: string; branchId: string; url: string; prompt: string; attachments?: Attachment[] }
   | { type: 'prFix'; reqId: string; branchId: string; /** Which pull request (default: the one that needs you most). */ url?: string }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }

@@ -4970,21 +4970,6 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .pr-bar-h a:hover {
   color: var(--text);
 }
-.pr-bar-x {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--text-3);
-}
-.pr-bar-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
 .pr-bar p {
   margin: 3px 0 0;
 }
@@ -5038,4 +5023,223 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 }
 .pr-bar-go button:hover:not(:disabled) {
   border-color: var(--text-3);
+}
+
+/* ---- pull requests beside the main chat: a card each, joined to it by a line ---- */
+.px-wrap {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  container: panes / inline-size;
+}
+.px-prs {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.px-prs:hover {
+  border-color: var(--border-2);
+  color: var(--text);
+}
+.pc-col {
+  padding: 4px 8px 8px 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pc-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0 2px 0 18px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pc-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 1px 1px 1px 18px;
+}
+.pc {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.pc.open {
+  flex: 1 0 320px;
+  min-height: 0;
+  height: 320px;
+}
+/* The branch: down the side, with an elbow into each card. */
+.pc::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: -10px;
+  width: 12px;
+  height: 28px;
+  border: solid color-mix(in srgb, var(--text-3) 50%, var(--bg));
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 8px;
+  pointer-events: none;
+}
+.pc:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 0;
+  bottom: -9px;
+  border-left: 1.5px solid color-mix(in srgb, var(--text-3) 50%, var(--bg));
+  pointer-events: none;
+}
+.pc.on {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.pc.on::before {
+  border-color: var(--accent);
+}
+.pc.warn:not(.on) {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+}
+.pc-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 6px 0 4px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.pc.open > .pc-head {
+  border-bottom: 1px solid var(--border);
+  border-radius: 9px 9px 0 0;
+}
+.pc.on > .pc-head {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.pc-fold {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 4px 0 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+}
+.pc-fold svg {
+  flex: none;
+  color: var(--text-3);
+}
+.pc-fold b {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pc-head a.px-btn {
+  color: var(--text-3);
+}
+.ws .px-grid .px.in-card {
+  flex: 1;
+  border: 0;
+  border-radius: 0 0 9px 9px;
+  box-shadow: none;
+}
+.px.in-card .px-doc {
+  padding: 12px 14px 16px;
+}
+.pc-new {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pc-new-in {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.pc-new .px-input {
+  border-radius: 0 0 9px 9px;
+}
+/* The card's own name is right above: no second strip for the message you're in. */
+.px.in-card .px-pin-at {
+  display: none;
+}
+.ws .px.in-card .px-input,
+.ws .pc-new .px-input {
+  padding: 2px 4px 4px;
+}
+.pr-bar.in-card {
+  margin: 8px 8px 2px;
+  padding: 8px 10px;
+}
+.pr-bar.in-card ul {
+  max-height: 84px;
+}
+.pc-new .pr-bar.in-card {
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.pc-new .pr-bar.in-card ul {
+  max-height: none;
+}
+.pc-past {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px 0 18px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.pc-past button {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text-2);
+}
+.pc-past button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+/* Not enough room side by side: the pull requests go under the chat. */
+@container panes (max-width: 640px) {
+  .px-grid.with-prs {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-auto-rows: minmax(0, 1fr);
+  }
 }

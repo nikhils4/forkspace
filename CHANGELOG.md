@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.167.0
+
+- **The main chat on the left, its pull requests on the right.** Each pull request is a card beside the main chat: its number, its title, where it stands, its own chat and its own reply box. You see them all at once, and you can fold a card or hide them all
+- **Click a pull request in the sidebar and its card lights up.** Both get the same colour, so you always know which is which
+- **Pull requests branch off their agent in the sidebar again**, with a line to each, its title and its state. Sub-agents too
+- **You can always write.** To the main chat while its pull requests work, and to any pull request while the main chat works. Writing to a pull request that has no chat yet starts one, even when the main chat is still on its very first step
+- The reply box no longer goes away for a few seconds while an agent starts, and what you're typing stays when the next step begins
+- A merged pull request's chat stays readable, under its agent's other pull requests
+
 ## 0.166.0
 
 - **Open your app on your phone.** A project with an app address (like http://localhost:3000) gets **Open the app** on iPhone and Android: on the project's page and in an agent's menu. Pages, scripts, images, API calls and sign-ins work. Tap Reload to see new changes

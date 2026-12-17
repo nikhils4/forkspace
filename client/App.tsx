@@ -25,7 +25,9 @@ import { KeySheet } from './Keys.tsx';
 import { ThemeStudio } from './ThemeStudio.tsx';
 import { AgentPane, type Pick } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
-import { threadsOf } from './status.ts';
+import { prsOf, threadsOf } from './status.ts';
+import { prsHere, showPr, usePrPick, type PrHere } from './PrBar.tsx';
+import { PrColumn } from './PrColumn.tsx';
 import { ImportSessions } from './Import.tsx';
 import { JournalPage } from './Journal.tsx';
 import { NotesPage } from './Notes.tsx';
@@ -196,6 +198,30 @@ function Shell() {
     }
   });
   const [focusBy, setFocusBy] = useState<Record<string, number>>({});
+  // Pull requests beside an agent's chat: whether you opened or hid them. Untouched, they show when there is something in them.
+  const [prSide, setPrSide] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(ls.get('forkspace:pr-side') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => ls.set('forkspace:pr-side', JSON.stringify(prSide)), [prSide]);
+  // With several agents on screen there is room for one agent's pull requests: the one you picked last.
+  const [prRoot, setPrRoot] = useState<string | null>(null);
+  /** Show a step where it belongs: a pull request's own chat in its card, anything else in the main chat. */
+  const showCard = useCallback(
+    (t: TurnNode) => {
+      const root = rootOf(store.nodes, t.id)?.id;
+      if (!root) return;
+      const url = store.branches[t.branchId]?.prLine?.url;
+      showPr(root, url);
+      if (!url) return;
+      setPrSide((x) => ({ ...x, [root]: true }));
+      setPrRoot(root);
+    },
+    [store.nodes, store.branches],
+  );
   useEffect(() => ls.set('forkspace:panes', JSON.stringify(panesBy)), [panesBy]);
   // The left rail with projects and agents.
   const [railOpen, setRailOpen] = useState(() => ls.get('forkspace:rail') !== 'closed');
@@ -280,13 +306,13 @@ function Shell() {
     (t: TurnNode) => {
       setBoardId(t.boardId);
       const dest = isLive(t) ? t.id : latestLeaf(store.nodes, t.id).id;
-      setPick((p) => ({ id: dest, line: !!t.forPr, seq: (p?.seq ?? 0) + 1 }));
+      showCard(store.nodes[dest] as TurnNode);
       setTargets((x) => ({ ...x, [t.boardId]: dest }));
       setPage('board');
       setOpenIdRaw(dest);
       clearReady(dest);
     },
-    [store.nodes],
+    [store.nodes, showCard],
   );
 
   // Finished or needs you: say so where you'll see it, with a way to go straight there.
@@ -637,7 +663,8 @@ function Shell() {
 
   const reading = desk === 'stacks' && openNode && openNode.boardId === board?.id ? openNode : null;
   const openTip = (tip: TurnNode, line = false) => {
-    setPick((p) => ({ id: tip.id, line, seq: (p?.seq ?? 0) + 1 }));
+    if (line && !tip.forPr) setPick((p) => ({ id: tip.id, line, seq: (p?.seq ?? 0) + 1 }));
+    showCard(tip);
     setPage('board');
     setActiveBy((x) => ({ ...x, [tip.boardId]: 'stacks' }));
     setOpenId(tip.id);
@@ -647,7 +674,9 @@ function Shell() {
   // A pane is an agent ("rootId"), one branch of it ("rootId@branchId"), or held at one step
   // while you read ("rootId!stepId").
   const paneRoot = (entry: string) => entry.split(/[@!]/)[0];
-  const panes = board ? (panesBy[board.id] ?? []).filter((e) => isTurn(store.nodes[paneRoot(e)]) && !(store.nodes[paneRoot(e)] as TurnNode).parentId).slice(0, 3) : [];
+  // A pull request's chat used to open as a pane of its own; it lives in its card now.
+  const paneNow = (e: string) => (store.branches[e.split('@')[1] ?? '']?.prLine ? paneRoot(e) : e);
+  const panes = board ? [...new Set((panesBy[board.id] ?? []).map(paneNow))].filter((e) => isTurn(store.nodes[paneRoot(e)]) && !(store.nodes[paneRoot(e)] as TurnNode).parentId).slice(0, 3) : [];
   const focusIdx = board ? Math.min(focusBy[board.id] ?? 0, Math.max(0, panes.length - 1)) : 0;
   const setPanes = (list: string[], focus: number) => {
     if (!board) return;
@@ -724,10 +753,22 @@ function Shell() {
     };
     tryPlace(20);
   };
+  // The box belongs to the chat, not to one step: it's there from the first moment, and what you're
+  // typing stays when the next step starts. What you type for a pull request stays its own, too.
+  const draftOf = (t: TurnNode, fork: boolean) => {
+    const url = store.branches[t.branchId]?.prLine?.url;
+    return fork ? `fork:${t.id}` : url ? `pr:${url}` : `chat:${t.branchId}`;
+  };
+  /** A branch you started from a pull request's chat opens in the main pane, as a tab. */
+  const openBranch = (root: string, id: string) => {
+    showPr(root);
+    setPick((p) => ({ id, line: true, seq: (p?.seq ?? 0) + 1 }));
+  };
   const paneComposer = (i: number) => (t: TurnNode, done: () => void, fork: boolean, beside?: { holdAt: string }) =>
-    t.sessionId && board ? (
+    (t.sessionId || isLive(t)) && board ? (
       <Composer
-        key={t.id}
+        key={draftOf(t, fork)}
+        draftId={draftOf(t, fork)}
         docked
         target={t}
         board={board}
@@ -736,12 +777,81 @@ function Shell() {
           const ok = await submit(p, a, t.id, f || fork || !!beside);
           if (ok) {
             done();
+            if (t.forPr && (f || fork) && typeof ok === 'string') openBranch(rootOf(store.nodes, t.id).id, ok);
             if (beside && typeof ok === 'string') addBeside(ok, i);
           }
           return !!ok;
         }}
       />
     ) : null;
+  // An agent's pull requests, right of its chat.
+  const prsOfRoot = (root: string) =>
+    prsHere(store.branches, store.nodes, new Set(Object.values(store.branches).flatMap((b) => (b?.headNodeId && (b.prLine || prsOf(b).length) && rootOf(store.nodes, b.headNodeId)?.id === root ? [b.id] : []))));
+  const prLists = new Map(panes.map((e) => [paneRoot(e), prsOfRoot(paneRoot(e))]));
+  const wantsPrs = (root: string) => {
+    const list = prLists.get(root) ?? [];
+    if (!list.length) return false;
+    if (panes.length > 1) return (prRoot && prLists.has(prRoot) ? prRoot === root : true) && prSide[root] === true;
+    return prSide[root] ?? list.some((p) => p.pr.state === 'OPEN' && (p.line || p.pr.chase?.need || p.pr.items?.length));
+  };
+  const prCol = [...prLists.keys()].find(wantsPrs);
+  const picked = usePrPick(prCol ?? '')?.url;
+  const cardOn = !!prCol && !!picked && prLists.get(prCol)!.some((p) => p.pr.url === picked);
+  const openPr = (root: string, url?: string) => {
+    setPrSide((x) => ({ ...x, [root]: true }));
+    setPrRoot(root);
+    if (!url) return;
+    const at = prsOfRoot(root).find((p) => p.pr.url === url);
+    showPr(root, url);
+    if (at?.line) setOpenId(at.line.id);
+  };
+  const closePrs = (root: string) => {
+    setPrSide((x) => ({ ...x, [root]: false }));
+    showPr(root);
+    if (reading?.forPr) setOpenId(tipFrom(store.nodes, root).id);
+  };
+  /** A message to a pull request with no chat yet: starts its own. */
+  const sayPr = async (at: PrHere, prompt: string, attachments: Attachment[]) => {
+    try {
+      const { id } = await request<{ id: string }>({ type: 'prSay', branchId: at.owner.id, url: at.pr.url, prompt, attachments });
+      if (isTurn(snapshotNodes()[id])) setOpenId(id);
+      return true;
+    } catch (err: any) {
+      toast(err.message, 'error');
+      return false;
+    }
+  };
+  const cards = (root: string, i: number) => (
+    <PrColumn
+      key={`prs:${root}`}
+      rootId={root}
+      prs={prLists.get(root)!}
+      onPick={(at) => {
+        setFocusBy((x) => ({ ...x, [board!.id]: i }));
+        openPr(root, at.pr.url);
+      }}
+      onClose={() => closePrs(root)}
+      chat={(at, line, on) => (
+        <AgentPane
+          key={line.branchId}
+          card={at}
+          rootId={root}
+          pinBranch={line.branchId}
+          onUnhold={() => {}}
+          onSendBeside={() => {}}
+          onOpenBeside={(id) => openBranch(root, id)}
+          focused={on && i === focusIdx}
+          canClose={false}
+          onFocus={() => {}}
+          onClose={() => {}}
+          onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork).then((id) => fork && typeof id === 'string' && openBranch(root, id))}
+          onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true).then((id) => typeof id === 'string' && openBranch(root, id))}
+          composer={paneComposer(i)}
+        />
+      )}
+      talk={(at) => <Composer key={at.pr.url} draftId={`pr:${at.pr.url}`} docked board={board!} placeholder={`Message #${at.pr.number}…`} onSubmit={(p, a) => sayPr(at, p, a)} />}
+    />
+  );
   // Send something to a branch and watch it in a pane beside (PR comments, say), leaving yours be.
   const sendBeside = async (i: number, parentId: string, prompt: string, holdAt: string) => {
     pinPane(i, holdAt);
@@ -769,8 +879,10 @@ function Shell() {
             setPage('board');
           }}
           onPick={(t) => openTip(t)}
-          onPickLine={(tip) => openTip(tip, true)}
-          currentPr={reading?.forPr}
+          onPickPr={(tip, root, url) => {
+            openTip(tip);
+            openPr(root, url);
+          }}
           onPickBeside={openBeside}
           onNew={(id) => (setPage('board'), newThread(id))}
           onNewBoard={() => setSheet('new')}
@@ -830,10 +942,11 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${(reading && sideOpen) || todoOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !((reading && sideOpen) || todoOpen) ? 'solo' : ''}`}>
+          <div className={`tp-panes ${(reading && sideOpen) || todoOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoOpen) ? 'solo' : ''}`}>
             {reading && panes.length ? (
-              <div className="px-grid" style={{ gridTemplateColumns: `repeat(${panes.length}, minmax(0, 1fr))` }}>
-                {panes.map((id, i) => (
+              <div className="px-wrap">
+              <div className={`px-grid ${prCol ? 'with-prs' : ''}`} style={{ gridTemplateColumns: `repeat(${panes.length + (prCol ? 1 : 0)}, minmax(0, 1fr))` }}>
+                {panes.flatMap((id, i) => [
                   <AgentPane
                     key={`${i}:${paneRoot(id)}`}
                     rootId={paneRoot(id)}
@@ -843,16 +956,20 @@ function Shell() {
                     onUnhold={() => unpinPane(i)}
                     onSendBeside={(parentId, prompt, holdAt) => void sendBeside(i, parentId, prompt, holdAt)}
                     onOpenBeside={(stepId) => addBeside(stepId, i)}
-                    focused={i === focusIdx}
+                    focused={i === focusIdx && !(cardOn && prCol === paneRoot(id))}
                     canClose={panes.length > 1}
-                    solo={panes.length === 1}
-                    onFocus={(tipId) => (setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
+                    solo={panes.length === 1 && !prCol}
+                    onFocus={(tipId) => (showPr(paneRoot(id)), setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
+                    prs={{ shown: prCol === paneRoot(id), list: prLists.get(paneRoot(id)) ?? [], open: (url) => openPr(paneRoot(id), url) }}
                     onClose={() => closePane(i)}
                     onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork)}
                     onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
                     composer={paneComposer(i)}
-                  />
-                ))}
+                  />,
+                  // Two panes can show the same agent: its pull requests go next to the first.
+                  ...(prCol === paneRoot(id) && panes.findIndex((e) => paneRoot(e) === prCol) === i ? [cards(prCol, i)] : []),
+                ])}
+              </div>
               </div>
             ) : (
               <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />

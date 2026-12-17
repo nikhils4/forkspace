@@ -54,15 +54,20 @@ export function Composer({
   onSubmit,
   onClear,
   docked = false,
+  draftId,
+  placeholder,
 }: {
   target?: TurnNode;
   board: Board;
   onSubmit: (p: string, attachments: Attachment[], fork?: boolean) => Promise<boolean>;
   onClear?: () => void;
   docked?: boolean;
+  /** Keeps what you've typed under this name, so it stays while the chat moves on to its next step. */
+  draftId?: string;
+  placeholder?: string;
 }) {
   const { branches } = useStore();
-  const key = docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
+  const key = draftId ? `${draftKey(board.id)}:${draftId}` : docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
   const [text, setText] = useState(() => readDraft(key));
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -129,12 +134,12 @@ export function Composer({
     // Still dictating? Stop the microphone and send what it heard, tidied.
     const dictated = await stopDictation();
     const prompt = (dictated ?? text).trim();
-    if (dictated !== null) setText(dictated);
+    // Emptied right away, so you can go on typing while it's being sent. It comes back if it couldn't be.
+    setText('');
     if (await onSubmit(prompt, ready, forced)) {
       if (forced) wantFork(null);
-      setText('');
       attach.clear();
-    }
+    } else setText((cur) => (cur.trim() ? `${prompt}\n\n${cur}` : prompt));
     setBusy(false);
   };
 
@@ -194,7 +199,7 @@ export function Composer({
             ref={ref}
             value={text}
             rows={1}
-            placeholder={target?.status === 'waiting' ? 'The agent is waiting on you: answer above, or send a message…' : targetBusy ? 'Agent is working. Send a message: it reads it now…' : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…'}
+            placeholder={placeholder ?? (target?.status === 'waiting' ? 'The agent is waiting on you: answer above, or send a message…' : targetBusy ? 'Working. It reads this now…' : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…')}
             onChange={(e) => setText(e.target.value)}
             onPaste={attach.onPaste}
             onKeyDown={(e) => {
@@ -221,7 +226,7 @@ export function Composer({
             // Keep focus in the textarea.
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
-            disabled={!canSend} onClick={go} aria-label="Send" title={targetBusy ? 'Queue it: runs as soon as the agent finishes (Enter)' : uploading ? 'Attaching…' : 'Send (Enter)'}>
+            disabled={!canSend} onClick={go} aria-label="Send" title={targetBusy ? 'Send. The agent reads it while it works (Enter)' : uploading ? 'Attaching…' : 'Send (Enter)'}>
             {busy ? <span className="spinner light" /> : <Icon name={targetBusy ? 'clock' : 'send'} size={18} strokeWidth={2.25} />}
           </button>
         </div>

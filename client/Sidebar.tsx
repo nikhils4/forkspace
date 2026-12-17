@@ -3,8 +3,8 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { seenAt, useReady } from './review.ts';
-import { showPr } from './PrBar.tsx';
-import { prStage, prsOf, threadsOf, type ThreadRow } from './status.ts';
+import { prLabel, usePrPick } from './PrBar.tsx';
+import { prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
 import { isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
@@ -21,7 +21,7 @@ import { Collapse, motion, useFlip } from './motion.tsx';
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
 // under it. Opening something never moves anything: only you fold a project or reorder agents.
 // Everything starts at one of two left edges: marks, and the names beside them. An active agent has
-// its name on one line and coloured tags under it: its state, then its pull requests.
+// its name on one line and its state under it, then its pull requests and helpers branching off it.
 
 const secs = (ms: number) => (ms < 60000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60000)}m`);
 /** A short age: <1m, 4m, 3h, 2d. */
@@ -83,8 +83,7 @@ export function Sidebar({
   counts,
   onBoard,
   onPick,
-  onPickLine,
-  currentPr,
+  onPickPr,
   onPickBeside,
   onNew,
   onNewBoard,
@@ -102,9 +101,8 @@ export function Sidebar({
   onBoard: (id: string) => void;
   onPick: (tip: TurnNode) => void;
   /** Open this very branch: a pull request's tag. */
-  onPickLine: (tip: TurnNode) => void;
-  /** The pull request whose own line is on screen. */
-  currentPr?: number;
+  /** A pull request: the agent's main chat (its last step), its first step's id, and the pull request. */
+  onPickPr: (tip: TurnNode, root: string, url: string) => void;
   onPickBeside: (tip: TurnNode) => void;
   onNew: (boardId?: string) => void;
   onNewBoard: () => void;
@@ -474,17 +472,16 @@ export function Sidebar({
                 </button>
                 {up && (
                   <div className="sb-meta" onClick={(e) => e.target === e.currentTarget && onPick(tipFrom(nodes, t.root.id))} onContextMenu={(e) => at(e, agentMenu(t))}>
-                    {state && <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>}
-                    {open.map(({ pr, last, line }) => (
-                      <PrLine key={pr.url} pr={pr} line={line} on={on && currentPr === pr.number} last={last} onOpen={() => (showPr(t.root.id, pr.url), onPickLine(last))} />
-                    ))}
-                    {!state && !open.length && (
+                    {state ? (
+                      <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>
+                    ) : (
                       <span className="sb-where" onClick={() => onPick(tipFrom(nodes, t.root.id))}>
                         {own?.name} · {age(t.at)}
                       </span>
                     )}
                   </div>
                 )}
+                {up && open.map(({ pr, line }) => <PrRow key={pr.url} rootId={t.root.id} pr={pr} line={line} here={on} onOpen={() => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url)} />)}
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -494,6 +491,7 @@ export function Sidebar({
                       onClick={() => showSub(t.root.id, e.id)}
                       title={`${String((e.input as any)?.description ?? '')}${e.subNow ? `\n${e.subNow}` : ''}\nClick to see it work`}
                     >
+                      <span className="sb-elbow" aria-hidden />
                       <Icon name={k === 'adversary' ? 'swords' : 'agents'} size={11} />
                       <span className="ellipsis">{k === 'adversary' ? 'Adversary' : String((e.input as any)?.description ?? 'Sub-agent')}</span>
                       {subRunning(e) && <SubClock e={e} />}
@@ -616,48 +614,35 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   );
 }
 
-/** An agent's pull requests that are still of interest, each with its own line's last step (or, before it
- * has one, the last step of the branch that opened it). */
+/** An agent's pull requests that are still of interest, each with the last step of its own chat, once it has one. */
 const prsIn = (t: AgentRow) =>
   t.branches.flatMap((b) =>
     prsOf(b.branch)
       .filter((p) => p.state !== 'CLOSED')
       .map((pr) => {
         const line = t.branches.find((x) => x.branch?.prLine?.of === b.branchId && x.branch.prLine.url === pr.url);
-        return { pr, last: (line ?? b).last, line: !!line };
+        return { pr, line: line?.last };
       }),
   );
 
-/** An open pull request, as one quiet line under its agent: its number and where it stands. */
-function PrLine({ pr, last, on, line, onOpen }: { pr: PrInfo; last: TurnNode; on: boolean; line: boolean; onOpen: () => void }) {
-  const busy = isLive(last) && (line || last.prompt.startsWith(`The pull request #${pr.number} `));
-  const waits = busy && last.status === 'waiting';
-  const working = busy && !waits;
-  const st = prStage(pr);
+/** A pull request, branching off its agent: its number, what it is, and where it stands. Lit while its card is the one you're in. */
+function PrRow({ rootId, pr, line, here, onOpen }: { rootId: string; pr: PrInfo; line?: TurnNode; here: boolean; onOpen: () => void }) {
+  const st = prLabel(pr, line);
   const need = pr.chase?.need;
-  const talk = (pr.bugs ?? 0) + (pr.comments ?? 0);
-  const [label, kind] = waits
-    ? ['Needs you', 'warn']
-    : working
-      ? [last.lookOnly ? 'Reading' : 'Fixing', 'fix']
-      : need
-        ? [pr.chase?.push ? 'Push it' : 'Needs you', 'warn']
-        : st === 'failing'
-          ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
-          : st === 'feedback'
-            ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', '']
-            : st === 'checking'
-              ? ['Checks running', 'run']
-              : st === 'ready'
-                ? ['Ready to merge', 'ok']
-                : st === 'review'
-                  ? ['Draft', '']
-                  : ['Open', ''];
+  const on = usePrPick(rootId)?.url === pr.url && here;
   return (
-    <button className={`sb-pr ${kind} ${on ? 'on' : ''}`} onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(pr.url, '_blank', 'noopener') : onOpen())} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to see what's open on it. ⌘-click for GitHub`}>
-      {working && <span className="tx-spin sb-st" />}
+    <button
+      className={`sb-kid ${on ? 'on' : ''}`}
+      onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(pr.url, '_blank', 'noopener') : onOpen())}
+      title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open its chat beside the main one. ⌘-click for GitHub`}
+    >
+      <span className="sb-elbow" aria-hidden />
       <span className="sb-pr-n">#{pr.number}</span>
-      <span className="sb-pr-st">{label}</span>
+      <span className="sb-kid-t ellipsis">{pr.title ?? 'Pull request'}</span>
+      <span className={`sb-pr ${st.kind}`}>
+        {st.working && <span className="tx-spin sb-st" />}
+        {st.label}
+      </span>
     </button>
   );
 }

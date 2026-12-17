@@ -15,7 +15,7 @@ import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
-import { PrBar, prsHere, showPr, useShownPr } from './PrBar.tsx';
+import { PrBar, prNeeds, type PrHere } from './PrBar.tsx';
 import { StepError } from './StepError.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -558,6 +558,8 @@ export function AgentPane({
   onAsk,
   onRedo,
   composer,
+  card,
+  prs,
 }: {
   rootId: string;
   /** Hold this pane on one branch (it was split off to work in parallel). */
@@ -581,6 +583,10 @@ export function AgentPane({
   onAsk: (nodeId: string, prompt: string, fork?: boolean, attachments?: Attachment[]) => void;
   onRedo: (node: TurnNode) => void;
   composer: (target: TurnNode, done: () => void, fork: boolean, beside?: { holdAt: string }) => ReactNode;
+  /** This is a pull request's own chat, inside its card: the card has the name and the buttons. */
+  card?: PrHere;
+  /** The agent's pull requests: whether their cards are on screen, and how to open them. */
+  prs?: { shown: boolean; list: PrHere[]; open: (url?: string) => void };
 }) {
   const { nodes, branches, boards, home } = useStore();
   const ready = useReady();
@@ -600,13 +606,12 @@ export function AgentPane({
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
   const lastPick = useRef(0);
-  // Picked in the sidebar: a pull request's tag opens its own line; the agent's name goes back to the main chat.
+  // Opened from outside: that very branch. (A pull request's chat opens in its card instead.)
   useEffect(() => {
-    if (!pick || !focused || lastPick.current === pick.seq || pathTo(nodes, pick.id)[0]?.id !== rootId) return;
+    if (card || !pick?.line || !focused || lastPick.current === pick.seq || pathTo(nodes, pick.id)[0]?.id !== rootId) return;
     lastPick.current = pick.seq;
-    if (pick.line) setTipId(pick.id);
-    else if (tip?.forPr) setTipId(null);
-  }, [pick?.seq, focused]);
+    setTipId(pick.id);
+  }, [pick?.seq, focused, !!pick && !!nodes[pick.id]]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -708,8 +713,6 @@ export function AgentPane({
 
   const row = useMemo(() => (root ? threadsOf(nodes, branches, boards, ready, root.boardId).find((t) => t.root.id === rootId) : undefined), [nodes, branches, boards, ready, rootId]);
 
-  const shownPr = useShownPr(rootId);
-
   // Jump to the newest output and keep following it.
   const toBottom = () => {
     follow.current = true;
@@ -735,8 +738,7 @@ export function AgentPane({
     if (a && a.isConnected && a !== document.body && a.closest('input, textarea, [contenteditable], .cm-editor, .xterm') && !box.current?.contains(a) && !a.closest('.rd-new')) return;
     const t = setTimeout(() => (box.current?.querySelector('.px-input textarea') as HTMLTextAreaElement | null)?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
-    // A new agent's box appears once its session starts: try again then.
-  }, [rootId, focused, !!tip?.sessionId]);
+  }, [rootId, focused, !!tip]);
   // Showing a sub-agent: stay there instead of following the bottom.
   useEffect(() => {
     const on = (ev: Event) => {
@@ -804,19 +806,15 @@ export function AgentPane({
   const kind = row ? statusKind(row) : 'ready';
   const target = (branchFrom && (nodes[branchFrom] as TurnNode | undefined)) || tip;
   const savedHere = savedFrom(nodes, rootId);
-  const allLines = branchLines(nodes, branches, root);
+  // Pull requests have their cards; tabs are for branches you made.
+  const inCards = new Set((prs?.list ?? []).map((p) => p.line?.branchId));
+  const allLines = branchLines(nodes, branches, root).filter((l) => !inCards.has(l.id));
   // A closed tab stays away unless you're on it or it's working.
   const lines = allLines.filter((l) => l.main || !branches[l.id]?.closed || l.id === tip.branchId || l.state);
   const closedLines = allLines.filter((l) => !lines.includes(l));
   const branchCount = lines.length;
-  // Its own pull request in a pull request's chat. In the main chat: the one you clicked, and any that needs you.
-  const prsAll = prsHere(branches, nodes, new Set(allLines.map((l) => l.id)));
-  const mine = prsAll.filter((p) => p.line?.branchId === tip.branchId);
-  const prBars = mine.length
-    ? mine
-    : prsAll.some((p) => p.pr.url === shownPr)
-      ? prsAll.filter((p) => p.pr.url === shownPr)
-      : prsAll.filter((p) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (p.pr.chase?.need && !(p.line && isLive(p.line))))).slice(0, 3);
+  // In the main chat, only while their cards are hidden: the ones that need you.
+  const prBars = card ? [card] : prs && !prs.shown ? prs.list.filter(prNeeds).slice(0, 3) : [];
   const openLine = (l: Line) => {
     if (branches[l.id]?.closed) send({ type: 'closeBranch', branchId: l.id, closed: false });
     if (l.head) (setTipId(l.head), onFocus(l.head));
@@ -878,7 +876,8 @@ export function AgentPane({
   return (
     <PrLink.Provider value={branches[tip.branchId]?.prLine ? prsOf(prOwner(branches, tip.branchId)).find((p) => p.number === tip.forPr) : branches[tip.branchId]?.pr}>
     <TaskShell rootId={root.id} branchId={tip.branchId} boardId={root.boardId}>
-      <section ref={box} className={`px ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
+      <section ref={box} className={`px ${card ? 'in-card' : ''} ${solo ? 'solo' : ''} ${focused ? 'focused' : ''} k-${kind}`} onMouseDown={() => !focused && onFocus(tip.id)}>
+        {!card && (
         <header className="px-head">
           {/* Alone, the tab above already says its name: this line says where it works instead. */}
           {!solo && <ClaudeMark size={14} />}
@@ -906,6 +905,13 @@ export function AgentPane({
           )}
           {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
           <span className="spacer" />
+          {prs && !prs.shown && prs.list.length > 0 && (
+            <button className="px-prs" onClick={() => prs.open()} title="Show its pull requests beside this chat, each with its own chat">
+              <Icon name="branch" size={11} />
+              {prs.list.filter((p) => p.pr.state === 'OPEN').length || ''} <span className="px-lbl">pull request{prs.list.filter((p) => p.pr.state === 'OPEN').length === 1 ? '' : 's'}</span>
+              {prs.list.some(prNeeds) && <span className="px-line-dot" title="Needs you" />}
+            </button>
+          )}
           {held && (
             <button className="px-held" onClick={onUnhold} title="This pane is held here while other work runs beside it. Click to follow the latest again.">
               <Icon name="pin" size={11} />
@@ -955,7 +961,8 @@ export function AgentPane({
             </button>
           )}
         </header>
-        {branchCount > 1 && (
+        )}
+        {!card && branchCount > 1 && (
           <nav className="px-lines" aria-label="Main thread and branches">
             {lines.map((l) => (
               <div
@@ -984,7 +991,7 @@ export function AgentPane({
             ))}
           </nav>
         )}
-        {(root.memo || memoOpen) && (
+        {!card && (root.memo || memoOpen) && (
           <div className="px-memo">
             <TaskMemo key={root.id} root={root} />
           </div>
@@ -1018,23 +1025,23 @@ export function AgentPane({
             )}
             {path.slice(hiddenSteps).map((t, i) => (
               <Fragment key={t.id}>
-              {i + hiddenSteps === 0 && splitFrom && (
-                <button className="px-from" style={{ ['--branch' as any]: branchColor(tip.branchId) }} onClick={() => setTipId(splitFrom.id)} title="Open the line this branch came from">
-                  <Icon name="branch" size={11} /> Branched from {lines.find((l) => l.id === splitFrom.branchId)?.name ?? 'Main'} after “{stepLabel(splitFrom)}”
+              {!card && i + hiddenSteps === 0 && splitFrom && (
+                <button className="px-from" style={{ ['--branch' as any]: branchColor(tip.branchId) }} onClick={() => (inCards.has(splitFrom.branchId) ? prs!.open(branches[splitFrom.branchId]?.prLine?.url) : setTipId(splitFrom.id))} title="Open the line this branch came from">
+                  <Icon name="branch" size={11} /> Branched from {lines.find((l) => l.id === splitFrom.branchId)?.name ?? branches[splitFrom.branchId]?.purpose ?? 'Main'} after “{stepLabel(splitFrom)}”
                 </button>
               )}
               <StepBlock
                 key={t.id}
                 node={t}
                 cwd={cwd}
-                others={childrenOf(nodes, t.id).filter((k) => !pathIds.has(k.id))}
+                others={childrenOf(nodes, t.id).filter((k) => !pathIds.has(k.id) && !k.forPr)}
                 onBranchHere={() => {
                   setBranchFrom(t.id);
                   wantFork(t.id);
                   setTimeout(() => (document.querySelector('.px.focused .px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
                 }}
                 onRedo={() => onRedo(t)}
-                onGo={(id) => setTipId(tipFrom(nodes, id).id)}
+                onGo={(id) => (card ? onOpenBeside(tipFrom(nodes, id).id) : setTipId(tipFrom(nodes, id).id))}
               />
               </Fragment>
             ))}
@@ -1055,21 +1062,9 @@ export function AgentPane({
             </div>
           )}
           {prBars.map((p) => (
-            <PrBar
-              key={p.pr.url}
-              at={p}
-              here={p.line?.branchId === tip.branchId}
-              picked={p.pr.url === shownPr}
-              onOpen={() => {
-                showPr(rootId, p.pr.url);
-                setTipId(p.line!.id);
-                onFocus(p.line!.id);
-              }}
-              onSay={(text) => (toBottom(), onAsk(tip.id, text))}
-              onClose={() => showPr(rootId)}
-            />
+            <PrBar key={p.pr.url} at={p} here={!!card} card={!!card} onOpen={() => prs?.open(p.pr.url)} onSay={(text) => (toBottom(), onAsk(tip.id, text))} />
           ))}
-          <RepeatLine rootId={rootId} />
+          {!card && <RepeatLine rootId={rootId} />}
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} right />}

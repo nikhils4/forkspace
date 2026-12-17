@@ -25,7 +25,7 @@ import { stepDiff, threadFiles, threadView } from './changes.ts';
 import { explain, learnCard } from './explain.ts';
 import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
-import { fixPr, onPrRead, recoverTeams, teamAction, teamTab } from './team.ts';
+import { fixPr, onPrRead, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
@@ -621,6 +621,18 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'prFix':
       await fixPr(msg.branchId, undefined, typeof msg.url === 'string' ? msg.url : undefined);
       return;
+    case 'prSay': {
+      const attachments = checkAttachments(msg.attachments);
+      const prompt = msg.prompt.trim() || (attachments.length ? `Take a look at the attached ${attachments.length === 1 ? 'file' : 'files'}.` : '');
+      if (!prompt) throw new Error('Empty prompt');
+      const r = await sayPr(msg.branchId, msg.url, prompt, attachments);
+      if ('started' in r) {
+        saveNow();
+        return { id: r.started.id };
+      }
+      const to = r.to;
+      return handle({ type: 'send', reqId: msg.reqId, boardId: to.boardId, parentId: to.id, prompt, position: { x: to.position.x, y: to.position.y + 300 }, attachments }, currentWs);
+    }
     case 'unqueue': {
       const n = getTurn(msg.nodeId);
       if (n?.queued) {

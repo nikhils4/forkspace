@@ -105,6 +105,12 @@ export function mainNote(node: TurnNode) {
   return `[Forkspace: since the last message here, work was done on ${lines.map((b) => `pull request #${b.prLine!.number}`).join(' and ')} in its own chat and its own copy of the code (read it with mcp__forkspace__read_line, line ${lines.map((b) => b.id).join(', ')}). Its branch on GitHub can have commits this folder doesn't: git fetch and compare before you commit to or push that branch.]\n\n`;
 }
 
+/** A chat you started on a pull request: its first step hears which pull request, and where to work. */
+export function startNote(node: TurnNode) {
+  const note = node.forPr ? getBranch(node.branchId)?.prLine?.note : undefined;
+  return note && !state.nodes.some((n) => n.kind === 'turn' && n.branchId === node.branchId && n.createdAt < node.createdAt) ? `${note}\n\n` : '';
+}
+
 export const addLine = (branch: Branch) => {
   state.branches.push(branch);
   save();
