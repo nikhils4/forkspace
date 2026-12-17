@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { nanoid } from 'nanoid';
 import type { TerminalInfo } from '../shared/types.ts';
-import { HOME } from './store.ts';
+import { HOME, getBoard } from './store.ts';
 import { commandEnded, commandStarted, setRunsPeek, startRun, terminalGone } from './runs.ts';
 
 // Real terminals in the app, on this machine, through node-pty (the same library VS Code uses).
@@ -62,7 +62,12 @@ function readMarks(t: Term, d: string) {
   if (changed) emit({ type: 'termList', boardId: t.boardId });
 }
 
-const MAX_TERMS = 10;
+// Live shells only: one that has exited holds nothing and doesn't count. The limit is per project,
+// so tabs open elsewhere never block this one; the overall cap stops a runaway across projects.
+const MAX_PER_BOARD = 10;
+const MAX_TOTAL = 40;
+// Exited shells stay as tabs so you can read how they ended; past this many, the oldest go.
+const MAX_EXITED = 20;
 const MAX_BUFFER = 256 * 1024;
 const terms = new Map<string, Term>();
 
@@ -180,7 +185,9 @@ setInterval(() => {
 export function openTerminal(boardId: string, cwd: string, branchId: string | undefined, cols: number, rows: number, tag?: string): TerminalInfo {
   const lib = loadPty();
   if (!lib) throw new Error('The terminal needs node-pty, which could not load here. On Linux, install build tools and run npm install.');
-  if (terms.size >= MAX_TERMS) throw new Error(`Up to ${MAX_TERMS} terminals at once. Close one first.`);
+  roomFor(boardId);
+  const exited = [...terms.values()].filter((t) => t.exited !== undefined);
+  for (const t of exited.slice(0, Math.max(0, exited.length - MAX_EXITED + 1))) closeTerminal(t.id);
   if (!fs.existsSync(cwd)) throw new Error('That folder no longer exists.');
   const { file, args, env: extraEnv } = shell();
   fixHelper();
@@ -213,6 +220,17 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
   });
   emit({ type: 'termList', boardId });
   return info(t);
+}
+
+/** Throws, naming what holds the slots, when one more live shell would be too many. */
+function roomFor(boardId: string) {
+  const live = [...terms.values()].filter((t) => t.exited === undefined);
+  if (live.filter((t) => t.boardId === boardId).length >= MAX_PER_BOARD) throw new Error(`${MAX_PER_BOARD} terminals are open in this project. Close one first.`);
+  if (live.length < MAX_TOTAL) return;
+  const per = new Map<string, number>();
+  for (const t of live) per.set(t.boardId, (per.get(t.boardId) ?? 0) + 1);
+  const where = [...per].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${getBoard(id)?.name || 'a removed project'} (${n})`);
+  throw new Error(`${MAX_TOTAL} terminals are open across your projects: ${where.join(', ')}. Close one in any of them first.`);
 }
 
 let prHook: (branchId: string, tail: string) => void = () => {};

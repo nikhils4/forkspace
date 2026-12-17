@@ -19,6 +19,7 @@
     "check:changes": "node scripts/check-changes.ts",
     "check:guard": "node scripts/check-guard.ts",
     "check:store": "node scripts/check-store.ts",
+    "check:terminal": "node scripts/check-terminal.ts",
     "prepublishOnly": "npm run build",
     "release": "node scripts/release.mjs",
     "mac-app": "node scripts/mac-app.mjs"

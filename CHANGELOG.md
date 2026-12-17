@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.169.0
+
+- **Terminals in other projects no longer block this one.** The limit is now 10 per project, so three tabs here and seven elsewhere leave room for seven more here
+- A shell that has ended no longer takes a slot. Its tab stays so you can read how it ended; past 20 ended tabs, the oldest close
+- When you do hit a limit, it says what's holding it: "10 terminals are open in this project", or, past 40 across all projects, which projects have them
+
 ## 0.168.0
 
 - **The terminal says what's going on.** A tab carries the command it's running or the one that failed, with a dot: green while it runs, red when it failed, grey when it waits for you
