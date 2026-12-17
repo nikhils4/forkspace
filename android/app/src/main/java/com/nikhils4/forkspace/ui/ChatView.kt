@@ -173,10 +173,10 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
                 itemsIndexed(detail.steps, key = { i, s -> if (unique) s.id else "$i·${s.id}" }) { i, s ->
                     StepView(id, s, last = i == detail.steps.lastIndex, onAsk = onAsk, onQuote = onQuote, onAskHeight = { askHeights[s.id] = it })
                 }
-                items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(), onEdit) }
+                items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(fadeOutSpec = null), onEdit) }
                 item(key = "end") { Spacer(Modifier.height(1.dp)) }
             } else if (out.isNotEmpty()) {
-                items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(), onEdit) }
+                items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(fadeOutSpec = null), onEdit) }
             } else {
                 item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(22.dp) } }
             }

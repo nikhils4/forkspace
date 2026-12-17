@@ -1,5 +1,10 @@
 package com.nikhils4.forkspace.ui
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.nikhils4.forkspace.confirmOwner
@@ -137,6 +142,7 @@ fun AgentView(id: String) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AgentPage(id: String) {
     val link = LocalLink.current
@@ -476,8 +482,14 @@ private fun AgentPage(id: String) {
                     }
                 }
             }
-            if (d?.pending == null && needs.isEmpty()) NextUp(id)
-            if (agent?.open != false) composer() else reopenBar()
+            Column {
+                // Not while you write: with the keyboard up, the chat needs the room.
+                AnimatedVisibility(
+                    d?.pending == null && needs.isEmpty() && !WindowInsets.isImeVisible && link.agents.any { it.id != id && it.state == "needs" },
+                    enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(120)),
+                ) { Box(Modifier.padding(bottom = 8.dp)) { NextUp(id) } }
+                if (agent?.open != false) composer() else reopenBar()
+            }
         }
     }
 

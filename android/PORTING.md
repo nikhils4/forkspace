@@ -16,6 +16,8 @@ Keep the Swift structure, names, order of sections and comments, so the two are 
 - iOS points are dp; text points are already in Fs.
 - Kit.kt: `PageBar` (navigation bar), `Sheet` (a .sheet), `ListSection` + `ListRow` (inset grouped List),
   `Confirm` (confirmationDialog and alert), `Menu` (Menu with submenus), `RoundIcon`, `BarButton`.
+- Composer.kt: `ComposerField` + `ComposerState` for every message box: `clear()` starts a new one, so late words from
+  the keyboard or dictation can't come back. Sending.kt: what's on its way, and what didn't go.
 - Theme.kt: `StageStyle`, `StageDot`, `StagePill`, `Chip`, `DiffChip`, `Modifier.card()`, `Fmt`, `EmptyNote`,
   `HScroll`, `Spinner` (ProgressView mini).
 - App.kt: `LocalLink.current` (the Link), `LocalRouter.current` (Router: `open(Route.Agent(id))`, `back()`,
@@ -30,7 +32,8 @@ Keep the Swift structure, names, order of sections and comments, so the two are 
 | `.sheet` | `Sheet(...)` |
 | `.confirmationDialog`, `.alert` | `Confirm(...)` |
 | `Menu`, `.contextMenu` | `Menu(...)`; context menus open on long press |
-| `.swipeActions` | the same actions in the long-press menu |
+| `.swipeActions` | `SwipeRow` (Swipe.kt) in a `SwipeBoard`, and the same actions in the long-press menu |
+| the new agent `.sheet` | a full page over the app (App.kt), with Cancel and back |
 | `Toggle` | `Switch` with `C.accent` checked track |
 | `Picker` (menu) | `Menu` showing the choice with a check |
 | `.refreshable` | `PullToRefreshBox` |

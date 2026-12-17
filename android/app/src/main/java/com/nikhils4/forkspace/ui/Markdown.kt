@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -427,7 +428,7 @@ fun TableBlock(head: List<String>, rows: List<List<String>>, align: List<String>
 
     // On one screen width when it fits; else it scrolls sideways, long cells wrapping.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val avail = constraints.maxWidth - 2 // the 1 dp padding around the grid, near enough
+        val avail = constraints.maxWidth - with(LocalDensity.current) { 1.dp.roundToPx() } * 2 // the padding around the grid
         val all = listOf(head) + rows
         Box(Modifier.horizontalScroll(rememberScrollState())) {
             Layout(

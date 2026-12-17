@@ -161,7 +161,8 @@ fun SidebarHome() {
             modifier = Modifier.fillMaxSize().imePadding(),
         ) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (q.isEmpty()) 96.dp else 24.dp)) {
-                item("notes", "notes") { StatusNotes() }
+                // Never empty: the list holds on to its first row, so what comes in under it (Needs you) is in view.
+                item("notes", "notes") { Box(Modifier.heightIn(min = 1.dp)) { StatusNotes() } }
                 if (q.isEmpty() && busy.size > 1) item("filters", "filters") {
                     Filters(busy, only, link, Modifier.animateItem()) { Haptics.tap(ctx); only = if (only == it) null else it }
                 }
@@ -681,7 +682,7 @@ fun HistoryView() {
         PageBar("History", large = true, onBack = null)
         SearchField(query, { query = it }, "Search history")
         LazyColumn(Modifier.fillMaxSize()) {
-            item { Box(Modifier.padding(horizontal = 16.dp)) { StatusNotes() } }
+            item(key = "notes") { Box(Modifier.heightIn(min = 1.dp).padding(horizontal = 16.dp)) { StatusNotes() } }
             if (days.isEmpty() && link.loaded) {
                 item {
                     EmptyNote("clock", if (query.isEmpty()) "No history yet" else "Nothing matches", if (query.isEmpty()) "Agents you mark done, keep or discard land here." else null)
