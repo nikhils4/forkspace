@@ -3,6 +3,33 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.178.0
+
+A big update to the iPhone and Android apps. They now look and work the same.
+
+**The message box**
+- **It empties the moment you send**, in a chat and when you start an agent. Your words show in the chat right away
+- Start an agent and you're in its chat at once, instead of waiting on the form
+- A question from an agent shows one at a time and moves on as you pick. Type your own answer in the message box if none fits
+
+**Finding your way**
+- The home screen puts who needs you first, then active, then idle. Tap a project to see only its agents
+- Swipe an agent to mark it done, discard it, stop it or move it to Idle
+- "What should an agent do?" is always at the bottom of the home screen
+- While you read one chat, a small bar takes you to the next agent that needs you
+- History goes back further and searches all of it, not only what's on the phone
+
+**On a bad connection**
+- The app opens on what you last saw, with the time it's from, and catches up
+- A reply you write while your Mac is off is kept, even if you close the app, and sends once when the Mac is back. After a day it asks you first
+- A message that couldn't be sent stays under "Not sent", where you can edit it, send it again or delete it
+- Your answer goes to the question you were looking at, never to one that arrived as you tapped
+
+**Reading**
+- An approval waiting in another chat of the same agent is named, with a way there
+- Big changes and long steps say what was left out
+- A wide table no longer pushes the chat sideways
+
 ## 0.177.0
 
 Forkspace was checked feature by feature for things that went missing without a word. These are the fixes.

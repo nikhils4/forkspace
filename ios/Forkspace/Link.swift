@@ -246,6 +246,14 @@ final class Link {
         detailStale = false
         apply(Demo.snapshot())
         activity = Demo.activity()
+        #if DEBUG
+        if CommandLine.arguments.contains("-unsent") {
+            unsent = [
+                Unsent(id: "u1", op: "send", agent: "a4", project: nil, branch: nil, text: "Use two cards in a row on tablets", files: [], at: Date().addingTimeInterval(-90_000), tried: false, error: nil),
+                Unsent(id: "u2", op: "new", agent: nil, project: "p1", branch: nil, text: "Add a dark mode switch to settings", files: [], at: Date(), tried: true, error: "That project is gone from your Mac."),
+            ]
+        }
+        #endif
     }
 
     private func reset() {

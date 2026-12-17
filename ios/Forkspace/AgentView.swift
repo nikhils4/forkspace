@@ -471,7 +471,8 @@ struct AgentView: View {
                 }
                 .card(padding: 12)
             }
-            if d?.pending == nil, needs.isEmpty, let next { nextUp(next) }
+            // Not while you write: with the keyboard up, the chat needs the room.
+            if d?.pending == nil, needs.isEmpty, !writing, let next { nextUp(next) }
             if agent?.open != false { composer } else { reopenBar }
         }
         .padding(.horizontal, 12)
@@ -481,6 +482,7 @@ struct AgentView: View {
     }
 
     /// Another agent waiting for you, so you can go from one answer to the next without the list.
+    @State private var writing = false
     private var next: Agent? { link.agents.first { $0.id != id && $0.state == "needs" } }
     private func nextUp(_ a: Agent) -> some View {
         let more = link.agents.filter { $0.id != id && $0.state == "needs" }.count - 1
@@ -529,7 +531,7 @@ struct AgentView: View {
     }
 
     private var composer: some View {
-        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), asks: d?.pending?.questions?.isEmpty == false && d?.busy != nil, tray: tray, quoted: quoted)
+        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), asks: d?.pending?.questions?.isEmpty == false && d?.busy != nil, tray: tray, quoted: quoted, onTyping: { on in withAnimation(.snappy(duration: 0.2)) { writing = on } })
     }
 }
 
@@ -553,6 +555,7 @@ struct ReplyBox: View {
     var asks = false
     let tray: Tray
     let quoted: Quote?
+    var onTyping: (Bool) -> Void = { _ in }
     @State private var text = ""
     @State private var saving: Task<Void, Never>?
     @State private var typing = false
@@ -572,6 +575,7 @@ struct ReplyBox: View {
             }
         }
         .onAppear { if text.isEmpty { text = Drafts.get(id) } }
+        .onChange(of: typing) { _, on in onTyping(on) }
         .onDisappear {
             saving?.cancel()
             Drafts.set(id, text)
