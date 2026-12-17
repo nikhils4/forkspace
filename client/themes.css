@@ -501,8 +501,6 @@ html.theme-fade *::after {
   color: var(--accent) !important;
   box-shadow: none !important;
 }
-:root[data-theme='terminal'] :is(.px-btn) svg { display: none; }
-/* Icon-only buttons in side panel headers have no label to fall back on: keep the icon. */
 :root[data-theme='terminal'] :is(.hk > button:first-child)::before { content: '[ '; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.hk > button:first-child)::after { content: ' ]'; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.px-btn, .hk > button):hover { background: var(--accent) !important; color: #000 !important; text-shadow: none; }
@@ -1059,6 +1057,7 @@ html.theme-fade *::after {
 }
 .ts-card {
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: 6px 6px 9px;
   border: 1px solid var(--border);
@@ -1235,4 +1234,9 @@ html.theme-fade *::after {
   height: 11px;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--border-2);
+}
+
+/* Monospace is wider: smaller names under the page icons, so they don't run together. */
+:root[data-theme='terminal'] .sb-link {
+  font-size: 9.5px;
 }

@@ -97,6 +97,11 @@ textarea {
 button {
   cursor: pointer;
 }
+/* Browsers pad every button by 6px at the sides, which pushes the icon of a small one off centre. */
+:is(.icon-btn, .send-btn, .mi-open, .mic-btn, .note-tool, .px-btn, .acc-swatch, .shot-nav, .sb-icon, .tk-x, .tk-new, .hp-act, .code-copy),
+:is(.rep-days, .tx-you-acts) > button {
+  padding: 0;
+}
 a {
   color: var(--accent);
   text-decoration: none;
@@ -2495,7 +2500,7 @@ kbd {
   flex-shrink: 0;
   color: var(--text-3);
 }
-.palette-item > .ellipsis {
+.palette-item > .ellipsis:not(.palette-hint) {
   color: var(--text);
   flex-shrink: 1;
 }

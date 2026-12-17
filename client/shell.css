@@ -572,7 +572,8 @@ code {
   gap: 6px;
   align-items: center;
 }
-.sound-pick select {
+.sound-pick select,
+.cn-project select {
   height: 28px;
   padding: 0 8px;
   border-radius: 7px;
@@ -1422,6 +1423,10 @@ code {
   margin: 0 4px;
   background: var(--border-2);
 }
+/* Nothing before it on the other pages, so nothing to set apart. */
+.tk-tools .tk-sep:first-child {
+  display: none;
+}
 .tk-view {
   padding: 0 7px;
 }
@@ -1755,6 +1760,11 @@ code {
 }
 .tx-ico {
   height: 1.6em;
+}
+/* A long path breaks instead of running out of the card. */
+.tx-res > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tx-res {
   font-size: 11px;
@@ -3897,13 +3907,15 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 :root:not([data-theme='terminal']) .ws .tk-bar .tk-tools {
   align-self: center;
 }
+/* One centre line for the whole bar, 21px up: titles, close buttons, the plus and the tools.
+   The open tab reaches down to the page, so what's in it is lifted to the same line. */
 :root:not([data-theme='terminal']) .ws .tk-bar .tk {
   height: 28px;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
   border-radius: 8px;
 }
 :root:not([data-theme='terminal']) .ws .tk-bar .tk.on {
-  height: 36px;
+  height: 38px;
   margin-bottom: 0;
   border-radius: 10px 10px 0 0;
   background-color: var(--surface);
@@ -3911,7 +3923,10 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border), inset 0 1px 0 var(--border);
 }
 :root:not([data-theme='terminal']) .ws .tk-bar .tk.on .tk-main {
-  padding-bottom: 2px;
+  padding-bottom: 4px;
+}
+:root:not([data-theme='terminal']) .ws .tk-bar .tk.on > .tk-x {
+  top: 17px;
 }
 :root:not([data-theme='terminal']) .ws .ws-main {
   background: transparent;
@@ -5242,4 +5257,12 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
     grid-template-columns: minmax(0, 1fr) !important;
     grid-auto-rows: minmax(0, 1fr);
   }
+}
+
+/* Names in a row with an icon: a whole-pixel line, so the letters sit level with the icon. */
+.tk-bar .tk-title,
+.px-title,
+.td-title,
+.sb-agent-t {
+  line-height: 20px;
 }

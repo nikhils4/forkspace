@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.171.0
+
+- **Tabs line up.** The close button sits in the middle of its circle, and tab names, close buttons, the plus and the tools on the right share one line, whichever tab is open
+- Small icon buttons across the app (menu, close, print, send, the plus next to Projects) have their icon in the centre. Titles sit level with their icons
+- The Terminal theme shows the menu, print and close buttons again. They were there but had no icon
+- A long path in a step breaks onto the next line instead of running out of its card
+- Settings: theme names line up across a row, and the project picker in Connections matches the rest
+- Package updates, including the one that carries messages between the server and its windows
+
 ## 0.170.0
 
 Faster:
