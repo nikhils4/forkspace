@@ -537,6 +537,11 @@ final class ShotStore {
     /// Demo mode: images made on the phone, never fetched.
     var demo: [String: UIImage] = [:]
 
+    func clear() {
+        mem.removeAllObjects()
+        for f in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: f) }
+    }
+
     func cached(_ id: String) -> UIImage? {
         if let i = demo[id] ?? mem.object(forKey: id as NSString) { return i }
         guard id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }),

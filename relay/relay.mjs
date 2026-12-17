@@ -177,14 +177,34 @@ function limiter(ws) {
   };
 }
 
-const send = (ws, obj) => ws?.readyState === 1 && ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
+/** Waiting to go out, to one socket and to all of them: someone who stops reading can't fill the memory everyone shares. */
+const MAX_WAITING = 8 * 1024 * 1024;
+const MAX_WAITING_ALL = 64 * 1024 * 1024;
+function send(ws, obj) {
+  if (ws?.readyState !== 1) return;
+  const d = typeof obj === 'string' ? obj : JSON.stringify(obj);
+  // A phone's frame grows when it's wrapped. The Mac refuses bigger ones by hanging up, so they stop here.
+  if (Buffer.byteLength(d) > MAX_MSG) return;
+  if (ws.bufferedAmount > MAX_WAITING) return ws.terminate();
+  if (ws.bufferedAmount > 256 * 1024) {
+    let all = 0;
+    for (const c of wss.clients) all += c.bufferedAmount;
+    if (all > MAX_WAITING_ALL) return ws.terminate();
+  }
+  ws.send(d);
+}
 
 wss.on('connection', (ws, req) => {
-  const url = new URL(req.url || '/', 'http://x');
-  const ok = limiter(ws);
   ws.alive = true;
   ws.on('pong', () => (ws.alive = true));
   ws.on('error', () => ws.terminate());
+  let url;
+  try {
+    url = new URL(req.url || '/', 'http://x');
+  } catch {
+    return ws.close(1008, 'unknown');
+  }
+  const ok = limiter(ws);
 
   if (url.pathname === '/mac') {
     const secret = url.searchParams.get('s') || '';

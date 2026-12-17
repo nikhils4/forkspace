@@ -60,7 +60,7 @@ struct PairView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                Text("Messages between this phone and your Mac are sealed end to end. Code stays on your Mac.")
+                Text("Messages between this phone and your Mac are sealed end to end. The relay between them can't read any of it.")
                     .font(.fs(.caption))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

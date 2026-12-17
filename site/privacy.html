@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Privacy · Forkspace</title>
-<meta name="description" content="Forkspace and the Forkspace iPhone app collect no data. Your code stays on your Mac." />
+<meta name="description" content="Forkspace and the Forkspace iPhone app collect no data. Messages between your Mac and phone are sealed end to end." />
 <link rel="canonical" href="https://forkspace-app.netlify.app/privacy" />
 <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -35,7 +35,7 @@
   <h2>What the iPhone app does</h2>
   <ul>
     <li>It talks only to the Mac you paired it with. Messages pass through a relay, sealed end to end with a key made when you paired. The relay can't read them or change them, and it keeps nothing.</li>
-    <li>It shows what your Mac sends: agents, what Claude said, the commands it ran, and, unless you turn it off, their output and the changes to your code. Turn off Show code on your phone in Forkspace on the Mac (Settings, Phone) and code stays on the Mac. Nothing is stored on the phone after you close the app.</li>
+    <li>It shows what your Mac sends: agents, what Claude said, the commands it ran, and, unless you turn it off, their output and the changes to your code. Turn off Show code on your phone in Forkspace on the Mac (Settings, Phone) and code stays on the Mac. The phone keeps its pairing key, screenshots you opened and pages of your own apps until you unpair it or delete the app.</li>
     <li>Notifications are sealed on your Mac and opened on the phone. Apple (on iPhone), Google (on Android) and the relay only see that something happened ("An agent needs you"), never what.</li>
     <li>The pairing key is kept in the phone's Keychain, on that phone only. It's not in backups or iCloud.</li>
     <li>The camera is used only to scan the pairing code. Face ID, if you turn it on, is checked by iOS; the app never sees it.</li>

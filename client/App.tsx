@@ -2,7 +2,7 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, NoteNode, TurnNode } from '../shared/types.ts';
 import { BoardSettings, NewBoard } from './BoardForms.tsx';
 import { ShotViewer } from './Shots.tsx';
@@ -251,8 +251,9 @@ function Shell() {
   }, [targetId, targetLoaded]);
   // Desktop: a step that opens (a card clicked, a notification, a search hit) reads in the
   // Threads view, with its thread picked on the left.
+  // Before the screen is drawn: the new tab is never lit up over the old chat.
   const openLoaded = !!(openId && store.nodes[openId]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!openId || !isTurn(store.nodes[openId])) return;
     const n = store.nodes[openId] as TurnNode;
     if (n.boardId !== board?.id) setBoardId(n.boardId);
@@ -260,13 +261,13 @@ function Shell() {
     setLastOpen((x) => ({ ...x, [n.boardId]: n.id }));
   }, [openId, openLoaded]);
   // Coming back to Threads (or to a board): open the step you were last reading.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!board || desk !== 'stacks' || page !== 'board' || openId) return;
     const id = lastOpen[board.id];
     if (id && isTurn(store.nodes[id]) && store.nodes[id].boardId === board.id) setOpenIdRaw(id);
   }, [board?.id, desk, page]);
   // The details panel belongs to the board: going to Concepts or Notes closes it.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (page !== 'board') setOpenIdRaw(null);
   }, [page]);
 
@@ -665,6 +666,7 @@ function Shell() {
   const openTip = (tip: TurnNode, line = false) => {
     if (line && !tip.forPr) setPick((p) => ({ id: tip.id, line, seq: (p?.seq ?? 0) + 1 }));
     showCard(tip);
+    setBoardId(tip.boardId);
     setPage('board');
     setActiveBy((x) => ({ ...x, [tip.boardId]: 'stacks' }));
     setOpenId(tip.id);
@@ -684,7 +686,7 @@ function Shell() {
     setFocusBy((x) => ({ ...x, [board.id]: focus }));
   };
   // Opening an agent: focus its pane if it has one, or show it in the focused pane.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!board || !readingRoot) return;
     if (panes[focusIdx] && paneRoot(panes[focusIdx]) === readingRoot) return;
     const at = panes.findIndex((e) => paneRoot(e) === readingRoot);

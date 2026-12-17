@@ -96,7 +96,7 @@ export function PhoneSection() {
           <Icon name="phone" size={16} /> Phone
         </h3>
         <p className="faint">
-          Run your agents from the Forkspace iPhone app. Your Mac does the work. Every message is sealed end to end, so the relay in between can't read it. Code and diffs stay on your Mac.
+          Run your agents from the Forkspace iPhone app. Your Mac does the work. Every message is sealed end to end, so the relay in between can't read it. You choose below whether code shows on the phone.
         </p>
         <div className="setting-row">
           <div className="setting-text">

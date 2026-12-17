@@ -1,3 +1,4 @@
+import { forgetSent, slim } from '../shared/nodepatch.ts';
 import { listModels } from './models.ts';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -366,8 +367,10 @@ setInterval(() => {
 }, 25_000).unref();
 
 function broadcast(msg: ServerMsg) {
-  const data = JSON.stringify(msg);
-  for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
+  if (clients.size) {
+    const data = JSON.stringify(slim(msg));
+    for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
+  } else forgetSent();
   phoneHear(msg, broadcast);
 }
 setEmitter(broadcast);

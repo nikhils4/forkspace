@@ -316,7 +316,12 @@ function connect() {
     } catch {
       return;
     }
-    if (m?.t === 'join' && typeof m.p === 'string') peers.set(m.p, {});
+    if (m?.t === 'join' && typeof m.p === 'string') {
+      const p: Peer = {};
+      peers.set(m.p, p);
+      // Every place in the room is for a paired phone. One that never says who it is gives its place back.
+      setTimeout(() => peers.get(m.p) === p && !p.dev && (sendRaw(m.p, null), peers.delete(m.p)), 15_000).unref();
+    }
     else if (m?.t === 'leave') peers.delete(m.p), changed();
     else if (m?.t === 'msg' && typeof m.p === 'string' && typeof m.d === 'string') onPeer(m.p, m.d);
     else if (m?.t === 'pushGone' && typeof m.tok === 'string') {
@@ -353,10 +358,29 @@ function tell(peer: string, body: Record<string, unknown>) {
   sendRaw(peer, JSON.stringify({ v: PROTO, ...seal(p.keys.out, { ...body, at: Date.now() }) }));
 }
 
+/** Commands that only look: asking twice is harmless, and answers can be big. */
+const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot'];
+/** Commands running now: a second copy of one waits for the first one's answer. */
+const inFlight = new Set<string>();
+const answerTo = new Map<string, string>();
+/** Ids of what phones had this Mac do lately, kept on disk: after a restart, an old message sent again still does nothing. */
+const RAN_FILE = path.join(HOME, 'phone-ran.json');
+const ran = new Map<string, { at: number; done: boolean }>();
+try {
+  for (const [id, at, done] of JSON.parse(fs.readFileSync(RAN_FILE, 'utf8'))) ran.set(id, { at, done });
+} catch {}
+function noteRan(id: string, done: boolean) {
+  ran.set(id, { at: ran.get(id)?.at ?? Date.now(), done });
+  for (const [k, v] of ran) if (Date.now() - v.at > SKEW_MS * 2) ran.delete(k);
+  try {
+    fs.writeFileSync(RAN_FILE, JSON.stringify([...ran].map(([k, v]) => [k, v.at, v.done])), { mode: 0o600 });
+  } catch {}
+}
 /** Recent message ids, so a resent command (after a dropped connection) runs once. */
 const seen = new Map<string, { at: number; reply: Record<string, unknown> }>();
 const remember = (id: string, reply: Record<string, unknown>) => {
   seen.set(id, { at: Date.now(), reply });
+  noteRan(id, true);
   if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
 };
 
@@ -422,24 +446,39 @@ function onPeer(peer: string, d: string) {
   if (m.op === 'webCancel') return void webCancel(String(m.re));
   if (m.op === 'web') {
     // Not replayed: the relay could send the same sealed request again within SKEW_MS.
-    if (webSeen.has(m.id)) return;
+    if (webSeen.has(m.id) || ran.has(m.id)) return;
+    if (!['GET', 'HEAD'].includes(String(m.method ?? 'GET').toUpperCase())) noteRan(m.id, true);
     webSeen.set(m.id, Date.now());
     if (webSeen.size > 4000) for (const [k, at] of webSeen) if (Date.now() - at > SKEW_MS * 2) webSeen.delete(k);
     return void web(peer, p, m);
   }
   const again = seen.get(m.id);
   if (again) return tell(peer, again.reply);
+  // The first copy is still at it: its answer goes to the phone's newest connection.
+  if (inFlight.has(m.id)) return void (answerTo.set(m.id, peer));
+  if (!LOOKS.includes(m.op)) {
+    const before = ran.get(m.id);
+    if (before) return tell(peer, before.done ? { op: 'ack', re: m.id, ok: true, note: 'Already done.' } : { op: 'ack', re: m.id, ok: false, error: 'Forkspace restarted while doing this. Check before you send it again.' });
+    noteRan(m.id, false);
+    inFlight.add(m.id);
+  }
+  const respond = (reply: Record<string, unknown>) => {
+    inFlight.delete(m.id);
+    const to = answerTo.get(m.id) ?? peer;
+    answerTo.delete(m.id);
+    tell(to, reply);
+  };
   run(peer, p, m).then(
     (out) => {
       tellDesk(m, out);
       const reply = { op: 'ack', re: m.id, ok: true, ...(out ?? {}) };
-      if (!['hello', 'watch', 'diff', 'models', 'shot'].includes(m.op)) remember(m.id, reply);
-      tell(peer, reply);
+      if (!LOOKS.includes(m.op)) remember(m.id, reply);
+      respond(reply);
     },
     (err) => {
       const reply = { op: 'ack', re: m.id, ok: false, error: String(err?.message ?? err) };
-      remember(m.id, reply);
-      tell(peer, reply);
+      if (!LOOKS.includes(m.op)) remember(m.id, reply);
+      respond(reply);
     },
   );
 }
@@ -1001,7 +1040,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0) {
           step: waiting!.id,
           requestId: p.requestId,
           tool: repeatAsk(p.toolName, p.input)?.name ?? p.toolName,
-          what: clip(String(repeatAsk(p.toolName, p.input)?.what ?? p.input.command ?? p.input.file_path ?? p.input.url ?? (qs ? '' : JSON.stringify(p.input, null, 1))), 2000),
+          what: clip(String(repeatAsk(p.toolName, p.input)?.what ?? p.input.command ?? p.input.file_path ?? p.input.url ?? p.input.notebook_path ?? (qs || cfg.showCode === false ? '' : JSON.stringify(p.input, null, 1))), 2000),
           why: p.safety,
           does: p.explain?.does,
           risk: p.explain?.risk,
@@ -1110,6 +1149,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'shot': {
       // One screenshot from a step, phone-sized. Only shots of the agent being watched.
+      if (cfg.showCode === false) throw new Error('Screenshots stay on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
       const id = String(m.shot ?? ''); // m.id is the message's own id
       const r = needRoot();
       const owns = (list: TurnEvent[]): boolean => list.some((e) => e.t === 'tool' && (!!e.shots?.includes(id) || owns(e.sub ?? [])));

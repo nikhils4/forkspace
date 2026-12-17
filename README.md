@@ -313,7 +313,7 @@ Forkspace runs agents with your user's permissions. See [SECURITY.md](SECURITY.m
 ```bash
 npm run dev        # server with reload + Vite on http://localhost:5173 (Node 22.18+)
 npm run typecheck
-npm run check:store  # saving and reading back, with damaged files (also check:guard, check:changes, check:terminal)
+npm run check:store  # saving and reading back, with damaged files (also check:guard, check:changes, check:patch, check:terminal)
 npm run build      # client to dist/, server to build/
 ```
 

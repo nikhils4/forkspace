@@ -26,6 +26,7 @@ struct ForkspaceApp: App {
                 .environment(macs)
                 if locked { LockView { unlock() } }
             }
+            .onChange(of: locked, initial: true) { _, on in LockWindow.show(on) { unlock() } }
             .overlay(alignment: .bottom) { Toast(text: Binding(get: { link.toast }, set: { link.toast = $0; if $0 == nil { link.toastError = false } }), error: link.toastError) }
             .fsLook()
             .onOpenURL(perform: open)
@@ -180,6 +181,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             }
             Push.link?.openAgent = agent
         }
+    }
+}
+
+/// The lock in a window of its own, above everything: an open sheet sits over the app's own window, so a
+/// lock drawn in that window would leave the sheet readable and usable.
+@MainActor
+enum LockWindow {
+    private static var window: UIWindow?
+    /// Nothing is sent from the app while this is on.
+    private(set) static var on = false
+    static func show(_ lock: Bool, unlock: @escaping () -> Void) {
+        on = lock
+        guard lock else { window?.isHidden = true; window = nil; return }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let w = UIWindow(windowScene: scene)
+        w.windowLevel = .alert + 1
+        w.rootViewController = UIHostingController(rootView: LockView(unlock: unlock).fsLook())
+        w.isHidden = false
+        window = w
     }
 }
 

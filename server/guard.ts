@@ -111,15 +111,39 @@ function commands(line: string): string[][] {
     .split(/\|\||&&|;|\||&|\n|\$\(|`|\(|\)/)
     .map((c) => {
       const words = c.trim().split(/\s+/).filter(Boolean);
-      // Skip leading env settings (FOO=1), sudo, npx, "yarn run" and friends: look at the real program.
+      // Skip leading env settings (FOO=1), sudo, npx, "yarn run", "then", "{" and friends: look at the real program.
       let i = 0;
-      while (i < words.length - 1 && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || WRAPPERS.has(words[i]) || /^\d+[smh]?$/.test(words[i]))) i++;
-      return words.slice(i);
+      while (i < words.length - 1 && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || WRAPPERS.has(prog(words[i])) || SHELL_WORDS.has(words[i]) || /^\d+[smh]?$/.test(words[i]))) i++;
+      const out = [words.slice(i)];
+      // "sudo -u me git push", "xargs -n 1 rm": the wrapper's own options come first, and some take a value.
+      if (i && WRAPPERS.has(prog(words[i - 1])) && words[i].startsWith('-')) for (let j = i + 1, n = 0; j < words.length && n < 4; j++) if (!words[j].startsWith('-')) (out.push(words.slice(j)), n++);
+      return out;
     })
+    .flat()
     .filter((c) => c.length);
 }
-const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes']);
-const prog = (w: string) => w.replace(/^.*\//, '').replace(/^["']|["']$/g, '');
+/** Words the shell puts in front of a command: what follows is what runs. */
+const SHELL_WORDS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '{', '!', 'coproc']);
+const SHELLS = ['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'tcsh', 'csh'];
+const SHELL_RE = `(?:\\S*/)?(?:${SHELLS.join('|')})`;
+const RUNS_INNER = new RegExp(`(?:^|[\\s;&|({])${SHELL_RE}\\s+(?:-\\S+\\s+)*-[a-z]*c\\s+(["'])([\\s\\S]*?)\\1`, 'gi');
+/** A shell told what to do by something the check can't read: piped in, a here-string, another command's output. */
+const UNSEEN = [new RegExp(`\\|&?\\s*(?:(?:sudo|env|command|exec|nohup)\\s+(?:-\\S+\\s+)*)*${SHELL_RE}(?:\\s+-(?!-?version)\\S*)*\\s*(?:$|[;&|\\n)>]|--\\s|-\\s)`, 'i'), new RegExp(`(?:^|[\\s;&|({])${SHELL_RE}\\b[^|;&\\n]*<<<`, 'i'), new RegExp(`(?:^|[\\s;&|({])(?:${SHELL_RE}|source|\\.)\\s+(?:-\\S+\\s+)*<\\(`, 'i')];
+/** The line with what's in quotes blanked, so a word in a search pattern isn't taken for a command. */
+const unquoted = (line: string) => line
+  // A here-document is text for whatever reads it (a Python script, say). Its lines are still checked one by one elsewhere.
+  .replace(/<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, '$3')
+  .replace(/\\["']/g, '').replace(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, 'Q');
+/** `x=push; git $x`: put back what the line itself says a name stands for. */
+function filledIn(line: string) {
+  const vars = new Map<string, string>();
+  for (const m of line.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)=("[^"$`\n]*"|'[^'\n]*'|[^\s;&|()"'$`]+)/g)) vars.set(m[1], m[2].replace(/^["']|["']$/g, ''));
+  return vars.size ? line.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a, b) => vars.get(a ?? b) ?? all) : line;
+}
+/** Quotes and backslashes inside a word don't change what runs: \git, "push", g'i't. */
+const bare = (w: string) => w.replace(/["'\\]/g, '');
+const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes', 'builtin', 'xargs', 'setsid', 'stdbuf', 'caffeinate', 'doas', 'arch', 'script']);
+const prog = (w: string) => w.replace(/^\\/, '').replace(/["']/g, '').replace(/^.*\//, '');
 
 /**
  * The words of a commit message or a pull request aren't commands. Without this, a description with a
@@ -135,16 +159,28 @@ function withoutProse(line: string) {
 }
 
 function checkBash(whole: string, go = false, cwd?: string, protect?: string[]): Verdict {
-  const line = withoutProse(whole);
+  const asTyped = withoutProse(whole.replace(/\\\r?\n/g, ' '));
+  const line = filledIn(asTyped);
   const text = line.toLowerCase();
-  for (const words of commands(line)) {
+  // What a shell is handed in quotes runs as it stands: read it as a line of its own.
+  for (const m of line.matchAll(RUNS_INNER)) {
+    const v = checkBash(m[2], go, cwd, protect);
+    if (v) return v;
+  }
+  const plain = unquoted(line);
+  if (UNSEEN.some((re) => re.test(plain))) return { decision: 'ask', reason: 'Safety rule: this hands a shell commands the safety check can’t read first. Allow it this time?' };
+  if (/(?:^|[\s;&|({])(?:\S*\/)?(?:git|gh)\s+(?:--?[a-z][\w-]*\s+)*[$`]/.test(plain.replace(/\s-[Cc]\s+\S+/g, ' '))) return { decision: 'ask', reason: 'Safety rule: this git command is put together as it runs, so the safety check can’t tell what it does. Allow it this time?' };
+  const hidden = plain.match(/(?:^|[;&|\n({])\s*(?:(?:if|then|else|elif|while|until|do|!|sudo|command|exec)\s+)*(\$(?:\w+|\{\w+\}))[ \t]+[\w-]/)?.[1];
+  if (hidden) return { decision: 'ask', reason: `Safety rule: the safety check can’t tell which program ${hidden} is. Allow it this time?` };
+  // With names filled in, and as typed: filling in only ever adds a reason to pause.
+  for (const words of line === asTyped ? commands(line) : [...commands(line), ...commands(asTyped)]) {
     const p = prog(words[0]);
-    const rest = words.slice(1).map((w) => w.toLowerCase());
+    const rest = words.slice(1).map((w) => bare(w).toLowerCase());
     // This command alone, so one harmless command on the line can't vouch for another.
     const cmd = [p, ...rest].join(' ');
     // A command run inside "bash -c '…'" or "eval …": check what's inside it too.
-    const dashC = rest.indexOf('-c');
-    if ((['sh', 'bash', 'zsh', 'dash'].includes(p) && dashC >= 0) || p === 'eval') {
+    const dashC = rest.findIndex((w) => /^-[a-z]*c$/.test(w));
+    if ((SHELLS.includes(p) && dashC >= 0) || p === 'eval') {
       const inner = words.slice(p === 'eval' ? 1 : dashC + 2).join(' ').replace(/^["']|["']$/g, '');
       const v = checkBash(inner, go, cwd, protect);
       if (v) return v;
@@ -153,7 +189,7 @@ function checkBash(whole: string, go = false, cwd?: string, protect?: string[]):
     // Follow "cd dir && git push" so the branch check looks at the right repo.
     if (p === 'cd' && cwd && words[1]) cwd = path.resolve(cwd, words[1].replace(/^["']|["']$/g, '').replace(/^~(?=$|\/)/, process.env.HOME ?? '~'));
     // Destructive and can't be undone: paused in every mode, Go included.
-    const harm = destructive(p, words, rest, cwd, go);
+    const harm = (p === 'rm' || p === 'unlink') && /\bxargs\b/.test(plain) && !rest.some((w) => !w.startsWith('-')) ? { decision: 'ask' as const, reason: 'Safety rule: this deletes whatever files it’s handed. That can\'t be undone. Go ahead?' } : destructive(p, words, rest, cwd, go);
     if (harm) return harm;
     // Watching CI ties the agent up for minutes and holds back the person's messages. Forkspace
     // watches a PR's checks itself, so the agent checks once and moves on.
@@ -296,7 +332,7 @@ function lostIfDeleted(target: string, cwd?: string): string | null {
 function destructive(p: string, words: string[], rest: string[], cwd: string | undefined, go: boolean): Verdict {
   const ask = (why: string): Verdict => ({ decision: 'ask', reason: `Safety rule: ${why}. That can't be undone. Go ahead?` });
   if (p === 'rm' || p === 'unlink') {
-    const args = words.slice(1);
+    const args = words.slice(1).map((w) => w.replace(/^["']|["']$/g, ''));
     const end = args.indexOf('--');
     const targets = args.filter((a, i) => (end >= 0 && i > end) || (!a.startsWith('-') && (end < 0 || i < end)));
     for (const t of targets) {

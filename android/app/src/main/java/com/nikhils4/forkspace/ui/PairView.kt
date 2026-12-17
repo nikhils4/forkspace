@@ -151,7 +151,7 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean 
         }
         Spacer(Modifier.size(28.dp))
         Text(
-            "Messages between this phone and your Mac are sealed end to end. Code stays on your Mac.",
+            "Messages between this phone and your Mac are sealed end to end. The relay between them can't read any of it.",
             style = fs(Fs.caption), color = C.secondary, textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 8.dp),
         )

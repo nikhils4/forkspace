@@ -3,6 +3,25 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.170.0
+
+Faster:
+
+- **Switching agents is quick and clean.** The new chat and its tab appear together, so the old chat never shows under the new tab. In a test with three agents working, a switch went from about 156 ms to 21 ms, and the slowest from 299 ms to 31 ms
+- Working agents no longer slow the window down. It gets only what changed in a step, not the whole step again many times a second
+- A long chat opens with as many recent steps as fill the screen. Scroll up for the rest, as before
+
+Safer, after a security review of the Mac app, the phone apps and the relay:
+
+- **The safety check sees through more disguises.** A push, delete or cloud command wrapped in `if`, `{ }`, `bash -lc`, `xargs` or a variable is now caught, and commands piped into a shell pause for your yes. It reads commands, not scripts, so a script file an agent runs can still do more than its name says
+- A crafted workspace file can't pass options to git when you import it
+- A command from your phone runs once, even if it's sent again while the first is running or after Forkspace restarts
+- **The phone lock covers open sheets**, and nothing is sent from the app while it's locked
+- With "Show code on your phone" off, screenshots stay on the Mac too
+- Unpairing clears the screenshots and app pages the phone kept
+- The phone screens no longer say code stays on your Mac: it shows on the phone unless you turn that off
+- For anyone running their own relay: a malformed request no longer stops it, and someone who stops reading can't fill its memory. Deploy `relay/` again to get this
+
 ## 0.169.0
 
 - **Terminals in other projects no longer block this one.** The limit is now 10 per project, so three tabs here and seven elsewhere leave room for seven more here

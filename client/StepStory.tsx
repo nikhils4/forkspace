@@ -7,7 +7,7 @@ import { Md, ToolLine } from './nodes.tsx';
 import { RunButton, RunScope, RunSince } from './RunBox.tsx';
 import { ToolDiff, editsOf } from './ToolDiff.tsx';
 import { ShotThumb, openShots } from './Shots.tsx';
-import { useStore } from './store.ts';
+import { useSelect } from './store.ts';
 import { isLive } from './tree.ts';
 
 // A step told as a story: where it landed, where it's heading (its plan), and how it thought its
@@ -26,8 +26,7 @@ export function planOf(node: TurnNode) {
 
 /** Is Learn mode on for this step's project? */
 export function useLearn(node: TurnNode) {
-  const s = useStore();
-  return learnOn(s, s.boards.find((b) => b.id === node.boardId));
+  return useSelect((s) => learnOn(s, s.boards.find((b) => b.id === node.boardId)));
 }
 
 /** The step, part by part. Without `learn`, live notes and diagrams are left out: the plain chat. */

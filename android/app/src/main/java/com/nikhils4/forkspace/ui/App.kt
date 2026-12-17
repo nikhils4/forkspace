@@ -327,7 +327,14 @@ fun AppRoot(macs: Macs, locked: Boolean, offer: PairOffer?, setOffer: (PairOffer
                         Toast(l.toast, l.toastError, { l.toast = null; l.toastError = false }, Modifier.align(Alignment.BottomCenter))
                     }
                 }
-                if (locked) LockView(unlock)
+                if (locked) {
+                    LockView(unlock)
+                    // Open sheets and dialogs are windows of their own, above this page. So is this one, above them.
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = {},
+                        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                    ) { LockView(unlock) }
+                }
                 Toast(link.toast, link.toastError, { link.toast = null; link.toastError = false }, Modifier.align(Alignment.BottomCenter))
             }
         }

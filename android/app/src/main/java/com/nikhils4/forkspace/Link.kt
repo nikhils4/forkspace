@@ -256,6 +256,11 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
 
     /** Returns false when the Mac couldn't be told (offline): it still lists this phone until removed there. */
+    companion object {
+        /** The app is locked: nothing is sent from it, whatever is still on screen. */
+        var locked = false
+    }
+
     fun unpair(): Boolean {
         val told = status == Status.online || pairing == null || demo
         if (pairing != null) send(mapOf("op" to "bye")) {}
@@ -265,6 +270,10 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         pairing?.let { Vault.remove(ctx, it.room) }
         pairing = null
         demo = false
+        // What this phone kept to open faster: screenshots, and pages of your apps.
+        shotDir.deleteRecursively()
+        android.webkit.WebStorage.getInstance().deleteAllData()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
         reset()
         onGone?.invoke()
         return told
@@ -544,6 +553,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     /** A command that reports back in a toast. */
     fun act(body: Map<String, Any?>, quiet: Boolean = false, then: ((Reply) -> Unit)? = null) {
+        if (locked) return
         Haptics.tap(ctx)
         if (demo) {
             val r = Demo.act(body, this)
@@ -561,6 +571,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     /** A question for the Mac; the answer comes back to `then`. */
     fun ask(body: Map<String, Any?>, then: (Reply) -> Unit) {
+        if (locked) return
         if (demo) { then(Demo.act(body, this)); return }
         send(body, then)
     }

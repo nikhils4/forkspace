@@ -1,5 +1,5 @@
 import { RepeatLine, repeatThread, setUpRepeat } from './Repeats.tsx';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addPlan, planItems } from './Todos.tsx';
 import { TeamCard, TeamTabChip } from './Team.tsx';
 import type { Attachment, Branch, CanvasNode as AnyNode, TurnEvent, TurnNode } from '../shared/types.ts';
@@ -20,7 +20,7 @@ import { StepError } from './StepError.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
-import { request, send, toast, useStore } from './store.ts';
+import { getSnapshot, request, send, toast, useSelect, useStore } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
@@ -38,6 +38,17 @@ const CHALLENGE =
 /** Steps drawn when a thread opens, and how many more each time you scroll up. */
 const FIRST_STEPS = 6;
 const EARLIER = 8;
+/** But long steps count for more: stop adding once there's this much to draw, so a busy agent opens as fast as a quiet one. */
+const ENOUGH = 80;
+/** Less than this may not fill the pane: take the step before it too, however long it is. */
+const FILLS = 20;
+/** Which step to draw from, so that up to `max` steps end just before `end`. Always at least one. */
+export function drawFrom(path: TurnNode[], end: number, max: number) {
+  let i = end;
+  let parts = 0;
+  while (i > 0 && end - i < max && (parts < FILLS || parts + path[i - 1].events.length <= ENOUGH)) parts += path[--i].events.length;
+  return i;
+}
 
 const took = (ms: number) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`);
 const lines = (s: string) => s.replace(/\s+$/, '').split('\n');
@@ -239,7 +250,9 @@ function SubagentBlock({ e, cwd, live, step }: { e: Tool; cwd?: string; live: bo
   );
 }
 
-function ToolRow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; step?: TurnNode }) {
+// Redrawn only when the call itself changes, not on every word its step says after it.
+const ToolRow = memo(ToolRowNow, (a, b) => a.e === b.e && a.cwd === b.cwd && a.live === b.live && a.step?.id === b.step?.id);
+function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; step?: TurnNode }) {
   const [open, setOpen] = useState(false);
   if (isSubagent(e)) return <SubagentBlock e={e} cwd={cwd} live={live} step={step} />;
   const arg = toolSummary(e.name, e.input);
@@ -345,15 +358,14 @@ function PromptText({ text }: { text: string }) {
 
 /** Save what the agent said, to review later in Notes. Filled once it's saved. */
 function SaveButton({ step, text }: { step: TurnNode; text: string }) {
-  const { nodes } = useStore();
-  const saved = savedNote(nodes, step.id, text);
+  const saved = useSelect((s) => savedNote(s.nodes, step.id, text));
   return (
     <button
       className={`tx-save ${saved ? 'on' : ''}`}
       onClick={(e) => {
         e.stopPropagation();
         if (saved) return openNote(saved.id);
-        saveResponse(nodes, step, text);
+        saveResponse(getSnapshot().nodes, step, text);
       }}
       title={saved ? 'Saved. Click to open the note' : 'Save this to review later (in Notes)'}
       aria-label={saved ? 'Saved' : 'Save to review later'}
@@ -387,23 +399,13 @@ function Since({ at }: { at: number }) {
   return <>{took(Date.now() - at)}</>;
 }
 
-function StepBlock({
-  node,
-  cwd,
-  others,
-  onBranchHere,
-  onRedo,
-  onGo,
-}: {
-  node: TurnNode;
-  cwd?: string;
-  others: TurnNode[];
-  onBranchHere: () => void;
-  onRedo: () => void;
-  onGo: (id: string) => void;
-}) {
-  const { branches, nodes } = useStore();
-  const rootIdOf = (n: TurnNode) => pathTo(nodes, n.id)[0]?.id ?? n.id;
+/** What a step can ask its pane to do. Always the pane's latest, so a step never has to redraw for it. */
+type StepActs = { branchHere: (t: TurnNode) => void; redo: (t: TurnNode) => void; go: (id: string) => void };
+// Redrawn only when the step itself changes: another agent's words, or opening a menu, leave it be.
+const StepBlock = memo(StepBlockNow, (a, b) => a.node === b.node && a.cwd === b.cwd && a.acts === b.acts && a.others.length === b.others.length && a.others.every((t, i) => t === b.others[i]));
+function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: string; others: TurnNode[]; acts: { current: StepActs } }) {
+  const branches = useSelect((s) => s.branches);
+  const rootIdOf = (n: TurnNode) => pathTo(getSnapshot().nodes, n.id)[0]?.id ?? n.id;
   const live = isLive(node);
   const beats = beatsOf(node, useLearn(node));
   const said = [...node.events].reverse().find((e) => e.t === 'text' && e.text.trim());
@@ -424,12 +426,12 @@ function StepBlock({
         {!live && (
           <span className="tx-you-acts">
             {node.sessionId && (
-              <button onClick={onBranchHere} title="Branch from here: try something else from this point">
+              <button onClick={() => acts.current.branchHere(node)} title="Branch from here: try something else from this point">
                 <Icon name="branch" size={12} />
               </button>
             )}
             {node.parentId && (
-              <button onClick={onRedo} title="Run this again as a new branch">
+              <button onClick={() => acts.current.redo(node)} title="Run this again as a new branch">
                 <Icon name="refresh" size={12} />
               </button>
             )}
@@ -529,7 +531,7 @@ function StepBlock({
           <Icon name="branch" size={12} />
           <span>Also tried from here:</span>
           {others.map((k) => (
-            <button key={k.id} onClick={() => onGo(k.id)} style={{ ['--branch' as any]: branchColor(k.branchId) }} title={k.prompt}>
+            <button key={k.id} onClick={() => acts.current.go(k.id)} style={{ ['--branch' as any]: branchColor(k.branchId) }} title={k.prompt}>
               {branches[k.branchId]?.purpose || stepLabel(k)}
             </button>
           ))}
@@ -607,7 +609,7 @@ export function AgentPane({
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
   const lastPick = useRef(0);
   // Opened from outside: that very branch. (A pull request's chat opens in its card instead.)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (card || !pick?.line || !focused || lastPick.current === pick.seq || pathTo(nodes, pick.id)[0]?.id !== rootId) return;
     lastPick.current = pick.seq;
     setTipId(pick.id);
@@ -622,6 +624,16 @@ export function AgentPane({
   const [extra, setExtra] = useState(0);
   const firstShown = useRef<{ key: string; id: string } | null>(null);
   const pathNow = useRef<TurnNode[]>([]);
+  const acts = useRef<StepActs>(null!);
+  acts.current = {
+    branchHere: (t) => {
+      setBranchFrom(t.id);
+      wantFork(t.id);
+      setTimeout(() => (document.querySelector('.px.focused .px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
+    },
+    redo: onRedo,
+    go: (id) => (card ? onOpenBeside(tipFrom(nodes, id).id) : setTipId(tipFrom(nodes, id).id)),
+  };
   const keepPlace = useRef<number | null>(null);
   const showEarlier = () => {
     const el = scroller.current;
@@ -629,7 +641,7 @@ export function AgentPane({
     const at = list.findIndex((t) => t.id === firstShown.current?.id);
     if (at <= 0 || !firstShown.current) return;
     if (el) keepPlace.current = el.scrollHeight - el.scrollTop;
-    firstShown.current = { ...firstShown.current, id: list[Math.max(0, at - EARLIER)].id };
+    firstShown.current = { ...firstShown.current, id: list[drawFrom(list, at, EARLIER)].id };
     setExtra((x) => x + 1);
   };
   useLayoutEffect(() => {
@@ -789,7 +801,7 @@ export function AgentPane({
   pathNow.current = path;
   const windowKey = `${root.id}:${tip.branchId}`;
   if (firstShown.current?.key !== windowKey || !path.some((t) => t.id === firstShown.current!.id)) {
-    const from = path[Math.max(0, path.length - FIRST_STEPS)];
+    const from = path[drawFrom(path, path.length, FIRST_STEPS)];
     firstShown.current = from ? { key: windowKey, id: from.id } : null;
   }
   const hiddenSteps = Math.max(0, path.findIndex((t) => t.id === firstShown.current?.id));
@@ -1035,13 +1047,7 @@ export function AgentPane({
                 node={t}
                 cwd={cwd}
                 others={childrenOf(nodes, t.id).filter((k) => !pathIds.has(k.id) && !k.forPr)}
-                onBranchHere={() => {
-                  setBranchFrom(t.id);
-                  wantFork(t.id);
-                  setTimeout(() => (document.querySelector('.px.focused .px-input textarea') as HTMLTextAreaElement | null)?.focus(), 30);
-                }}
-                onRedo={() => onRedo(t)}
-                onGo={(id) => (card ? onOpenBeside(tipFrom(nodes, id).id) : setTipId(tipFrom(nodes, id).id))}
+                acts={acts}
               />
               </Fragment>
             ))}

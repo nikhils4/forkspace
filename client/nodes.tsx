@@ -1,6 +1,6 @@
 import { repeatAsk } from '../shared/repeat.ts';
 import { editCounts } from './ToolDiff.tsx';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Markdown } from './Markdown.tsx';
 import { linkPr } from '../shared/prlink.ts';
 import type { PrInfo } from '../shared/types.ts';
@@ -104,14 +104,14 @@ const hideTeamBlocks = (text: string) => (text.includes('```forkspace-') ? text.
 /** The pull request of the agent being read: "#128" in its words links there. */
 export const PrLink = createContext<PrInfo | undefined>(undefined);
 
-export function Md({ text, partial }: { text: string; partial?: boolean }) {
+export const Md = memo(function Md({ text, partial }: { text: string; partial?: boolean }) {
   const pr = useContext(PrLink);
   return (
     <div className={`md ${partial ? 'partial' : ''}`}>
       <Markdown text={linkPr(hideTeamBlocks(text), pr)} code={(code, lang, key) => <CodeBlock key={key} at={key} code={code} lang={lang} />} />
     </div>
   );
-}
+});
 
 export function ToolLine({ e, cwd }: { e: Extract<TurnEvent, { t: 'tool' }>; cwd?: string }) {
   const state = e.result == null ? 'pending' : e.isError ? 'err' : 'ok';

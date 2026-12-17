@@ -2,7 +2,7 @@
 
 A native SwiftUI app that runs the agents on your Mac from your phone. You can see every agent and what it's doing, reply, start new ones, stop them, and allow or deny what they ask.
 
-Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to this agent", "allow that command") and shows what the Mac reports back. Code and diffs never leave the Mac.
+Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to this agent", "allow that command") and shows what the Mac reports back. Code and diffs show on the phone too, sealed end to end, unless you turn off **Show code on your phone**.
 
 ## How it fits together
 
@@ -26,7 +26,7 @@ Your Mac stays the only copy. The phone is a remote: it sends intents ("reply to
 | Relay room | The Mac proves it owns the room with a secret only it holds (room id = SHA-256 of the secret). A phone can't pose as the Mac. |
 | On the phone | The private key lives in the Keychain, this device only. It isn't in backups or iCloud Keychain. Face ID can be required to open the app and before an Allow; one check covers the next 5 minutes, until you leave the app. |
 | On the Mac | `~/.forkspace/remote.json`, mode 600. Settings → Phone lists paired phones; Remove cuts one off at once. |
-| What the phone sees | Agents and projects, what Claude said, each tool with its output, edits, sub-agents, the plan, team rounds, PR status, and diffs. Turn off **Show code on your phone** on the Mac (Settings → Phone) and output, edits and diffs stay on the Mac. Nothing is kept on the phone after the app closes. |
+| What the phone sees | Agents and projects, what Claude said, each tool with its output, edits, sub-agents, the plan, team rounds, PR status, and diffs. Turn off **Show code on your phone** on the Mac (Settings → Phone) and output, edits and diffs stay on the Mac. The phone keeps its pairing key, screenshots it opened and pages of your apps until you unpair. |
 | What the phone can do | What the desktop does with an agent: reply, start one (solo or team), stop, every approval answer, questions, challenge the work, commit or put in your folder, open a PR, fix a PR, team approve/stop/resume, rename, notes, queued messages, mark done, reopen, discard. Per project: how much it asks, model, effort, team default, PR auto fix, to-dos. The Mac runs these through the desktop's own handler, from a fixed list with fixed fields. No terminal, no file reads, no other settings. |
 | Notifications | The Mac seals the text with the phone's key. The relay asks Apple to deliver a generic alert plus the sealed blob, and the app's notification extension opens it on the phone. Apple and the relay see only that something happened. |
 

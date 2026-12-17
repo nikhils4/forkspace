@@ -150,6 +150,8 @@ const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const SESSION = /^[A-Za-z0-9-]{1,64}$/;
 const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'go', 'bypassPermissions']);
+/** What a step says its code was: these go to git, so never anything git could read as an option. */
+const COMMIT = /^[0-9a-f]{7,64}$/i;
 const finite = (p: any) => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
 
 function validate(p: Payload) {
@@ -165,6 +167,7 @@ function validate(p: Payload) {
   for (const b of p.branches) if (!b || !ID.test(b.id) || !boards.has(b.boardId)) bad();
   for (const n of p.nodes) {
     if (!n || !ID.test(n.id) || !boards.has(n.boardId) || (n.kind !== 'turn' && n.kind !== 'note') || !finite(n.position)) bad();
+    if (n.kind === 'turn' && [n.commit, n.baseCommit].some((c) => c != null && !COMMIT.test(String(c)))) bad();
     if (n.kind === 'turn' && (!ID.test(n.branchId) || (n.sessionId != null && !SESSION.test(n.sessionId)))) bad();
   }
   for (const t of p.transcripts ?? []) if (!t || !SESSION.test(t.sessionId) || !Array.isArray(t.files)) bad();

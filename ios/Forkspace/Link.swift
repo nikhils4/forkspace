@@ -4,6 +4,7 @@ import Observation
 import os
 import UIKit
 import UserNotifications
+import WebKit
 
 // The phone's side of the link. Your Mac stays the only writer: this app sends intents ("reply to
 // this agent", "allow that") and shows what the Mac reports back. Sealing lives in Shared/Wire.swift.
@@ -203,6 +204,9 @@ final class Link {
         if let r = pairing?.room { Keychain.remove(r) }
         pairing = nil
         demo = false
+        // What this phone kept to open faster: screenshots, and pages of your apps.
+        ShotStore.shared.clear()
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
         reset()
         onGone?()
         return told
@@ -555,6 +559,7 @@ final class Link {
 
     /// A command that reports back in a toast.
     func act(_ body: [String: Any], quiet: Bool = false, then: ((Reply) -> Void)? = nil) {
+        if LockWindow.on { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if demo {
             let r = Demo.act(body, link: self)
@@ -572,6 +577,7 @@ final class Link {
 
     /// A question for the Mac; the answer comes back to `then`.
     func ask(_ body: [String: Any], then: @escaping (Reply) -> Void) {
+        if LockWindow.on { return }
         if demo { then(Demo.act(body, link: self)); return }
         send(body, done: then)
     }

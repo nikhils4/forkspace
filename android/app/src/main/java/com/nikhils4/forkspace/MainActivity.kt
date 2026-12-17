@@ -27,7 +27,10 @@ import com.nikhils4.forkspace.ui.Remarks
 class MainActivity : FragmentActivity() {
     private lateinit var macs: Macs
     private val link: Link get() = macs.active
-    private var locked by mutableStateOf(false)
+    private var lockedNow by mutableStateOf(false)
+    private var locked: Boolean
+        get() = lockedNow
+        set(v) { lockedNow = v; Link.locked = v }
     /** Came back from the background locked: ask to unlock once, not on every prompt closing. */
     private var wasAway = false
     private var offer by mutableStateOf<PairOffer?>(null)

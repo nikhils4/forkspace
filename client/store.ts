@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
+import { applyPatch } from '../shared/nodepatch.ts';
 import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
@@ -30,9 +31,20 @@ export interface Snapshot {
 
 let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, repeats: [], boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
 const listeners = new Set<() => void>();
+let later: number | undefined;
+const tell = () => {
+  if (later !== undefined) (cancelAnimationFrame(later), clearTimeout(later), (later = undefined));
+  listeners.forEach((l) => l());
+};
 const set = (patch: Partial<Snapshot>) => {
   snap = { ...snap, ...patch };
-  listeners.forEach((l) => l());
+  tell();
+};
+/** For streamed words: the state is new at once, the page redraws once per frame however many agents talk. */
+const setSoon = (patch: Partial<Snapshot>) => {
+  snap = { ...snap, ...patch };
+  // A hidden window gets no frames, but still has to notice an agent finishing.
+  later ??= document.visibilityState === 'visible' ? requestAnimationFrame(tell) : window.setTimeout(tell, 100);
 };
 
 export const useStore = () =>
@@ -185,6 +197,16 @@ function onMessage(msg: ServerMsg) {
     case 'node':
       set({ nodes: { ...snap.nodes, [msg.node.id]: msg.node } });
       break;
+    case 'nodePatch': {
+      const had = snap.nodes[msg.node.id];
+      if (!had) break; // deleted here a moment ago
+      const node = applyPatch(had, msg);
+      // Something was missed: start over from the whole state.
+      if (!node) return void ws?.close();
+      // Only its words moved on: next frame. It ended or needs you: now.
+      (had.kind === 'turn' && had.status === node.status ? setSoon : set)({ nodes: { ...snap.nodes, [node.id]: node } });
+      break;
+    }
     case 'nodesDeleted': {
       const nodes = { ...snap.nodes };
       msg.ids.forEach((id) => delete nodes[id]);
