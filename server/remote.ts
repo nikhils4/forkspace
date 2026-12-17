@@ -1085,6 +1085,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
         if (prev?.k === 'said') prev.text = `${prev.text}${e.text}`;
         else items.push({ k: 'said', text: e.text });
       } else if (e.t === 'you') items.push({ k: 'you', text: clip(e.text, 4000) });
+      // What happened to the chat itself (summed up, another model took over). Apps before 0.177 would draw it as a tool.
+      else if (e.t === 'info') elsewhere && items.push({ k: 'info', text: e.text });
       else if (e.t === 'thinking' && e.text.trim()) items.push({ k: 'think', text: clip(e.text, 1500) });
       else if (e.t === 'tool' && (learn || (e.name !== NOTE_TOOL && e.name !== DIAGRAM_TOOL))) items.push(toolItem(e, cwd, full));
     }
@@ -1107,6 +1109,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
       items: kept.items,
       /** Tool calls left out to keep the page small (what was said always stays). */
       hidden: kept.hidden || undefined,
+      /** The AI service is busy and it's trying again. */
+      slow: s.slow || undefined,
       asides: (s.asides ?? []).slice(-30).map((a) => ({
         id: a.id,
         quote: clip(a.quote, 1500),

@@ -5,7 +5,7 @@ export function trimItems<T extends { k?: string }>(items: T[], most: number, al
   let over = items.length - most;
   if (over <= 0) return { items, hidden: 0 };
   const kept = items.filter((it) => {
-    if (over <= 0 || (!all && (it.k === 'said' || it.k === 'you'))) return true;
+    if (over <= 0 || (!all && (it.k === 'said' || it.k === 'you' || it.k === 'info'))) return true;
     over -= 1;
     return false;
   });
