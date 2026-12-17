@@ -3,7 +3,7 @@
 
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { leftoversKnown } from './leftovers.ts';
-import { AGAIN, CARRY_ON, emitBranch, isRunning, rerun, startTurn, touch } from './runner.ts';
+import { AGAIN, CARRY_ON, emitBranch, isRunning, rerun, startTurn, touch, unreadToQueue } from './runner.ts';
 import { carriedRun } from './repeats.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 
@@ -128,6 +128,11 @@ export function holdBack(n: TurnNode): string | undefined {
 /** Once, after a start: pick up everything that was cut off, a few seconds apart. */
 export async function carryOnAll() {
   const cut = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && !!n.cutAt);
+  // Messages the agent never got to read wait on the step, also when it waits for you itself.
+  for (const n of cut) {
+    unreadToQueue(n);
+    touch(n);
+  }
   let first = true;
   for (const n of cut) {
     const why = holdBack(n);

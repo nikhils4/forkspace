@@ -84,6 +84,61 @@ function did(e: Extract<TurnEvent, { t: 'tool' }>): string {
 const STEP_CAP = 6000;
 const TOTAL_CAP = 40000;
 
+/** Too long: its start, and more of its end, where the answer is. `how` says how to get the rest. */
+const middleOut = (s: string, n: number, how = '') => {
+  if (s.length <= n) return s;
+  const end = Math.floor(n * 0.75);
+  return `${s.slice(0, n - end)}\n[${s.length - n} characters left out here${how}]\n${s.slice(-end)}`;
+};
+
+/** A question card: what the agent asked, and what came back. */
+function asked(e: Extract<TurnEvent, { t: 'tool' }>): string {
+  const qs = (e.input as any)?.questions;
+  const list = Array.isArray(qs)
+    ? qs.map((q: any) => {
+        const opts = Array.isArray(q?.options) ? q.options.map((o: any) => o?.label).filter(Boolean) : [];
+        return `- ${String(q?.question ?? '')}${opts.length ? ` (options: ${opts.join(' / ')})` : ''}`;
+      })
+    : [];
+  return `[Asked the person]\n${list.join('\n')}\n[Their answer] ${e.result?.trim() || 'none yet'}`;
+}
+
+/** One step as text: what was asked, what it did, and everything said in it, in order. */
+function stepText(t: TurnNode, n: number, cap: number): string {
+  const tools = t.events.filter((e): e is Extract<TurnEvent, { t: 'tool' }> => e.t === 'tool' && e.name !== 'AskUserQuestion').map(did);
+  const said = t.events
+    .flatMap((e) =>
+      e.t === 'text' && e.text.trim()
+        ? [e.text.trim()]
+        : e.t === 'you'
+          ? [`[The person wrote while it worked] ${e.text.trim()}`]
+          : e.t === 'tool' && e.name === 'AskUserQuestion'
+            ? [asked(e)]
+            : [],
+    )
+    .join('\n\n');
+  const files = t.attachments?.length ? ` [with files: ${t.attachments.map((a) => a.name).join(', ')}]` : '';
+  const out = [`\n## Step ${n} (${status(t)})`, `Asked: ${middleOut(t.prompt.trim(), cap)}${files}`];
+  if (tools.length) out.push(`Did: ${tools.slice(0, 30).join(', ')}${tools.length > 30 ? `, and ${tools.length - 30} more` : ''}`);
+  if (said) out.push(`Said:\n${middleOut(said, cap, `. For all of it, read this step alone: last 1, up_to_step ${n}`)}`);
+  if (t.queued?.length) out.push(`Waiting to be sent to it: ${t.queued.map((q) => q.prompt.trim()).join(' / ')}`);
+  if (t.error) out.push(`Error: ${t.error}`);
+  return out.join('\n');
+}
+
+/** As many of the newest steps as fit, oldest first. `left`: how many didn't. */
+function newest(steps: TurnNode[], depth: (t: TurnNode) => number, cap: number): { text: string[]; left: number } {
+  const text: string[] = [];
+  let total = 0;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const one = stepText(steps[i], depth(steps[i]), cap);
+    if (text.length && total + one.length > TOTAL_CAP) return { text, left: i + 1 };
+    total += one.length;
+    text.unshift(one);
+  }
+  return { text, left: 0 };
+}
+
 function readText(rootId: string, me: TurnNode, which: string, last: number, upTo?: number): string {
   const lines = linesOf(rootId);
   const q = which.trim().toLowerCase();
@@ -94,26 +149,26 @@ function readText(rootId: string, me: TurnNode, which: string, last: number, upT
   if (upTo) steps = steps.filter((t) => depth(t) <= upTo);
   const skipped = Math.max(0, steps.length - last);
   steps = steps.slice(-last);
+  // One step on its own gets all the room there is.
+  const got = newest(steps, depth, steps.length === 1 ? TOTAL_CAP : STEP_CAP);
   const out: string[] = [`# ${l.name}${l.id === me.branchId ? ' (your own line)' : ''}`];
   if (l.from) out.push(`Split off after step ${depth(l.from)} of ${lines.find((x) => x.id === l.from!.branchId)?.name ?? 'Main'}. Steps up to there are shared history; read that line for them.`);
-  if (skipped) out.push(`${skipped} earlier step${skipped === 1 ? '' : 's'} not shown (ask for more with last, or pick a point with up_to_step).`);
-  let total = 0;
-  for (const t of steps) {
-    const said = t.events.filter((e): e is Extract<TurnEvent, { t: 'text' }> => e.t === 'text' && !!e.text.trim()).map((e) => e.text.trim()).join('\n\n');
-    const tools = t.events.filter((e): e is Extract<TurnEvent, { t: 'tool' }> => e.t === 'tool').map(did);
-    let block = [`\n## Step ${depth(t)} (${status(t)})`, `Asked: ${t.prompt.trim()}`];
-    if (tools.length) block.push(`Did: ${tools.slice(0, 30).join(', ')}${tools.length > 30 ? `, and ${tools.length - 30} more` : ''}`);
-    if (said) block.push(`Said:\n${said.length > STEP_CAP ? said.slice(0, STEP_CAP) + '\n[cut here]' : said}`);
-    if (t.error) block.push(`Error: ${t.error}`);
-    let text = block.join('\n');
-    if (total + text.length > TOTAL_CAP) {
-      out.push('\n[More steps exist; ask for fewer with last, or an earlier point with up_to_step.]');
-      break;
-    }
-    total += text.length;
-    out.push(text);
+  const earlier = skipped + got.left;
+  if (earlier) {
+    const first = steps[got.left];
+    out.push(`${earlier} earlier step${earlier === 1 ? '' : 's'} not shown (${first && got.left ? `read on with up_to_step ${depth(first) - 1}` : 'ask for more with last, or pick a point with up_to_step'}).`);
   }
-  return out.join('\n');
+  return [...out, ...got.text].join('\n');
+}
+
+/** A chat whose own history is gone: its steps as they are saved here, for the agent that takes over. */
+export function savedSteps(tip: TurnNode): string {
+  const steps = pathTo(tip.id);
+  const got = newest(steps, (t) => steps.indexOf(t) + 1, STEP_CAP);
+  return `[Forkspace: you are picking up an earlier chat whose full history is no longer on this Mac. Below is what was saved of it: what the person asked, what the agent did and said. It is your own earlier work, but shortened and without command output or file contents, so check the code before you rely on a detail. If something you need is missing, say so instead of guessing.${got.left ? ` The first ${got.left} step${got.left === 1 ? ' is' : 's are'} not here; read them with mcp__forkspace__read_line.` : ''}
+${got.text.join('\n')}
+
+End of the earlier chat. The person's new message follows.]\n\n`;
 }
 
 /** The tools for an agent working on step `me`. */
@@ -133,7 +188,7 @@ export function threadTools(me: TurnNode, extra: any[] = []) {
       ),
       tool(
         'read_line',
-        "Read one line of this thread (Main or a branch): for each step, what the person asked, the tools it used and what it answered. Use it to pick up what another line found or decided, or to recall your own line's earlier steps.",
+        "Read one line of this thread (Main or a branch): for each step, what the person asked (also while it worked), the tools it used, its questions with their answers, and what it said. Use it to pick up what another line found or decided, or to recall your own line's earlier steps.",
         {
           line: z.string().describe('The line: "Main", a branch name, or a line id from thread_lines'),
           last: z.number().int().min(1).max(50).optional().describe('How many of its most recent steps (default 8)'),

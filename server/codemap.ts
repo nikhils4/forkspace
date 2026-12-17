@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Board, CodeMap, MapAnswer, MapField, MapTrace, MapZoom } from '../shared/types.ts';
 import * as g from './git.ts';
 import { HOME } from './store.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // A map of the project: what the screens are, which API routes exist, what logic and data sit
 // behind them, and what calls what. Claude reads the code (read-only) to draw it, then answers
@@ -157,7 +158,7 @@ export async function readOnly<T>(prompt: string, system: string, schema: object
       // Without this the account's claude.ai connectors join in after the first step, with every tool
       // described in full: close to 100,000 tokens for someone with ten of them, and no use here.
       strictMcpConfig: true,
-      persistSession: false,
+      persistSession: false, settings: keepTranscripts(),
       maxTurns,
       systemPrompt: system,
       outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },

@@ -1,3 +1,4 @@
+import { mergeTodos, type TodoEdits } from './todomerge.ts';
 import { forgetSent, slim } from '../shared/nodepatch.ts';
 import { listModels } from './models.ts';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
-import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
+import { applyImport, checkFolder, exportWorkspace, lastLeftOut, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, clearOldApp, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
 import { phoneAction, phoneHear, phoneNotify, phoneStatus, setPhoneHandler, setPhoneStatusHook, startPhoneLink } from './remote.ts';
@@ -169,29 +170,32 @@ async function workspaceApi(req: http.IncomingMessage, res: http.ServerResponse,
   try {
     const route = url.pathname.slice('/api/workspace/'.length);
     if (route === 'export' && req.method === 'GET') {
-      const { file: buf, skipped } = await exportWorkspace();
+      const { file: buf } = await exportWorkspace();
       const day = new Date().toISOString().slice(0, 10);
       res.writeHead(200, {
         'content-type': 'application/octet-stream',
         'content-disposition': `attachment; filename="forkspace-${day}.forkspace"`,
         'content-length': buf.length,
-        'x-forkspace-skipped': String(skipped),
-        'access-control-expose-headers': 'x-forkspace-skipped',
         'cache-control': 'no-store',
       });
       return res.end(buf);
     }
+    if (route === 'left-out' && req.method === 'GET') return json(200, lastLeftOut);
     if (route === 'import' && req.method === 'POST') return json(200, readImport(await readBody(req, 1024 * 1024 * 1024)));
     if (route === 'folder' && req.method === 'GET') {
       const p = (url.searchParams.get('path') ?? '').replace(/^~(?=$|\/)/, os.homedir());
       return json(200, { exists: checkFolder(p) });
     }
     if (route === 'apply' && req.method === 'POST') {
-      const { id, folders } = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8'));
-      const r = await applyImport(String(id), folders ?? {});
+      const { id, folders, extras } = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8'));
+      const r = await applyImport(String(id), folders ?? {}, extras !== false);
       for (const board of r.boards) broadcast({ type: 'board', board });
       for (const branch of r.branches) broadcast({ type: 'branch', branch });
       for (const node of r.nodes) broadcast({ type: 'node', node });
+      if (r.repeats) broadcast({ type: 'repeats', list: state.repeats ?? [] });
+      if (r.concepts) broadcast({ type: 'concepts', concepts: state.concepts ?? [] });
+      // The one to-do list shows in every project.
+      if (r.todos) for (const board of state.boards) broadcast({ type: 'board', board });
       return json(200, r.results);
     }
     json(404, { error: 'Not found' });
@@ -408,6 +412,7 @@ setTerminalEmitter(broadcast);
 setTerminalPrHook(prFromTerminal);
 
 // The Mac app hears every finish: it chimes, and shows a banner unless you're in its window.
+// Browsers see a step finish or ask by themselves; what they can't see there is sent as a notice.
 setNotifier((node, kind) => {
   if (node.repeat) {
     if (kind === 'finished') repeatEnded(node);
@@ -424,6 +429,7 @@ setNotifier((node, kind) => {
   const ev = `data: ${JSON.stringify({ ...note, id: node.id, kind: kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done' })}\n\n`;
   for (const r of macListeners) r.write(ev);
   phoneNotify(node, kind);
+  if (kind === 'waiting' ? node.status !== 'waiting' : node.teamRole && node.status !== 'error') broadcast({ type: 'notice', id: node.id, kind: kind === 'waiting' ? 'needs' : 'done' });
 });
 
 wss.on('connection', (ws) => {
@@ -524,6 +530,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
             broadcast({ type: 'node', node: n });
           }
       }
+      // From a phone: what it changed, put into the list as it is now.
+      if (p.todoEdits && typeof p.todoEdits === 'object') p.todos = mergeTodos(state.todos ?? [], p.todoEdits as TodoEdits);
       if (Array.isArray(p.todos)) {
         const seen = new Set<string>();
         // One list for all of Forkspace: a change from any project is everyone's list.
@@ -780,7 +788,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         for (const n of c.nodes) broadcast({ type: 'node', node: n });
       }
       broadcast({ type: 'board', board });
-      return created.map((c) => ({ branchId: c.branch.id, head: c.branch.headNodeId, turns: c.nodes.length }));
+      return created.map((c) => ({ branchId: c.branch.id, head: c.branch.headNodeId, turns: c.nodes.length, left: c.left }));
     }
     case 'serviceStatus':
       return serviceStatus();
@@ -920,9 +928,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
         const lock = (f: string) => fs.existsSync(path.join(board?.repoRoot ?? dir, f)) || fs.existsSync(path.join(dir, f));
         const pm = lock('pnpm-lock.yaml') ? 'pnpm' : lock('yarn.lock') ? 'yarn' : lock('bun.lockb') || lock('bun.lock') ? 'bun' : 'npm';
-        return Object.keys(pkg.scripts ?? {})
-          .slice(0, 12)
-          .map((name) => ({ name, cmd: pm === 'npm' && !['start', 'test'].includes(name) ? `npm run ${name}` : `${pm} ${name}` }));
+        return Object.keys(pkg.scripts ?? {}).map((name) => ({ name, cmd: pm === 'npm' && !['start', 'test'].includes(name) ? `npm run ${name}` : `${pm} ${name}` }));
       } catch {
         return [];
       }
@@ -1145,7 +1151,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const there = async (ref?: string) => (ref && (await g.git(dir, 'cat-file', '-e', `${ref}^{commit}`).then(() => true, () => false)) ? ref : undefined);
       const landed = (await there(root.kept?.snap)) ?? base;
       const from = (await there(root.kept?.from)) ?? base;
-      let files = (await g.git(dir, 'diff', '--name-only', '--no-renames', from, snap)).split('\n').filter(Boolean);
+      let files = (await g.git(dir, '-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', from, snap)).split('\n').filter(Boolean);
       // A folder shared with other agents: keep only the files this task changed itself, never
       // what someone else changed there meanwhile.
       if (!branch.worktree) {
@@ -1160,16 +1166,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       }
       if (!files.length) throw new Error(root.kept?.commit ? `Nothing new since ${root.kept.commit}.` : 'There are no changes to keep.');
       if (branch.worktree) {
-        const patch = await g.git(dir, 'diff', '--binary', '--no-renames', landed, snap);
-        const file = path.join(os.tmpdir(), `forkspace-keep-${process.pid}-${Date.now()}.patch`);
-        fs.writeFileSync(file, patch + '\n');
         try {
-          if (patch.trim()) await g.git(board.repoRoot, 'apply', '--whitespace=nowarn', file);
+          await g.layPatch(board.repoRoot, dir, landed, snap);
         } catch (e: any) {
           const why = String(e?.stderr || e?.message || '').split('\n').find((l: string) => l.trim()) ?? '';
           throw new Error(`These changes don't fit your folder as it is now${why ? ` (${why.replace(/^error:\s*/, '')})` : ''}. Commit or stash your own edits there, then try again.`);
-        } finally {
-          fs.rmSync(file, { force: true });
         }
       }
       let commit: string | undefined;

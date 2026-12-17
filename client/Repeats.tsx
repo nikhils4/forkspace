@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { dayTime, nextRun, standing, whenText } from '../shared/repeat.ts';
-import type { CanvasNode, Repeat, RepeatPatch, RepeatWhen, TurnNode } from '../shared/types.ts';
+import type { Attachment, CanvasNode, Repeat, RepeatPatch, RepeatWhen, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
+import { fileSize } from './Shots.tsx';
 import { taskName } from './status.ts';
 import { request, toast, useStore } from './store.ts';
 import { ask, Segmented, Sheet, Switch, useTick } from './ui.tsx';
@@ -12,7 +13,7 @@ import './repeats.css';
 // chat that has one. The server runs them; nothing here has to be open.
 
 /** Open the setup sheet: for a chat, for an existing one (id), or empty. */
-export type RepeatAsk = { id?: string; rootId?: string; branchId?: string; boardId?: string; prompt?: string };
+export type RepeatAsk = { id?: string; rootId?: string; branchId?: string; boardId?: string; prompt?: string; attachments?: Attachment[] };
 export const setUpRepeat = (ask: RepeatAsk) => dispatchEvent(new CustomEvent('forkspace:repeat', { detail: ask }));
 export const openRepeats = () => dispatchEvent(new Event('forkspace:repeats'));
 
@@ -21,7 +22,7 @@ export function repeatThread(nodes: Record<string, CanvasNode>, rootId: string) 
   let t: TurnNode | undefined = tipFrom(nodes, rootId);
   const tip = t;
   while (t?.repeat && t.parentId) t = nodes[t.parentId] as TurnNode | undefined;
-  setUpRepeat({ rootId, branchId: tip?.branchId, prompt: (t ?? tip)?.prompt });
+  setUpRepeat({ rootId, branchId: tip?.branchId, prompt: (t ?? tip)?.prompt, attachments: (t ?? tip)?.attachments });
 }
 
 const fail = (e: any) => toast(String(e?.message ?? e), 'error');
@@ -45,6 +46,7 @@ export function RepeatSheet({ ask: a, onClose }: { ask: RepeatAsk; onClose: () =
   const [boardId, setBoardId] = useState(old?.boardId ?? root?.boardId ?? a.boardId ?? boards.find((b) => !b.home)?.id ?? boards[0]?.id ?? '');
   const board = boards.find((b) => b.id === boardId);
   const [prompt, setPrompt] = useState(old?.prompt ?? a.prompt ?? '');
+  const [files, setFiles] = useState<Attachment[]>(old?.attachments ?? a.attachments ?? []);
   const [kind, setKind] = useState<RepeatWhen['kind']>(old?.when.kind ?? 'daily');
   const [at, setAt] = useState(old?.when.kind === 'daily' ? old.when.at : '09:00');
   const [days, setDays] = useState<number[]>(old?.when.kind === 'daily' ? old.when.days : [0, 1, 2, 3, 4, 5, 6]);
@@ -62,7 +64,7 @@ export function RepeatSheet({ ask: a, onClose }: { ask: RepeatAsk; onClose: () =
     try {
       const r = await request<Repeat>({
         type: 'saveRepeat',
-        repeat: { ...(old ? { id: old.id } : rootId ? { rootId, branchId: a.branchId } : { boardId }), prompt, when, notify: notify === 'yes', fresh: !remember },
+        repeat: { ...(old ? { id: old.id } : rootId ? { rootId, branchId: a.branchId } : { boardId }), prompt, attachments: files, when, notify: notify === 'yes', fresh: !remember },
       });
       toast(r.on ? `${whenText(r.when)}. ${standing(r)}.` : 'Saved. It is off.');
       onClose();
@@ -78,6 +80,22 @@ export function RepeatSheet({ ask: a, onClose }: { ask: RepeatAsk; onClose: () =
           <span className="field-label">What to do each time</span>
           <textarea className="rep-text" rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Check the error log and tell me what's new" autoFocus={!prompt} />
         </label>
+        {files.length > 0 && (
+          <div className="composer-atts">
+            {files.map((f) => (
+              <span key={f.id} className="catt" title={`${f.name}. Each run gets this file`}>
+                <Icon name="file" size={14} />
+                <span className="catt-text">
+                  <span className="ellipsis">{f.name}</span>
+                  <em>{fileSize(f.size)}</em>
+                </span>
+                <button type="button" onClick={() => setFiles(files.filter((x) => x.id !== f.id))} aria-label={`Remove ${f.name}`} title="Remove">
+                  <Icon name="x" size={10} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {root ? (
           <div className="rep-where ellipsis">
             Runs in the chat <b>{taskName(root)}</b>

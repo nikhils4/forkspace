@@ -55,12 +55,13 @@ export function ContextMenu({ x, y, items, onClose, above, right }: { x: number;
         const at = actionable.indexOf(sel);
         const next = e.key === 'ArrowDown' ? actionable[(at + 1) % actionable.length] : actionable[(at - 1 + actionable.length) % actionable.length];
         setSel(next ?? -1);
+        if (next !== undefined) ref.current?.children[next]?.scrollIntoView({ block: 'nearest' });
       } else if (e.key === 'Enter' && sel >= 0) {
         e.preventDefault();
         run(sel);
       }
     };
-    const wheel = () => onClose();
+    const wheel = (e: WheelEvent) => !ref.current?.contains(e.target as Node) && onClose();
     addEventListener('pointerdown', down, true);
     addEventListener('keydown', key, true);
     addEventListener('wheel', wheel, { passive: true });

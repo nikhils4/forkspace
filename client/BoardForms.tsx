@@ -335,7 +335,8 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             <span className="field-hint">Leave empty and Forkspace finds them: typecheck, lint and test in package.json, cargo check, go vet.</span>
           </label>
         )}
-        {board.team && <TeamMemory board={board} />}
+        {/* A single tab can be a Team task here: what it learned has to be somewhere you can see it. */}
+        {(board.team || !!board.rules?.length) && <TeamMemory board={board} />}
         <label className="field">
           <span className="field-label">Your app's address</span>
           <input

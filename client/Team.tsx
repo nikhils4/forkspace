@@ -280,7 +280,7 @@ function doneLine(t: TeamRun) {
   const parts = [`Finished in ${t.rounds.length} ${t.rounds.length === 1 ? 'round' : 'rounds'}.`];
   parts.push(ran ? `${ran} ${ran === 1 ? 'check passes' : 'checks pass'}.` : 'No checks were run.');
   if (skipped) parts.push(`${skipped} couldn't run.`);
-  parts.push(r?.verdict ? 'The adversary found nothing left to fix.' : (r?.summary ?? ''));
+  parts.push(r?.verdict && !r.unread?.length ? 'The adversary found nothing left to fix.' : (r?.summary ?? ''));
   return parts.join(' ');
 }
 
@@ -389,7 +389,7 @@ export function TeamMemory({ board }: { board: Board }) {
       <div className="setting-row">
         <div className="setting-text">
           <b>Fix pull requests on their own</b>
-          <span>When a finished task's pull request gets a failing check or a new review comment, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you.</span>
+          <span>When a finished task's pull request gets a failing check or a conflict, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. Comments always wait for you.</span>
         </div>
         <Switch on={board.autoFix !== false} onChange={(on) => send({ type: 'updateBoard', id: board.id, patch: { autoFix: on } })} />
       </div>

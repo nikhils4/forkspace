@@ -510,7 +510,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
       const r = range.getBoundingClientRect();
       const s = el.getBoundingClientRect();
       const file = host.closest<HTMLElement>('[data-path]')?.dataset.path;
-      setSpot({ nodeId: step.dataset.step, quote: text.trim().slice(0, 4000), file, top: r.bottom - s.top + el.scrollTop + 6, left: r.left - s.left + r.width / 2 });
+      setSpot({ nodeId: step.dataset.step, quote: text.trim(), file, top: r.bottom - s.top + el.scrollTop + 6, left: r.left - s.left + r.width / 2 });
       setMode('bar');
     };
     const up = (e: Event) => {

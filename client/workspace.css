@@ -2149,6 +2149,13 @@
   border-color: color-mix(in srgb, var(--err) 40%, transparent);
   background: color-mix(in srgb, var(--err) 10%, var(--surface));
 }
+/* Cut off before it finished: grey, not a failure and not done. */
+.sv-run.run-stopped,
+.code-run.run-stopped,
+.tx-tool .tx-run.run-stopped {
+  opacity: 1;
+  color: var(--text-2);
+}
 .sv-run.run-again,
 .code-run.run-again {
   opacity: 1;

@@ -7,7 +7,8 @@ import { save, state } from './store.ts';
 // Each prompt becomes a card; every card remembers where it ended in the transcript,
 // so you can continue or branch from exactly that point.
 
-const MAX_TURNS = 150;
+/** Steps brought in from one session, newest kept. Over it, the person is told how many were left. */
+const MAX_TURNS = 500;
 
 /** Sessions Forkspace itself started; never offer these. */
 function ownSessions() {
@@ -26,7 +27,7 @@ function onBoard(board: Board) {
 export async function listImportable(board: Board): Promise<ImportableSession[]> {
   const own = ownSessions();
   const done = onBoard(board);
-  const list = await listSessions({ dir: board.cwd, limit: 80, includeWorktrees: false, includeProgrammatic: true } as any);
+  const list = await listSessions({ dir: board.cwd, includeWorktrees: false, includeProgrammatic: true } as any);
   return list
     .filter((s) => !own.has(s.sessionId))
     .map((s) => ({
@@ -80,7 +81,7 @@ interface Draft {
   lastUuid: string;
 }
 
-async function readTurns(board: Board, sessionId: string): Promise<Draft[]> {
+async function readTurns(board: Board, sessionId: string): Promise<{ turns: Draft[]; left: number }> {
   const msgs = await getSessionMessages(sessionId, { dir: board.cwd });
   const turns: Draft[] = [];
   let cur: Draft | null = null;
@@ -113,18 +114,18 @@ async function readTurns(board: Board, sessionId: string): Promise<Draft[]> {
   }
   // Tool calls that never got a result (interrupted) shouldn't look like they are still running.
   for (const t of turns) for (const e of t.events) if (e.t === 'tool' && e.result == null) e.result = '';
-  return turns.slice(-MAX_TURNS);
+  return { turns: turns.slice(-MAX_TURNS), left: Math.max(0, turns.length - MAX_TURNS) };
 }
 
 export async function importSessions(board: Board, ids: string[], at: Position) {
-  const created: { branch: Branch; nodes: TurnNode[] }[] = [];
+  const created: { branch: Branch; nodes: TurnNode[]; left: number }[] = [];
   let x = at.x;
   const done = onBoard(board);
   // Claude Code's own titles for these sessions, so the threads keep them.
   const titles = new Map((await listImportable(board).catch(() => [])).map((s) => [s.sessionId, s.title]));
   for (const sessionId of ids) {
     if (done.has(sessionId)) continue;
-    const turns = await readTurns(board, sessionId);
+    const { turns, left } = await readTurns(board, sessionId);
     if (!turns.length) continue;
     // Imported threads run in the board's own folder, exactly where the original session worked.
     const branch: Branch = { id: nanoid(8), boardId: board.id, cwd: board.cwd, imported: true };
@@ -156,7 +157,7 @@ export async function importSessions(board: Board, ids: string[], at: Position) 
     branch.headNodeId = nodes[nodes.length - 1].id;
     state.branches.push(branch);
     state.nodes.push(...nodes);
-    created.push({ branch, nodes });
+    created.push({ branch, nodes, left });
     x += 460;
   }
   save();

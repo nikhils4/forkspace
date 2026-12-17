@@ -4,7 +4,19 @@ import type { Branch, PrInfo, TurnNode } from './types.ts';
 // What the desktop and the phones both say about a pull request.
 
 const isLive = (t: TurnNode) => t.status === 'running' || t.status === 'waiting';
-export const plainText = (s: string) => s.replace(/<!--[\s\S]*?-->|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+/** The HTML GitHub draws in a comment. Anything else in angle brackets is code someone wrote (`Map<string, User>`, `<Button>`). */
+const TAGS = 'a|b|i|p|br|hr|em|strong|sub|sup|kbd|img|picture|source|video|details|summary|div|span|center|font|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th|blockquote|code|pre';
+const ATTRS = `(?:\\s+[\\w:-]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'>]+))?)*`;
+const CODE = '(`{3,}|~{3,})[\\s\\S]*?(?:\\1|$)|(`{1,2})(?!`)[^\\n]*?\\2';
+const MARKUP = new RegExp(`${CODE}|<!--[\\s\\S]*?-->|</?(?:${TAGS})${ATTRS}\\s*/?>`, 'g');
+const FOLDED = new RegExp(`${CODE}|<details${ATTRS}\\s*>[\\s\\S]*?</details>`, 'g');
+/** A comment without GitHub's markup and hidden markers. Code, in fences or backticks, stays as written.
+ * folded: leave out what's folded away too (a bot's long extras). */
+export function cleanMarkup(s: string, gap = '', folded = false) {
+  const strip = (t: string, re: RegExp) => t.replace(re, (m, fence, tick) => (fence || tick ? m : gap));
+  return strip(folded ? strip(s, FOLDED) : s, MARKUP);
+}
+export const plainText = (s: string) => cleanMarkup(s, ' ').replace(/\s+/g, ' ').trim();
 
 /** Where a pull request stands, in two words, and its colour. `last`: the last step of its own chat. */
 export function prLabel(pr: PrInfo, last?: TurnNode): { label: string; kind: string; working: boolean; live: boolean } {
@@ -20,6 +32,7 @@ export function prLabel(pr: PrInfo, last?: TurnNode): { label: string; kind: str
   if (st === 'feedback') return is(talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked');
   if (st === 'checking') return is('Checks running', 'run');
   if (st === 'ready') return is('Ready to merge', 'ok');
+  if (st === 'review' && !pr.draft) return is(pr.unread ? 'Check GitHub' : 'Waiting for approval');
   return is(st === 'review' ? 'Draft' : 'Open');
 }
 

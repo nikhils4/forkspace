@@ -42,14 +42,18 @@ export function attachmentPath(a: Attachment): string | null {
   return fs.existsSync(f) ? f : null;
 }
 
-/** Keep only well-formed attachments that really exist (the client could send anything). */
+const MAX_FILES = 20;
+
+/** Keep only well-formed attachments (the client could send anything). One that's gone, or too many: say so, never send without. */
 export function checkAttachments(list: unknown): Attachment[] {
   if (!Array.isArray(list)) return [];
   const out: Attachment[] = [];
-  for (const x of list.slice(0, 20)) {
+  if (list.length > MAX_FILES) throw new Error(`At most ${MAX_FILES} files in one message.`);
+  for (const x of list) {
     if (!x || typeof x !== 'object') continue;
     const a: Attachment = { id: String((x as any).id), name: safeName(String((x as any).name ?? '')), kind: (x as any).kind === 'image' ? 'image' : 'file', size: Number((x as any).size) || 0 };
-    if (attachmentPath(a)) out.push(a);
+    if (!attachmentPath(a)) throw new Error(`“${a.name}” is no longer on this Mac. Remove it and attach it again.`);
+    out.push(a);
   }
   return out;
 }

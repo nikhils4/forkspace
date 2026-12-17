@@ -24,12 +24,17 @@ function dayOf(at: number) {
 }
 const timeOf = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
+const PAGE = 200;
+
 export function JournalPage(_: { board?: Board }) {
   useTick();
   const { journal, boards, nodes } = useStore();
   const [q, setQ] = useState('');
   const [only, setOnly] = useState<string>('all');
   const [kind, setKind] = useState<'all' | 'lost' | JournalEntry['kind']>('all');
+  // Drawn a part at a time; the search and the count are over all of them.
+  const [most, setMost] = useState(PAGE);
+  useEffect(() => setMost(PAGE), [q, only, kind]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -48,7 +53,7 @@ export function JournalPage(_: { board?: Board }) {
     [journal, only, kind, q],
   );
   const days: [string, JournalEntry[]][] = [];
-  for (const e of shown) {
+  for (const e of shown.slice(0, most)) {
     const d = dayOf(e.at);
     if (days.at(-1)?.[0] === d) days.at(-1)![1].push(e);
     else days.push([d, [e]]);
@@ -154,6 +159,11 @@ export function JournalPage(_: { board?: Board }) {
           })}
         </section>
       ))}
+      {shown.length > most && (
+        <button className="btn sm ghost" onClick={() => setMost(most + PAGE)}>
+          Show older ({shown.length - most} more)
+        </button>
+      )}
     </div>
   );
 }

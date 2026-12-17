@@ -34,9 +34,10 @@ export function ImportSessions({ board, onClose, onDone }: { board: Board; onClo
       const mine = Object.values(nodes).filter((n) => n.boardId === board.id);
       const x = mine.length ? Math.max(...mine.map((n) => n.position.x)) + 520 : 0;
       const y = mine.length ? Math.min(...mine.map((n) => n.position.y)) : 0;
-      const res = await request<{ head: string; turns: number }[]>({ type: 'importSessions', boardId: board.id, sessionIds: [...picked], at: { x, y } });
+      const res = await request<{ head: string; turns: number; left?: number }[]>({ type: 'importSessions', boardId: board.id, sessionIds: [...picked], at: { x, y } });
       const turns = res.reduce((n, r) => n + r.turns, 0);
-      toast(`Brought in ${res.length} session${res.length === 1 ? '' : 's'} (${turns} step${turns === 1 ? '' : 's'})`);
+      const left = res.reduce((n, r) => n + (r.left ?? 0), 0);
+      toast(`Brought in ${res.length} session${res.length === 1 ? '' : 's'} (${turns} step${turns === 1 ? '' : 's'}).${left ? ` ${left} older message${left === 1 ? ' has' : 's have'} no step here. The chat itself still has them.` : ''}`);
       onDone(res[0]?.head);
     } catch (e: any) {
       toast(e.message, 'error');

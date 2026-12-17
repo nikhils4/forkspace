@@ -301,6 +301,7 @@ function PrCard({ branch, last, pr, startLinking }: { branch: Branch; last: Turn
               </span>
             </li>
           ))}
+          {!!pr.moreItems && <li className="pr-item">and {pr.moreItems} more on GitHub</li>}
         </ul>
       )}
       <div className="pr-actions">

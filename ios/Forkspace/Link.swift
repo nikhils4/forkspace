@@ -36,6 +36,9 @@ struct Reply {
     let data: Data?
     /// The whole reply. A Mac on Forkspace 0.123 puts its answer here instead of in `data`.
     var raw: Data? = nil
+    /// Read off the main thread already, when the answer was one of these.
+    var snapshot: Snapshot? = nil
+    var page: Detail? = nil
     func decode<T: Decodable>(_: T.Type) -> T? {
         if let d = data, let v = try? JSONDecoder().decode(T.self, from: d) { return v }
         return raw.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
@@ -77,6 +80,16 @@ final class Link {
     private(set) var proto = 2
     /// The Mac's answer is late: say so instead of an empty screen.
     private(set) var slow = false
+    /// The lists are from before: the Mac hasn't confirmed them since this phone last connected.
+    private(set) var stale = true
+    /// The open agent's page is from before, the same way.
+    private(set) var detailStale = true
+    /// When the Mac last confirmed the lists. Nil: never.
+    private(set) var asOf: Date?
+    /// Finished agents on the Mac beyond the ones in `history`.
+    private(set) var historyMore = 0
+    /// What you did that never reached the Mac, or that it refused, for you to send again or let go.
+    private(set) var unsent: [Unsent] = []
     var toast: String?
     /// The toast is a problem: it shows longer, marked, with a buzz.
     var toastError = false
@@ -105,9 +118,22 @@ final class Link {
     @ObservationIgnored private var webOpen: [String: WebWaiting] = [:]
     @ObservationIgnored private var webLine: [(id: String, body: [String: Any], done: (WebAnswer?, String?) -> Void)] = []
     /// Commands not yet confirmed by the Mac. Sent again after a reconnect; the Mac runs each id once.
-    private var outbox: [(id: String, body: [String: Any], done: (Reply) -> Void)] = []
+    /// Kept on disk too, so closing the app loses nothing.
+    private var outbox: [OutItem] = []
+    @ObservationIgnored private var unsentItems: [(item: OutItem, error: String?)] = []
+    /// This Mac's folder on the phone. Nil in the demo and before pairing.
+    @ObservationIgnored private var disk: MacDisk?
+    /// The outbox file was read (or there was none): only then may it be written.
+    @ObservationIgnored private var outboxReady = false
+    @ObservationIgnored private var can: Set<String> = []
+    /// The last pages shown, newest last, by agent and chat.
+    @ObservationIgnored private var recent: [(key: String, page: Detail, at: Date)] = []
+    @ObservationIgnored private var homeDirty = false
+    @ObservationIgnored private var pageDirty = false
+    @ObservationIgnored private var saving = false
+    @ObservationIgnored private var historyWant = 60
     /// Things you did that haven't reached the Mac yet (they go when it's back).
-    var waiting: Int { outbox.filter { !["hello", "watch", "unwatch", "peek", "diff", "models", "explain"].contains($0.body["op"] as? String ?? "") }.count }
+    var waiting: Int { outbox.filter { !Outbox.reads.contains($0.op) }.count }
     private var retry = 0
     /// Said once that the Mac doesn't know this phone, not on every reconnect.
     private var toldUnknown = false
@@ -202,6 +228,7 @@ final class Link {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { t?.cancel(with: .normalClosure, reason: nil) }
         task = nil
         if let r = pairing?.room { Keychain.remove(r) }
+        forgetDisk()
         pairing = nil
         demo = false
         // What this phone kept to open faster: screenshots, and pages of your apps.
@@ -216,6 +243,7 @@ final class Link {
         demo = true
         ShotStore.shared.demo = Demo.shots()
         status = .online
+        detailStale = false
         apply(Demo.snapshot())
         activity = Demo.activity()
     }
@@ -228,6 +256,15 @@ final class Link {
         activity = []
         detail = nil
         outbox = []
+        unsentItems = []
+        unsent = []
+        recent = []
+        can = []
+        stale = true
+        detailStale = true
+        asOf = nil
+        historyMore = 0
+        historyWant = 60
         dropWeb("Lost your Mac.")
         keys = nil
         loaded = false
@@ -238,6 +275,7 @@ final class Link {
 
     func connect() {
         wantOnline = true
+        openDisk()
         guard !demo, let p = pairing, task == nil, let url = URL(string: "\(p.relay)/phone?room=\(p.room)") else { return }
         keys = try? Crypto.linkKeys(p)
         status = .connecting
@@ -251,15 +289,18 @@ final class Link {
     /// Leaving the app: close the socket. The Mac keeps working; notifications cover the gap.
     func disconnect() {
         wantOnline = false
+        saveShown()
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
-        if !demo { status = .offline }
+        if !demo { status = .offline; stale = true; detailStale = true }
     }
 
     private func dropped(_ t: URLSessionWebSocketTask) {
         guard task === t else { return }
         task = nil
         status = .offline
+        stale = true
+        detailStale = true
         dropWeb("Lost the link to your Mac. Tap Reload.")
         guard wantOnline else { return }
         let wait = min(30.0, pow(2.0, Double(retry))) * Double.random(in: 0.7...1.3)
@@ -294,7 +335,7 @@ final class Link {
         }
     }
 
-    private static func sub(_ o: [String: Any], _ key: String) -> Data? {
+    nonisolated private static func sub(_ o: [String: Any], _ key: String) -> Data? {
         guard let v = o[key], !(v is NSNull) else { return nil }
         return try? JSONSerialization.data(withJSONObject: v, options: .fragmentsAllowed)
     }
@@ -309,8 +350,12 @@ final class Link {
         var rows: [Agent]?
         var projects: [Project]?
         var repeats: [RepeatTask]?
+        /// An answer's data as it came, and read when it's a big one.
+        var data: Data?
+        var snapshot: Snapshot?
     }
 
+    private struct SnapshotWire: Decodable { let data: Snapshot }
     private struct OpWire: Decodable { let op: String? }
     private struct DetailWire: Decodable { let data: Detail; let order: [String]? }
     private struct AgentsWire: Decodable { let agents: Lossy<Agent>?; let projects: Lossy<Project>?; let repeats: Lossy<RepeatTask>? }
@@ -328,6 +373,13 @@ final class Link {
             return o
         }
         o.inner = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        if op == "ack", let inner = o.inner {
+            let d = inner["data"] as? [String: Any]
+            if d?["agents"] != nil, d?["mac"] != nil { o.snapshot = try? JSONDecoder().decode(SnapshotWire.self, from: body).data }
+            else if d?["agent"] is [String: Any] { o.detail = try? JSONDecoder().decode(DetailWire.self, from: body).data }
+            if o.snapshot == nil, o.detail == nil { o.data = sub(inner, "data") }
+            return o
+        }
         if o.inner?["op"] as? String == "agents", let w = try? JSONDecoder().decode(AgentsWire.self, from: body) {
             o.rows = w.agents?.items ?? []
             o.projects = w.projects?.items
@@ -345,6 +397,8 @@ final class Link {
                 hello()
             } else {
                 status = .macAway
+                stale = true
+                detailStale = true
                 dropWeb("Your Mac went away. Tap Reload when it's back.")
             }
             return
@@ -367,7 +421,13 @@ final class Link {
         case "ack":
             guard let re = o["re"] as? String, let i = outbox.firstIndex(where: { $0.id == re }) else { return }
             let item = outbox.remove(at: i)
-            item.done(Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: Self.sub(o, "data"), raw: body))
+            if item.lasts { saveOutbox() }
+            let r = Reply(ok: o["ok"] as? Bool == true, note: o["note"] as? String, error: o["error"] as? String, data: m.data, raw: body, snapshot: m.snapshot, page: m.detail)
+            if let done = item.done { done(r) }
+            else if !r.ok {
+                // From an earlier launch, so no screen waits for this: hand it back.
+                handBack(item, error: r.error ?? "That didn't work.")
+            }
         case "agents":
             let gone = o["gone"] as? [String] ?? []
             if let r = m.repeats { repeats = r }
@@ -375,17 +435,17 @@ final class Link {
             merge(m.rows ?? [], gone: gone)
         case "detail":
             let d = m.detail ?? (try? JSONDecoder().decode(Detail.self, from: body))
-            if let d, d.agent.id == watching { detail = d }
+            if let d, d.agent.id == watching, !awaitingPage { show(d) }
         case "detailPatch":
             // Only the steps that changed, and the order of all of them: the rest are the ones we hold.
-            guard let d = m.detail, d.agent.id == watching, let order = m.order else { return }
+            guard let d = m.detail, d.agent.id == watching, !awaitingPage, let order = m.order else { return }
             var have = Dictionary((detail?.agent.id == d.agent.id ? detail?.steps ?? [] : []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for s in d.steps { have[s.id] = s }
             let steps = order.compactMap { have[$0] }
             guard steps.count == order.count else { watchNow(d.agent.id); return }
             var next = d
             next.steps = steps
-            detail = next
+            show(next)
         case "alert":
             let a = Alert(kind: o["kind"] as? String ?? "done", title: o["title"] as? String ?? "", body: o["body"] as? String ?? "", agent: o["agent"] as? String ?? "")
             if a.agent != watching { alert = a }
@@ -395,6 +455,7 @@ final class Link {
         case "removed":
             toast = "\(macName.isEmpty ? "This Mac" : macName) removed this phone. Pair again."
             if let r = pairing?.room { Keychain.remove(r) }
+            forgetDisk()
             pairing = nil
             task?.cancel(with: .normalClosure, reason: nil)
             task = nil
@@ -421,6 +482,8 @@ final class Link {
                 live[a.id] = nil
             }
         }
+        disk?.dropPages(of: gone)
+        if !gone.isEmpty { recent.removeAll { r in gone.contains(r.page.agent.id) } }
         for g in gone {
             live[g] = nil
             old[g] = nil
@@ -432,6 +495,8 @@ final class Link {
         let h = old.values.sorted { $0.at > $1.at }
         if a != agents { agents = a }
         if h != history { history = h }
+        homeDirty = true
+        saveSoon()
         applyBadge()
     }
 
@@ -467,7 +532,18 @@ final class Link {
         }
     }
 
-    private func apply(_ s: Snapshot) {
+    /// `kept`: from this phone, as it was at that time, to show until the Mac answers.
+    private func apply(_ s: Snapshot, kept: Date? = nil) {
+        // Pages from before can hold code: none stays once Show code is off.
+        if kept == nil, !demo, s.showCode == false, showCode {
+            recent = []
+            disk?.dropPages()
+            detailStale = true
+        }
+        can = Set(s.can ?? [])
+        historyMore = s.historyMore ?? 0
+        asOf = kept ?? Date()
+        stale = kept != nil
         proto = s.proto ?? 1
         macOwnName = s.mac
         showCode = s.showCode ?? true
@@ -475,11 +551,15 @@ final class Link {
         projects = s.projects
         repeats = s.repeats
         let before = Dictionary(agents.map { ($0.id, $0.stage) }, uniquingKeysWith: { a, _ in a })
-        for a in s.agents { seen(a, was: before[a.id]) }
+        if kept == nil { for a in s.agents { seen(a, was: before[a.id]) } }
         agents = s.agents.sorted(by: Self.order)
         history = (s.history ?? []).sorted { $0.at > $1.at }
         loaded = true
+        // Nothing more from what was kept: it's not news, and the badge and the Mac's name are as they were.
+        if kept != nil { return }
         slow = false
+        homeDirty = true
+        saveSoon()
         if activity.isEmpty {
             // Seed the sidebar with what's happening now.
             activity = agents.prefix(12).map { Activity(agent: $0.id, title: $0.title, project: $0.project, stage: $0.stage, text: $0.last, at: $0.date) }
@@ -508,8 +588,9 @@ final class Link {
     }
 
     private func hello() {
-        outbox.removeAll { ["hello", "watch", "unwatch"].contains($0.body["op"] as? String ?? "") }
-        var h: [String: Any] = ["op": "hello", "name": UIDevice.current.name, "notify": ["needs": Prefs.notifyNeeds, "done": Prefs.notifyDone]]
+        outbox.removeAll { ["hello", "watch", "unwatch"].contains($0.op) }
+        expire()
+        var h: [String: Any] = ["op": "hello", "history": historyWant, "name": UIDevice.current.name, "notify": ["needs": Prefs.notifyNeeds, "done": Prefs.notifyDone]]
         if let pushToken {
             h["apns"] = pushToken
             #if DEBUG
@@ -520,15 +601,15 @@ final class Link {
         }
         slow = false
         send(h) { [weak self] r in
-            if let s = r.decode(Snapshot.self) { self?.apply(s) } else { self?.toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." }
+            if let s = r.snapshot ?? r.decode(Snapshot.self) { self?.apply(s) } else { self?.toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            guard let self, !self.loaded, self.status == .online else { return }
+            guard let self, self.stale, self.status == .online else { return }
             self.slow = true
         }
         if let w = watching { watchNow(w) }
         // Anything still unconfirmed from before goes again, with the same id.
-        for item in outbox where !["hello", "watch"].contains(item.body["op"] as? String ?? "") { transmit(item.id, item.body) }
+        for item in outbox where !["hello", "watch"].contains(item.op) { transmit(item.id, item.body) }
     }
 
     /// Notification choices changed: tell the Mac.
@@ -548,13 +629,213 @@ final class Link {
         guard let data = try? JSONSerialization.data(withJSONObject: b), let s = try? Crypto.seal(keys.out, data) else { return }
         let env: [String: Any] = ["v": 1, "dev": p.deviceId, "n": s.n, "c": s.c]
         guard let e = try? JSONSerialization.data(withJSONObject: env) else { return }
+        if let i = outbox.firstIndex(where: { $0.id == id }), !outbox[i].tried {
+            outbox[i].tried = true
+            if outbox[i].lasts { saveOutbox() }
+        }
         task.send(.string(String(decoding: e, as: UTF8.self))) { _ in }
     }
 
     private func send(_ body: [String: Any], done: @escaping (Reply) -> Void) {
-        let id = UUID().uuidString
-        outbox.append((id, body, done))
-        transmit(id, body)
+        let item = OutItem(id: UUID().uuidString, body: withLine(body), done: done)
+        outbox.append(item)
+        if item.lasts { saveOutbox() }
+        transmit(item.id, item.body)
+    }
+
+    /// Commands about one chat of an agent carry the chat they were written in, so one that waits for a
+    /// connection still goes there.
+    private static let inLine: Set<String> = ["send", "challenge", "askPr", "keep", "saveRepeat", "run", "unqueue", "sendQueued", "team", "pr", "diff", "explain", "stop"]
+    private func withLine(_ body: [String: Any]) -> [String: Any] {
+        guard let op = body["op"] as? String, Self.inLine.contains(op), body["branch"] == nil, body["all"] == nil,
+              let agent = body["agent"] as? String, agent == watching, let line = onBranch ?? detail?.branch else { return body }
+        var b = body
+        b["branch"] = line
+        return b
+    }
+
+    // MARK: kept on this phone
+
+    private func openDisk() {
+        guard !demo, let room = pairing?.room else { return }
+        let first = disk == nil
+        let d = disk ?? MacDisk(room: room)
+        disk = d
+        if !outboxReady {
+            d.loadOutbox({ [weak self] items, back in
+                guard let self, self.disk === d, !self.outboxReady else { return }
+                self.outboxReady = true
+                let here = Set(self.outbox.map(\.id))
+                let old = items.filter { !here.contains($0.id) }
+                self.outbox = old + self.outbox
+                self.unsentItems = back.compactMap { o in OutItem(o).map { ($0, o["error"] as? String) } } + self.unsentItems
+                self.expire()
+                self.showUnsent()
+                self.saveOutbox()
+                if self.status == .online { for i in old where self.outbox.contains(where: { $0.id == i.id }) { self.transmit(i.id, i.body) } }
+            }, failed: {})
+        }
+        guard first else { return }
+        d.loadSnapshot { [weak self] s, at in
+            // The Mac was faster, or this Mac is gone: nothing to show from before.
+            guard let self, self.disk === d, !self.loaded else { return }
+            self.apply(s, kept: at)
+        }
+    }
+
+    private func forgetDisk() {
+        disk?.dropAll()
+        disk = nil
+        outboxReady = false
+    }
+
+    private func saveOutbox() {
+        guard outboxReady, let disk else { return }
+        disk.saveOutbox(outbox.filter { $0.lasts }.map(\.dict), unsent: unsentItems.map { i in
+            var o = i.item.dict
+            if let e = i.error { o["error"] = e }
+            return o
+        })
+    }
+
+    /// Too old to send without asking you: it's handed back.
+    private func expire() {
+        let old = outbox.filter { Date().timeIntervalSince($0.made) > $0.age }
+        guard !old.isEmpty else { return }
+        outbox.removeAll { o in old.contains { $0.id == o.id } }
+        for o in old {
+            if o.lasts { handBack(o, error: nil) }
+            else { o.done?(Reply(ok: false, note: nil, error: o.tried ? "Your Mac never confirmed that. Check it there." : "Your Mac was away too long, so that wasn't sent.", data: nil)) }
+        }
+        saveOutbox()
+    }
+
+    private func handBack(_ item: OutItem, error: String?) {
+        // An answer to a question that's long gone is nothing to send again.
+        if item.op == "answer" || item.op == "asideAnswer", error != nil { toastError = true; toast = error; return }
+        unsentItems.append((item, error))
+        if unsentItems.count > 50 { unsentItems.removeFirst(unsentItems.count - 50) }
+        showUnsent()
+        saveOutbox()
+    }
+
+    private func showUnsent() {
+        unsent = unsentItems.map { i in
+            let b = i.item.body
+            let files = (b["attachments"] as? [[String: Any]] ?? []).compactMap { f -> Attachment? in
+                guard let id = f["id"] as? String else { return nil }
+                return Attachment(id: id, name: f["name"] as? String ?? "File", kind: f["kind"] as? String ?? "file", size: f["size"] as? Int ?? 0)
+            }
+            return Unsent(id: i.item.id, op: i.item.op, agent: b["agent"] as? String, project: b["project"] as? String, branch: b["branch"] as? String, text: b["text"] as? String ?? "", files: files, at: i.item.made, tried: i.item.tried, error: i.error)
+        }
+    }
+
+    /// Send something that was handed back again, to the same chat.
+    func resend(_ u: Unsent) {
+        guard let i = unsentItems.firstIndex(where: { $0.item.id == u.id }) else { return }
+        let (old, error) = unsentItems.remove(at: i)
+        showUnsent()
+        // Refused: the Mac remembers that id as refused. Never answered: the same id, so it can't happen twice.
+        let item = OutItem(id: error == nil ? old.id : UUID().uuidString, body: old.body, tried: error == nil && old.tried) { [weak self] r in
+            self?.toastError = !r.ok
+            self?.toast = r.ok ? (r.note ?? "Done.") : (r.error ?? "That didn't work.")
+            if !r.ok { self?.handBack(OutItem(id: UUID().uuidString, body: old.body), error: r.error ?? "That didn't work.") }
+        }
+        outbox.append(item)
+        saveOutbox()
+        if status != .online { toast = "Sends when your Mac is back." }
+        transmit(item.id, item.body)
+    }
+
+    /// Let go of something that was handed back (or after you put its words in the reply box).
+    func dismiss(_ u: Unsent) {
+        unsentItems.removeAll { $0.item.id == u.id }
+        showUnsent()
+        saveOutbox()
+    }
+
+    /// Your messages to this agent that the Mac hasn't confirmed, oldest first.
+    func outgoing(_ agent: String) -> [Outgoing] {
+        outbox.filter { $0.op == "send" && $0.body["agent"] as? String == agent }.map { o in
+            let files = (o.body["attachments"] as? [[String: Any]] ?? []).compactMap { f in (f["id"] as? String).map { Attachment(id: $0, name: f["name"] as? String ?? "File", kind: f["kind"] as? String ?? "file", size: f["size"] as? Int ?? 0) } }
+            return Outgoing(id: o.id, text: o.body["text"] as? String ?? "", files: files, at: o.made, branch: o.body["branch"] as? String)
+        }
+    }
+    /// Take back a message that hasn't gone out. False: it may already have reached the Mac.
+    @discardableResult
+    func takeBack(_ o: Outgoing) -> Bool {
+        guard let i = outbox.firstIndex(where: { $0.id == o.id }), !outbox[i].tried else { return false }
+        outbox.remove(at: i)
+        saveOutbox()
+        return true
+    }
+    /// Your answer to this question is on its way (it waits for the Mac when that's away).
+    func answering(_ requestId: String) -> Bool { outbox.contains { $0.body["requestId"] as? String == requestId } }
+
+    /// The whole page is on its way: an update sent before it can be for the chat you just left.
+    private var awaitingPage: Bool { outbox.contains { $0.op == "watch" } }
+
+    private func pageKey(_ agent: String) -> String { "\(agent)~\(onBranch ?? "")" }
+
+    /// A page from the Mac: shown, and kept for next time.
+    private func show(_ d: Detail) {
+        detail = d
+        detailStale = false
+        guard !demo else { return }
+        let key = pageKey(d.agent.id)
+        recent.removeAll { $0.key == key }
+        recent.append((key, d, Date()))
+        if recent.count > 8 { recent.removeFirst() }
+        pageDirty = true
+        saveSoon()
+    }
+
+    /// The page as you last saw it, at once, until the Mac answers.
+    private func showKept(_ agent: String) {
+        guard !demo else { return }
+        let key = pageKey(agent)
+        if let k = recent.last(where: { $0.key == key }) {
+            detail = k.page
+            detailStale = true
+            return
+        }
+        disk?.loadPage(agent, onBranch) { [weak self] p, _ in
+            guard let self, self.watching == agent, self.pageKey(agent) == key, self.detailStale, self.detail == nil || self.detail?.agent.id != agent || self.detail?.branch != p.branch else { return }
+            self.detail = p
+        }
+    }
+
+    /// While an agent works the page changes three times a second: write it now and then, and when you leave.
+    private func saveSoon() {
+        guard !saving, disk != nil else { return }
+        saving = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            self?.saving = false
+            self?.saveShown()
+        }
+    }
+
+    private func saveShown() {
+        guard let disk, !demo else { return }
+        if pageDirty, !detailStale, let d = detail, d.agent.id == watching {
+            pageDirty = false
+            var p = d
+            // It opens on the last 10 steps, like a fresh page.
+            if p.steps.count > 10 {
+                p.earlier = (p.earlier ?? 0) + p.steps.count - 10
+                p.steps = Array(p.steps.suffix(10))
+            }
+            disk.savePage(p, onBranch, at: Date())
+        }
+        if homeDirty, !stale {
+            homeDirty = false
+            var s = Snapshot(proto: proto, mac: macOwnName, showCode: showCode, projects: projects, agents: agents, history: Array(history.prefix(60)))
+            s.allowRun = allowRun
+            s.repeats = repeats
+            s.can = Array(can)
+            s.historyMore = historyMore + max(0, history.count - 60)
+            disk.saveSnapshot(s, at: asOf ?? Date())
+        }
     }
 
     /// A command that reports back in a toast.
@@ -586,18 +867,21 @@ final class Link {
 
     func watch(_ agent: String?) {
         guard agent != watching else { return }
+        saveShown()
+        pageDirty = false
         watching = agent
         lost = nil
         onBranch = nextLine?.agent == agent ? nextLine?.branch : nil
         nextLine = nil
         more = 0
         detail = nil
+        detailStale = !demo
         if let agent { Seen.shared.clear(agent) }
         if demo {
             if let agent { detail = Demo.detail(agent, link: self) }
             return
         }
-        if let agent { watchNow(agent) } else { send(["op": "unwatch"]) { _ in } }
+        if let agent { showKept(agent); watchNow(agent) } else { send(["op": "unwatch"]) { _ in } }
     }
 
     /// The branch picked on this agent's page. Unset: the one that ran last, like the desktop's tab.
@@ -606,8 +890,12 @@ final class Link {
     /// Show another line of the open agent. Messages then go to that line.
     func switchBranch(_ branch: String) {
         guard let agent = watching else { return }
+        saveShown()
+        pageDirty = false
         onBranch = branch
         if demo { detail = Demo.detail(agent, link: self); return }
+        detailStale = true
+        showKept(agent)
         watchNow(agent)
     }
 
@@ -636,11 +924,14 @@ final class Link {
     }
 
     private func watchNow(_ agent: String, then: ((Detail) -> Void)? = nil) {
-        var body: [String: Any] = ["op": "watch", "agent": agent, "more": more, "delta": true]
-        if let onBranch { body["branch"] = onBranch }
+        var body: [String: Any] = ["op": "watch", "agent": agent, "more": more, "delta": true, "elsewhere": true]
+        let line = onBranch
+        if let line { body["branch"] = line }
         send(body) { [weak self] r in
             guard let self, self.watching == agent else { return }
-            if let d = r.decode(Detail.self) { self.detail = d; then?(d) }
+            // You moved to another chat of it meanwhile: that one's answer is on its way.
+            if line != self.onBranch { return }
+            if let d = r.page ?? r.decode(Detail.self) { self.show(d); then?(d) }
             else if !r.ok, r.error?.contains("gone from your Mac") == true { self.lost = agent; self.detail = nil }
             else if !r.ok { self.toast = r.error }
             else { self.toast = "Couldn't read this agent. Update Forkspace on your phone or your Mac." }
@@ -649,7 +940,14 @@ final class Link {
 
     /// `failed` gets the words back when the Mac says no, so nothing typed is lost.
     func reply(_ agent: String, _ text: String, files: [Attachment] = [], failed: (() -> Void)? = nil, sent: (() -> Void)? = nil) {
-        act(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)]) { r in if r.ok { sent?() } else { failed?() } }
+        let body = withLine(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)])
+        act(body) { [weak self] r in
+            if r.ok { sent?(); return }
+            // The reply box it came from is closed: the words go to the list of things that didn't go.
+            if failed != nil, let self, self.watching != agent, !self.demo {
+                self.handBack(OutItem(id: UUID().uuidString, body: body), error: r.error ?? "That didn't work.")
+            } else { failed?() }
+        }
     }
     /// Keep something for when you're back at the Mac: it lands in Notes there, to review, and the
     /// Mac reminds you. A step on its own saves what it said; a quote saves that bit.
@@ -665,7 +963,8 @@ final class Link {
         act(["op": "branch", "agent": agent, "step": step, "text": text, "redo": redo, "attachments": files.map(\.dict)]) { [weak self] r in
             then?(r.ok)
             let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            if let b = o?["branch"] as? String { self?.onBranch = b }
+            // It opens on the new line, unless you've gone to another agent meanwhile.
+            if let self, self.watching == agent, let b = o?["branch"] as? String { self.onBranch = b; self.watchNow(agent) }
         }
     }
     /// Send a photo or file up to the Mac. It comes back as an attachment to put on a message.
@@ -700,7 +999,8 @@ final class Link {
     func applyMacUpdate() { act(["op": "update", "action": "apply"]) }
     func challenge(_ agent: String, focus: String = "") { act(["op": "challenge", "agent": agent, "text": focus]) }
     func openPr(_ agent: String) { act(["op": "askPr", "agent": agent]) }
-    func stop(_ agent: String) { act(["op": "stop", "agent": agent]) }
+    /// Stops the chat you're in. `all`: every chat of the agent (from a list, and before Mark done or Discard).
+    func stop(_ agent: String, all: Bool = false) { act(all ? ["op": "stop", "agent": agent, "all": true] : ["op": "stop", "agent": agent]) }
     func markDone(_ agent: String) { act(["op": "done", "agent": agent]) }
     func reopen(_ agent: String) { act(["op": "reopen", "agent": agent]) }
     func discard(_ agent: String) { act(["op": "discard", "agent": agent]) }
@@ -734,7 +1034,12 @@ final class Link {
     }
     /// Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
     /// and two quick edits build on each other). A refusal asks the Mac for the real values.
+    /// To-dos go as what changed, so a list that's hours old can't undo what the Mac did since.
     func updateProject(_ id: String, _ patch: [String: Any], todos: [Todo]? = nil) {
+        var patch = patch
+        if let todos, can.contains("todos") { patch = ["todoEdits": Self.edits(from: project(id)?.todos ?? [], to: todos)] }
+        // One list for every project (0.147): they all show the change.
+        if let todos, projects.sharedTodos { projects = projects.map { var p = $0; p.todos = todos; return p } }
         if let i = projects.firstIndex(where: { $0.id == id }) {
             var p = projects[i]
             if let v = patch["permissionMode"] as? String { p.permissionMode = v }
@@ -748,6 +1053,16 @@ final class Link {
         act(["op": "project", "project": id, "patch": patch], quiet: true) { [weak self] r in if !r.ok { self?.refreshPrefs() } }
     }
 
+    private static func edits(from old: [Todo], to new: [Todo]) -> [String: Any] {
+        let was = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = Set(new.map(\.id))
+        let set = new.filter { was[$0.id] != $0 }.map { t -> [String: Any] in
+            ["id": t.id, "text": t.text, "status": t.status, "priority": t.priority ?? 0, "at": t.at ?? Date().timeIntervalSince1970 * 1000]
+        }
+        return ["set": set, "del": old.map(\.id).filter { !ids.contains($0) }, "order": new.map(\.id),
+                "moved": old.map(\.id).filter { ids.contains($0) } != new.map(\.id).filter { was[$0] != nil }]
+    }
+
     func answer(_ agent: String, step: String, requestId: String, decision: String, answers: [String: String]? = nil, note: String = "") {
         var b: [String: Any] = ["op": "answer", "agent": agent, "step": step, "requestId": requestId, "decision": decision, "text": note]
         if let answers { b["answers"] = answers }
@@ -755,8 +1070,13 @@ final class Link {
     }
 
     func start(project: String, text: String, team: Bool, files: [Attachment] = [], failed: (() -> Void)? = nil, opened: @escaping (String) -> Void) {
-        act(["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]) { r in
-            if !r.ok { failed?(); return }
+        act(["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]) { [weak self] r in
+            if !r.ok {
+                // The sheet closed when it was started offline: keep the words for you.
+                if let failed { failed() }
+                else if let self, !self.demo { self.handBack(OutItem(id: UUID().uuidString, body: ["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]), error: r.error ?? "That didn't work.") }
+                return
+            }
             if let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }), let a = o["agent"] as? String { opened(a) }
         }
     }
@@ -791,13 +1111,35 @@ final class Link {
     func interrupt(_ term: String) { act(["op": "interrupt", "term": term]) }
 
     func diff(_ agent: String, step: String?, then: @escaping (Result<String, LinkError>) -> Void) {
+        changes(agent, step: step) { r in then(r.map(\.diff)) }
+    }
+    /// The same, with which files were cut short to fit (Forkspace 0.177).
+    func changes(_ agent: String, step: String?, then: @escaping (Result<DiffText, LinkError>) -> Void) {
         var b: [String: Any] = ["op": "diff", "agent": agent]
         if let step { b["step"] = step }
         ask(b) { r in
-            if r.ok, let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) { then(.success(o["diff"] as? String ?? "")) }
+            if r.ok, let d = r.decode(DiffText.self) { then(.success(d)) }
             else { then(.failure(.text(r.error ?? "Couldn't load the changes."))) }
         }
     }
+
+    /// 60 more finished agents. `historyMore` says how many are left.
+    func loadHistory() {
+        guard !demo, historyMore > 0, can.contains("history") else { return }
+        historyWant = min(600, max(60, history.count) + 60)
+        ask(["op": "history", "count": historyWant]) { [weak self] r in
+            guard let self, let p = r.decode(HistoryPage.self) else { return }
+            self.history = p.agents.items.sorted { $0.at > $1.at }
+            self.historyMore = p.more
+        }
+    }
+    /// Finished agents on the Mac whose name, first message, project or note has these words, also ones not in
+    /// `history`. The second value: how many more it found. Nil: an older Mac, or it's away.
+    func searchHistory(_ q: String, then: @escaping (([Agent], Int)?) -> Void) {
+        guard !demo, status == .online, can.contains("history") else { then(nil); return }
+        ask(["op": "history", "q": q]) { r in then(r.decode(HistoryPage.self).map { ($0.agents.items, $0.more) }) }
+    }
+    private struct HistoryPage: Decodable { let agents: Lossy<Agent>; let more: Int }
 
     /// outOf: only the models worth switching to when that one has run out.
     func models(outOf: String? = nil, then: @escaping ([ModelChoice]) -> Void) {

@@ -1,8 +1,9 @@
 import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
-import { linesNote, THREAD_TOOLS, threadTools } from './threads.ts';
+import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
 import { learnHook, liveNote, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode } from './guard.ts';
+import { randomUUID } from 'node:crypto';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
@@ -12,7 +13,7 @@ import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
 import { archiveNote } from './threadnotes.ts';
 import { capture, saveShot } from './shots.ts';
-import { ensureSessionAt } from './sessions.ts';
+import { ensureSessionAt, keepTranscripts, TranscriptGone } from './sessions.ts';
 import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { ROOT } from './updater.ts';
 import { CUSTOM_CSS } from './look.ts';
@@ -136,31 +137,51 @@ interface Running {
   showNext: () => void;
   /** You stopped it: messages waiting on it go next. (Not when Forkspace stops it, say for a delete.) */
   sendNext?: boolean;
+  /** It's being ended: nothing left on it needs you. */
+  stopping?: boolean;
   /** Hand it a message while it works. False once it has finished taking messages. */
   say?: (text: string, attachments: Attachment[]) => boolean;
   /** The project's mode changed while it works. */
   modeChanged?: () => void;
 }
 
+/** Files that were attached but aren't on this Mac any more: said, never left out in silence. */
+const goneNote = (names: string[]) => (names.length ? `\n\n[Forkspace: also attached, but no longer on this Mac, so you can't see ${names.length === 1 ? 'it' : 'them'}: ${names.join(', ')}. Tell the person if you need ${names.length === 1 ? 'it' : 'them'}.]` : '');
+
 /** A message, with its files: small images inline, the rest as paths to read. */
 function userContent(text: string, attachments: Attachment[]) {
   const content: any[] = [];
   const onDisk: string[] = [];
+  const gone: string[] = [];
   for (const a of attachments) {
     const img = a.kind === 'image' ? imageBytes(a) : null;
     if (img && img.bytes.length <= INLINE_IMAGE_MAX) content.push({ type: 'image', source: { type: 'base64', media_type: img.type, data: img.bytes.toString('base64') } });
     else {
       const f = attachmentPath(a);
       if (f) onDisk.push(f);
+      else gone.push(a.name);
     }
   }
   const extra = onDisk.length ? `\n\n[Attached ${onDisk.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${onDisk.map((f) => `- ${f}`).join('\n')}]` : '';
-  content.push({ type: 'text', text: text + extra });
-  return { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content } };
+  content.push({ type: 'text', text: text + extra + goneNote(gone) });
+  return { type: 'user' as const, uuid: randomUUID(), parent_tool_use_id: null, message: { role: 'user' as const, content } };
 }
 
 /** Send a message into a step that's still working (it reads it straight away). False if it can't take one now. */
-export const sayTo = (node: TurnNode, text: string, attachments: Attachment[] = []) => running.get(node.id)?.say?.(text, attachments) ?? false;
+export function sayTo(node: TurnNode, text: string, attachments: Attachment[] = []): boolean {
+  const r = running.get(node.id);
+  // It's waiting on a question: what you typed is the answer. (A permission never is: that takes the button.)
+  const ask = r?.queue[0];
+  const questions = ask?.toolName === 'AskUserQuestion' && Array.isArray(ask.input.questions) ? (ask.input.questions as { question?: string }[]) : [];
+  if (r && ask && questions.length) {
+    // An answer is words only: its files go right behind it.
+    if (!attachments.length || !r.say?.(text, attachments)) node.events.push({ t: 'you', text, at: Date.now(), ...(attachments.length ? { attachments } : {}) });
+    const said = text + (attachments.length ? ' (the files are in the next message)' : '');
+    answer(node.id, ask.requestId, 'allow', Object.fromEntries(questions.map((q) => [String(q.question ?? ''), questions.length > 1 ? `(one answer to all of these questions) ${said}` : said])));
+    return true;
+  }
+  return r?.say?.(text, attachments) ?? false;
+}
 
 const running = new Map<string, Running>();
 
@@ -283,12 +304,20 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   emit({ type: 'branch', branch });
   touch(node);
 
-  run(board, branch, node, parent ?? null).catch((err) => {
-    node.status = 'error';
-    node.error = String(err?.message ?? err);
-    touch(node);
-  });
+  run(board, branch, node, parent ?? null).catch((err) => broke(node, err));
   return node;
+}
+
+/** Something went wrong outside the agent's own run. Before it began: nothing else will say so, so it's ended here. */
+function broke(node: TurnNode, err: any) {
+  node.status = 'error';
+  node.error = String(err?.message ?? err);
+  touch(node);
+  if (!running.delete(node.id)) return;
+  node.finishedAt = Date.now();
+  if (!node.teamRole) notifyFn(node, 'finished');
+  activityFn(node, true);
+  if (node.teamRole) afterTurn(node);
 }
 
 /**
@@ -322,9 +351,12 @@ export async function saveCheckpoint(board: Board, branch: Branch, node: TurnNod
 function whatChanged(node: TurnNode, parent: TurnNode, tell: Record<string, string>, go: boolean) {
   const was = parent.told;
   let out = '';
+  // The chat was summed up since (told is empty then): what it was told along the way may be gone.
+  const again = was ? Object.entries(tell).filter(([k, text]) => was[k] === undefined && text) : [];
+  if (again.length) out += `[Forkspace: your instructions, again, because the earlier part of this chat was summed up. They replace earlier ones on the same subject.\n${again.map(([, text]) => text).join('\n\n')}]\n\n`;
   for (const [k, text] of Object.entries(tell)) {
     // Steps from before this was kept: only what matters most.
-    if (was ? was[k] === node.told![k] : !((k === 'rules' && (go || parent.imported)) || (k === 'team' && text))) continue;
+    if (was ? was[k] === undefined || was[k] === node.told![k] : !((k === 'rules' && (go || parent.imported)) || (k === 'team' && text))) continue;
     if (k === 'rules') out += rulesNote(text, go);
     else if (text) out += `[Forkspace: instructions from here on. They replace earlier ones on the same subject.\n${text}]\n\n`;
     else if (k === 'live') out += '[Forkspace: Learn mode is off now. No more live notes or learning cards.]\n\n';
@@ -361,16 +393,29 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   };
   node.told = Object.fromEntries(Object.entries(tell).map(([k, v]) => [k, keyOf(k === 'work' ? `${go}` : v)]));
   const alone = !!parent && startsAlone(branch, parent);
-  const news = parent?.sessionId && !node.repeat?.fresh && !alone ? whatChanged(node, parent, tell, go && !node.lookOnly) : '';
+  // A repeating task can start each run without the chat's earlier messages.
+  let resume = node.repeat?.fresh || alone ? undefined : parent?.sessionId;
+  // Its transcript is gone (Claude Code cleans up old ones): start again from the steps saved here.
+  let saved = '';
+  if (parent && resume)
+    try {
+      ensureSessionAt(resume, branch.cwd);
+    } catch (err) {
+      if (!(err instanceof TranscriptGone)) throw err;
+      resume = undefined;
+      saved = savedSteps(parent);
+      say(node, "Claude Code no longer has this chat's history on this Mac. The agent started again from the steps saved here, so it may miss some detail.");
+    }
+  const news = parent && resume ? whatChanged(node, parent, tell, go && !node.lookOnly) : '';
+  const left = !parent && branch.worktree && board.repoRoot ? await g.uncommitted(board.repoRoot).catch(() => []) : [];
+  if (left.length) say(node, `Your folder has ${left.length} uncommitted file${left.length === 1 ? '' : 's'}. This agent works from the last commit.`);
+  if (left.length || saved) touch(node);
 
-  let promptText = news + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
+  let promptText = saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);
-  // A repeating task can start each run without the chat's earlier messages.
-  const resume = node.repeat?.fresh || alone ? undefined : parent?.sessionId;
-  if (parent && resume) {
-    ensureSessionAt(resume, branch.cwd);
+  if (parent && (resume || saved)) {
     const parentCwd = getBranch(parent.branchId)?.cwd;
     if (parentCwd && parentCwd !== branch.cwd)
       promptText =
@@ -382,14 +427,17 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   // Attachments: small images go in as images; everything else as a path Claude reads.
   const inline: { type: 'image'; source: { type: 'base64'; media_type: 'image/png'; data: string } }[] = [];
   const onDisk: string[] = [];
+  const gone: string[] = [];
   for (const a of node.attachments ?? []) {
     const img = a.kind === 'image' ? imageBytes(a) : null;
     if (img && img.bytes.length <= INLINE_IMAGE_MAX) inline.push({ type: 'image', source: { type: 'base64', media_type: img.type as 'image/png', data: img.bytes.toString('base64') } });
     else {
       const f = attachmentPath(a);
       if (f) onDisk.push(f);
+      else gone.push(a.name);
     }
   }
+  promptText += goneNote(gone);
   if (onDisk.length) promptText += `\n\n[Attached ${onDisk.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${onDisk.map((f) => `- ${f}`).join('\n')}]`;
   // Streamed input stays open until the answer arrives, so permission prompts keep working.
   let ended = false;
@@ -407,8 +455,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   let need = 1;
   r.say = (text, attachments) => {
     if (ended) return false;
-    inbox.push(userContent(text, attachments));
-    node.events.push({ t: 'you', text, at: Date.now(), ...(attachments.length ? { attachments } : {}) });
+    const m = userContent(text, attachments);
+    inbox.push(m);
+    node.events.push({ t: 'you', text, at: Date.now(), ...(attachments.length ? { attachments } : {}), unread: m.uuid });
     need = results + 1;
     touch(node);
     wake();
@@ -449,9 +498,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
     new Promise<PermissionResult>((resolve) => {
       // Paused by a safety rule: say why, and offer no "Always" (each one gets its own yes).
-      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches)?.reason;
-      // Reading their own other projects needs no yes (writing there still asks).
-      if (!safety && readsElsewhere(toolName, input, [branch.cwd, board.cwd, board.repoRoot ?? board.cwd])) return resolve({ behavior: 'allow', updatedInput: input });
+      const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches, branch.id)?.reason;
+      // Reading their own other projects needs no yes (writing there still asks). Nor does their own folder
+      // of this one, when the agent works in a copy: that's where uncommitted work is.
+      if (!safety && readsElsewhere(toolName, input, branch.worktree ? [branch.cwd] : [branch.cwd, board.cwd, board.repoRoot ?? board.cwd])) return resolve({ behavior: 'allow', updatedInput: input });
       // Switched to Go (or Full access) while it works: nothing left to ask about here.
       if (!safety && !readOnlyStep(node) && sdkMode(board.permissionMode) === 'bypassPermissions' && !/^(AskUserQuestion|ExitPlanMode|mcp__forkspace__)/.test(toolName)) return resolve({ behavior: 'allow', updatedInput: input });
       const p: Pending = { requestId: nanoid(8), toolName, input, canAlways: !safety && !!suggestions?.length, suggestions, safety, resolve };
@@ -472,6 +522,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const live = () => ({
     mode: node.lookOnly ? 'default' : board.permissionMode,
     protect: board.protectedBranches,
+    chat: branch.id,
   });
   const startedFree = sdkMode(board.permissionMode) === 'bypassPermissions';
   r.modeChanged = () => {
@@ -511,11 +562,12 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
-      ...(chrome ? { extraArgs: { chrome: null } } : {}),
+      // It says back each message as it reads it, so one it never got to can be sent again.
+      extraArgs: { 'replay-user-messages': null, ...(chrome ? { chrome: null } : {}) },
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
       hooks: readOnlyStep(node) ? briefHooks : { ...hooksFor(live), PostToolUse: [learnHook(board)] },
-      settings: NO_CREDIT,
+      settings: { ...NO_CREDIT, ...keepTranscripts() },
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
       // A one-line "what it's doing" for each sub-agent, shown live in Forkspace.
@@ -586,7 +638,13 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     // Whatever way it ended, no sub-agent is still running.
     settleSubs(node.events, node.status !== 'done');
     running.delete(node.id);
+    said.delete(node.id);
     if (ending) return;
+    node.slow = undefined;
+    // Stop answers an open question with "no", which lets the agent read on for an instant before it ends.
+    if (node.status !== 'done') for (const m of justRead.get(node.id) ?? []) if (node.events.length <= m.after) m.e.unread = m.id;
+    justRead.delete(node.id);
+    unreadToQueue(node);
     void noteAgents();
     node.pending = undefined;
     node.events = node.events.filter((e) => !(e.t === 'text' && e.partial));
@@ -642,12 +700,17 @@ export function rerun(node: TurnNode) {
   for (const k of ['error', 'finishedAt', 'sessionId', 'commit', 'diffStat', 'costUsd', 'durationMs', 'pending'] as const) delete node[k];
   Object.assign(node, { events: [], status: 'running', createdAt: Date.now() });
   touch(node);
-  run(board, branch, node, node.parentId ? (getTurn(node.parentId) ?? null) : null).catch((err) => {
-    node.status = 'error';
-    node.error = String(err?.message ?? err);
-    touch(node);
-  });
+  run(board, branch, node, node.parentId ? (getTurn(node.parentId) ?? null) : null).catch((err) => broke(node, err));
   return node;
+}
+
+/** You sent these while it worked, and it ended without reading them: they wait on it, like any other. */
+export function unreadToQueue(node: TurnNode) {
+  const left = node.events.flatMap((e) => (e.t === 'you' && e.unread ? [e] : []));
+  if (!left.length) return;
+  node.events = node.events.filter((e) => !(e.t === 'you' && e.unread));
+  const position = { x: node.position.x, y: node.position.y + 320 };
+  node.queued = [...left.map((e) => ({ id: nanoid(8), prompt: e.text, position, at: e.at, ...(e.attachments ? { attachments: e.attachments } : {}) })), ...(node.queued ?? [])];
 }
 
 export async function runQueued(node: TurnNode): Promise<TurnNode | undefined> {
@@ -668,8 +731,28 @@ export async function runQueued(node: TurnNode): Promise<TurnNode | undefined> {
   }
 }
 
+/** A long result keeps its start and its end: what went wrong is usually said last. */
 function clip(s: string, n = 6000) {
-  return s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more chars)` : s;
+  const end = n / 3;
+  return s.length > n ? `${s.slice(0, n - end)}\n… (${s.length - n} more chars) …\n${s.slice(-end)}` : s;
+}
+/** Keep what a call returned, with how long it was if it had to be cut. */
+function keepResult(ev: Extract<TurnEvent, { t: 'tool' }>, content: unknown) {
+  const out = toolResultText(content);
+  ev.result = clip(out);
+  if (ev.result === out) return;
+  const all = out.trim().split('\n');
+  ev.lines = { all: all.length, full: all.filter((l) => l.trim()).length };
+}
+
+/** A quiet line from Forkspace in the chat. */
+const say = (node: TurnNode, text: string) => void node.events.push({ t: 'info', text, at: Date.now() });
+
+/** What the first step of a separate copy hears about work that isn't in it. */
+function leftNote(board: Board, files: string[]) {
+  if (!files.length) return '';
+  const some = files.slice(0, 40);
+  return `[Forkspace: you work in a separate copy of the project, made from the last commit. The person's own folder, ${board.repoRoot}, has uncommitted changes that your copy does not have, in ${files.length} file${files.length === 1 ? '' : 's'}:\n${some.map((f) => `- ${f}`).join('\n')}${files.length > some.length ? `\n- and ${files.length - some.length} more` : ''}\nIf the task is about that work, read those files there, say so in your first message, and ask how they want to go on. Never change files there.]\n\n`;
 }
 
 /** Images a tool returned (a browser screenshot, an image file it read): kept as screenshots so the
@@ -724,13 +807,16 @@ function handleSub(node: TurnNode, msg: any) {
       if (b.type !== 'tool_result') continue;
       const ev = findTool(sub, b.tool_use_id);
       if (ev) {
-        ev.result = clip(toolResultText(b.content));
+        keepResult(ev, b.content);
         ev.isError = !!b.is_error;
         if (ev.t === 'tool' && !ev.shots) ev.shots = toolShots(b.content);
       }
     }
   } else return;
-  if (sub.length > SUB_MAX) sub.splice(0, sub.length - SUB_MAX);
+  if (sub.length > SUB_MAX) {
+    parent.subCut = (parent.subCut ?? 0) + sub.length - SUB_MAX;
+    sub.splice(0, sub.length - SUB_MAX);
+  }
   touch(node);
 }
 
@@ -787,10 +873,44 @@ function subTask(node: TurnNode, msg: any) {
   touch(node);
 }
 
+/** Which events each of the agent's messages became, for when Claude Code takes one back. */
+const said = new Map<string, Map<string, TurnEvent[]>>();
+/** Messages the agent has just taken in, and how much it had done by then. Stopped before it does anything more, they count as unread. */
+const justRead = new Map<string, { e: Extract<TurnEvent, { t: 'you' }>; id: string; after: number }[]>();
+const modelName = (id: unknown) => String(id ?? '').replace(/^claude-/, '').replace(/\[.*$/, '').replace(/-\d{8}$/, '').replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1') || 'The model';
+
+/** What Claude Code says about the chat itself, not the work. */
+function aboutChat(node: TurnNode, msg: any) {
+  if (msg.subtype === 'api_retry') {
+    node.slow = `${msg.error_status ? 'the AI service is busy' : 'no connection to the AI service'}, trying again (${msg.attempt} of ${msg.max_retries})`;
+  } else if (msg.subtype === 'compact_boundary') {
+    say(node, 'This chat got long, so its earlier part was summed up for the agent. It may have lost some detail.');
+    // What it was told along the way may be gone too: the next step says it all again.
+    node.told = {};
+  } else if (msg.subtype === 'model_refusal_fallback') {
+    // A sub-agent's own answer: this chat's model stays.
+    if (msg.scope === 'local' || msg.direction === 'revert') return;
+    const mine = said.get(node.id);
+    const back = new Set((msg.retracted_message_uuids ?? []).flatMap((id: string) => mine?.get(id) ?? []));
+    // Taken back: words it no longer stands by. Something it did stays, because it happened.
+    node.events = node.events.filter((e) => !(back.has(e) && (e.t === 'text' || e.t === 'thinking')));
+    say(node, `${modelName(msg.original_model)} declined this, so ${modelName(msg.fallback_model)} carried on with the step.`);
+  } else if (msg.subtype === 'model_refusal_no_fallback') {
+    say(node, `${modelName(msg.original_model)} declined this.`);
+  } else if (msg.subtype === 'session_writes_lost') {
+    if (msg.lost?.includes('transcript')) say(node, 'Your disk is full, so the agent may not remember part of this step.');
+  } else return;
+  touch(node);
+}
+
 function handle(node: TurnNode, msg: any) {
   if (msg.session_id && !node.sessionId) node.sessionId = msg.session_id;
   // A sub-agent at work: shown inside the call that started it.
   if (msg.parent_tool_use_id) return handleSub(node, msg);
+  if (node.slow && (msg.type === 'stream_event' || msg.type === 'assistant' || msg.type === 'result')) {
+    node.slow = undefined;
+    touch(node);
+  }
 
   switch (msg.type) {
     case 'system':
@@ -798,6 +918,7 @@ function handle(node: TurnNode, msg: any) {
         node.sessionId = msg.session_id;
         touch(node);
       } else if (msg.subtype?.startsWith('task_')) subTask(node, msg);
+      else aboutChat(node, msg);
       return;
     case 'stream_event': {
       const ev = msg.event;
@@ -816,19 +937,33 @@ function handle(node: TurnNode, msg: any) {
         if (b.type === 'text' && b.text) e = { t: 'text', text: b.text };
         else if (b.type === 'thinking' && b.thinking) e = { t: 'thinking', text: b.thinking };
         else if (b.type === 'tool_use') e = { t: 'tool', id: b.id, name: b.name, input: b.input };
-        if (e) node.events.push(e);
+        if (!e) continue;
+        node.events.push(e);
+        if (!msg.uuid) continue;
+        const mine = said.get(node.id) ?? new Map<string, TurnEvent[]>();
+        said.set(node.id, mine.set(msg.uuid, [...(mine.get(msg.uuid) ?? []), e]));
       }
       touch(node);
       return;
     }
     case 'user': {
+      // One of your messages, said back: the agent has read it now.
+      if (msg.isReplay) {
+        const mine = node.events.find((e) => e.t === 'you' && e.unread === msg.uuid);
+        if (mine?.t === 'you') {
+          justRead.set(node.id, [...(justRead.get(node.id) ?? []), { e: mine, id: msg.uuid, after: node.events.length }]);
+          delete mine.unread;
+          touch(node);
+        }
+        return;
+      }
       const content = msg.message?.content;
       if (!Array.isArray(content)) return;
       for (const b of content) {
         if (b.type !== 'tool_result') continue;
         const ev = node.events.find((e) => e.t === 'tool' && e.id === b.tool_use_id);
         if (ev && ev.t === 'tool') {
-          ev.result = clip(toolResultText(b.content));
+          keepResult(ev, b.content);
           ev.isError = !!b.is_error;
           if (!ev.shots) ev.shots = toolShots(b.content);
           if (ev.sub) ev.subEnd = Date.now();
@@ -845,6 +980,10 @@ function handle(node: TurnNode, msg: any) {
       if (msg.subtype !== 'success' || msg.is_error) {
         node.status = 'error';
         node.error = (msg.errors?.join('\n') || msg.result || msg.subtype || 'Agent error') as string;
+      } else if (node.status === 'error') {
+        // An earlier answer failed, and it went on (your message, a sub-agent's report) and got there.
+        node.status = 'running';
+        delete node.error;
       }
       touch(node);
       return;
@@ -876,6 +1015,8 @@ export function answer(nodeId: string, requestId: string, decision: 'allow' | 'a
       ...(decision === 'always' && p.suggestions ? { updatedPermissions: p.suggestions } : {}),
     });
   r.showNext();
+  // The next one comes to the front: it needs you too, and you were only told about the first.
+  if (i === 0 && r.queue.length && !r.stopping) notifyFn(getTurn(nodeId)!, 'waiting');
 }
 
 /** byYou: you pressed Stop, so messages waiting on this step are sent once it has stopped. */
@@ -883,6 +1024,7 @@ export function stop(nodeId: string, byYou = false) {
   const r = running.get(nodeId);
   if (!r) return;
   if (byYou) r.sendNext = true;
+  r.stopping = true;
   for (const p of [...r.queue]) answer(nodeId, p.requestId, 'deny');
   r.abort.abort();
 }
@@ -904,7 +1046,10 @@ let ending = false;
 /** Forkspace is stopping: end every agent now, so none works on alone. Its step stays marked as working, which is how the next start knows to carry on. */
 export function endAll() {
   ending = true;
-  for (const r of running.values()) r.abort.abort();
+  for (const r of running.values()) {
+    r.stopping = true;
+    r.abort.abort();
+  }
   stopOwn();
 }
 

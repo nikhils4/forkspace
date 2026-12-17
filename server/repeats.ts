@@ -8,6 +8,7 @@ import { nanoid } from 'nanoid';
 import { z } from 'zod';
 import { cleanWhen, nextRun, standing, whenText } from '../shared/repeat.ts';
 import type { Repeat, RepeatPatch, TurnNode } from '../shared/types.ts';
+import { checkAttachments } from './attachments.ts';
 import { emitBranch, emitToast, isRunning, startTurn, touch } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, saveNow, state, subtree } from './store.ts';
 
@@ -90,7 +91,7 @@ async function fire(r: Repeat): Promise<TurnNode> {
     head?.id ?? null,
     r.prompt,
     head ? { x: head.position.x, y: head.position.y + 320 } : { x: 0, y: low + 400 },
-    [],
+    r.attachments ?? [],
     false,
     undefined,
     false,
@@ -149,7 +150,7 @@ export function surface(node: TurnNode) {
 function trim(r: Repeat) {
   const runs = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && n.repeat?.id === r.id).sort((a, b) => b.createdAt - a.createdAt);
   for (const n of runs.slice(WHOLE_RUNS)) {
-    const said = n.events.filter((e) => e.t === 'text' || e.t === 'you');
+    const said = n.events.filter((e) => e.t !== 'tool' && e.t !== 'thinking');
     if (said.length === n.events.length) continue;
     n.events = said;
     touch(n);
@@ -218,11 +219,13 @@ export function saveRepeat(p: RepeatPatch): Repeat {
   if (!p || typeof p !== 'object') throw new Error('Nothing to save.');
   const old = p.id ? list().find((r) => r.id === p.id) : undefined;
   if (p.id && !old) throw new Error('That repeating task is gone.');
-  const prompt = p.prompt === undefined && old ? old.prompt : String(p.prompt ?? '').trim().slice(0, 20_000);
+  const prompt = p.prompt === undefined && old ? old.prompt : String(p.prompt ?? '').trim();
+  if (prompt.length > 20_000) throw new Error('That is too long (20,000 characters at most). Put the detail in a file and point to it.');
   if (!prompt) throw new Error('Say what it should do.');
   const when = p.when === undefined && old ? old.when : cleanWhen(p.when);
   if (!old && typeof p.notify !== 'boolean') throw new Error('Pick whether it tells you when a run finishes.');
   if (!old && list().length >= MAX_REPEATS) throw new Error('That is a lot of repeating tasks. Delete one first.');
+  const files = p.attachments === undefined ? undefined : checkAttachments(p.attachments);
   let r = old;
   if (!r) {
     const at = p.rootId ? getTurn(p.rootId) : undefined;
@@ -238,6 +241,7 @@ export function saveRepeat(p: RepeatPatch): Repeat {
   const moved = !old || JSON.stringify(old.when) !== JSON.stringify(when);
   r.prompt = prompt;
   r.when = when;
+  if (files) r.attachments = files.length ? files : undefined;
   if (typeof p.notify === 'boolean') r.notify = p.notify;
   if (typeof p.fresh === 'boolean') r.fresh = p.fresh || undefined;
   if (typeof p.on === 'boolean' && p.on !== r.on) {

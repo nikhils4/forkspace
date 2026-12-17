@@ -145,8 +145,8 @@ export type TeamStage = 'understanding' | 'brief' | 'building' | 'proving' | 'ch
 /** What the agent will build, and the checks that say it's done. You approve this once. */
 /** A plain-words explanation, written when you click Explain. */
 export type Explained =
-  | { scope: 'changes'; summary: string; parts: { title: string; what: string; files: string[] }[]; look: { file: string; note: string }[] }
-  | { scope: 'file'; summary: string; points: string[]; look: string[] }
+  | { scope: 'changes'; summary: string; parts: { title: string; what: string; files: string[] }[]; look: { file: string; note: string }[]; /** Files too long to fit: not read, or (part) only their start. */ left?: { file: string; part?: boolean }[] }
+  | { scope: 'file'; summary: string; points: string[]; look: string[]; /** The change is too long: only its start was read. */ cut?: boolean }
   | { scope: 'thread'; asked: string; done: string[]; now: string; needs: string };
 
 export interface TeamBrief {
@@ -246,6 +246,8 @@ export interface TeamRound {
   findings: TeamFinding[];
   /** Raised, but outside the brief or only a guess: shown, never sent back. */
   setAside: TeamFinding[];
+  /** Reviewers that couldn't finish, by what they look for. */
+  unread?: string[];
   summary?: string;
   busy?: 'checks' | 'adversary';
   error?: string;
@@ -273,7 +275,7 @@ export interface TeamRun {
   handoff?: { why: string; do: string[] };
   /** This thread builds one part of another thread's brief. */
   partOf?: { branchId: string; partId: string };
-  /** Pull request items already sent to a fix, so each goes once. */
+  /** Before 0.177: pull request items already sent to a fix. Moved to each pull request's own chase. */
   prHandled?: string[];
   /** Fixes started from the pull request on their own. */
   prFixes?: number;
@@ -296,6 +298,8 @@ export interface PrItem {
   thread?: string;
   /** Written in a review's summary; 'changes' when that review asks for changes. */
   review?: 'changes' | 'comment';
+  /** The lines it was written on changed since. It can still be unanswered. */
+  moved?: boolean;
 }
 
 /** A linked pull request, as last read from GitHub. */
@@ -312,8 +316,14 @@ export interface PrInfo {
   comments?: number;
   conflicts?: boolean;
   changesRequested?: boolean;
+  /** The repo wants an approval before it can merge, and it has none yet. */
+  needsApproval?: boolean;
+  /** Something about it could not be read in full, so it's never called ready. */
+  unread?: 'checks' | 'comments';
   /** Everything still open, for "Fix these". */
   items?: PrItem[];
+  /** Open items past what is kept here. */
+  moreItems?: number;
   checkedAt?: number;
   error?: string;
   /** The git branch it merges from, so a fix checks out the right one. */
@@ -341,10 +351,18 @@ export interface PrChase {
   fixes: number;
   /** Chased since: comments made after this count until they're handled, even if a later commit is dated after them. */
   from?: number;
-  /** The last fix: its step, and the commit GitHub had when it started. */
-  fix?: { nodeId: string; sha?: string };
+  /** Since when a comment stays until it's handled even where the lines changed or fixing on its own is
+   * off. Later than `from` on pull requests from before that was kept, so old threads don't all come back. */
+  kept?: number;
+  /** Comments read and put to you that you haven't answered. They stay whatever lands on the branch. */
+  waits?: string[];
+  /** The step whose question you last answered or put away: it and older ones don't ask again. */
+  settled?: string;
+  /** The last fix: its step, and the commit GitHub had when it started (or later, while the fix isn't in it).
+   * pushed: GitHub has everything up to this step. */
+  fix?: { nodeId: string; sha?: string; pushed?: string };
   /** The last step that read comments for you to decide on. */
-  ask?: { nodeId: string; sha?: string };
+  ask?: { nodeId: string; sha?: string; pushed?: string };
   /** The last fix is done here but not on GitHub yet: you push it. */
   push?: boolean;
   /** What moves it on: your answer in its chat, or sending it to the agent again. */
@@ -460,7 +478,9 @@ export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 export type TurnEvent =
   | { t: 'text'; text: string; partial?: boolean }
   /** A message you sent while it was working. */
-  | { t: 'you'; text: string; at: number; attachments?: Attachment[] }
+  | { t: 'you'; text: string; at: number; attachments?: Attachment[]; /** Its id on the way to the agent, until the agent has read it. */ unread?: string }
+  /** A quiet line from Forkspace: something happened to this chat that you'd want to know. */
+  | { t: 'info'; text: string; at: number }
   | { t: 'thinking'; text: string }
   | {
       t: 'tool';
@@ -468,9 +488,13 @@ export type TurnEvent =
       name: string;
       input: unknown;
       result?: string;
+      /** How many lines the result had (how many had words), when it was too long to keep whole. */
+      lines?: { all: number; full: number };
       isError?: boolean;
       /** A sub-agent this call started (Task/Agent): what it said and did, in order. */
       sub?: TurnEvent[];
+      /** How many of its earliest steps were dropped to keep the chat light. */
+      subCut?: number;
       /** When the sub-agent started and finished, for its clock. */
       subStart?: number;
       subEnd?: number;
@@ -642,6 +666,8 @@ export interface Repeat {
   /** The line of that chat it runs on. */
   branchId?: string;
   prompt: string;
+  /** Files each run gets. */
+  attachments?: Attachment[];
   when: RepeatWhen;
   /** Each run starts without the chat's earlier messages. Absent: it remembers them. */
   fresh?: boolean;
@@ -659,7 +685,7 @@ export interface Repeat {
 }
 
 /** What you set when making or changing one. */
-export type RepeatPatch = { id?: string; boardId?: string; rootId?: string; branchId?: string; prompt?: string; when?: RepeatWhen; fresh?: boolean; notify?: boolean; on?: boolean };
+export type RepeatPatch = { id?: string; boardId?: string; rootId?: string; branchId?: string; prompt?: string; attachments?: Attachment[]; when?: RepeatWhen; fresh?: boolean; notify?: boolean; on?: boolean };
 
 export interface TurnNode {
   kind: 'turn';
@@ -683,6 +709,8 @@ export interface TurnNode {
   cutAt?: number;
   /** Picks up a step cut off by a restart: how many times in a row. */
   carried?: number;
+  /** Why it's taking a while right now (the AI service is busy). Gone once it moves again. */
+  slow?: string;
   /** What this step's agent has been told, by subject (a short hash of each). What differs later goes with the next message. */
   told?: Record<string, string>;
   /** A repeating task ran this step. quiet: you asked not to be told when it finishes. */
@@ -949,6 +977,8 @@ export type ServerMsg =
   | { type: 'repeats'; list: Repeat[] }
   /** Every recent run changed (one started or ended). */
   | { type: 'runs'; list: RunEntry[] }
+  /** A task needs you, or a team finished, without one of its steps saying so (a brief to approve, a pull request with a question). */
+  | { type: 'notice'; id: string; kind: 'needs' | 'done' }
   /** The paired phone just did something here. */
   | { type: 'phoneDid'; text: string; rootId?: string }
   | { type: 'termData'; id: string; data: string }
@@ -1042,6 +1072,13 @@ export interface UpdateInfo {
 export interface ImportPlan {
   id: string;
   exportedAt: number;
+  /** To-dos that aren't on this Mac yet, and journal entries in the file. */
+  todos: number;
+  journal: number;
+  /** Made by an older Forkspace, whose files hold less. */
+  older: boolean;
+  /** What the export could not take along, in words. */
+  leftOut: string[];
   boards: {
     id: string;
     name: string;
@@ -1055,6 +1092,7 @@ export interface ImportPlan {
     notes: number;
     /** Branch code is in the file. */
     code: boolean;
+    repeats: number;
     /** The board ran with Full access; it is imported as Ask me. */
     fullAccess: boolean;
   }[];
@@ -1077,7 +1115,8 @@ export interface RunEntry {
   cmd: string;
   at: number;
   ended?: number;
-  state: 'running' | 'done' | 'failed';
+  /** stopped: its terminal closed, or Forkspace restarted, before it finished. */
+  state: 'running' | 'done' | 'failed' | 'stopped';
   code?: number;
   term?: string;
   /** You typed it yourself rather than pressing Run. */

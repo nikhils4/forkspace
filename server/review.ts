@@ -11,6 +11,7 @@ import { HOME, getBoard, getBranch } from './store.ts';
 import { defaultBaseSync, markReviewed } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
 import { LENSES, type Lens } from './reviewlens.ts';
+import { keepTranscripts } from './sessions.ts';
 
 // The review: what a pull request gets before it goes up. Pull request bots (Cursor Bugbot and the
 // like) read the whole branch against its base, with the repo's own review rules, and they find what
@@ -40,6 +41,10 @@ export interface ReviewResult {
   costUsd: number;
   base: string;
   files: string[];
+  /** Reviewers that couldn't finish, by what they look for: that was not checked. */
+  unread: string[];
+  /** Changed files the review doesn't read: lockfiles, images, build output. */
+  skipped: string[];
 }
 
 export interface ReviewOpts {
@@ -170,7 +175,24 @@ export async function reviewHistory(root: string): Promise<string[]> {
 
 // ---------- the diff ----------
 
-const NOISE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|go\.sum|Gemfile\.lock|composer\.lock)$|(^|\/)(dist|build|\.next|coverage|node_modules)\/|\.(min\.js|map|snap|png|jpe?g|gif|webp|ico|pdf|woff2?)$/i;
+const NOISE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|go\.sum|Gemfile\.lock|composer\.lock)$|(^|\/)(\.next|coverage|node_modules)\/|\.(min\.js|map|snap|png|jpe?g|gif|webp|ico|pdf|woff2?)$/i;
+/** Often build output, sometimes real code (src/build/): only left out when the repo says it's generated. */
+const BUILD = /(^|\/)(dist|build)\//;
+
+/** Of these files, the ones the repo ignores or marks as generated. */
+async function generated(root: string, files: string[]) {
+  const out = new Set<string>();
+  for (let i = 0; i < files.length; i += 400) {
+    const some = files.slice(i, i + 400);
+    // check-ignore exits 1 when none is ignored.
+    for (const f of (await g.git(root, '-c', 'core.quotepath=off', 'check-ignore', '--no-index', '--', ...some).catch(() => '')).split('\n')) if (f) out.add(f);
+    for (const l of (await g.git(root, '-c', 'core.quotepath=off', 'check-attr', 'linguist-generated', '--', ...some).catch(() => '')).split('\n')) {
+      const m = l.match(/^(.*): linguist-generated: (.*)$/);
+      if (m && !/^(unspecified|unset|false)$/.test(m[2])) out.add(m[1]);
+    }
+  }
+  return out;
+}
 const DIFF_BUDGET = 150_000;
 /** Past this much diff, one reviewer per checklist. */
 const SPLIT_AT = 80_000;
@@ -242,7 +264,21 @@ function toFinding(f: any, lens?: string): Finding {
 /** The builder's model by default: the review is what stands between the work and the pull request. */
 const reviewModel = (o: ReviewOpts) => o.model || process.env.FORKSPACE_REVIEW_MODEL || o.board.model || undefined;
 
-async function ask(o: ReviewOpts, root: string, label: string, system: string, prompt: string, schema: Record<string, unknown>, maxTurns: number) {
+/** A few names, and how many more. */
+const some = (l: string[], n = 20) => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`;
+
+/** One reviewer. One that stops on an error, or ends without an answer, gets a second go. */
+const ask: typeof askOnce = async (o, ...rest) => {
+  try {
+    return await askOnce(o, ...rest);
+  } catch (e) {
+    if (o.signal?.aborted) throw e;
+    o.progress?.(`${rest[1]}: starting again`);
+    return askOnce(o, ...rest);
+  }
+};
+
+async function askOnce(o: ReviewOpts, root: string, label: string, system: string, prompt: string, schema: Record<string, unknown>, maxTurns: number) {
   const ctl = new AbortController();
   const stop = () => ctl.abort();
   o.signal?.addEventListener('abort', stop, { once: true });
@@ -252,7 +288,7 @@ async function ask(o: ReviewOpts, root: string, label: string, system: string, p
       options: {
         cwd: o.cwd,
         // A review is never resumed, and its transcript would only clutter past-work search.
-        persistSession: false,
+        persistSession: false, settings: keepTranscripts(),
         abortController: ctl,
         permissionMode: 'default',
         canUseTool: readOnly,
@@ -284,6 +320,7 @@ async function ask(o: ReviewOpts, root: string, label: string, system: string, p
         out = msg.structured_output ?? null;
       }
     }
+    if (!out) throw new Error(`${label}: ended without an answer`);
     return { out, cost };
   } finally {
     o.signal?.removeEventListener('abort', stop);
@@ -297,20 +334,25 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
   const base = await baseOf(root, o.fallbackBase);
   const snap = await g.snapshot(root);
   const all = await g.changedFiles(root, base.at, snap);
-  const files = all.filter((f) => !NOISE.test(f));
+  const made = await generated(root, all.filter((f) => BUILD.test(f)));
+  const skipped = all.filter((f) => NOISE.test(f) || made.has(f));
+  // Anything in a build folder goes last, so a long diff is cut there and not in the source.
+  const read = all.filter((f) => !NOISE.test(f) && !made.has(f));
+  const [src, built] = [read.filter((f) => !BUILD.test(f)), read.filter((f) => BUILD.test(f))];
+  const files = [...src, ...built];
   if (!files.length) {
     markReviewed(root, { base: base.at, snap, open: [] });
-    return { verdict: 'ship', summary: `Nothing has changed since ${base.ref}.`, mustFix: [], setAside: [], evidence: [], costUsd: 0, base: base.ref, files: [] };
+    return { verdict: 'ship', summary: skipped.length ? `Only files the review doesn't read have changed since ${base.ref}.` : `Nothing has changed since ${base.ref}.`, mustFix: [], setAside: [], evidence: [], costUsd: 0, base: base.ref, files: [], unread: [], skipped };
   }
 
-  let diff = await g.diffOf(root, base.at, snap, files);
+  let diff = [await g.diffOf(root, base.at, snap, src), await g.diffOf(root, base.at, snap, built)].filter(Boolean).join('\n');
   const cut = diff.length > DIFF_BUDGET;
   if (cut) diff = diff.slice(0, DIFF_BUDGET);
   o.progress?.('Reading the repo’s review rules and what its reviewers caught lately');
   const [rules, history] = [repoRules(root, files), await reviewHistory(root).catch(() => [] as string[])];
 
   const context = [
-    `The change: everything on this branch since ${base.ref === base.at ? base.at.slice(0, 10) : `${base.ref} (merge base ${base.at.slice(0, 10)})`}, including work not committed yet. ${files.length} files: ${files.slice(0, 80).join(', ')}${files.length > 80 ? '…' : ''}.`,
+    `The change: everything on this branch since ${base.ref === base.at ? base.at.slice(0, 10) : `${base.ref} (merge base ${base.at.slice(0, 10)})`}, including work not committed yet. ${files.length} files: ${files.slice(0, 80).join(', ')}${files.length > 80 ? '…' : ''}.${skipped.length ? ` Also changed, not in the diff below (lockfiles, images, generated files): ${some(skipped)}.` : ''}`,
     o.focus ? `Look hardest at: ${o.focus}` : '',
     o.brief ? `The brief the person approved:\n\n${briefText(o.brief)}` : '',
     o.checks?.length ? `Forkspace ran the project's checks itself:\n${o.checks.map((c) => `- \`${c.cmd}\`: ${c.skipped ? `not run (${c.skipped})` : c.ok ? 'passed' : `FAILED\n\`\`\`\n${c.tail.slice(-1200)}\n\`\`\``}`).join('\n')}` : '',
@@ -400,6 +442,11 @@ Several reviewers each looked for one kind of problem. Reviewers paid to find pr
       return toFinding(f, from ? raw[Number(from) - 1]?.lens : undefined);
     });
   }
+  // A check nobody tried says so, instead of standing there without a word.
+  if (o.brief) {
+    const tried = new Map(evidence.map((e) => [e.id, e]));
+    evidence = o.brief.checks.map((c) => tried.get(c.id) ?? { id: c.id, status: 'unsure', proof: 'No reviewer tried this one.' });
+  }
   // A check in the brief that doesn't hold is always a must-fix.
   for (const e of evidence)
     if (e.status === 'fail' && !checked.some((f) => f.what.includes(e.id)))
@@ -410,11 +457,11 @@ Several reviewers each looked for one kind of problem. Reviewers paid to find pr
   const must = checked.filter(mustFix);
   const aside = checked.filter((f) => !mustFix(f));
   if (!must.length && verdict === 'fix') verdict = 'ship';
-  if (must.length && verdict === 'ship') verdict = 'fix';
-  if (!summary) summary = must.length ? `${must.length} to fix before this goes up.` : 'Nothing to fix found.';
-  if (failed.length) summary += ` (${failed.join(', ')} couldn't finish.)`;
-  markReviewed(root, { base: base.at, snap, open: verdict === 'rethink' && !must.length ? [summary] : must.map((f) => `${f.what}${f.where ? ` (${f.where})` : ''}`) });
-  return { verdict, summary, mustFix: must, setAside: aside, evidence, costUsd: cost, base: base.ref, files };
+  if ((must.length || failed.length) && verdict === 'ship') verdict = 'fix';
+  if (!summary) summary = must.length ? `${must.length} to fix before this goes up.` : failed.length ? 'Nothing to fix in what was reviewed.' : 'Nothing to fix found.';
+  if (failed.length) summary += ` Not reviewed, because the reviewer couldn't finish: ${failed.join(', ')}.`;
+  markReviewed(root, { base: base.at, snap, open: verdict === 'rethink' && !must.length ? [summary] : [...must.map((f) => `${f.what}${f.where ? ` (${f.where})` : ''}`), ...failed.map((f) => `Not reviewed yet: ${f}. Its reviewer couldn't finish, so run the review again`)] });
+  return { verdict, summary, mustFix: must, setAside: aside, evidence, costUsd: cost, base: base.ref, files, unread: failed, skipped };
 }
 
 export function briefText(b: TeamBrief) {
@@ -437,10 +484,12 @@ export function reviewText(r: ReviewResult) {
   const parts = [`Review of ${r.files.length} changed ${r.files.length === 1 ? 'file' : 'files'} against ${r.base}. Verdict: ${r.verdict}. ${r.summary}`];
   if (r.mustFix.length) parts.push(`Fix before this goes up:\n${r.mustFix.map(one).join('\n')}`);
   if (r.setAside.length) parts.push(`Set aside (minor, a guess, or not about this change). Mention them to the person; fix only if it's quick and clearly right:\n${r.setAside.map(one).join('\n')}`);
+  if (r.skipped.length) parts.push(`Changed but not read (lockfiles, images, generated files): ${some(r.skipped)}.`);
+  if (r.unread.length) parts.push(`Not reviewed: ${r.unread.join(', ')}. The reviewer couldn't finish, twice. This is not a clean review: run review_changes again before you push, and if it still can't finish, tell the person what wasn't checked.`);
   if (r.verdict === 'rethink') parts.push('The reviewers think the approach itself is wrong. Stop and tell the person before building more.');
   else if (r.mustFix.length)
     parts.push('Fix each one, then run review_changes again. If you think one is wrong, run it again with that finding in disputes and your evidence (what you ran or read).');
-  else parts.push('Clean. You can push or open the pull request.');
+  else if (!r.unread.length) parts.push('Clean. You can push or open the pull request.');
   return parts.join('\n\n');
 }
 
