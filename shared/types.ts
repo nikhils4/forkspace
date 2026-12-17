@@ -129,7 +129,7 @@ export interface Branch {
   /** What this branch is for, in a few words (shown on the thread's map). */
   purpose?: string;
   /** This branch only works on one of the thread's pull requests: which, and the branch that has it. */
-  prLine?: { of: string; url: string; number: number; /** You started this chat yourself: what its first step is told in front of your words. */ note?: string };
+  prLine?: { of: string; url: string; number: number; /** You started this chat yourself: what its first step is told in front of your words. */ note?: string; /** The description its chat was last told, so it's sent once. */ about?: string };
   /** Team mode: where this task stands in understand → build → prove → challenge → evidence. */
   team?: TeamRun;
   /** You turned Team mode on for this tab: your next message starts with a brief. */
@@ -292,6 +292,10 @@ export interface PrItem {
   line?: number;
   url?: string;
   who?: string;
+  /** The conversation it's part of, oldest first, when there's more than this one comment. */
+  thread?: string;
+  /** Written in a review's summary; 'changes' when that review asks for changes. */
+  review?: 'changes' | 'comment';
 }
 
 /** A linked pull request, as last read from GitHub. */
@@ -318,6 +322,8 @@ export interface PrInfo {
   headRepo?: string;
   /** The newest commit GitHub has on it. */
   sha?: string;
+  /** What its description says. */
+  about?: string;
   /** Who opened it (GitHub login). */
   author?: string;
   /** You linked it yourself: kept even if it isn't this repo's or yours. Otherwise Forkspace found it

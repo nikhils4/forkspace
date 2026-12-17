@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.176.0
+
+- **The agent reads the reason behind "Request changes".** What a reviewer writes in the summary of their review now reaches it, and you, like any other comment. Before, Forkspace only knew that changes were asked
+- **It reads whole conversations**, not only the first comment and the newest reply. A very long one keeps its start and its newest replies
+- It knows what the pull request is for: its description goes along, once per chat
+- Long comments aren't cut at 1,500 characters any more, but at about 4,000
+- A list inside a comment no longer shows up as separate comments
+- Still left out: review bots' overviews (their comments on the code do count) and approvals that only say "looks good"
+
 ## 0.175.0
 
 - **Your pull requests on iPhone and Android, like on the Mac.** Each one has its own line under its agent, with where it stands. Merged ones stay, marked merged. Tap one to open its own chat

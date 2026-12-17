@@ -64,15 +64,39 @@ const firstLine = (body: string, fallback: string) =>
   clip((body.split('\n').find((l) => l.trim()) ?? fallback).replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '').trim() || fallback, 140);
 
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  number url title state isDraft mergeable reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
+  number url title body state isDraft mergeable reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
   commits(last:1){nodes{commit{committedDate statusCheckRollup{state contexts(first:100){nodes{
     __typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}}}}}}}
-  reviewThreads(first:100){nodes{isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url}} latest:comments(last:10){nodes{author{__typename login} body url createdAt}}}}
+  reviewThreads(first:100){nodes{isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url}} latest:comments(last:30){nodes{author{__typename login} body url createdAt}}}}
   comments(last:40){nodes{author{__typename login} body url createdAt}}
+  reviews(last:30){nodes{author{__typename login} body url state submittedAt}}
 }}}`;
 
 const isBot = (a: any) => a?.__typename === 'Bot' || /\bbot\b|\[bot\]$/i.test(a?.login ?? '');
+
+/** The longest one comment, one conversation and the description are kept. */
+const COMMENT = 4000;
+const THREAD = 6000;
+const ABOUT = 3000;
+
+/** A whole conversation, oldest first. Too long: the start and the newest stay, what's between is cut. */
+function talk(all: any[]) {
+  const said = all.map((c) => `${c.author?.login ?? 'someone'}: ${clip(tidy(c.body ?? ''), 2000)}`);
+  const [first, ...rest] = said;
+  const kept: string[] = [];
+  let room = THREAD - first.length;
+  for (const s of rest.reverse()) {
+    if (kept.length && s.length > room) break;
+    kept.unshift(s);
+    room -= s.length;
+  }
+  const cut = rest.length - kept.length;
+  return [first, ...(cut ? [`(${cut} more in between, on GitHub)`] : []), ...kept].join('\n\n');
+}
+
+/** An approval that only says so ("LGTM"), not something to decide on. */
+const onlyYes = (r: any, body: string) => r.state === 'APPROVED' && body.length < 60 && !body.includes('?');
 
 /** What makes an item the same one next time. A conflict or a failing check belongs to the commit it
  * was seen on, so the same trouble on a newer commit is new trouble. */
@@ -128,15 +152,21 @@ export async function readPr(url: string, cwd: string, prev?: PrInfo): Promise<P
     const bot = isBot(c.author);
     bot ? bugs++ : comments++;
     const body = tidy(c.body ?? '');
-    const full = reply ? `${clip(body, 900)}\n(In reply to ${first.author?.login ?? 'a reviewer'}: ${clip(tidy(first.body ?? ''), 500)})` : body;
-    items.push({ kind: bot ? 'bug' : 'comment', title: firstLine(body, 'Review comment'), body: clip(full, 1500), path: t.path, line: t.line ?? undefined, url: c.url, who: c.author?.login });
+    const full = reply ? `${clip(body, COMMENT - 600)}\n(In reply to ${first.author?.login ?? 'a reviewer'}: ${clip(tidy(first.body ?? ''), 500)})` : body;
+    const later = ((t.latest?.nodes ?? []) as any[]).filter((x) => x.url !== first.url);
+    items.push({ kind: bot ? 'bug' : 'comment', title: firstLine(body, 'Review comment'), body: clip(full, COMMENT), path: t.path, line: t.line ?? undefined, url: c.url, who: c.author?.login, thread: later.length ? talk([first, ...later]) : undefined });
   }
   // Comments on the PR itself (not on a line) from people, since the last push. Bots' status posts
   // (deploy previews and the like) are left out; your own comments too.
-  for (const c of pr.comments?.nodes ?? []) {
+  // What a reviewer wrote in the summary of their review counts the same: often it's the only place that says why.
+  const reviews = ((pr.reviews?.nodes ?? []) as any[])
+    .filter((r) => ['CHANGES_REQUESTED', 'COMMENTED', 'APPROVED'].includes(r.state) && r.submittedAt)
+    .map((r) => ({ ...r, createdAt: r.submittedAt, review: r.state === 'CHANGES_REQUESTED' ? 'changes' : 'comment' }));
+  for (const c of [...(pr.comments?.nodes ?? []), ...reviews]) {
     if (c.author?.__typename === 'Bot' || c.author?.login === pr.author?.login) continue;
     const body = tidy(c.body ?? '');
-    const item: PrItem = { kind: 'comment', title: firstLine(body, 'Comment'), body: clip(body, 1500), url: c.url, who: c.author?.login };
+    if (c.review && (!body || onlyYes(c, body))) continue;
+    const item: PrItem = { kind: 'comment', title: firstLine(body, 'Comment'), body: clip(body, COMMENT), url: c.url, who: c.author?.login, review: c.review };
     // Older than the last commit: dealt with, unless it came in while being chased and never reached the agent.
     const at = Date.parse(c.createdAt);
     const missed = !!prev?.chase?.from && at > prev.chase.from && !prev.chase.handled.includes(prKey(item));
@@ -166,6 +196,7 @@ export async function readPr(url: string, cwd: string, prev?: PrInfo): Promise<P
     head: pr.headRefName || undefined,
     headRepo: pr.isCrossRepository ? (pr.headRepository?.nameWithOwner ?? 'unknown') : undefined,
     sha: pr.headRefOid || undefined,
+    about: clip(tidy(pr.body ?? ''), ABOUT) || undefined,
     author: pr.author?.login || undefined,
   };
 }
