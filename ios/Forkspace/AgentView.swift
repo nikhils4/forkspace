@@ -41,7 +41,9 @@ struct AgentView: View {
 
     private var d: Detail? { link.detail?.agent.id == id ? link.detail : nil }
     private var agent: Agent? { d?.agent ?? link.agent(id) }
-    private var busy: Bool { agent?.state == "working" || agent?.state == "needs" }
+    private var busy: Bool { d?.busy ?? anyBusy }
+    /// Any of its chats at work or waiting, for what ends all of them.
+    private var anyBusy: Bool { agent?.state == "working" || agent?.state == "needs" }
     private var team: Team? { d?.team }
     private var teamOn: Bool { (team != nil || (agent?.team != nil && agent?.team != "next")) }
 
@@ -111,6 +113,7 @@ struct AgentView: View {
         .fsBars()
         .onAppear {
             link.watch(id)
+            if let p = router.put, p.agent == id { router.put = nil; DispatchQueue.main.async { put(p.u) } }
             #if DEBUG
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "-section"), i + 1 < args.count {
@@ -185,7 +188,7 @@ struct AgentView: View {
             Text("Its steps and its copy of the code are removed from your Mac. This can't be undone.")
         }
         .confirmationDialog("It's still working. Mark it done?", isPresented: $confirmDone, titleVisibility: .visible) {
-            Button("Stop and mark done") { link.stop(id); link.markDone(id) }
+            Button("Stop and mark done") { link.stop(id, all: true); link.markDone(id) }
         } message: {
             Text("It stops where it is.")
         }
@@ -195,7 +198,7 @@ struct AgentView: View {
             Text("The team stops where it is. Your next message runs solo.")
         }
         .confirmationDialog("Discard this agent?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) { if busy { link.stop(id) }; link.discard(id) }
+            Button("Discard", role: .destructive) { if anyBusy { link.stop(id, all: true) }; link.discard(id) }
         } message: {
             Text("Its work is thrown away. It waits in History until you delete it on your Mac.")
         }
@@ -241,6 +244,8 @@ struct AgentView: View {
             } else if !link.demo && link.status != .online {
                 Label((link.status == .connecting ? "Connecting" : link.status == .macAway ? "Mac away" : "Offline") + (link.waiting > 0 ? " · \(link.waiting) to send" : ""), systemImage: link.status == .connecting ? "antenna.radiowaves.left.and.right" : link.status == .macAway ? "moon.zzz.fill" : "wifi.slash")
                     .font(.fs(.caption).weight(.medium)).foregroundStyle(StageStyle.amber).lineLimit(1).fixedSize()
+            } else if link.detailStale && !link.demo && link.detail?.agent.id == id {
+                Text("Updating…").font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text(Fmt.ago(a.at)).font(.fs(.subheadline)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
@@ -382,7 +387,7 @@ struct AgentView: View {
                     if agent?.discarded != true && agent?.closedBy == nil { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
                 } else {
                     if let agent, !agent.held { ShelfButton(agent: agent) }
-                    Button { if busy { confirmDone = true } else { link.markDone(id) } } label: { Label("Mark done", systemImage: "checkmark.circle") }
+                    Button { if anyBusy { confirmDone = true } else { link.markDone(id) } } label: { Label("Mark done", systemImage: "checkmark.circle") }
                 }
                 if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }
                 if agent?.live == false {
@@ -440,6 +445,9 @@ struct AgentView: View {
                     ApprovalCard(agent: id, pending: p)
                 }
             }
+            if d?.pending == nil, let e = d?.pendingElsewhere, !needs.contains(where: { $0.branch == e.branch }) {
+                amberRow(e.label, "waits for you") { link.openLine(id, e.branch) }
+            }
             // Its own chat shows the question in full; anywhere else it's one line each.
             ForEach(needs) { p in
                 PrNeed(agent: id, pr: p, here: isHere(p)).id("\(p.url) \(isHere(p)) \(p.need ?? "")")
@@ -476,11 +484,14 @@ struct AgentView: View {
     private var next: Agent? { link.agents.first { $0.id != id && $0.state == "needs" } }
     private func nextUp(_ a: Agent) -> some View {
         let more = link.agents.filter { $0.id != id && $0.state == "needs" }.count - 1
-        return Button { link.openLine(a.id, nil); router.open(.agent(a.id)) } label: {
+        return amberRow(a.title, more > 0 ? "and \(more) more need you" : "needs you") { link.openLine(a.id, nil); router.open(.agent(a.id)) }
+    }
+    private func amberRow(_ title: String, _ rest: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
             HStack(spacing: 8) {
                 Circle().fill(StageStyle.amber).frame(width: 7, height: 7)
-                Text(a.title).font(.fs(.footnote).weight(.medium)).foregroundStyle(Color.fsText).lineLimit(1)
-                Text(more > 0 ? "and \(more) more need you" : "needs you").font(.fs(.footnote)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
+                Text(title).font(.fs(.footnote).weight(.medium)).foregroundStyle(Color.fsText).lineLimit(1)
+                Text(rest).font(.fs(.footnote)).foregroundStyle(Color.fsDim).lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.fsDim)
             }
@@ -489,7 +500,7 @@ struct AgentView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens that agent")
+        .accessibilityHint("Opens it")
     }
 
     private var reopenBar: some View {
@@ -508,14 +519,17 @@ struct AgentView: View {
     }
 
     /// A message that didn't go: its words and files back in the box, to change.
-    private func edit(_ m: Outgoing.Msg) {
-        Outgoing.shared.drop(m.id)
-        tray.restore(m.files)
-        quoted = Quote(text: m.text, quote: false)
+    private func edit(_ u: Unsent) {
+        link.dismiss(u)
+        put(u)
+    }
+    private func put(_ u: Unsent) {
+        tray.restore(u.files)
+        quoted = Quote(text: u.text, quote: false)
     }
 
     private var composer: some View {
-        ReplyBox(id: id, agent: agent, busy: busy, tray: tray, quoted: quoted)
+        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), tray: tray, quoted: quoted)
     }
 }
 
@@ -533,6 +547,8 @@ struct ReplyBox: View {
     let id: String
     let agent: Agent?
     let busy: Bool
+    /// This chat is at work, so the button stops it.
+    let working: Bool
     let tray: Tray
     let quoted: Quote?
     @State private var text = ""
@@ -574,7 +590,7 @@ struct ReplyBox: View {
     }
 
     @ViewBuilder private var send: some View {
-        if empty && agent?.state == "working" && tray.isEmpty {
+        if empty && working && tray.isEmpty {
             Button { link.stop(id) } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -605,7 +621,7 @@ struct ReplyBox: View {
         text = ""
         Drafts.set(id, "")
         tray.clear()
-        Outgoing.shared.reply(id, t, files, detail: link.detail?.agent.id == id ? link.detail : nil, link: link)
+        Sending.shared.reply(id, t, files, detail: link.detail?.agent.id == id ? link.detail : nil, link: link)
     }
 }
 
@@ -751,6 +767,8 @@ struct ApprovalCard: View {
                 .buttonStyle(.bordered)
             }
             .controlSize(.regular)
+            .disabled(link.answering(pending.requestId) || (!link.demo && link.detailStale))
+            if link.answering(pending.requestId) { Text(link.status == .online ? "Sending your answer…" : "Your answer goes when your Mac is back.").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
         }
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(StageStyle.amber.opacity(0.4)))
@@ -813,6 +831,8 @@ struct QuestionCard: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(isLast ? !questions.allSatisfy(answered) : !answered(q))
             }
+            .disabled(link.answering(pending.requestId) || (!link.demo && link.detailStale))
+            if link.answering(pending.requestId) { Text(link.status == .online ? "Sending your answer…" : "Your answer goes when your Mac is back.").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
         }
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.fsAccent.opacity(0.35)))

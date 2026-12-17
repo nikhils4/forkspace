@@ -229,10 +229,12 @@ struct Step: Codable, Identifiable, Hashable {
     var items: [Item]
     /// Tool calls the Mac left out because the step is so long (Forkspace 0.177). What was said is always here.
     var hidden: Int?
+    /// The AI service is busy and it's trying again, in words.
+    var slow: String?
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, auto, items, hidden, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, auto, items, hidden, slow, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -246,6 +248,7 @@ struct Step: Codable, Identifiable, Hashable {
         ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto)
         items = c.list(.items)
         hidden = c.maybe(.hidden)
+        slow = c.maybe(.slow)
         asides = c.list(.asides)
     }
 }

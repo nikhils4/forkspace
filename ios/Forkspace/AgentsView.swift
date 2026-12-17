@@ -28,6 +28,9 @@ struct QuickAnswer: View {
             }
         }
         .controlSize(.regular)
+        // Saved lists can show a question that's been answered since, and one tap is enough.
+        .disabled(link.answering(ask.requestId) || (!link.demo && link.stale))
+        .opacity(link.answering(ask.requestId) ? 0.5 : 1)
         .padding(.horizontal, 14)
         .padding(.bottom, 14)
     }

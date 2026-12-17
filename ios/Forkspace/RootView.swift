@@ -36,6 +36,22 @@ final class Router {
         }
     }
 
+    /// Change something that didn't go: its words and files go back in the box they came from.
+    func edit(_ u: Unsent, _ link: Link) {
+        link.dismiss(u)
+        if u.op == "new" {
+            ComposeDraft.text = u.text
+            ComposeDraft.files = u.files
+            compose = ComposeRequest(project: u.project)
+        } else if let a = u.agent {
+            put = (a, u)
+            link.openLine(a, u.branch)
+            if agents.last != .agent(a) { open(.agent(a)) }
+        }
+    }
+    /// Words on their way back to an agent's box.
+    var put: (agent: String, u: Unsent)?
+
     /// The Mac made the agent: its page takes the place of the one that was waiting, if you're still on it.
     func started(_ id: UUID, _ agent: String) {
         var t = Transaction()
@@ -158,13 +174,25 @@ extension View {
 /// Connection state, shown at the top of each list when it isn't plain sailing.
 struct ConnectionBar: View {
     @Environment(Link.self) private var link
+    /// Reconnecting takes a moment each time you open the app. With the last lists already on screen,
+    /// it's only worth a line when it takes longer.
+    @State private var long = false
     var body: some View {
+        content.task(id: link.status) {
+            long = false
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { long = true }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if link.demo {
             bar("play.circle.fill", "Demo with sample agents. Pair in Settings.", .fsAccent)
         } else {
             switch link.status {
-            case .online: EmptyView()
-            case .connecting: bar("antenna.radiowaves.left.and.right", "Connecting to \(link.macName)…", .secondary, spin: true)
+            case .online:
+                if link.stale, link.slow, link.loaded { bar("hourglass", "\(link.macName) is slow to answer. This is from \(Fmt.at(link.asOf)).", StageStyle.amber) } else { Color.clear.frame(height: 0) }
+            case .connecting: if link.loaded && !long { Color.clear.frame(height: 0) } else { bar("antenna.radiowaves.left.and.right", "Connecting to \(link.macName)…", .secondary, spin: true) }
             case .macAway: bar("moon.zzz.fill", "\(link.macName) is away. Open Forkspace on it, or wake it.\(pending)", StageStyle.amber)
             case .offline: bar("wifi.slash", "Offline. Your agents keep running on the Mac.\(pending)", .secondary, retry: true)
             }

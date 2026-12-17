@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Words to put in the new agent's box when it opens (starting an agent from a to-do).
-@MainActor enum ComposeDraft { static var text = "" }
+@MainActor enum ComposeDraft { static var text = ""; static var files: [Attachment] = [] }
 
 /// What you were typing to each agent, kept until you send it (even if the app closes).
 @MainActor enum Drafts {
@@ -62,7 +62,7 @@ struct NewAgentView: View {
             let known = Set(link.projects.map(\.id))
             project = [request.project, known.contains(last) ? last : nil, link.agents.max { $0.at < $1.at }?.project, link.projects.first?.id].compactMap { $0 }.first ?? ""
             team = request.team || p?.team == true
-            if !ComposeDraft.text.isEmpty { text = ComposeDraft.text; ComposeDraft.text = "" } else { text = Drafts.get(Self.draft) }
+            if !ComposeDraft.text.isEmpty { text = ComposeDraft.text; ComposeDraft.text = ""; tray.restore(ComposeDraft.files); ComposeDraft.files = [] } else { text = Drafts.get(Self.draft) }
             typing = true
         }
         .onDisappear { if !sent { Drafts.set(Self.draft, text) } }
@@ -150,7 +150,7 @@ struct NewAgentView: View {
         guard can else { return }
         last = project
         sent = true
-        let id = Outgoing.shared.start(project: project, words, tray.ready, team: team, link: link)
+        let id = Sending.shared.start(project: project, words, tray.ready, team: team, link: link)
         text = ""
         Drafts.set(Self.draft, "")
         tray.clear()

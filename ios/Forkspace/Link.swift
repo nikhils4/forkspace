@@ -939,14 +939,13 @@ final class Link {
     }
 
     /// `failed` gets the words back when the Mac says no, so nothing typed is lost.
-    func reply(_ agent: String, _ text: String, files: [Attachment] = [], failed: (() -> Void)? = nil, sent: (() -> Void)? = nil) {
+    func reply(_ agent: String, _ text: String, files: [Attachment] = [], keep: Bool = false, failed: (() -> Void)? = nil, sent: (() -> Void)? = nil) {
         let body = withLine(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)])
         act(body) { [weak self] r in
             if r.ok { sent?(); return }
-            // The reply box it came from is closed: the words go to the list of things that didn't go.
-            if failed != nil, let self, self.watching != agent, !self.demo {
-                self.handBack(OutItem(id: UUID().uuidString, body: body), error: r.error ?? "That didn't work.")
-            } else { failed?() }
+            // The words go to the list of things that didn't go, which the chat shows too.
+            if keep, let self, !self.demo { self.handBack(OutItem(id: UUID().uuidString, body: body), error: r.error ?? "That didn't work.") }
+            failed?()
         }
     }
     /// Keep something for when you're back at the Mac: it lands in Notes there, to review, and the
@@ -1069,12 +1068,12 @@ final class Link {
         act(b)
     }
 
-    func start(project: String, text: String, team: Bool, files: [Attachment] = [], failed: (() -> Void)? = nil, opened: @escaping (String) -> Void) {
+    func start(project: String, text: String, team: Bool, files: [Attachment] = [], keep: Bool = false, failed: (() -> Void)? = nil, opened: @escaping (String) -> Void) {
         act(["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]) { [weak self] r in
             if !r.ok {
-                // The sheet closed when it was started offline: keep the words for you.
-                if let failed { failed() }
-                else if let self, !self.demo { self.handBack(OutItem(id: UUID().uuidString, body: ["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]), error: r.error ?? "That didn't work.") }
+                // The sheet closed when it was started: keep the words for you.
+                if keep, let self, !self.demo { self.handBack(OutItem(id: UUID().uuidString, body: ["op": "new", "project": project, "text": text, "team": team, "attachments": files.map(\.dict)]), error: r.error ?? "That didn't work.") }
+                failed?()
                 return
             }
             if let o = r.data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }), let a = o["agent"] as? String { opened(a) }

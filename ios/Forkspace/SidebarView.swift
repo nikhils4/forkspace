@@ -42,7 +42,10 @@ struct SidebarHome: View {
         List {
             StatusNotes().clearRow(top: 0, bottom: 0)
             if query.isEmpty, busy.count > 1 { filters.clearRow(top: 8, bottom: 2) }
-            let starting = Outgoing.shared.starting.filter { only == nil || $0.project == only }
+            if query.isEmpty, !link.unsent.isEmpty {
+                Section { ForEach(link.unsent) { UnsentRow(u: $0) } } header: { plain("Not sent", link.unsent.count) }.listRowBackground(Color.fsPanel)
+            }
+            let starting = Sending.shared.starting.filter { m in (only == nil || m.project == only) && !link.unsent.contains { $0.op == "new" && $0.text == m.text } }
             if query.isEmpty, !starting.isEmpty {
                 Section { ForEach(starting) { startingRow($0) } }.listRowBackground(Color.fsPanel)
             }
@@ -70,7 +73,7 @@ struct SidebarHome: View {
                                 }
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                     if a.state == "working" || a.state == "needs" {
-                                        Button { link.stop(a.id) } label: { Label("Stop", systemImage: "stop.fill") }.tint(StageStyle.amber)
+                                        Button { link.stop(a.id, all: true) } label: { Label("Stop", systemImage: "stop.fill") }.tint(StageStyle.amber)
                                     }
                                     if !a.held { ShelfButton(agent: a).tint(Color.fsAccent) }
                                 }
@@ -105,8 +108,8 @@ struct SidebarHome: View {
         }
         .confirmationDialog(confirming?.1 == "done" ? "It's still working. Mark it done?" : "Discard “\(confirming?.0.title ?? "")”?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
             if let (a, what) = confirming {
-                if what == "done" { Button("Stop and mark done") { link.stop(a.id); link.markDone(a.id) } }
-                else { Button("Discard", role: .destructive) { if a.state == "working" || a.state == "needs" { link.stop(a.id) }; link.discard(a.id) } }
+                if what == "done" { Button("Stop and mark done") { link.stop(a.id, all: true); link.markDone(a.id) } }
+                else { Button("Discard", role: .destructive) { if a.state == "working" || a.state == "needs" { link.stop(a.id, all: true) }; link.discard(a.id) } }
             }
         } message: {
             Text(confirming?.1 == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on your Mac.")
@@ -197,20 +200,19 @@ struct SidebarHome: View {
         .textCase(nil)
     }
 
-    private func startingRow(_ m: Outgoing.Msg) -> some View {
+    private func startingRow(_ m: Sending.Msg) -> some View {
         Button { router.open(.starting(m.id)) } label: {
             HStack(spacing: 10) {
-                if m.failed == nil { ProgressView().controlSize(.mini).frame(width: 16) } else { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.fsDel).frame(width: 16) }
+                ProgressView().controlSize(.mini).frame(width: 16)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.text.isEmpty ? "New agent" : m.text).font(.fs(.subheadline).weight(.medium)).foregroundStyle(Color.fsText).lineLimit(1)
-                    Text(m.failed != nil ? "Didn't start. Tap to see why." : link.demo || link.status == .online ? "Starting…" : "Starts when your Mac is back").font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                    Text(link.demo || link.status == .online ? "Starting…" : "Starts when your Mac is back").font(.fs(.caption)).foregroundStyle(Color.fsDim)
                 }
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .swipeActions { if m.failed != nil { Button { Outgoing.shared.drop(m.id) } label: { Label("Delete", systemImage: "trash") }.tint(Color.fsDel) } }
     }
 
     @ViewBuilder private var projects: some View {
@@ -272,6 +274,37 @@ struct SidebarHome: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Something you did that never reached the Mac: tap to send it again, change it or let it go.
+private struct UnsentRow: View {
+    @Environment(Link.self) private var link
+    @Environment(Router.self) private var router
+    let u: Unsent
+    @State private var asking = false
+    private var name: String? { u.agent.flatMap { link.agent($0)?.title } ?? u.project.flatMap { link.project($0)?.name } }
+
+    var body: some View {
+        Button { asking = true } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.fsDel).frame(width: 16)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([u.title, name].compactMap { $0 }.joined(separator: " · ")).font(.fs(.subheadline).weight(.medium)).lineLimit(1)
+                    if !u.text.isEmpty { Text(u.text).font(.fs(.caption)).lineLimit(2) }
+                    Text(u.reason).font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions { Button { link.dismiss(u) } label: { Label("Delete", systemImage: "trash") }.tint(Color.fsDel) }
+        .confirmationDialog(u.title, isPresented: $asking, titleVisibility: .visible) {
+            Button("Send again") { link.resend(u) }
+            if ["send", "new"].contains(u.op) { Button("Edit") { router.edit(u, link) } }
+            Button("Delete", role: .destructive) { link.dismiss(u) }
+        } message: { Text(u.reason) }
     }
 }
 
@@ -477,7 +510,7 @@ struct SideAgentRow: View {
                         }
                         if !compact {
                             if let ask = agent.ask, ask.question != true, let what = ask.what, !what.isEmpty {
-                                Text("\(ask.tool): \(what)").font(.fsMono(.caption)).foregroundStyle(StageStyle.amber).lineLimit(2)
+                                Text("\(ask.label.map { "\($0): " } ?? "")\(ask.tool): \(what)").font(.fsMono(.caption)).foregroundStyle(StageStyle.amber).lineLimit(2)
                             } else {
                                 Text(agent.last).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(2)
                             }
@@ -524,7 +557,7 @@ struct SideAgentRow: View {
             Button { router.open(.agent(agent.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
             if !agent.held { ShelfButton(agent: agent) }
             Button { link.challenge(agent.id) } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
-            if agent.state == "working" || agent.state == "needs" { Button(role: .destructive) { link.stop(agent.id) } label: { Label("Stop", systemImage: "stop.fill") } }
+            if agent.state == "working" || agent.state == "needs" { Button(role: .destructive) { link.stop(agent.id, all: true) } label: { Label("Stop", systemImage: "stop.fill") } }
             Button {
                 if agent.state == "working" || agent.state == "needs" { confirming = "done" } else { link.markDone(agent.id) }
             } label: { Label("Mark done", systemImage: "checkmark.circle") }
@@ -532,10 +565,10 @@ struct SideAgentRow: View {
         }
         .confirmationDialog(confirming == "done" ? "It's still working. Mark it done?" : "Discard “\(agent.title)”?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
             if confirming == "done" {
-                Button("Stop and mark done") { link.stop(agent.id); link.markDone(agent.id) }
+                Button("Stop and mark done") { link.stop(agent.id, all: true); link.markDone(agent.id) }
             } else {
                 Button("Discard", role: .destructive) {
-                    if agent.state == "working" || agent.state == "needs" { link.stop(agent.id) }
+                    if agent.state == "working" || agent.state == "needs" { link.stop(agent.id, all: true) }
                     link.discard(agent.id)
                 }
             }
@@ -569,12 +602,16 @@ struct HistoryView: View {
     @Environment(Router.self) private var router
     @State private var query = ""
     @State private var forgetting: Agent?
+    @State private var found: [Agent] = []
+    @State private var foundMore = 0
 
     private var days: [(String, [Agent])] {
-        let list = link.history.filter { a in
+        let here = link.history.filter { a in
             query.isEmpty || a.title.localizedCaseInsensitiveContains(query) || a.last.localizedCaseInsensitiveContains(query)
                 || (link.project(a.project)?.name.localizedCaseInsensitiveContains(query) ?? false)
         }
+        // Older ones the Mac found, after the ones already here.
+        let list = query.isEmpty ? here : here + found.filter { f in !here.contains { $0.id == f.id } }
         let cal = Calendar.current
         var out: [(String, [Agent])] = []
         for a in list {
@@ -625,10 +662,23 @@ struct HistoryView: View {
                     }
                 }
             }
+            if query.isEmpty, link.historyMore > 0 {
+                Button { link.loadHistory() } label: { Text("Show older (\(link.historyMore) more)").font(.fs(.subheadline).weight(.medium)).foregroundStyle(Color.fsAccent).frame(maxWidth: .infinity) }
+                    .onAppear { link.loadHistory() }
+            } else if !query.isEmpty, foundMore > 0 {
+                Text("\(foundMore) more match. Add a word to narrow it down.").font(.fs(.footnote)).foregroundStyle(Color.fsDim).frame(maxWidth: .infinity)
+            }
         }.fsRow() }
         .listStyle(.insetGrouped)
         .fsList()
         .searchable(text: $query, prompt: "Search history")
+        .task(id: query) {
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard q.count > 1 else { found = []; foundMore = 0; return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            link.searchHistory(q) { r in if query.trimmingCharacters(in: .whitespaces) == q { found = r?.0 ?? []; foundMore = r?.1 ?? 0 } }
+        }
         .fsTitle("History")
         .confirmationDialog("Delete “\(forgetting?.title ?? "")” for good?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), titleVisibility: .visible) {
             Button("Delete for good", role: .destructive) { if let a = forgetting { link.forget(a.id) }; forgetting = nil }
