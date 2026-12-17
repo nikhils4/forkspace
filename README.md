@@ -194,7 +194,7 @@ Agents read GitHub, pull request comments included, with the `gh` command line.
 
 ## Your phone
 
-Run your agents from the Forkspace iPhone app: reply with photos or files, start new ones, stop them, allow or deny what they ask, branch, comment on their changes and ask for an explanation. Pair it in Settings → Phone. The apps are in a private beta for now; to use one, build it yourself from [ios/](ios/README.md) or [android/](android/README.md). Your Mac does the work and keeps every file. The phone and Mac meet at a small relay and seal every message end to end, so the relay can't read them. How it works, and how to run your own relay: [ios/README.md](ios/README.md).
+Run your agents from the Forkspace iPhone app: reply with photos or files, start new ones, stop them, allow or deny what they ask, branch, comment on their changes and ask for an explanation. Pair it in Settings → Phone. The apps are in a private beta for now; to use one, build it yourself from [ios/](ios/README.md) or [android/](android/README.md). Open a project's app on the phone too: set its app address in project settings (like `http://localhost:3000`) and turn on Settings → Phone → **Open your apps on your phone**. The phone asks your Mac for each page and the Mac fetches it from that address, sealed the same way; nothing on your Mac is opened to the network. Your Mac does the work and keeps every file. The phone and Mac meet at a small relay and seal every message end to end, so the relay can't read them. How it works, and how to run your own relay: [ios/README.md](ios/README.md).
 
 ## Terminal
 

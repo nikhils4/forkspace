@@ -844,7 +844,7 @@ export type ClientMsg =
   | { type: 'serviceStatus'; reqId: string }
   | { type: 'macAppStatus'; reqId: string }
   /** The phone link: its state, or a change to it (on/off, relay address, pair a phone, remove one). */
-  | { type: 'phone'; reqId: string; action?: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff' | 'runOn' | 'runOff'; relay?: string; id?: string }
+  | { type: 'phone'; reqId: string; action?: 'on' | 'off' | 'relay' | 'pair' | 'cancelPair' | 'remove' | 'awakeOn' | 'awakeOff' | 'awakeSetup' | 'awakeRemove' | 'showCodeOn' | 'showCodeOff' | 'runOn' | 'runOff' | 'previewOn' | 'previewOff'; relay?: string; id?: string }
   | { type: 'macAppInstall'; reqId: string }
   | { type: 'macAppRelaunch'; reqId: string }
   | { type: 'serviceEnable'; reqId: string }

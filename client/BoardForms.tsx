@@ -347,7 +347,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             onChange={(e) => setPreview(e.target.value)}
             onBlur={() => preview.trim() !== (board.previewUrl ?? '') && update({ previewUrl: preview.trim() })}
           />
-          <span className="field-hint">While your app runs, Forkspace takes a screenshot after each step that changes files, so every thread shows what it built.</span>
+          <span className="field-hint">While your app runs, Forkspace takes a screenshot after each step that changes files, so every thread shows what it built. With Settings → Phone → Open your apps on your phone on, your phone can open it too.</span>
         </label>
         <div className="danger-zone">
           <div>

@@ -105,12 +105,15 @@ fun ProjectView(id: String) {
     val router = LocalRouter.current
     var tab by remember { mutableStateOf(ProjectTab.agents) }
     var editing by remember { mutableStateOf(false) }
+    // Tests: -project <id> -preview opens the project's app.
+    var previewing by remember { mutableStateOf(DebugArgs.arg("-project") == id && DebugArgs.has("-preview").also { if (it) DebugArgs.args = DebugArgs.args - "-preview" }) }
     val project = link.project(id)
     val hasTodos = !project?.todos.isNullOrEmpty()
 
     Column(Modifier.fillMaxSize().background(C.page)) {
         PageBar(project?.name ?: "Project", actions = {
             if (tab == ProjectTab.todos && hasTodos) BarButton(if (editing) "Done" else "Edit", { editing = !editing }, strong = editing)
+            if (project?.app != null) RoundIcon("safari", "Open the app", { previewing = true })
             RoundIcon("square.and.pencil", "New agent", { router.compose = ComposeRequest(project = id, team = project?.team == true) })
         })
         // One shared to-do list lives under To-do, not in each project.
@@ -121,6 +124,7 @@ fun ProjectView(id: String) {
             ProjectTab.settings -> ProjectSettings(id)
         }
     }
+    if (previewing) PreviewSheet(id) { previewing = false }
 }
 
 @Composable

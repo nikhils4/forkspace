@@ -20,6 +20,7 @@ interface PhoneStatus {
   awake: { supported: boolean; ready: boolean; active: boolean; want: boolean; note: string };
   showCode: boolean;
   allowRun: boolean;
+  allowPreview: boolean;
 }
 
 const ago = (t?: number) => {
@@ -135,6 +136,15 @@ export function PhoneSection() {
               <span>Run runs in the task's terminal here, like the Run button. The phone asks for Face ID or fingerprint, then not again for 5 minutes.</span>
             </div>
             <Switch on={st.allowRun} onChange={(on) => act({ action: on ? 'runOn' : 'runOff' })} />
+          </div>
+        )}
+        {st.on && (
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Open your apps on your phone</b>
+              <span>Each project's app address (in its settings, like http://localhost:3000) opens on your phone, sealed through the relay. Only that address on this Mac, nothing else. The phone sees all the app serves, even with Show code off.</span>
+            </div>
+            <Switch on={st.allowPreview} onChange={(on) => act({ action: on ? 'previewOn' : 'previewOff' })} />
           </div>
         )}
       </section>

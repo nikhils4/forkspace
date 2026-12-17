@@ -160,6 +160,7 @@ private fun AgentPage(id: String) {
     var repeating by remember { mutableStateOf<RepeatTarget?>(null) }
     var asking by remember { mutableStateOf<AskTarget?>(null) }
     var running by remember { mutableStateOf<RunTarget?>(null) }
+    var previewing by remember { mutableStateOf<PreviewTarget?>(null) }
     var sheet by remember { mutableStateOf<AgentSheet?>(null) }
     val tray = remember { Tray() }
     var branching by remember { mutableStateOf<BranchTarget?>(null) }
@@ -346,6 +347,7 @@ private fun AgentPage(id: String) {
             })
         }
         sections.add(buildList<MenuItem> {
+            agent?.project?.takeIf { link.project(it)?.app != null }?.let { p -> add(MenuItem("Open the app", "safari") { previewing = PreviewTarget(p) }) }
             val f = agent?.files
             if (f != null && f > 0) add(MenuItem("Changes", "plusminus") { router.open(Route.Changes(id, null)) })
             if (teamOn) add(MenuItem("Team", "person.3") { sheet = AgentSheet.team })
@@ -471,6 +473,7 @@ private fun AgentPage(id: String) {
     repeating?.let { RepeatForm(it) { repeating = null } }
     asking?.let { AskSheet(it) { asking = null } }
     running?.let { RunSheet(id, it) { running = null } }
+    previewing?.let { PreviewSheet(it.project) { previewing = null } }
     branching?.let { BranchSheet(id, it) { branching = null } }
     explaining?.let { ExplainSheet(id, it) { explaining = null } }
     sheet?.let { s ->

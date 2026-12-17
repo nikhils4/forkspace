@@ -154,6 +154,9 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private val outbox = mutableStateListOf<Out>()
     /** Things you did that haven't reached the Mac yet (they go when it's back). */
     val waiting: Int get() = outbox.count { (it.body["op"] as? String ?: "") !in listOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot") }
+    /** Requests from a project's app open on this phone: sent at most 6 at a time, never sent again. */
+    private val webOpen = HashMap<String, WebWaiting>()
+    private val webLine = ArrayDeque<Triple<String, Map<String, Any?>, (WebAnswer?, String?) -> Unit>>()
     private var retry = 0
     private var wantOnline = false
     /** Said once that the Mac doesn't know this phone, not on every reconnect. */
@@ -282,6 +285,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         activity = emptyList()
         detail = null
         outbox.clear()
+        dropWeb("Lost your Mac.")
         keys = null
         loaded = false
         toldUnknown = false
@@ -323,6 +327,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         if (task !== t) return
         task = null
         status = Status.offline
+        dropWeb("Lost the link to your Mac. Tap Reload.")
         if (!wantOnline) return
         val wait = min(30.0, 2.0.pow(retry)) * Random.nextDouble(0.7, 1.3)
         retry += 1
@@ -364,7 +369,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private fun handle(m: Opened) {
         val obj = m.envelope
         if (obj.s("t") == "mac") {
-            if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else status = Status.macAway
+            if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else { status = Status.macAway; dropWeb("Your Mac went away. Tap Reload when it's back.") }
             return
         }
         obj.s("err")?.let { err ->
@@ -380,6 +385,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         when (body.s("op")) {
             "ack" -> {
                 val re = body.s("re") ?: return
+                if (webOpen.containsKey(re)) return webAck(re, body)
                 val i = outbox.indexOfFirst { it.id == re }
                 if (i < 0) return
                 val item = outbox.removeAt(i)
@@ -411,6 +417,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                 if (a.agent != watching) alert = a
                 if (a.kind == "needs") Haptics.warning(ctx)
             }
+            "webPart" -> webPart(body)
             "reload" -> hello()
             "removed" -> {
                 toast = "${macName.ifBlank { "Your Mac" }} removed this phone. Pair again."
@@ -766,12 +773,122 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     fun models(outOf: String? = null, then: (List<ModelChoice>) -> Unit) =
         ask(if (outOf != null) mapOf("op" to "models", "outOf" to outOf) else mapOf("op" to "models")) { r -> then(r.decode(kotlinx.serialization.builtins.ListSerializer(ModelChoice.serializer())) ?: emptyList()) }
 
+    // MARK: your app on this phone
+
+    /** One request from the app's page, sent to the Mac, which fetches it from the project's app
+     *  address there. `done` runs once on the main thread, with an answer or with why not. Any thread. */
+    fun web(project: String, method: String, path: String, headers: Map<String, String>, body: ByteArray?, done: (WebAnswer?, String?) -> Unit): String {
+        val id = UUID.randomUUID().toString().uppercase()
+        // Bigger wouldn't fit through the relay, and the whole link would drop.
+        if (body != null && body.size > 1024 * 1024) {
+            ui { done(null, "That upload is too big to send from your phone (1 MB at most).") }
+            return id
+        }
+        val b = mutableMapOf<String, Any?>("op" to "web", "project" to project, "method" to method, "path" to path, "headers" to headers)
+        if (body != null && body.isNotEmpty()) b["body"] = java.util.Base64.getEncoder().encodeToString(body)
+        ui {
+            webLine.addLast(Triple(id, b, done))
+            webNext()
+        }
+        return id
+    }
+
+    /** The page doesn't want it any more: its answer is dropped, and done isn't called. Any thread. */
+    fun cancelWeb(id: String) = ui {
+        webLine.removeAll { it.first == id }
+        if (webOpen.remove(id) != null) {
+            // Tell the Mac, so it stops fetching it. An older Mac doesn't know this and says so; that's ignored.
+            transmit(UUID.randomUUID().toString().uppercase(), mapOf("op" to "webCancel", "re" to id))
+            webNext()
+        }
+    }
+
+    private fun webNext() {
+        while (webOpen.size < 6 && webLine.isNotEmpty()) {
+            val (id, body, done) = webLine.removeFirst()
+            if (status != Status.online) { done(null, "Your Mac isn't reachable right now."); continue }
+            webOpen[id] = WebWaiting(done)
+            transmit(id, body)
+            webQuiet(id)
+        }
+    }
+
+    /** Gives up on a request once nothing has come for it in 90 seconds (a big answer keeps coming in parts). */
+    private fun webQuiet(id: String, after: Long = 90_000) {
+        main.postDelayed({
+            val w = webOpen[id] ?: return@postDelayed
+            val idle = System.currentTimeMillis() - w.heard
+            if (idle < 89_000) return@postDelayed webQuiet(id, 90_000 - idle)
+            webOpen.remove(id)
+            transmit(UUID.randomUUID().toString().uppercase(), mapOf("op" to "webCancel", "re" to id))
+            w.done(null, "Your Mac took too long to answer.")
+            webNext()
+        }, after)
+    }
+
+    private fun webAck(re: String, o: JsonObject) {
+        val w = webOpen[re] ?: return
+        val d = o["data"] as? JsonObject
+        if (o.b("ok") != true || d == null) {
+            webOpen.remove(re)
+            w.done(null, o.s("error") ?: "Your Mac couldn't open that.")
+            webNext()
+            return
+        }
+        w.status = (d["status"] as? JsonPrimitive)?.intOrNull ?: 502
+        w.headers = (d["headers"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }?.toMap() ?: emptyMap()
+        w.parts = arrayOfNulls(maxOf(1, (d["parts"] as? JsonPrimitive)?.intOrNull ?: 1))
+        w.parts[0] = java.util.Base64.getDecoder().decode(d.s("body") ?: "")
+        w.heard = System.currentTimeMillis()
+        webFinish(re)
+    }
+
+    private fun webPart(o: JsonObject) {
+        val re = o.s("re") ?: return
+        val w = webOpen[re] ?: return
+        val i = (o["i"] as? JsonPrimitive)?.intOrNull ?: return
+        if (i !in w.parts.indices) return
+        w.parts[i] = java.util.Base64.getDecoder().decode(o.s("body") ?: "")
+        w.heard = System.currentTimeMillis()
+        webFinish(re)
+    }
+
+    private fun webFinish(id: String) {
+        val w = webOpen[id] ?: return
+        if (w.parts.isEmpty() || w.parts.any { it == null }) return
+        webOpen.remove(id)
+        val out = java.io.ByteArrayOutputStream(w.parts.sumOf { it!!.size })
+        for (p in w.parts) out.write(p!!)
+        w.done(WebAnswer(w.status, w.headers, out.toByteArray()), null)
+        webNext()
+    }
+
+    private fun dropWeb(why: String) {
+        val open = webOpen.values.toList()
+        val line = webLine.toList()
+        webOpen.clear()
+        webLine.clear()
+        for (w in open) w.done(null, why)
+        for (l in line) l.third(null, why)
+    }
+
     // Demo plumbing.
     fun demoSet(rows: List<Agent>, detail: Detail?) {
         merge(rows, emptyList())
         if (detail != null) this.detail = detail
     }
     fun demoProjects(p: List<Project>) { projects = p }
+}
+
+/** What the app on the Mac answered to one request. */
+class WebAnswer(val status: Int, val headers: Map<String, String>, val body: ByteArray)
+
+/** An answer on its way: the first part comes with the status, the rest one by one. */
+private class WebWaiting(val done: (WebAnswer?, String?) -> Unit) {
+    var status = 0
+    var headers: Map<String, String> = emptyMap()
+    var parts: Array<ByteArray?> = emptyArray()
+    var heard = System.currentTimeMillis()
 }
 
 private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
