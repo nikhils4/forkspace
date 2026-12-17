@@ -408,6 +408,7 @@ setTerminalEmitter(broadcast);
 setTerminalPrHook(prFromTerminal);
 
 // The Mac app hears every finish: it chimes, and shows a banner unless you're in its window.
+// Browsers see a step finish or ask by themselves; what they can't see there is sent as a notice.
 setNotifier((node, kind) => {
   if (node.repeat) {
     if (kind === 'finished') repeatEnded(node);
@@ -424,6 +425,7 @@ setNotifier((node, kind) => {
   const ev = `data: ${JSON.stringify({ ...note, id: node.id, kind: kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done' })}\n\n`;
   for (const r of macListeners) r.write(ev);
   phoneNotify(node, kind);
+  if (kind === 'waiting' ? node.status !== 'waiting' : node.teamRole && node.status !== 'error') broadcast({ type: 'notice', id: node.id, kind: kind === 'waiting' ? 'needs' : 'done' });
 });
 
 wss.on('connection', (ws) => {

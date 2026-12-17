@@ -949,6 +949,8 @@ export type ServerMsg =
   | { type: 'repeats'; list: Repeat[] }
   /** Every recent run changed (one started or ended). */
   | { type: 'runs'; list: RunEntry[] }
+  /** A task needs you, or a team finished, without one of its steps saying so (a brief to approve, a pull request with a question). */
+  | { type: 'notice'; id: string; kind: 'needs' | 'done' }
   /** The paired phone just did something here. */
   | { type: 'phoneDid'; text: string; rootId?: string }
   | { type: 'termData'; id: string; data: string }

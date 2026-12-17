@@ -60,7 +60,8 @@ Projects are for code. **Home**, at the top of the left bar, is for the rest. It
 
 - A chime when an agent is ready (it finished while you looked elsewhere) and another when it needs you. Each screen keeps its own sounds.
 - A question or permission card shows in the pane. Answer with `Y` allow, `N` skip, or `A` always when it's offered. `Esc` stops the agent.
-- The browser tab title counts what's waiting.
+- A team that needs your approval or is stuck, and a pull request that needs you, chime and show a note in the browser too.
+- The browser tab title counts what needs you: questions, teams and pull requests.
 
 ## Branch any step
 

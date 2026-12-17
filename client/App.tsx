@@ -147,7 +147,7 @@ function Shell() {
   const [codeOpen, setCodeOpen] = useState<{ path: string; line?: number; n: number } | null>(null);
   // Views are mounted on first visit and then kept alive, so switching never loses your place.
   const [visited, setVisited] = useState<Record<string, View[]>>({});
-  const { waiting, running } = useAgents();
+  const { waiting, running, needs } = useAgents();
   // Branches that need you: a question, a failure, failing checks or open PR comments.
   const readySet = useReady();
   const workCount = useMemo(
@@ -279,9 +279,9 @@ function Shell() {
     if (board) ls.set('forkspace:board', board.id);
   }, [board?.id]);
   useEffect(() => {
-    document.title = waiting.length ? `(${waiting.length}) Forkspace` : running.length ? '● Forkspace' : 'Forkspace';
-    toMac({ type: 'badge', n: waiting.length });
-  }, [waiting.length, running.length]);
+    document.title = needs ? `(${needs}) Forkspace` : running.length ? '● Forkspace' : 'Forkspace';
+    toMac({ type: 'badge', n: needs });
+  }, [needs, running.length]);
 
   const setTargetId = useCallback(
     (id: string | null) => {
