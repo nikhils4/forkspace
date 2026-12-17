@@ -12,15 +12,23 @@ export interface PaletteItem {
   run: () => void;
 }
 
-function score(q: string, text: string) {
+function score(q: string, label: string, text: string) {
   if (!q) return 1;
   q = q.toLowerCase();
   text = text.toLowerCase();
+  label = label.toLowerCase();
+  const at = label.indexOf(q);
+  if (at >= 0) return 3000 - Math.min(at, 900) - Math.min(label.length / 50, 90);
   const i = text.indexOf(q);
-  if (i >= 0) return 1000 - i - text.length / 50;
+  if (i >= 0) return 2000 - Math.min(i, 900) - Math.min(text.length / 50, 90);
+  // All the words, in any order.
+  const words = q.split(/\s+/);
+  if (words.length > 1 && words.every((w) => text.includes(w))) return 1000;
+  // The letters in order, in the name or path only: in a long message almost anything matches.
+  const name = text.slice(0, 160);
   let j = 0;
-  for (const ch of text) if (ch === q[j]) j++;
-  return j === q.length ? 100 - text.length / 20 : -1;
+  for (const ch of name) if (ch === q[j]) j++;
+  return j === q.length ? 100 - name.length / 20 : -1;
 }
 
 export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void }) {
@@ -28,22 +36,26 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
 
-  const shown = useMemo(() => {
+  const { shown, hidden } = useMemo(() => {
     const scored = items
-      .map((it) => ({ it, s: score(q.trim(), `${it.label} ${it.hint ?? ''} ${it.keywords ?? ''}`) }))
+      .map((it) => ({ it, s: score(q.trim(), it.label, `${it.label} ${it.hint ?? ''} ${it.keywords ?? ''}`) }))
       .filter((x) => x.s >= 0);
     if (q.trim()) scored.sort((a, b) => b.s - a.s);
     // Without a query, keep groups in order and cap long ones (files).
     const out: PaletteItem[] = [];
     const per = new Map<string, number>();
+    let hidden = 0;
     for (const { it } of scored) {
       const n = per.get(it.group) ?? 0;
       if (!q.trim() && n >= 6) continue;
-      if (n >= 40) continue;
+      if (n >= 40) {
+        hidden++;
+        continue;
+      }
       per.set(it.group, n + 1);
       out.push(it);
     }
-    return out;
+    return { shown: out, hidden };
   }, [items, q]);
 
   useEffect(() => setSel(0), [q]);
@@ -66,7 +78,7 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
           <input
             autoFocus
             value={q}
-            placeholder="Search boards, branches, files and actions…"
+            placeholder="Search projects, agents, files and actions…"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -99,6 +111,7 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
               </div>
             );
           })}
+          {hidden > 0 && q.trim() && <div className="faint pad small">{hidden} more match. Type more to narrow it down.</div>}
         </div>
         <div className="palette-foot">
           <span>
