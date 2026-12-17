@@ -252,7 +252,7 @@ Every agent also gets three skills from [`agent-plugin/`](agent-plugin):
 
 **Your other projects come along too.** Claude Code keeps memory and chats per folder, so on its own an agent knows nothing about what you did in another folder. Forkspace tells every agent the titles of the memory notes saved in your other folders. It also gives agents a search over those notes and every past chat on this Mac, from Forkspace and from Claude Code alike, and lets them read one chat. Ask about something you built elsewhere and the agent looks it up and says where it found it. Agents can open code and docs in your other Forkspace projects without asking. Config, anything named like a secret, searching and writing there ask as before.
 
-Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (from `⌘K`) turns each prompt into a step you can continue or branch.
+Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (from `⌘K`) turns each prompt into a step you can continue or branch (the newest 500 of a very long session).
 
 ## Shortcuts
 
@@ -273,7 +273,12 @@ Already worked in a folder with Claude Code? **Bring in Claude Code sessions** (
 
 When a new version is out, the status line shows **Update to x.y.z**. Open Settings, read what's new and click **Update**. Forkspace downloads, rebuilds and restarts itself. It won't update while agents are running.
 
-**Settings → Move to another Mac** exports every project, step, note and branch's code into one file to import on the other machine.
+**Settings → Move to another Mac** puts your projects and their settings, steps, notes, to-dos, journal, repeating tasks, attached files and each branch's code into one file to import on the other machine. Uncommitted work in the branches comes along and is still uncommitted there. What can't come along is listed when you export, with why.
+
+- On the other Mac each project needs its folder first: clone the repo, then import and point Forkspace at it.
+- Repeating tasks arrive switched off, so two Macs don't both run them. Full access and Go mode arrive as Ask me. Team mode's check commands are not brought in.
+- Files git ignores (like `.env` and `node_modules`) stay behind, and so do uncommitted files whose name looks like a key. Work in the project folder itself is yours to push or copy.
+- The file holds your code and everything said in your chats, so keep it private. Forkspace's access key, sign-ins and phone pairing are never in it.
 
 ## Configuration
 

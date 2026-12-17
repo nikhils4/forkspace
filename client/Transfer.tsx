@@ -17,6 +17,7 @@ const mb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB
 
 export function MoveSection() {
   const [exporting, setExporting] = useState(false);
+  const [leftOut, setLeftOut] = useState<string[] | null>(null);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [reading, setReading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -25,7 +26,7 @@ export function MoveSection() {
     setExporting(true);
     try {
       const r = await fetch('/api/workspace/export', { headers: auth() });
-      if (!r.ok) throw new Error('Export failed.');
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? 'Export failed.');
       const blob = await r.blob();
       const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'forkspace.forkspace';
       const a = document.createElement('a');
@@ -33,8 +34,9 @@ export function MoveSection() {
       a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      const skipped = Number(r.headers.get('x-forkspace-skipped') ?? 0);
-      toast(skipped ? `Exported ${name} (${mb(blob.size)}). ${skipped} very large conversation${skipped === 1 ? ' was' : 's were'} left out.` : `Exported ${name} (${mb(blob.size)})`, skipped ? 'error' : 'info');
+      const left = await api<string[]>('left-out');
+      setLeftOut(left);
+      toast(`Exported ${name} (${mb(blob.size)})${left.length ? '. Some things stay here: see the list.' : ''}`);
     } catch (e: any) {
       toast(e.message, 'error');
     }
@@ -59,7 +61,10 @@ export function MoveSection() {
         <Icon name="folder" size={16} /> Move to another Mac
       </h3>
       <p className="faint">
-        One file with every board, step, note and concept, the conversations behind them, and each branch's code. Your access key stays on this Mac.
+        One file with your projects and their settings, steps, notes, to-dos, journal, repeating tasks, attached files, and each branch's code with its uncommitted work. Anything that can't come along is listed when you export. Files git ignores, Forkspace's own settings, sign-ins and phone pairing stay on this Mac.
+      </p>
+      <p className="faint">
+        Keep the file private: it holds your code and everything said in your chats, with any key you pasted there.
       </p>
       <div className="move-actions">
         <button className="btn sm" onClick={exportAll} disabled={exporting}>
@@ -70,8 +75,32 @@ export function MoveSection() {
         </button>
         <input ref={file} type="file" accept=".forkspace,application/octet-stream" hidden onChange={(e) => pick(e.target.files?.[0])} />
       </div>
+      {!!leftOut?.length && <LeftOut list={leftOut} title="Not in the file" onClose={() => setLeftOut(null)} />}
       {plan && <ImportPanel plan={plan} onDone={() => setPlan(null)} />}
     </section>
+  );
+}
+
+/** What could not come along, each with why. */
+function LeftOut({ list, title, onClose }: { list: string[]; title: string; onClose?: () => void }) {
+  return (
+    <div className="import-panel">
+      <div className="import-head">
+        <b>{title}</b>
+      </div>
+      {list.map((s, i) => (
+        <span key={i} className="faint small">
+          {s}
+        </span>
+      ))}
+      {onClose && (
+        <div className="import-actions">
+          <button className="btn sm" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -79,6 +108,8 @@ function ImportPanel({ plan, onDone }: { plan: ImportPlan; onDone: () => void })
   const [folders, setFolders] = useState<Record<string, string>>(() => Object.fromEntries(plan.boards.map((b) => [b.id, b.suggested])));
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(plan.boards.map((b) => [b.id, !b.already && b.found])));
   const [found, setFound] = useState<Record<string, boolean>>(() => Object.fromEntries(plan.boards.map((b) => [b.id, b.found])));
+  const [extras, setExtras] = useState(true);
+  const extra = [plan.todos && `${plan.todos} to-do${plan.todos === 1 ? '' : 's'}`, plan.journal && `${plan.journal} journal entr${plan.journal === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<ImportResult[] | null>(null);
 
@@ -102,11 +133,12 @@ function ImportPanel({ plan, onDone }: { plan: ImportPlan; onDone: () => void })
       const r = await api<ImportResult[]>('apply', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: plan.id, folders: Object.fromEntries(chosen.map((b) => [b.id, folders[b.id]])) }),
+        body: JSON.stringify({ id: plan.id, extras: !!extra && extras, folders: Object.fromEntries(chosen.map((b) => [b.id, folders[b.id]])) }),
       });
       setResults(r);
-      const ok = r.filter((x) => x.ok).length;
-      toast(ok ? `Imported ${ok} board${ok === 1 ? '' : 's'}` : 'Nothing was imported', ok ? 'info' : 'error');
+      const ok = r.some((x) => x.ok);
+      const all = r.every((x) => x.ok);
+      toast(ok ? (all ? 'Imported' : 'Imported in part. See the list.') : 'Nothing was imported', ok && all ? 'info' : 'error');
     } catch (e: any) {
       toast(e.message, 'error');
     }
@@ -144,7 +176,7 @@ function ImportPanel({ plan, onDone }: { plan: ImportPlan; onDone: () => void })
             <div>
               <b>{b.name}</b>
               <span className="faint small">
-                {b.already ? 'Already on this Mac' : `${b.steps} step${b.steps === 1 ? '' : 's'}${b.notes ? ` · ${b.notes} note${b.notes === 1 ? '' : 's'}` : ''}${b.code ? ' · code branches' : ''}${b.fullAccess ? ' · Full access comes in as Ask me' : ''}`}
+                {b.already ? 'Already on this Mac' : `${b.steps} step${b.steps === 1 ? '' : 's'}${b.notes ? ` · ${b.notes} note${b.notes === 1 ? '' : 's'}` : ''}${b.repeats ? ` · ${b.repeats} repeating task${b.repeats === 1 ? '' : 's'}, switched off` : ''}${b.code ? ' · code branches' : ''}${b.fullAccess ? ' · Full access comes in as Ask me' : ''}`}
               </span>
             </div>
           </label>
@@ -167,9 +199,22 @@ function ImportPanel({ plan, onDone }: { plan: ImportPlan; onDone: () => void })
           {!b.already && !found[b.id] && <span className="faint small">Clone or copy the project to this Mac first, then type where it is.</span>}
         </div>
       ))}
+      {extra && (
+        <div className="import-board">
+          <label className="import-pick">
+            <input type="checkbox" checked={extras} onChange={(e) => setExtras(e.target.checked)} />
+            <div>
+              <b>To-dos and journal</b>
+              <span className="faint small">{extra}, added to what is here</span>
+            </div>
+          </label>
+        </div>
+      )}
+      {plan.older && <span className="faint small">This file is from an older Forkspace. It has no uncommitted work, to-dos, journal, repeating tasks or attached files. To bring those too, update Forkspace on the other Mac and export again.</span>}
+      {plan.leftOut.length > 0 && <LeftOut list={plan.leftOut} title="Not in this file" />}
       <div className="import-actions">
-        <button className="btn primary sm" onClick={apply} disabled={busy || !chosen.length}>
-          {busy ? <span className="spinner light" /> : null} Import {chosen.length} board{chosen.length === 1 ? '' : 's'}
+        <button className="btn primary sm" onClick={apply} disabled={busy || (!chosen.length && !(extra && extras))}>
+          {busy ? <span className="spinner light" /> : null} Import{chosen.length ? ` ${chosen.length} project${chosen.length === 1 ? '' : 's'}` : ''}
         </button>
         <button className="btn sm ghost" onClick={onDone} disabled={busy}>
           Cancel

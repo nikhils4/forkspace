@@ -19,6 +19,7 @@
     "check:changes": "node scripts/check-changes.ts",
     "check:guard": "node scripts/check-guard.ts",
     "check:store": "node scripts/check-store.ts",
+    "check:transfer": "node scripts/check-transfer.ts",
     "check:patch": "node scripts/check-patch.mjs",
     "check:terminal": "node scripts/check-terminal.ts",
     "prepublishOnly": "npm run build",

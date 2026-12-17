@@ -145,8 +145,8 @@ export type TeamStage = 'understanding' | 'brief' | 'building' | 'proving' | 'ch
 /** What the agent will build, and the checks that say it's done. You approve this once. */
 /** A plain-words explanation, written when you click Explain. */
 export type Explained =
-  | { scope: 'changes'; summary: string; parts: { title: string; what: string; files: string[] }[]; look: { file: string; note: string }[] }
-  | { scope: 'file'; summary: string; points: string[]; look: string[] }
+  | { scope: 'changes'; summary: string; parts: { title: string; what: string; files: string[] }[]; look: { file: string; note: string }[]; /** Files too long to fit: not read, or (part) only their start. */ left?: { file: string; part?: boolean }[] }
+  | { scope: 'file'; summary: string; points: string[]; look: string[]; /** The change is too long: only its start was read. */ cut?: boolean }
   | { scope: 'thread'; asked: string; done: string[]; now: string; needs: string };
 
 export interface TeamBrief {
@@ -1042,6 +1042,13 @@ export interface UpdateInfo {
 export interface ImportPlan {
   id: string;
   exportedAt: number;
+  /** To-dos that aren't on this Mac yet, and journal entries in the file. */
+  todos: number;
+  journal: number;
+  /** Made by an older Forkspace, whose files hold less. */
+  older: boolean;
+  /** What the export could not take along, in words. */
+  leftOut: string[];
   boards: {
     id: string;
     name: string;
@@ -1055,6 +1062,7 @@ export interface ImportPlan {
     notes: number;
     /** Branch code is in the file. */
     code: boolean;
+    repeats: number;
     /** The board ran with Full access; it is imported as Ask me. */
     fullAccess: boolean;
   }[];

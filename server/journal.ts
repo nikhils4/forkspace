@@ -15,7 +15,7 @@ import { HOME, getBranch, state } from './store.ts';
 export const NOTE_TOOL = 'mcp__forkspace__note';
 const FILE = path.join(HOME, 'journal.json');
 const OLD_LESSONS = path.join(HOME, 'lessons.json');
-const MAX = 5000;
+const MAX = 20_000;
 
 let emit: (m: ServerMsg) => void = () => {};
 export const setJournalEmit = (fn: (m: ServerMsg) => void) => (emit = fn);
@@ -61,7 +61,9 @@ function persist(list = entries) {
     const tmp = FILE + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify({ entries: list }));
     fs.renameSync(tmp, FILE);
-  } catch {}
+  } catch (err: any) {
+    console.error(`  Could not save the journal (${err?.message ?? err}). It is tried again with the next note.`);
+  }
 }
 
 /** Newest first. Filtered by project and by words in the title, text or files. */
@@ -74,8 +76,7 @@ export function journalOf(boardId?: string, q?: string): JournalEntry[] {
       const hay = `${e.title}\n${e.text}\n${e.diagram?.remember ?? ''}\n${e.files.join(' ')}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     })
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 1000);
+    .sort((a, b) => b.at - a.at);
 }
 
 export function deleteEntry(id: string) {
@@ -83,6 +84,36 @@ export function deleteEntry(id: string) {
   entries = entries.filter((e) => e.id !== id);
   persist();
   emit({ type: 'journalDeleted', id });
+}
+
+/** An entry from an export file, with only what an entry has. null when it isn't one. */
+export function cleanEntry(e: any): JournalEntry | null {
+  const id = (x: unknown): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x);
+  if (!e || !id(e.id) || !id(e.boardId) || !['concept', 'decision', 'lesson', 'diagram'].includes(e.kind) || typeof e.title !== 'string' || typeof e.text !== 'string') return null;
+  const d = e.kind === 'diagram' && e.diagram && typeof e.diagram === 'object' && JSON.stringify(e.diagram).length < 100_000 ? (e.diagram as Diagram) : undefined;
+  if (e.kind === 'diagram' && !d) return null;
+  return {
+    id: e.id,
+    at: Number.isFinite(e.at) ? e.at : Date.now(),
+    boardId: e.boardId,
+    ...(id(e.nodeId) ? { nodeId: e.nodeId } : {}),
+    kind: e.kind,
+    title: e.title.slice(0, 200),
+    text: e.text.slice(0, 100_000),
+    files: Array.isArray(e.files) ? e.files.filter((f: unknown) => typeof f === 'string').map((f: string) => f.slice(0, 300)).slice(0, 12) : [],
+    ...(d ? { diagram: d } : {}),
+    ...(e.mark === 'got' || e.mark === 'lost' ? { mark: e.mark } : {}),
+  };
+}
+
+/** Add entries from another Mac. Ones that are here already are left as they are. Says how many were new. */
+export function importEntries(list: JournalEntry[]): number {
+  const have = new Set(entries.map((e) => e.id));
+  const fresh = list.filter((e) => !have.has(e.id) && have.add(e.id));
+  if (!fresh.length) return 0;
+  entries = [...entries, ...fresh].sort((a, b) => b.at - a.at).slice(0, MAX);
+  persist();
+  return fresh.length;
 }
 
 function keep(e: JournalEntry) {

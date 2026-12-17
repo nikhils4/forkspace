@@ -10,7 +10,7 @@ import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
 import { importSessions, listImportable } from './importer.ts';
-import { applyImport, checkFolder, exportWorkspace, readImport } from './transfer.ts';
+import { applyImport, checkFolder, exportWorkspace, lastLeftOut, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, clearOldApp, currentBuild } from './updater.ts';
 import { disableService, enableService, serviceStatus, startCommand } from './service.ts';
 import { phoneAction, phoneHear, phoneNotify, phoneStatus, setPhoneHandler, setPhoneStatusHook, startPhoneLink } from './remote.ts';
@@ -169,29 +169,32 @@ async function workspaceApi(req: http.IncomingMessage, res: http.ServerResponse,
   try {
     const route = url.pathname.slice('/api/workspace/'.length);
     if (route === 'export' && req.method === 'GET') {
-      const { file: buf, skipped } = await exportWorkspace();
+      const { file: buf } = await exportWorkspace();
       const day = new Date().toISOString().slice(0, 10);
       res.writeHead(200, {
         'content-type': 'application/octet-stream',
         'content-disposition': `attachment; filename="forkspace-${day}.forkspace"`,
         'content-length': buf.length,
-        'x-forkspace-skipped': String(skipped),
-        'access-control-expose-headers': 'x-forkspace-skipped',
         'cache-control': 'no-store',
       });
       return res.end(buf);
     }
+    if (route === 'left-out' && req.method === 'GET') return json(200, lastLeftOut);
     if (route === 'import' && req.method === 'POST') return json(200, readImport(await readBody(req, 1024 * 1024 * 1024)));
     if (route === 'folder' && req.method === 'GET') {
       const p = (url.searchParams.get('path') ?? '').replace(/^~(?=$|\/)/, os.homedir());
       return json(200, { exists: checkFolder(p) });
     }
     if (route === 'apply' && req.method === 'POST') {
-      const { id, folders } = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8'));
-      const r = await applyImport(String(id), folders ?? {});
+      const { id, folders, extras } = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8'));
+      const r = await applyImport(String(id), folders ?? {}, extras !== false);
       for (const board of r.boards) broadcast({ type: 'board', board });
       for (const branch of r.branches) broadcast({ type: 'branch', branch });
       for (const node of r.nodes) broadcast({ type: 'node', node });
+      if (r.repeats) broadcast({ type: 'repeats', list: state.repeats ?? [] });
+      if (r.concepts) broadcast({ type: 'concepts', concepts: state.concepts ?? [] });
+      // The one to-do list shows in every project.
+      if (r.todos) for (const board of state.boards) broadcast({ type: 'board', board });
       return json(200, r.results);
     }
     json(404, { error: 'Not found' });
@@ -780,7 +783,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         for (const n of c.nodes) broadcast({ type: 'node', node: n });
       }
       broadcast({ type: 'board', board });
-      return created.map((c) => ({ branchId: c.branch.id, head: c.branch.headNodeId, turns: c.nodes.length }));
+      return created.map((c) => ({ branchId: c.branch.id, head: c.branch.headNodeId, turns: c.nodes.length, left: c.left }));
     }
     case 'serviceStatus':
       return serviceStatus();
