@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { CanvasNode } from '../shared/types.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { playSound } from './sound.ts';
+import { onNotice } from './store.ts';
 import { isLive, isTurn } from './tree.ts';
 
 // Cards that finished while you weren't looking: "Ready for review" until you click the card,
@@ -72,6 +73,12 @@ export type Attention = { id: string; kind: 'done' | 'failed' | 'needs' };
 let onAttention: (a: Attention[]) => void = () => {};
 export const setAttentionHandler = (fn: (a: Attention[]) => void) => (onAttention = fn);
 
+// What no step's own status shows: a brief to approve, a team that is stuck or done, a pull request with a question.
+onNotice((id, kind) => {
+  playSound(kind);
+  if (!seen(id)) onAttention([{ id, kind }]);
+});
+
 /** Watches every card: working → done (or failed) marks it ready; a new step from it, or deleting it, clears it. */
 export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: boolean) {
   const wasLive = useRef<Set<string> | null>(null);
@@ -105,11 +112,14 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
         next.delete(n.id);
       } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) {
         if (isQuiet(n)) continue;
-        chime ??= 'done';
+        // A team's steps, and reading a pull request's comments, aren't news one by one: Forkspace says
+        // when the team is done or it needs you.
+        const step = (!!n.teamRole || !!n.lookOnly) && n.status === 'done';
+        if (!step) chime ??= 'done';
         if (seen(n.id)) continue;
         // A pull request's own line tells you, but never marks the agent Ready: its tag shows the rest.
         if (!n.forPr) next.add(n.id);
-        news.push({ id: n.id, kind: n.status === 'error' ? 'failed' : 'done' });
+        if (!step) news.push({ id: n.id, kind: n.status === 'error' ? 'failed' : 'done' });
       }
     }
     for (const id of next) if (!nodes[id]) next.delete(id);

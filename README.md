@@ -60,7 +60,8 @@ Projects are for code. **Home**, at the top of the left bar, is for the rest. It
 
 - A chime when an agent is ready (it finished while you looked elsewhere) and another when it needs you. Each screen keeps its own sounds.
 - A question or permission card shows in the pane. Answer with `Y` allow, `N` skip, or `A` always when it's offered. `Esc` stops the agent.
-- The browser tab title counts what's waiting.
+- A team that needs your approval or is stuck, and a pull request that needs you, chime and show a note in the browser too.
+- The browser tab title counts what needs you: questions, teams and pull requests.
 
 ## Branch any step
 
@@ -202,7 +203,7 @@ Run your agents from the Forkspace iPhone app: reply with photos or files, start
 
 **Terminal** in the status line (or `` Ctrl+` ``) opens a real shell in the project folder. **Run** on any command an agent suggests runs it in a terminal for that task. If that shell is busy (a dev server, a watcher), Run opens another beside it, numbered 1, 2, and never blocks.
 
-A tab is named after the command it's running or the one that failed, with a dot: green while it runs, red when it failed, grey when it waits for you. The buttons on the right are the next step: open the address a server printed, stop what runs, run a failed command again, or **Ask the agent to fix it**, which puts the command and its error in the message box for you to send. **Run** lists the scripts in the project's `package.json`. The status line shows a dot while something runs, also with the terminal hidden. Telling which command runs needs zsh; in other shells a tab shows the program's name.
+A tab is named after the command it's running or the one that failed, with a dot: green while it runs, red when it failed, grey when it waits for you. The buttons on the right are the next step: open the address a server printed, stop what runs, run a failed command again, or **Ask the agent to fix it**, which puts the command and its error in the message box for you to send. **Run** lists all the scripts in the project's `package.json`. The status line shows a dot while something runs, also with the terminal hidden. Telling which command runs needs zsh; in other shells a tab shows the program's name.
 
 Each command is its own block: a line above every prompt, and a bar beside each command that pulses while it runs, turns green when it works, and red with its exit code when it fails. This comes from a small hook added after your own zsh or bash startup files; set `FORKSPACE_SHELL_INTEGRATION=0` to turn it off.
 
@@ -219,18 +220,22 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 | Full access | Asks only before something that can't be undone. Only for throwaway folders. |
 | Go | Runs on its own, up to opening the pull request: commits, gets a clean review, pushes its branch and opens it. Choosing Go counts as asking for that, also where a CLAUDE.md says not to push unless asked. Protected branches, tags, releases, repo settings and anything that can't be undone wait for you |
 
-**Nothing destructive without your yes, in any mode.** Every agent, Home included, stops and asks before something that can't be undone:
+**Nothing destructive without your yes, in any mode.** Every agent, Home included, stops and asks before something that can't be undone or that others will see:
 
 - deleting files git can't bring back (untracked or uncommitted work, ignored files like `.env`, anything outside a git repo); build output like `dist` and `node_modules` is fine
 - throwing away uncommitted changes (`git reset --hard`, `git clean`, `git checkout` or `restore` of changed files, dropping a stash)
 - force-pushing, deleting branches or tags, closing pull requests
-- dropping or deleting data in a database, Docker volumes and images, wiping disks, unpublishing packages
-- writing over a file that isn't in git
-- a connected service's tools that delete, cancel, send, post, publish or pay
+- dropping or deleting data in a database, also one on your Mac, Docker volumes and images, wiping disks
+- replacing a whole file when git doesn't have what's in it now; files the agent made itself in this chat, logs and build output are fine
+- publishing or unpublishing packages, pushing images, deploying
+- changing something on another machine, or sending a web request off your Mac that changes something; looking around is fine
+- a connected service's tools that delete, cancel, send, post, comment, invite, publish or pay; a calendar event asks only when it has guests
 
-Agents are told this rule, and the guard enforces it. `npm run check:guard` tests it.
+In Go mode, opening the pull request and commenting on it are part of the job and don't ask.
 
-Outside Go mode, a guard refuses pushing, merging, closing, deleting and other changes to GitHub, and the agent gives you the commands to run instead. Posting a pull request comment or review reply asks you first, every time.
+Agents are told this rule, and a guard checks each command before it runs. It reads the scripts in your `package.json` too. It is a safety net, not a wall: other script files are judged by their name, not by what's inside. `npm run check:guard` tests it.
+
+Outside Go mode, the guard refuses pushing, merging, closing, deleting and other changes to GitHub, and the agent gives you the commands to run instead. Opening an issue, or posting a comment or review reply, asks you first, every time.
 
 Commits and pull requests stay yours: agents add no "Co-Authored-By: Claude" line to commits and no "Generated with Claude Code" line to pull requests. This holds even if your Claude Code settings set their own attribution text.
 

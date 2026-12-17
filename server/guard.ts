@@ -6,12 +6,14 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { DEFAULT_PROTECTED } from '../shared/types.ts';
 import { pushGate } from './reviewgate.ts';
+import { readShell, type Cmd, type Item } from './shell.ts';
 
 // Safety nets every agent runs with, on every board, whatever its approval mode (even "approve
 // everything"). Three kinds:
 //   - never:  refused outright (pushing code anywhere). The agent hands you the command instead.
 //   - ask:    paused for your yes or no on the card (commits, AWS and other clouds, databases that
-//             aren't on this machine, secrets, and anything destructive that can't be undone).
+//             aren't on this machine, secrets, publishing, deploying, posting, and anything
+//             destructive that can't be undone).
 //             A board's "always allow" can't skip these, and neither can Go mode.
 //   - rules:  told to the agent up front, so it rarely gets as far as being stopped.
 
@@ -20,7 +22,7 @@ import { pushGate } from './reviewgate.ts';
 // threads that were told to add them before, and commands handed to the person.
 export const NO_CREDIT = { attribution: { commit: '', pr: '' } };
 /** The key rule, in every mode and for every agent (Home too). Forkspace also pauses these. */
-export const DESTRUCTIVE_RULE = 'Never do anything destructive or irreversible without the user\'s yes, whatever mode you are in. That means: deleting files or folders git can\'t bring back (untracked or uncommitted work, anything outside a git repo), discarding uncommitted changes (git reset --hard, git clean, git checkout or restore of changed files, dropping a stash), force-pushing or rewriting pushed history, deleting branches or tags, closing pull requests, dropping or wiping data in any database, overwriting a file that isn\'t in git, wiping disks, Docker volumes or images, unpublishing packages, and anything in a connected service that deletes, cancels, sends, posts, publishes, pays or buys. Ask first, saying exactly what would be lost or sent, and wait for a yes. Moving to the Trash, or renaming, is fine when you say where things went.';
+export const DESTRUCTIVE_RULE = 'Never do anything destructive or irreversible without the user\'s yes, whatever mode you are in. That means: deleting files or folders git can\'t bring back (untracked or uncommitted work, anything outside a git repo), discarding uncommitted changes (git reset --hard, git clean, git checkout or restore of changed files, dropping a stash), force-pushing or rewriting pushed history, deleting branches or tags, closing pull requests, dropping or wiping data in any database, overwriting a file that isn\'t in git, wiping disks, Docker volumes or images, publishing or unpublishing packages, deploying, changing anything on another machine or a live service (ssh, a curl that posts or deletes), and anything in a connected service that deletes, cancels, sends, posts, comments, invites, publishes, pays or buys. Ask first, saying exactly what would be lost or sent, and wait for a yes. Moving to the Trash, or renaming, is fine when you say where things went.';
 const NO_CREDIT_RULE = 'Never credit yourself. No "Co-Authored-By: Claude" line (or any other trailer or line crediting Claude or an AI as author) in a commit message, and no "Generated with Claude Code" line in a pull request. Earlier instructions to add them no longer apply.';
 
 export const SAFETY_RULES = `
@@ -103,24 +105,28 @@ const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|host\.do
 const CLOUD_CLIS = ['aws', 'sam', 'cdk', 'cdktf', 'terraform', 'tofu', 'pulumi', 'eksctl', 'kubectl', 'helm', 'gcloud', 'gsutil', 'bq', 'az', 'doctl', 'flyctl', 'fly', 'vercel', 'netlify', 'heroku', 'railway', 'render', 'wrangler', 'sls', 'serverless', 'amplify', 'copilot', 'firebase', 'supabase', 'pscale', 'neonctl', 'turso', 'atlas'];
 const DB_CLIS = ['psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'mysql', 'mysqldump', 'mariadb', 'mongo', 'mongosh', 'mongodump', 'mongorestore', 'redis-cli', 'cqlsh', 'sqlcmd', 'clickhouse-client'];
 
-/** Split a shell line into simple commands, and each into words (good enough for checks, not a full shell parser). */
-function commands(line: string): string[][] {
-  return line
+/** The plain way to split a line, quotes ignored: for code in another language, and lines that can't be read. */
+const roughly = (line: string): Cmd[] =>
+  line
     // Redirects like 2>&1 and &> aren't command breaks; a lone & (run in background) is.
     .replace(/\d*>&\d*-?|&>>?/g, ' ')
     .split(/\|\||&&|;|\||&|\n|\$\(|`|\(|\)/)
-    .map((c) => {
-      const words = c.trim().split(/\s+/).filter(Boolean);
-      // Skip leading env settings (FOO=1), sudo, npx, "yarn run", "then", "{" and friends: look at the real program.
-      let i = 0;
-      while (i < words.length - 1 && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || WRAPPERS.has(prog(words[i])) || SHELL_WORDS.has(words[i]) || /^\d+[smh]?$/.test(words[i]))) i++;
-      const out = [words.slice(i)];
-      // "sudo -u me git push", "xargs -n 1 rm": the wrapper's own options come first, and some take a value.
-      if (i && WRAPPERS.has(prog(words[i - 1])) && words[i].startsWith('-')) for (let j = i + 1, n = 0; j < words.length && n < 4; j++) if (!words[j].startsWith('-')) (out.push(words.slice(j)), n++);
-      return out;
-    })
-    .flat()
-    .filter((c) => c.length);
+    .map((c) => ({ words: c.trim().split(/\s+/).filter(Boolean).map(bare).filter(Boolean), redirs: [] }))
+    .filter((c) => c.words.length);
+
+/** What really runs: past leading settings (FOO=1), sudo, npx, "yarn run", "then", "{" and friends.
+ * `heads` are the same words from each wrapper on ("poetry publish" is poetry's own). */
+function unwrap(words: string[]) {
+  const heads: string[][] = [];
+  let i = 0;
+  while (i < words.length - 1 && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || WRAPPERS.has(prog(words[i])) || SHELL_WORDS.has(words[i]) || /^\d+[smh]?$/.test(words[i]))) {
+    if (WRAPPERS.has(prog(words[i]))) heads.push(words.slice(i));
+    i++;
+  }
+  const runs = [words.slice(i)];
+  // "sudo -u me git push", "xargs -n 1 rm": the wrapper's own options come first, and some take a value.
+  if (i && WRAPPERS.has(prog(words[i - 1])) && words[i].startsWith('-')) for (let j = i + 1, n = 0; j < words.length && n < 4; j++) if (!words[j].startsWith('-')) (runs.push(words.slice(j)), n++);
+  return { heads, runs: runs.filter((r) => r.length) };
 }
 /** Words the shell puts in front of a command: what follows is what runs. */
 const SHELL_WORDS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '{', '!', 'coproc']);
@@ -142,7 +148,7 @@ function filledIn(line: string) {
 }
 /** Quotes and backslashes inside a word don't change what runs: \git, "push", g'i't. */
 const bare = (w: string) => w.replace(/["'\\]/g, '');
-const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes', 'builtin', 'xargs', 'setsid', 'stdbuf', 'caffeinate', 'doas', 'arch', 'script']);
+const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'time', 'nice', 'nohup', 'timeout', 'npx', 'bunx', 'pnpx', 'dotenv', 'aws-vault', 'doppler', 'yarn', 'pnpm', 'npm', 'bun', 'run', 'dlx', '--', '-y', '--yes', 'builtin', 'xargs', 'setsid', 'stdbuf', 'caffeinate', 'doas', 'arch', 'script', 'bundle', 'poetry', 'uv', 'pipenv', 'corepack']);
 const prog = (w: string) => w.replace(/^\\/, '').replace(/["']/g, '').replace(/^.*\//, '');
 
 /**
@@ -158,130 +164,539 @@ function withoutProse(line: string) {
     .replace(/(\s(?:-m|-b|-t|--message|--body|--title)(?:\s+|=))"(?:[^"\\`$]|\\[\s\S]|\$(?![({]))*"(?=\s|$|[;&|)])/g, '$1"words"');
 }
 
-function checkBash(whole: string, go = false, cwd?: string, protect?: string[]): Verdict {
-  const asTyped = withoutProse(whole.replace(/\\\r?\n/g, ' '));
+interface Ctx {
+  go: boolean;
+  protect?: string[];
+  /** Files this chat made itself. */
+  made?: Set<string>;
+  /** Inside a package.json script or a Makefile: the project's own build steps. */
+  script?: boolean;
+  /** Inside a container: its files and databases are its own. */
+  box?: 'kept' | 'thrown away';
+  seen?: string[];
+}
+/** The folder can't be told (cd "$SOMEWHERE"). */
+const LOST = '\0';
+const ask = (why: string, end = 'Go ahead?'): Verdict => ({ decision: 'ask', reason: `Safety rule: ${why}. ${end}` });
+
+/** The few names that always mean the same thing. */
+const known = (w: string, dir?: string) =>
+  w
+    .replace(/^~(?=$|\/)/, os.homedir())
+    .replace(/\$(?:\{(HOME|PWD|TMPDIR)\}|(HOME|PWD|TMPDIR)\b)/g, (all, a, b) => ((a ?? b) === 'HOME' ? os.homedir() : (a ?? b) === 'TMPDIR' ? os.tmpdir() : dir && dir !== LOST ? dir : all));
+
+/** Where `cd` goes. A folder that isn't there leaves you where you are, unless this line makes it. */
+function moved(dir: string | undefined, args: string[], line: string): string | undefined {
+  const to = args.find((a) => !/^-[A-Za-z]$|^--$/.test(a));
+  if (to === undefined) return os.homedir();
+  let t = known(to, dir);
+  if (/^\$\(\s*git rev-parse --show-toplevel\s*(2>\s*\/dev\/null\s*)?\)$/.test(t)) t = git(dir, ['rev-parse', '--show-toplevel']) || LOST;
+  if (t === LOST || t === '-' || /[$`*?]/.test(t) || (dir === LOST && !path.isAbsolute(t))) return LOST;
+  const abs = path.resolve(dir ?? process.cwd(), t);
+  return fs.existsSync(abs) || /\b(mkdir|clone|worktree add)\b/.test(line) ? abs : dir;
+}
+
+function checkBash(whole: string, ctx: Ctx, cwd?: string): Verdict {
+  let asTyped = withoutProse(whole.replace(/\\\r?\n/g, ' '));
+  if (ctx.script) asTyped = asTyped.replace(/\$(?:\{npm_execpath\}|npm_execpath\b)/g, 'npm').replace(/\$(?:\{npm_node_execpath\}|npm_node_execpath\b)/g, 'node');
   const line = filledIn(asTyped);
   const text = line.toLowerCase();
-  // What a shell is handed in quotes runs as it stands: read it as a line of its own.
-  for (const m of line.matchAll(RUNS_INNER)) {
-    const v = checkBash(m[2], go, cwd, protect);
-    if (v) return v;
-  }
   const plain = unquoted(line);
   if (UNSEEN.some((re) => re.test(plain))) return { decision: 'ask', reason: 'Safety rule: this hands a shell commands the safety check can’t read first. Allow it this time?' };
   if (/(?:^|[\s;&|({])(?:\S*\/)?(?:git|gh)\s+(?:--?[a-z][\w-]*\s+)*[$`]/.test(plain.replace(/\s-[Cc]\s+\S+/g, ' '))) return { decision: 'ask', reason: 'Safety rule: this git command is put together as it runs, so the safety check can’t tell what it does. Allow it this time?' };
   const hidden = plain.match(/(?:^|[;&|\n({])\s*(?:(?:if|then|else|elif|while|until|do|!|sudo|command|exec)\s+)*(\$(?:\w+|\{\w+\}))[ \t]+[\w-]/)?.[1];
   if (hidden) return { decision: 'ask', reason: `Safety rule: the safety check can’t tell which program ${hidden} is. Allow it this time?` };
   // With names filled in, and as typed: filling in only ever adds a reason to pause.
-  for (const words of line === asTyped ? commands(line) : [...commands(line), ...commands(asTyped)]) {
-    const p = prog(words[0]);
-    const rest = words.slice(1).map((w) => bare(w).toLowerCase());
-    // This command alone, so one harmless command on the line can't vouch for another.
-    const cmd = [p, ...rest].join(' ');
-    // A command run inside "bash -c '…'" or "eval …": check what's inside it too.
-    const dashC = rest.findIndex((w) => /^-[a-z]*c$/.test(w));
-    if ((SHELLS.includes(p) && dashC >= 0) || p === 'eval') {
-      const inner = words.slice(p === 'eval' ? 1 : dashC + 2).join(' ').replace(/^["']|["']$/g, '');
-      const v = checkBash(inner, go, cwd, protect);
-      if (v) return v;
-      continue;
-    }
-    // Follow "cd dir && git push" so the branch check looks at the right repo.
-    if (p === 'cd' && cwd && words[1]) cwd = path.resolve(cwd, words[1].replace(/^["']|["']$/g, '').replace(/^~(?=$|\/)/, process.env.HOME ?? '~'));
-    // Destructive and can't be undone: paused in every mode, Go included.
-    const harm = (p === 'rm' || p === 'unlink') && /\bxargs\b/.test(plain) && !rest.some((w) => !w.startsWith('-')) ? { decision: 'ask' as const, reason: 'Safety rule: this deletes whatever files it’s handed. That can\'t be undone. Go ahead?' } : destructive(p, words, rest, cwd, go);
-    if (harm) return harm;
-    // Watching CI ties the agent up for minutes and holds back the person's messages. Forkspace
-    // watches a PR's checks itself, so the agent checks once and moves on.
-    if (p === 'gh' && (rest.includes('--watch') || (rest[0] === 'run' && rest[1] === 'watch')))
-      return { decision: 'deny', reason: 'Forkspace rule: don’t wait on CI, it blocks the person’s messages. Forkspace watches the PR checks and shows them. Check once with `gh pr checks <number>` (no --watch), say where things stand, and stop.' };
-    if (p === 'git') {
-      // Skip git's own options (-C dir, -c key=val, --git-dir=...) to find the subcommand.
-      let i = 0;
-      while (i < rest.length && rest[i].startsWith('-')) i += rest[i] === '-c' || rest[i] === '-C' ? 2 : 1;
-      const sub = rest[i];
-      if (sub === 'push' && go) {
-        const dir = words.includes('-C') ? path.resolve(cwd ?? '.', words[words.indexOf('-C') + 1]) : cwd;
-        const v = checkPush(words.slice(words.findIndex((w) => w === 'push') + 1), dir, protect);
+  for (const l of line === asTyped ? [line] : [line, asTyped]) {
+    let items: Item[] | null = readShell(l);
+    if (!items) {
+      // A quote that never closes: split it the plain way, and read what a shell is handed in quotes too.
+      for (const m of l.matchAll(RUNS_INNER)) {
+        const v = checkBash(m[2], ctx, cwd);
         if (v) return v;
-        // A push to a feature branch goes up once Forkspace's review has read it all, clean.
-        const r = pushGate(dir);
-        if (r) return r;
-        continue;
       }
-      if (sub === 'push')
-        return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead, starting with cd and the full path of this folder.' };
-      if (sub === 'commit' && !go) return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
-      if (sub === 'remote' && /\b(add|set-url)\b/.test(rest.join(' '))) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
+      items = roughly(l);
     }
-    if (p === 'gh') {
-      const sub = rest.slice(0, 2).join(' ');
-      // Talking on a pull request (a comment, a review reply) is the user's to allow each time.
-      // Changing GitHub itself (merging, closing, releases, repo settings) stays refused.
-      if (go && /^pr (create|ready)/.test(sub)) {
-        const r = pushGate(cwd);
-        if (r) return r;
-        continue;
-      }
-      if (go && sub === 'pr close') return { decision: 'ask', reason: 'Safety rule: closing a pull request can’t be undone cleanly. Close it?' };
-      if (go && /^(pr (edit|comment|review|reopen)|run (rerun|cancel))/.test(sub)) continue;
-      // Merging goes ahead unless the pull request lands on a protected branch.
-      if (go && sub === 'pr merge') {
-        const orig = words.slice(1);
-        const repoAt = orig.findIndex((w) => w === '-R' || w === '--repo');
-        const repo = repoAt >= 0 ? ['-R', orig[repoAt + 1]] : [];
-        const target = orig.slice(2).find((w, i, a) => !w.startsWith('-') && !['-R', '--repo', '-t', '--subject', '-b', '--body', '--match-head-commit', '-A', '--author-email', '-F', '--body-file'].includes(a[i - 1] ?? ''));
-        const base = prBase(['pr', 'view', ...(target ? [target.replace(/^["']|["']$/g, '')] : []), ...repo, '--json', 'baseRefName', '-q', '.baseRefName'], cwd);
-        if (!base) return { decision: 'ask', reason: 'Go mode: couldn’t tell which branch this pull request merges into. Merge it?' };
-        if (isProtected(base, protect, defaultOf(cwd))) return { decision: 'ask', reason: `Go mode: this merges into ${base}, a protected branch. Merge it?` };
-        continue;
-      }
-      if (go && /^(release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|secret|variable)/.test(sub))
-        return { decision: 'ask', reason: 'Go mode: this changes GitHub in a way that can reach production. Allow it?' };
-      // gh api: a write is any -X POST/PUT/PATCH/DELETE, or fields given with no method (gh then POSTs).
-      const method = cmd.match(/(?:-x|--method)[=\s]+(\w+)/)?.[1] ?? (/(^|\s)(-f|-F|--field|--raw-field|--input)(\s|=|$)/i.test([p, ...words.slice(1)].join(' ')) ? 'post' : 'get');
-      const endpoint = (rest.slice(1).find((w) => !w.startsWith('-') && /^\/?(repos\/|graphql$)/.test(w)) ?? '').replace(/^\//, '');
-      // GraphQL always POSTs; it only writes when the query is a mutation.
-      const write = rest[0] === 'api' && method !== 'get' && (endpoint !== 'graphql' || /\bmutation\b|query=@/.test(text));
-      // Go mode: working on a pull request goes ahead (opening it, editing it, replying, resolving
-      // threads, reviewers, labels). Merging, closing, deleting and moving refs pause.
-      if (go && write) {
-        if (endpoint === 'graphql') {
-          const names = [...text.matchAll(/\b(\w+)\s*\(\s*input\s*:/g)].map((m) => m[1]);
-          if (names.length && names.every((n) => PR_MUTATIONS.has(n))) continue;
-        } else if ((method === 'post' || method === 'patch') && PR_REST.test(endpoint) && !/\bstate=/.test(text)) continue;
-        else if (method === 'put' && /^repos\/[^/]+\/[^/]+\/pulls\/\d+\/merge$/.test(endpoint)) {
-          const raw = rest.slice(1).find((w) => w.replace(/^\//, '') === endpoint) ?? endpoint;
-          const orig = words.find((w) => w.toLowerCase() === raw) ?? raw;
-          const base = prBase(['api', orig.replace(/\/merge$/, ''), '-q', '.base.ref'], cwd);
-          if (base && !isProtected(base, protect, defaultOf(cwd))) continue;
-        }
-        return { decision: 'ask', reason: 'Go mode: this changes GitHub beyond working on a pull request (merging, closing, deleting). Allow it?' };
-      }
-      if (/^pr (comment|review)/.test(sub)) return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
-      if (/^(pr (create|merge|ready|close|reopen|edit)|release (create|upload|delete|edit)|repo (create|delete|edit|fork|sync|rename|archive)|workflow run|run (rerun|cancel)|secret|variable)/.test(sub))
-        return { decision: 'deny', reason: 'Safety rule: agents never push or change GitHub. Give the user the exact gh command to run instead.' };
-      if (write) {
-        // Replying on review comments or threads: ask. Deleting, or any other write: refused.
-        if ((/\/(comments|replies|reviews)$/.test(endpoint) || endpoint === 'graphql') && method !== 'delete') return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
-        return { decision: 'deny', reason: 'Safety rule: agents never change GitHub. Give the user the command instead.' };
+    let dir = cwd;
+    const back: (string | undefined)[] = [];
+    for (const it of items) {
+      if (it === 'open') back.push(dir);
+      else if (it === 'close') dir = back.length ? back.pop() : dir;
+      else {
+        const v = checkCommand(it, ctx, dir, l, plain);
+        if (v) return v;
+        const ran = unwrap(it.words).runs[0];
+        // Follow "cd dir && git push" so the branch check looks at the right repo.
+        if (ran && (ran[0] === 'cd' || ran[0] === 'pushd')) dir = moved(dir, ran.slice(1), l);
       }
     }
-    if (CLOUD_CLIS.includes(p)) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
-    if (DB_CLIS.includes(p)) {
-      const host = text.match(/(?:-h|--host)[=\s]+([^\s'"]+)/)?.[1];
-      if (!host || !LOCAL_HOST.test(host) || /postgres|mysql|mongodb|redis/.test(text) && remoteUrl(text)) return { decision: 'ask', reason: `Safety rule: this connects to a database (${p}). Allow it this time?` };
-    }
-    // Migrations and schema pushes against whatever the env points at.
-    const joined = [p, ...rest].join(' ');
-    if (/\b(prisma (migrate (deploy|reset|resolve)|db (push|execute|seed))|drizzle-kit (push|migrate|drop)|knex migrate|sequelize db:|typeorm (migration:run|schema:(sync|drop))|rails db:|rake db:|alembic (upgrade|downgrade)|flyway|liquibase)\b/.test(joined))
-      return { decision: 'ask', reason: 'Safety rule: this changes a database schema or data. Allow it this time?' };
   }
   // Secrets and cloud credentials, however they're read.
   if (/(^|[\s'"=/])(~|\$home|\/users\/[^/\s]+|\/home\/[^/\s]+)\/\.(aws|ssh|kube|docker\/config|config\/gcloud|azure|netrc|pgpass)\b/.test(text) || /\.env\.(prod|production)\b/.test(text))
     return { decision: 'ask', reason: 'Safety rule: this reads credentials or production secrets. Allow it this time?' };
   if (remoteUrl(text)) return { decision: 'ask', reason: 'Safety rule: this connects to a database that isn’t on this machine. Allow it this time?' };
   return null;
+}
+
+/** Programs that run code given in an option or a here-document. Commands inside it are looked for the plain way. */
+const CODE = /^(python[\d.]*|node|bun|deno|tsx|ruby|perl|php|osascript)$/;
+/** Programs whose quoted arguments are command lines. */
+const RUNS_ARGS = new Set(['su', 'watch', 'tmux', 'screen', 'concurrently', 'parallel', 'nodemon', 'nix-shell', 'start-server-and-test']);
+
+/** One simple command, with what it writes to and what it's fed. */
+function checkCommand(cmd: Cmd, ctx: Ctx, dir: string | undefined, line: string, plain: string): Verdict {
+  if (!ctx.box && !ctx.script)
+    for (const r of cmd.redirs) {
+      if (!['>', '>|', '&>', '>&'].includes(r.op) || /^\d*-?$/.test(r.target)) continue;
+      const why = lostIfWritten(r.target, dir, ctx);
+      if (why) return ask(`this writes over ${r.target}: ${why}`);
+    }
+  if (!cmd.words.length) return null;
+  const { heads, runs } = unwrap(cmd.words);
+  // "npm run deploy" is whatever package.json says it is.
+  const pm = heads.find((h) => /^(npm|pnpm|yarn|bun)$/.test(prog(h[0])));
+  if (pm) {
+    const r = packageRun(pm, ctx, dir, line);
+    if (r.v || r.done) return r.v;
+  }
+  for (const h of heads) {
+    const why = outward(h);
+    if (why) return ask(why);
+  }
+  for (const words of runs) {
+    const v = checkRun(words, cmd, ctx, dir, line, plain);
+    if (v) return v;
+  }
+  return null;
+}
+
+/** A git command's own options skipped: the subcommand, its words, and the folder it works in. */
+function gitParts(words: string[], cwd?: string) {
+  let i = 1;
+  let dir = cwd;
+  for (; i < words.length && words[i].startsWith('-'); i++) {
+    const [flag, joined] = words[i].split(/=(.*)/s);
+    if (!['-C', '-c', '--git-dir', '--work-tree', '--namespace'].includes(flag)) continue;
+    const value = joined ?? words[++i] ?? '';
+    if (flag === '-C' || flag === '--work-tree' || (flag === '--git-dir' && /\.git\/?$/.test(value))) {
+      const v = known(flag === '--git-dir' ? path.dirname(value) : value, dir);
+      dir = /[$`*?]/.test(v) || (dir === LOST && !path.isAbsolute(v)) ? LOST : path.resolve(dir ?? process.cwd(), v);
+    }
+  }
+  return { sub: words[i]?.toLowerCase(), args: words.slice(i + 1), dir };
+}
+
+function checkRun(words: string[], cmd: Cmd, ctx: Ctx, cwd: string | undefined, line: string, plain: string): Verdict {
+  const { go, protect } = ctx;
+  const text = line.toLowerCase();
+  const p = prog(words[0]);
+  const rest = words.slice(1).map((w) => w.toLowerCase());
+  // A command run inside "bash -c '…'" or "eval …": check what's inside it too, wherever the shell is named.
+  const sh = words.findIndex((w) => SHELLS.includes(prog(w)));
+  const dashC = sh < 0 ? -1 : words.findIndex((w, i) => i > sh && /^-[a-z]*c$/i.test(w));
+  if (p === 'eval' || dashC >= 0) {
+    const v = checkBash(p === 'eval' ? words.slice(1).join(' ') : (words[dashC + 1] ?? ''), ctx, cwd);
+    if (v || p === 'eval' || sh === 0) return v;
+  }
+  if (RUNS_ARGS.has(p))
+    for (const w of words.slice(1)) {
+      const v = /\s/.test(w) ? checkBash(w, ctx, cwd) : null;
+      if (v) return v;
+    }
+  if (CODE.test(p)) {
+    const at = words.findIndex((w, i) => i > 0 && /^(-[a-z]*[ce]|-p|--eval|--print)$/i.test(w));
+    for (const c of roughly(`${at > 0 ? (words[at + 1] ?? '') : ''}\n${cmd.doc ?? ''}`)) {
+      const v = checkCommand(c, ctx, cwd, line, plain);
+      if (v) return v;
+    }
+  } else if (cmd.doc && !DB_CLIS.includes(p) && !SQLITE.includes(p) && p !== 'ssh' && !BOXES.includes(p)) {
+    // Text written to a notes or code file is only text. Anything else may be run.
+    const to = [...cmd.redirs.filter((r) => r.op.includes('>')).map((r) => r.target), ...(p === 'tee' ? words.slice(1).filter((w) => !w.startsWith('-')) : [])];
+    const isText = p === 'git' || p === 'gh' || ((p === 'cat' || p === 'tee') && to.every((t) => /\.\w+$/.test(t) && !/\.(sh|bash|zsh|command)$/.test(t)));
+    const v = isText ? null : checkBash(cmd.doc, ctx, cwd);
+    if (v) return v;
+  }
+  // "python -m twine upload" is twine.
+  if (/^python/.test(p) && rest[0] === '-m' && words.length > 2) return checkRun(words.slice(2), { ...cmd, doc: undefined }, ctx, cwd, line, plain);
+  // "docker exec db psql …": what runs in the container.
+  const inBox = boxed(words);
+  if (inBox?.words.length) {
+    const v = checkCommand({ words: inBox.words, redirs: cmd.redirs.filter((r) => r.op === '<').map((r) => ({ ...r, target: path.resolve(cwd && cwd !== LOST ? cwd : process.cwd(), known(r.target, cwd)) })), doc: cmd.doc }, { ...ctx, box: inBox.box }, LOST, line, plain);
+    if (v) return v;
+  }
+  // Destructive and can't be undone: paused in every mode, Go included.
+  const harm = (p === 'rm' || p === 'unlink') && /\bxargs\b/.test(plain) && !rest.some((w) => !w.startsWith('-')) ? { decision: 'ask' as const, reason: 'Safety rule: this deletes whatever files it’s handed. That can\'t be undone. Go ahead?' } : destructive(p, words, rest, cmd, ctx, cwd, line);
+  if (harm) return harm;
+  const out = outward(words) ?? onOtherMachine(p, words, cmd) ?? riskyFile(p, words, ctx, cwd);
+  if (out) return typeof out === 'string' ? ask(out) : out;
+  // Watching CI ties the agent up for minutes and holds back the person's messages. Forkspace
+  // watches a PR's checks itself, so the agent checks once and moves on.
+  if (p === 'gh' && (rest.includes('--watch') || (rest[0] === 'run' && rest[1] === 'watch')))
+    return { decision: 'deny', reason: 'Forkspace rule: don’t wait on CI, it blocks the person’s messages. Forkspace watches the PR checks and shows them. Check once with `gh pr checks <number>` (no --watch), say where things stand, and stop.' };
+  if (p === 'git') {
+    const { sub, args, dir } = gitParts(words, cwd);
+    if (sub === 'push' && go) {
+      if (dir === LOST) return { decision: 'ask', reason: 'Go mode: couldn’t tell which folder this pushes from. Push it?' };
+      // A push to a feature branch goes up once Forkspace's review has read it all, clean.
+      return checkPush(args, dir, protect) ?? pushGate(dir);
+    }
+    if (sub === 'push')
+      return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead, starting with cd and the full path of this folder.' };
+    if (sub === 'commit' && !go) return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
+    if (sub === 'remote' && /^(add|set-url)$/.test(args[0] ?? '')) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
+  }
+  if (p === 'gh') return checkGh(words, ctx, cwd, text);
+  if (CLOUD_CLIS.includes(p) && !staysLocal(p, words.slice(1))) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
+  if (DB_CLIS.includes(p)) {
+    const flat = words.join(' ').toLowerCase();
+    const host = flat.match(/(?:^|\s)(?:-h|--host)[=\s]*([^\s'"]+)/)?.[1] ?? flat.match(/:\/\/(?:[^@\s/]*@)?([^:/?\s]+)/)?.[1];
+    if ((!host && !ctx.box) || (host && !LOCAL_HOST.test(host)) || remoteUrl(flat)) return { decision: 'ask', reason: `Safety rule: this connects to a database (${p}). Allow it this time?` };
+  }
+  // Migrations and schema pushes against whatever the env points at.
+  const joined = [p, ...rest].join(' ');
+  if (/\b(prisma (migrate (deploy|reset|resolve)|db (push|execute|seed))|drizzle-kit (push|migrate|drop)|knex migrate|sequelize(-cli)? db:|typeorm (migration:run|schema:(sync|drop))|rails db:|rake db:|alembic (upgrade|downgrade)|flask db (upgrade|downgrade)|(manage\.py|django|django-admin) (migrate|flush|reset_db|sqlflush|loaddata)|artisan (migrate|db:)|mix ecto\.(drop|reset|migrate|rollback)|flyway|liquibase)\b/.test(joined) || /\bartisan (migrate|db:)/.test(joined))
+    return { decision: 'ask', reason: 'Safety rule: this changes a database schema or data. Allow it this time?' };
+  return null;
+}
+
+/** GitHub through gh. Reading is free. Outside Go mode anything else is refused, or asked about when it's only words. */
+const GH_READS = /^(view|list|ls|diff|status|checks|download|clone|checkout|co|search|verify|set-default|develop --list|get|logs|ports|--help|-h|help)$/;
+const GH_PARTS = /^(pr|issue|release|repo|run|workflow|gist|label|project|ruleset|cache|codespace|cs|discussion|secret|variable|ssh-key|gpg-key|org)$/;
+function checkGh(words: string[], ctx: Ctx, cwd: string | undefined, text: string): Verdict {
+  const { go, protect } = ctx;
+  const orig = words.slice(1);
+  // "gh -R me/app pr close 5": the repo can come first.
+  while (/^(-R|--repo)$/.test(orig[0] ?? '')) orig.splice(0, 2);
+  while (/^(-R.|--repo=)/.test(orig[0] ?? '')) orig.splice(0, 1);
+  const rest = orig.map((w) => w.toLowerCase());
+  const sub = rest.slice(0, 2).join(' ');
+  if (rest.includes('--help')) return null;
+  if (go && /^pr (create|new|ready)/.test(sub)) return cwd === LOST ? { decision: 'ask', reason: 'Go mode: couldn’t tell which folder this pull request is for. Go ahead?' } : pushGate(cwd);
+  if (go && sub === 'pr close') return { decision: 'ask', reason: 'Safety rule: closing a pull request can’t be undone cleanly. Close it?' };
+  if (go && /^(pr (edit|comment|review|reopen|update-branch)|run (rerun|cancel))/.test(sub)) return null;
+  // Merging goes ahead unless the pull request lands on a protected branch.
+  if (go && sub === 'pr merge') {
+    if (orig.some((w) => /^(-[a-z]*d[a-z]*|--delete-branch)$/.test(w))) return ask('this merges the pull request and deletes its branch');
+    const all = words.slice(1);
+    const repoAt = all.findIndex((w) => w === '-R' || w === '--repo');
+    const repo = repoAt >= 0 ? ['-R', all[repoAt + 1]] : [];
+    const target = orig.slice(2).find((w, i, a) => !w.startsWith('-') && !['-R', '--repo', '-t', '--subject', '-b', '--body', '--match-head-commit', '-A', '--author-email', '-F', '--body-file'].includes(a[i - 1] ?? ''));
+    const base = prBase(['pr', 'view', ...(target ? [target] : []), ...repo, '--json', 'baseRefName', '-q', '.baseRefName'], cwd);
+    if (!base) return { decision: 'ask', reason: 'Go mode: couldn’t tell which branch this pull request merges into. Merge it?' };
+    if (isProtected(base, protect, defaultOf(cwd))) return { decision: 'ask', reason: `Go mode: this merges into ${base}, a protected branch. Merge it?` };
+    return null;
+  }
+  if (rest[0] === 'api') {
+    // A write is any -X POST/PUT/PATCH/DELETE, or fields given with no method (gh then POSTs).
+    const at = orig.findIndex((w) => /^(-X|--method)/.test(w));
+    const named = at < 0 ? undefined : orig[at].replace(/^(-X|--method)=?/, '') || orig[at + 1];
+    const method = (named ?? (orig.some((w) => /^(-[fF]|--field|--raw-field|--input)/.test(w)) ? 'post' : 'get')).toLowerCase();
+    const raw = (orig.slice(1).find((w) => /^\/?(repos\/|graphql$)/.test(w)) ?? '').replace(/^\//, '');
+    const endpoint = raw.toLowerCase();
+    // GraphQL always POSTs; it only writes when the query is a mutation.
+    if (method === 'get' || (endpoint === 'graphql' && !/\bmutation\b|query=@/.test(text))) return null;
+    // Go mode: working on a pull request goes ahead (opening it, editing it, replying, resolving
+    // threads, reviewers, labels). Merging, closing, deleting and moving refs pause.
+    if (go) {
+      if (endpoint === 'graphql') {
+        const names = [...text.matchAll(/\b(\w+)\s*\(\s*input\s*:/g)].map((m) => m[1]);
+        if (names.length && names.every((n) => PR_MUTATIONS.has(n))) return null;
+      } else if ((method === 'post' || method === 'patch') && PR_REST.test(endpoint) && !/\bstate=/.test(text)) return null;
+      else if (method === 'put' && /^repos\/[^/]+\/[^/]+\/pulls\/\d+\/merge$/.test(endpoint)) {
+        const base = prBase(['api', raw.replace(/\/merge$/, ''), '-q', '.base.ref'], cwd);
+        if (base && !isProtected(base, protect, defaultOf(cwd))) return null;
+      }
+      return { decision: 'ask', reason: 'Go mode: this changes GitHub beyond working on a pull request (merging, closing, deleting). Allow it?' };
+    }
+    // Replying on review comments or threads: ask. Deleting, or any other write: refused.
+    if ((/\/(comments|replies|reviews)$/.test(endpoint) || endpoint === 'graphql') && method !== 'delete') return { decision: 'ask', reason: 'Safety rule: this posts on the pull request as you. Allow it?' };
+    return { decision: 'deny', reason: 'Safety rule: agents never change GitHub. Give the user the command instead.' };
+  }
+  if (!GH_PARTS.test(rest[0] ?? '') || !rest[1] || GH_READS.test(rest[1])) return null;
+  // Words posted as the person: theirs to allow each time.
+  if (/^(pr (comment|review)|issue (create|new|comment))/.test(sub)) return { decision: 'ask', reason: `Safety rule: this posts on GitHub as you (gh ${sub}). Allow it?` };
+  if (go) return { decision: 'ask', reason: `Go mode: this changes GitHub beyond working on a pull request (gh ${sub}). Allow it?` };
+  return { decision: 'deny', reason: 'Safety rule: agents never push or change GitHub. Give the user the exact gh command to run instead.' };
+}
+
+// ---- publishing, deploying, posting ----
+
+const DRY = /^--(dry-run|dry|help|version|check|syntax-check)(=(?!false|none).*)?$|^-h$/;
+/** Programs that put something out in the world, and which of their commands do (matched on the words that aren't options). */
+const PUBLISHES: Record<string, RegExp> = {
+  npm: /^(publish|unpublish|deprecate|(dist-tag|owner|access|team) (add|rm|remove|set|grant|revoke|public|restricted|create|destroy))\b/,
+  cargo: /^(publish|yank|owner)\b/,
+  gem: /^(push|yank)\b/,
+  twine: /^upload\b/,
+  poetry: /^publish\b/,
+  uv: /^publish\b/,
+  flit: /^publish\b/,
+  hatch: /^publish\b/,
+  jsr: /^publish\b/,
+  deno: /^(publish|deploy)\b/,
+  dart: /^pub publish\b/,
+  flutter: /^pub publish\b/,
+  lerna: /^publish\b/,
+  changeset: /^publish\b/,
+  vsce: /^(publish|unpublish)\b/,
+  ovsx: /^publish\b/,
+  eas: /^(submit|update|deploy|build)\b/,
+  expo: /^publish\b/,
+  mvn: /\bdeploy\b|release:perform/,
+  mvnw: /\bdeploy\b|release:perform/,
+  gradle: /\b(publish(?!ToMavenLocal)\w*|uploadArchives)\b/,
+  gradlew: /\b(publish(?!ToMavenLocal)\w*|uploadArchives)\b/,
+  dotnet: /^nuget (push|delete)\b/,
+  nuget: /^(push|delete)\b/,
+  pod: /^trunk (push|delete|deprecate)\b/,
+  mix: /^hex\.publish\b/,
+  docker: /^(push|(image|compose|manifest) push)\b/,
+  podman: /^(push|(image|compose|manifest) push)\b/,
+  'docker-compose': /^push\b/,
+  clasp: /^(push|deploy)\b/,
+  kamal: /^(deploy|setup|redeploy|rollback|remove)\b/,
+  cap: /\bdeploy\b/,
+  stripe: /^(post|delete|trigger|\w+ (create|update|delete|cancel|capture|refund|pay|send))\b/,
+  git: /^(send-email|svn dcommit)\b/,
+  nx: /^release\b/,
+  'gh-pages': /^/,
+  'semantic-release': /^/,
+  'release-it': /^/,
+  np: /^/,
+  surge: /^/,
+  fastlane: /^(?!lanes|list|docs|action|env)./,
+  'ansible-playbook': /^/,
+  mail: /^/,
+  mailx: /^/,
+  sendmail: /^/,
+  mutt: /^/,
+};
+
+/** Why this reaches other people or a live service, or null. */
+function outward(words: string[]): string | null {
+  const p = prog(words[0]).toLowerCase();
+  const args = words.slice(1);
+  if (args.some((a) => DRY.test(a))) return null;
+  const said = args.filter((a) => !a.startsWith('-')).join(' ');
+  const re = Object.hasOwn(PUBLISHES, p) ? PUBLISHES[p] : undefined;
+  if (re?.test(said) && !(p === 'eas' && args.includes('--local'))) return `this sends something out for others to see or use (${[p, ...said.split(' ').filter(Boolean).slice(0, 2)].join(' ')})`;
+  if ((p === 'docker' || p === 'podman') && args.includes('--push')) return 'this pushes a Docker image';
+  if (p === 'electron-builder' && args.some((a, i) => /^(-p|--publish)$/.test(a) && args[i + 1] !== 'never')) return 'this publishes the app it builds';
+  if (p === 'osascript' && /\bempty (the )?trash\b|\bsend\b/i.test(args.join(' '))) return 'this sends something or empties the Trash';
+  if (['curl', 'wget', 'http', 'https', 'xh'].includes(p) && webWrite(p, args)) return 'this sends or changes something on a website or service';
+  return null;
+}
+
+/** A web request that does more than read, to somewhere other than this machine. */
+function webWrite(p: string, args: string[]) {
+  const urls: string[] = [];
+  let method = '';
+  let data = false;
+  let get = false;
+  const takes = /^(--(header|output|user|user-agent|cookie|cookie-jar|referer|max-time|connect-timeout|write-out|retry|proxy|cacert|cert|key|resolve|output-document|timeout|tries|config)|-[A-Za-z]*[HouAbceEmwxKOP])$/;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    let m: RegExpMatchArray | null;
+    if (p === 'curl' && (m = a.match(/^(?:--request(?:=|$)|-[A-Za-z]*X)(.*)$/))) method = m[1] || (args[++i] ?? '');
+    else if (p === 'wget' && (m = a.match(/^--method(?:=(.*))?$/))) method = m[1] ?? args[++i] ?? '';
+    else if (p === 'curl' && (m = a.match(/^(?:--(?:data(?:-raw|-binary|-urlencode|-ascii)?|json|form(?:-string)?|upload-file)(=.*)?|-[A-Za-z]*[dFT](.*))$/))) {
+      data = true;
+      if (!(m[1] || m[2])) i++;
+    } else if (p === 'wget' && /^--(post|body)-(data|file)/.test(a)) (data = true), a.includes('=') || i++;
+    else if (p === 'curl' && /^(--get|-[A-Za-z]*G[A-Za-z]*)$/.test(a)) get = true;
+    else if (a === '--url') urls.push(args[++i] ?? '');
+    // curl's -O and -P… differ from wget's, but a skipped word is only ever a value or a file name.
+    else if (takes.test(a) && !(p === 'curl' && /O$/.test(a))) i++;
+    else if (!a.startsWith('-')) {
+      if (p !== 'curl' && p !== 'wget' && /^(get|post|put|patch|delete)$/i.test(a)) method = a;
+      else if (p !== 'curl' && p !== 'wget' && urls.length && /^[^=:]+(:=|=(?!=))/.test(a)) data = true;
+      else if (!urls.length || /^https?:|^localhost|^127\./.test(a)) urls.push(a);
+    }
+  }
+  const writes = method ? !/^(get|head|options)$/i.test(method) : data && !get;
+  if (!writes) return false;
+  const local = (u: string) => {
+    if (/^:\d+/.test(u)) return true;
+    const host = u.replace(/^\w+:\/\//, '').replace(/^[^@/]*@/, '').match(/^(\[[^\]]*\]|[^:/?#]*)/)?.[1] ?? '';
+    return LOCAL_HOST.test(host) || /\.(localhost|local|test)$/i.test(host);
+  };
+  return !urls.length || !urls.every(local);
+}
+
+const LOOKS = /^(ls|cat|tail|head|grep|df|du|free|uptime|whoami|hostname|ps|date|uname|echo|pwd|stat|wc|journalctl|which|id|printenv|sort|uniq|cut|test|true|cd)$/;
+/** ssh, scp and rsync to another machine. Looking around there is fine. */
+function onOtherMachine(p: string, words: string[], cmd: Cmd): string | null {
+  const args = words.slice(1);
+  if (p === 'ssh') {
+    let i = 0;
+    while (i < args.length && args[i].startsWith('-')) i += /^-[a-zA-Z]*[bcDEeFIiJLlmOopQRSWw]$/.test(args[i]) ? 2 : 1;
+    const run = args.slice(i + 1).join(' ');
+    const fed = cmd.doc !== undefined || cmd.redirs.some((r) => r.op.startsWith('<') && r.target !== '/dev/null');
+    if (!run && !fed) return null;
+    const items = run && !fed ? readShell(run) : null;
+    const looks = items?.every((c) => {
+      if (c === 'open' || c === 'close') return true;
+      const w = c.words;
+      return !c.redirs.some((r) => r.op.includes('>') && !/^(\/dev\/null|\d*)$/.test(r.target)) && (LOOKS.test(w[0] ?? '') || /^(systemctl (status|list|is-|show)|service \S+ status|docker (ps|logs|images|inspect|stats)|docker compose (ps|logs)|git (status|log|diff|branch$|rev-parse)|pm2 (ls|list|logs|status))/.test(w.join(' ')));
+    });
+    return looks ? null : 'this runs commands on another machine';
+  }
+  if (p !== 'scp' && p !== 'rsync') return null;
+  if (args.some((a) => a === '--dry-run' || (p === 'rsync' && /^-[a-zA-Z]*n[a-zA-Z]*$/.test(a)))) return null;
+  const to = args.filter((a) => !a.startsWith('-')).at(-1) ?? '';
+  return /^[^/\s]+:|^rsync:\/\//.test(to) ? 'this puts files on another machine' : null;
+}
+
+/** Names that mean it goes out or wipes something ("deploy", "db:reset"), unless the name also says it doesn't ("test:release"). */
+const RISKY_NAMES = new Set(['deploy', 'publish', 'release', 'ship', 'submit', 'reset', 'wipe', 'drop', 'nuke', 'purge', 'destroy', 'truncate', 'undeploy', 'teardown', 'rollback', 'promote', 'migrate']);
+const TAME_NAMES = new Set(['build', 'test', 'tests', 'check', 'lint', 'dry', 'notes', 'local', 'cache', 'spec', 'typecheck', 'verify', 'generate', 'status', 'version', 'validate', 'diff', 'list', 'mock', 'create', 'css']);
+const riskyName = (name: string) => {
+  const parts = name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z]+/);
+  return parts.some((x) => RISKY_NAMES.has(x)) && !parts.some((x) => TAME_NAMES.has(x));
+};
+const risky = (name: string) => `this runs “${name}”, which by its name deploys, publishes or wipes something`;
+
+/** "node scripts/deploy.mjs", "./release.sh", "make deploy": what they do isn't on the line, so go by the name. */
+function riskyFile(p: string, words: string[], ctx: Ctx, cwd?: string): string | Verdict {
+  const args = words.slice(1);
+  if (args.some((a) => DRY.test(a)) || args.includes('-n')) return null;
+  const plainArgs = args.filter((a) => !a.startsWith('-'));
+  if (/^(make|gmake|just|rake|grunt|gulp|turbo|nx|task)$/.test(p)) {
+    for (const t of plainArgs.filter((a) => a !== 'run' && !a.includes('='))) {
+      const recipe = p.endsWith('make') ? makeRecipe(cwd, t) : undefined;
+      const v = recipe && !ctx.seen?.includes(`make ${t}`) ? checkBash(recipe, { ...ctx, script: true, seen: [...(ctx.seen ?? []), `make ${t}`] }, cwd) : null;
+      if (v) return v;
+      // "make release" is often only an optimised build.
+      if (riskyName(t) && !(recipe && /^release$/i.test(t) && !/publish|push|upload|deploy|\$/i.test(recipe))) return risky(`${p} ${t}`);
+    }
+    return null;
+  }
+  const file = words[0].includes('/') ? words[0] : CODE.test(p) || SHELLS.includes(p) || p === 'ts-node' || p === 'source' || p === '.' ? plainArgs.filter((a) => a !== 'run')[0] : undefined;
+  if (!file || args.some((a) => /^(-[ce]|--eval)$/.test(a)) || /\s/.test(file)) return null;
+  const name = path.basename(file).replace(/\.(m?[jt]s|c[jt]s|py|rb|sh|bash|zsh|php|pl)$/, '');
+  return riskyName(name) ? risky(path.basename(file)) : null;
+}
+function makeRecipe(dir: string | undefined, target: string): string | undefined {
+  for (const f of ['GNUmakefile', 'makefile', 'Makefile']) {
+    const text = dir && dir !== LOST ? readSmall(path.join(dir, f)) : undefined;
+    if (text === undefined) continue;
+    const lines = text.split('\n');
+    const at = lines.findIndex((l) => l.startsWith(`${target}:`) && !l.startsWith(`${target}:=`));
+    if (at < 0) return undefined;
+    const out: string[] = [];
+    for (const l of lines.slice(at + 1)) {
+      if (!l.startsWith('\t')) break;
+      out.push(l.slice(1).replace(/^[@+-]+\s*/, '').replace(/\$\((\w+)\)/g, '$1').replace(/\$\$/g, '$'));
+    }
+    return out.join('\n');
+  }
+}
+const readSmall = (f: string) => {
+  try {
+    return fs.statSync(f).size < 1_000_000 ? fs.readFileSync(f, 'utf8') : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Steps that only build, test or print: a script called "release" made of these is fine. */
+const HARMLESS = new Set(['echo', 'printf', 'tsc', 'vite', 'next', 'eslint', 'prettier', 'jest', 'vitest', 'rollup', 'webpack', 'esbuild', 'tsup', 'cp', 'mkdir', 'rm', 'rimraf', 'cd', 'test', 'true', 'npm', 'pnpm', 'yarn', 'bun']);
+
+/** npm, pnpm, yarn and bun: publishing, and "run <script>", read from package.json. `done`: nothing else on it to check. */
+function packageRun(words: string[], ctx: Ctx, cwd: string | undefined, line: string): { v: Verdict; done?: boolean } {
+  const pm = prog(words[0]);
+  let dir = cwd;
+  let elsewhere = false;
+  const args: string[] = [];
+  let extra: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    const folder = w.match(/^(?:--(?:prefix|cwd|dir)|-C)(?:=(.*))?$/);
+    if (w === '--' || args.length > (/^(run|run-script)$/.test(args[0]) ? 1 : 0)) {
+      extra = words.slice(w === '--' ? i + 1 : i);
+      break;
+    } else if (folder) dir = moved(dir, [folder[1] ?? words[++i] ?? '.'], line);
+    else if (/^(--workspace|--filter|-F)$/.test(w) || (w === '-w' && pm === 'npm')) (elsewhere = true), i++;
+    else if (/^(--(workspace|filter)=|-r$|--recursive$|-ws$|--workspaces$)/.test(w)) elsewhere = true;
+    else if (w === 'workspace' && pm === 'yarn') (elsewhere = true), i++;
+    else if ((w === 'workspaces' || w === 'foreach') && pm === 'yarn') elsewhere = true;
+    else if (w === 'npm' && pm === 'yarn') continue;
+    else if (!w.startsWith('-')) args.push(w);
+  }
+  const dry = words.some((w) => DRY.test(w));
+  const why = dry ? null : outward(['npm', ...args, ...extra]);
+  if (why) return { v: ask(why) };
+  const own = /^(run|run-script|rum)$/.test(args[0] ?? '');
+  const name = own ? args[1] : /^(t|tst)$/.test(args[0] ?? '') ? 'test' : args[0];
+  if (!name) return { v: null, done: own };
+  if (!own && pm === 'npm' && !/^(test|start|stop|restart)$/.test(name)) return { v: null };
+  // The nearest package.json, the way npm looks for it.
+  let file = '';
+  for (let d = dir === LOST ? undefined : (dir ?? process.cwd()); d; d = path.dirname(d) === d ? undefined : path.dirname(d))
+    if (fs.existsSync(path.join(d, 'package.json'))) {
+      file = path.join(d, 'package.json');
+      break;
+    }
+  let scripts: Record<string, unknown> | undefined;
+  try {
+    scripts = file ? (JSON.parse(fs.readFileSync(file, 'utf8')).scripts ?? {}) : undefined;
+  } catch {}
+  const found = scripts && Object.hasOwn(scripts, name);
+  // "yarn vite" runs a program, not a script.
+  if (!own && !found && !elsewhere) return { v: null };
+  const key = `${file}#${name}`;
+  if (ctx.seen?.includes(key)) return { v: null, done: true };
+  let harmless = !!found;
+  for (const n of found ? [`pre${name}`, name, `post${name}`] : []) {
+    const script = scripts![n];
+    if (typeof script !== 'string') continue;
+    const said = n === name && extra.length ? `${script} ${extra.map((w) => (/^[\w./:=@-]+$/.test(w) ? w : `'${w.replace(/'/g, '')}'`)).join(' ')}` : script;
+    const v = checkBash(said, { ...ctx, script: true, seen: [...(ctx.seen ?? []), key] }, path.dirname(file));
+    if (v) return { v: { ...v, reason: v.reason.replace(/^([^:]+): /, `$1: in the “${n}” script, `) } };
+    const steps = readShell(script)?.filter((c) => typeof c !== 'string').map((c) => unwrap(c.words));
+    // Another script it runs was read just now, in the check above.
+    if (!steps?.every((c) => c.heads.some((h) => /^(npm|pnpm|yarn|bun)$/.test(prog(h[0]))) || HARMLESS.has(prog(c.runs[0]?.[0] ?? 'echo')))) harmless = false;
+  }
+  if (!dry && !harmless && riskyName(name)) return { v: ask(risky(`${pm} run ${name}`)) };
+  return { v: null, done: true };
+}
+
+/** Cloud tools' own local servers and checks: they don't touch an account. */
+const LOCAL_CLOUD: Record<string, RegExp> = {
+  wrangler: /^(dev|types)\b/,
+  vercel: /^(dev|build)\b/,
+  netlify: /^(dev|build)\b/,
+  firebase: /^emulators:/,
+  supabase: /^(start|status|init|stop)\b/,
+  sam: /^(local|build|validate)\b/,
+  terraform: /^(fmt|validate)\b/,
+  tofu: /^(fmt|validate)\b/,
+  helm: /^(template|lint)\b/,
+  serverless: /^offline\b/,
+  sls: /^offline\b/,
+};
+const staysLocal = (p: string, args: string[]) =>
+  (args.length === 1 && /^(--version|-v|version|--help|-h|help)$/.test(args[0])) ||
+  (Object.hasOwn(LOCAL_CLOUD, p) && LOCAL_CLOUD[p].test(args.join(' ')) && !args.some((a) => /^--(remote|no-backup|prod)$/.test(a)));
+
+const BOXES = ['docker', 'podman', 'docker-compose', 'nerdctl'];
+/** What "docker exec", "docker run" or "docker compose exec" runs inside the container. */
+function boxed(words: string[]): { words: string[]; box: 'kept' | 'thrown away' } | null {
+  if (!BOXES.includes(prog(words[0]))) return null;
+  let i = 1;
+  const skip = (takes: RegExp) => {
+    while (i < words.length && words[i].startsWith('-')) i += takes.test(words[i]) ? 2 : 1;
+  };
+  const before = /^(-H|--host|--context|-c|-f|--file|-p|--project-name|--env-file|--profile|--project-directory|-l|--log-level)$/;
+  skip(before);
+  if (words[i] === 'compose' || words[i] === 'container') i++, skip(before);
+  const sub = words[i++];
+  if (sub !== 'exec' && sub !== 'run') return null;
+  const from = i;
+  skip(/^(-[a-z]*[euwvplhmca]|--(env|env-file|user|workdir|volume|publish|name|network|net|entrypoint|index|label|hostname|mount|platform|memory|cpus|add-host|link|pull|restart|shm-size|gpus|cap-add|ulimit|tmpfs|detach-keys))$/);
+  const opts = words.slice(from, i);
+  const keeps = sub === 'exec' || words.includes('compose') || opts.some((o) => /^(-[a-z]*v|--volume|--mount|--volumes-from)(=|$)/.test(o));
+  return { words: words.slice(i + 1), box: keeps ? 'kept' : 'thrown away' };
 }
 
 // ---- destructive, can't be undone ----
@@ -308,84 +723,240 @@ const real = (p: string) => {
   }
 };
 
+const isDisposable = (abs: string, base: string) => abs.slice(base.length).split(path.sep).some((s) => DISPOSABLE.has(s.toLowerCase()));
+
+/** Files each chat made itself, by full path: it may write over them and delete them. Kept until Forkspace restarts. */
+const madeBy = new Map<string, Set<string>>();
+const madeIn = (chat?: string) => {
+  if (!chat) return undefined;
+  if (!madeBy.has(chat)) madeBy.set(chat, new Set());
+  return madeBy.get(chat);
+};
+/** Is everything here something this chat made? A folder counts only when every file in it is. */
+function allMade(abs: string, made?: Set<string>, left = { n: 500 }): boolean {
+  if (!made || left.n-- <= 0) return false;
+  if (made.has(abs)) return true;
+  try {
+    return fs.lstatSync(abs).isDirectory() && fs.readdirSync(abs).every((f) => allMade(path.join(abs, f), made, left));
+  } catch {
+    return false;
+  }
+}
+
+/** What git says about these paths: [status, full path] each. Null when git can't tell (no repo, too slow). */
+function gitStatus(dir: string, paths: string[], extra: string[] = []): [string, string][] | null {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const out = execFileSync('git', ['status', '--porcelain', '-z', '--no-renames', ...extra, '--', ...paths], { cwd: dir, encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.split('\0').filter(Boolean).map((l) => [l.slice(0, 2), path.join(top, l.slice(3).replace(/\/$/, ''))]);
+  } catch {
+    return null;
+  }
+}
+
 /** Why deleting this path would lose something for good, or null when git or a rebuild brings it back. */
-function lostIfDeleted(target: string, cwd?: string): string | null {
-  const raw = target.replace(/^["']|["']$/g, '');
-  if (/[*?$`{]|^~[^/]/.test(raw)) return `can't tell what ${raw} covers`;
-  const abs = real(path.resolve(cwd ?? process.cwd(), raw.replace(/^~(?=$|\/)/, os.homedir())));
+function lostIfDeleted(target: string, cwd: string | undefined, ctx: Ctx): string | null {
+  let raw = known(target, cwd);
+  // "dist/*": all inside dist.
+  const glob = raw.search(/[*?{[]/);
+  const inFolder = glob > 0 && !raw.slice(glob).includes('..') ? raw.slice(0, raw.lastIndexOf('/', glob)) : '';
+  if (inFolder) raw = inFolder;
+  if (/[*?$`{]|^~[^/]/.test(raw)) return `can't tell what ${target} covers`;
+  if (cwd === LOST && !path.isAbsolute(raw)) return "can't tell which folder it's in";
+  const abs = real(path.resolve(cwd ?? process.cwd(), raw));
   if (TEMP().some((t) => inside(abs, t))) return null;
   if (!fs.existsSync(abs)) return null;
   if (abs === os.homedir() || abs === '/' || abs.split(path.sep).length < 3) return `${abs} is a top level folder`;
-  const base = cwd ? real(cwd) : '';
-  if (!base || !inside(abs, base)) return `${raw} is outside the project folder`;
-  if (fs.existsSync(path.join(abs, '.git'))) return `${raw} is a whole git repository, history included`;
-  if (abs.slice(base.length).split(path.sep).some((s) => DISPOSABLE.has(s.toLowerCase()))) return null;
-  const root = git(base, ['rev-parse', '--show-toplevel']);
-  if (!root) return `${raw} isn't in git, so it can't be brought back`;
-  const status = git(base, ['status', '--porcelain', '--ignored', '--untracked-files=all', '--', abs]);
-  if (!status) return null; // tracked and unchanged: git has it
-  if (/^\?\?/m.test(status)) return `${raw} has files git doesn't track yet`;
-  if (/^!!/m.test(status)) return `${raw} has files git ignores (like .env), so git can't bring them back`;
+  if (!inFolder && allMade(abs, ctx.made)) return null;
+  const base = cwd && cwd !== LOST ? real(cwd) : '';
+  const top = base && git(base, ['rev-parse', '--show-toplevel']);
+  if (!base || (!inside(abs, base) && !(ctx.script && top && inside(abs, real(top))))) return `${raw} is outside the project folder`;
+  if (!inFolder && fs.existsSync(path.join(abs, '.git'))) return `${raw} is a whole git repository, history included`;
+  if (isDisposable(abs, base)) return null;
+  // A build script clears its own output folder: ignored by git, and not one file that holds something.
+  const ownOutput = ctx.script && top && abs !== real(top) && fs.statSync(abs).isDirectory() && git(base, ['check-ignore', abs]);
+  if (ownOutput) return null;
+  if (inFolder) return `can't tell what ${target} covers`;
+  if (!top) return `${raw} isn't in git, so it can't be brought back`;
+  const status = gitStatus(base, [abs], ['--ignored', '--untracked-files=all']);
+  if (!status) return `git didn't answer, so it can't be told if ${raw} can be brought back`;
+  const lost = status.filter(([, f]) => !allMade(real(f), ctx.made)).map(([s]) => s);
+  if (!lost.length) return null; // tracked and unchanged: git has it
+  if (lost.includes('??')) return `${raw} has files git doesn't track yet`;
+  if (lost.includes('!!')) return `${raw} has files git ignores (like .env), so git can't bring them back`;
   return `${raw} has changes that aren't committed`;
 }
 
-function destructive(p: string, words: string[], rest: string[], cwd: string | undefined, go: boolean): Verdict {
-  const ask = (why: string): Verdict => ({ decision: 'ask', reason: `Safety rule: ${why}. That can't be undone. Go ahead?` });
-  if (p === 'rm' || p === 'unlink') {
-    const args = words.slice(1).map((w) => w.replace(/^["']|["']$/g, ''));
-    const end = args.indexOf('--');
-    const targets = args.filter((a, i) => (end >= 0 && i > end) || (!a.startsWith('-') && (end < 0 || i < end)));
-    for (const t of targets) {
-      const why = lostIfDeleted(t, cwd);
-      if (why) return ask(`this deletes ${t}: ${why}`);
+/** Why writing over this file would lose the old one for good. Remembers files this chat makes. */
+function lostIfWritten(target: string, cwd: string | undefined, ctx: Ctx): string | null {
+  const raw = known(target, cwd);
+  // A name only the shell knows ("> $LOG"): nothing to look at.
+  if (/[*?$`]/.test(raw) || (cwd === LOST && !path.isAbsolute(raw)) || raw.startsWith('/dev/')) return null;
+  const abs = real(path.resolve(cwd ?? process.cwd(), raw));
+  let size: number;
+  try {
+    const st = fs.statSync(abs);
+    if (!st.isFile()) return null;
+    size = st.size;
+  } catch {
+    ctx.made?.add(abs);
+    return null;
+  }
+  if (!size || ctx.made?.has(abs) || /\.(log|tmp|pid)$/i.test(abs) || TEMP().some((t) => inside(abs, t))) return null;
+  const dir = path.dirname(abs);
+  const top = git(dir, ['rev-parse', '--show-toplevel']);
+  if (!top) return "it isn't in git, so the old version can't be brought back";
+  if (isDisposable(abs, real(top))) return null;
+  const status = gitStatus(dir, [abs], ['--ignored', '--untracked-files=all']);
+  if (!status) return "git didn't answer, so it can't be told if the old version can be brought back";
+  return status.some(([s]) => s === '??' || s === '!!') ? "git doesn't have this file, so the old version can't be brought back" : null;
+}
+
+/** cp, mv, tee and truncate writing over a file. */
+function writesOver(p: string, words: string[], cwd: string | undefined, ctx: Ctx): Verdict {
+  const args = words.slice(1);
+  const flags = args.filter((a) => a.startsWith('-'));
+  let files = args.filter((a, i) => !a.startsWith('-') && !(p === 'truncate' && /^(-s|--size)$/.test(args[i - 1] ?? '')));
+  const tell = (f: string) => {
+    const why = lostIfWritten(f, cwd, ctx);
+    return why ? ask(`this writes over ${f}: ${why}`) : null;
+  };
+  if (p === 'tee' || p === 'truncate') {
+    if (p === 'tee' && flags.some((f) => /^(-[a-z]*a[a-z]*|--append)$/.test(f))) return null;
+    for (const f of files) {
+      const v = tell(f);
+      if (v) return v;
     }
     return null;
   }
-  if (p === 'find' && (rest.includes('-delete') || (rest.includes('-exec') && /\brm\b/.test(rest.join(' '))) || rest.includes('-execdir'))) return ask('this deletes every file find matches');
-  if (['shred', 'srm', 'dd', 'wipefs', 'fdisk', 'sfdisk', 'parted'].includes(p) || p.startsWith('mkfs')) return ask(`${p} can overwrite or wipe a disk or file`);
-  if (p === 'diskutil' && /^(erase|zero|secureerase|partitiondisk|reformat|apfs)/.test(rest[0] ?? '') && !/^(list|info)/.test(rest[1] ?? '')) return ask('this erases or repartitions a disk');
-  if (p === 'crontab' && rest.includes('-r')) return ask('this removes your whole crontab');
-  if (['docker', 'podman', 'docker-compose'].includes(p)) {
-    const r = rest.filter((w) => !w.startsWith('-'));
-    const all = rest.join(' ');
-    if (['rm', 'rmi'].includes(r[0]) || (r[0] === 'system' && r[1] === 'prune') || (['volume', 'image', 'container', 'network', 'builder', 'buildx'].includes(r[0]) && ['rm', 'prune', 'remove'].includes(r[1])) || (/\bdown\b/.test(all) && /(^|\s)(-v|--volumes)\b/.test(all)))
-      return ask('this deletes Docker containers, images or volumes, and the data in them');
-  }
-  if (p === 'unpublish' || (['cargo', 'gem'].includes(p) && rest[0] === 'yank') || (p === 'npm' && rest[0] === 'unpublish')) return ask('this unpublishes a package other people may depend on');
-  const sql = words.join(' ').toLowerCase();
-  if ((DB_CLIS.includes(p) || ['sqlite3', 'sqlite', 'duckdb', 'turso'].includes(p)) && /\b(drop\s+(table|database|schema|index|view|collection|user)|truncate\s+(table\s+)?\w|delete\s+from|dropdatabase|\.drop\s*\(|flushall|flushdb|\bdel\b)/.test(sql))
-    return ask('this deletes data from a database');
-  if (p === 'git') {
-    let i = 0;
-    while (i < rest.length && rest[i].startsWith('-')) i += rest[i] === '-c' || rest[i] === '-C' ? 2 : 1;
-    const s = rest[i];
-    const a = rest.slice(i + 1);
-    const flag = (re: RegExp) => a.some((w) => re.test(w));
-    if (s === 'reset' && flag(/^--(hard|merge|keep)$/)) return ask('git reset --hard throws away uncommitted changes');
-    if (s === 'clean' && flag(/^-[a-z]*f|^--force$/) && !flag(/^-[a-z]*n|^--dry-run$/)) return ask('git clean deletes files git doesn’t track');
-    if (s === 'checkout' && (a.includes('--') || a.includes('.') || flag(/^(-f|--force)$/)) && !flag(/^-[bB]$/)) return ask('this checkout throws away uncommitted changes');
-    if (s === 'restore' && !(flag(/^(-S|--staged)$/) && !flag(/^(-W|--worktree)$/))) return ask('git restore throws away uncommitted changes');
-    if (s === 'stash' && ['drop', 'clear'].includes(a[0])) return ask('this deletes stashed work');
-    if (s === 'branch' && flag(/^(-d|-D|--delete)$/)) return ask('this deletes a branch');
-    if (s === 'tag' && flag(/^(-d|--delete)$/)) return ask('this deletes a tag');
-    if (s === 'rm' && flag(/^(-f|--force)$/)) return ask('git rm -f deletes files along with their uncommitted changes');
-    if (s === 'worktree' && a[0] === 'remove' && flag(/^(-f|--force)$/)) return ask('this deletes a worktree with its uncommitted changes');
-    if ((s === 'reflog' && a[0] === 'expire') || (s === 'gc' && flag(/^--prune/)) || s === 'filter-branch' || s === 'filter-repo' || (s === 'update-ref' && flag(/^-d$/))) return ask('this rewrites or prunes git history');
-    if (s === 'push' && go) {
-      if (flag(/^(-f|--force|--force-with-lease(=.*)?|--force-if-includes|--mirror)$/) || a.some((w) => /^\+/.test(w))) return ask('a force-push overwrites history on the remote');
-      if (flag(/^(-d|--delete)$/) || a.some((w) => /^:./.test(w))) return ask('this deletes a branch or tag on the remote');
-    }
-  }
-  if (p === 'gh') {
-    const s2 = rest.slice(0, 2).join(' ');
-    if (/^(repo delete|release delete|issue delete|run delete|cache delete|gist delete|label delete|secret delete|variable delete|ssh-key delete|gpg-key delete)/.test(s2)) return ask(`gh ${s2} deletes it for good`);
-    if (rest[0] === 'api' && /(?:-x|--method)[=\s]+delete/i.test(rest.join(' '))) return ask('this deletes something on GitHub');
+  if (flags.some((f) => /^(-[a-zA-Z]*n[a-zA-Z]*|--no-clobber|--backup.*)$/.test(f))) return null;
+  const t = args.findIndex((a) => a === '-t' || a === '--target-directory');
+  const to = t >= 0 ? args[t + 1] : files.at(-1);
+  files = files.filter((f, i) => (t >= 0 ? f !== to : i < files.length - 1));
+  if (!to || !files.length) return null;
+  if (p === 'mv' && to === '/dev/null') return ask(`this throws away ${files.join(', ')}`);
+  const at = (f: string) => real(path.resolve(cwd && cwd !== LOST ? cwd : process.cwd(), known(f, cwd)));
+  const isDir = fs.existsSync(at(to)) && fs.statSync(at(to)).isDirectory();
+  for (const f of files) {
+    const dest = isDir ? path.join(to, path.basename(f)) : to;
+    const mine = p === 'cp' || !!ctx.made?.has(at(f));
+    const v = tell(dest);
+    if (v) return v;
+    // Moving somebody else's file doesn't make it this chat's.
+    if (!mine) ctx.made?.delete(at(dest));
   }
   return null;
 }
 
-/** Tools from connected services that delete, cancel, send, post or pay: paused for a yes. */
-const OUTWARD_MCP = /(^|[_-])(delete|remove|destroy|drop|purge|erase|wipe|trash|revoke|unpublish|uninstall|cancel|refund|void|archive|send|forward|reply|post|publish|pay|charge|purchase|transfer|submit|deploy)([_-]|$)/i;
+const SQLITE = ['sqlite3', 'sqlite', 'duckdb', 'turso'];
+const WIPES_DATA = /\b(drop\s+(table|database|schema|index|view|collection|user|role|owned)|truncate\s+(table\s+)?\w|delete\s+from|dropdatabase|deletemany|deleteone)\b|\.drop\s*\(|\b(flushall|flushdb)\b/;
+
+function destructive(p: string, words: string[], rest: string[], cmd: Cmd, ctx: Ctx, cwd: string | undefined, line: string): Verdict {
+  const { go } = ctx;
+  const ask = (why: string): Verdict => ({ decision: 'ask', reason: `Safety rule: ${why}. That can't be undone. Go ahead?` });
+  if (p === 'rm' || p === 'unlink' || p === 'rimraf') {
+    const args = words.slice(1);
+    const end = args.indexOf('--');
+    const targets = args.filter((a, i) => (end >= 0 && i > end) || (!a.startsWith('-') && (end < 0 || i < end)));
+    if (ctx.box) return ctx.box === 'kept' && targets.some((t) => !/^\/(var\/)?tmp\/./.test(t) || t.includes('..')) ? ask(`this deletes ${targets.join(', ')} inside a container`) : null;
+    for (const t of targets) {
+      const why = lostIfDeleted(t, cwd, ctx);
+      if (why) return ask(`this deletes ${t}: ${why}`);
+    }
+    return null;
+  }
+  if (['cp', 'mv', 'tee', 'truncate'].includes(p) && !ctx.box && !ctx.script) {
+    const v = writesOver(p, words, cwd, ctx);
+    if (v) return v;
+  }
+  if (p === 'find' && (rest.includes('-delete') || (rest.includes('-exec') && /\brm\b/.test(rest.join(' '))) || rest.includes('-execdir'))) {
+    if (ctx.box === 'thrown away') return null;
+    const roots = words.slice(1, words.findIndex((w, i) => i > 0 && /^[-(!]/.test(w)));
+    return roots.length && !ctx.box && roots.every((r) => !lostIfDeleted(r, cwd, ctx)) ? null : ask('this deletes every file find matches');
+  }
+  if (p === 'rsync' && rest.some((w) => w.startsWith('--delete') || w === '--del') && !rest.some((w) => w === '--dry-run' || /^-[a-z]*n[a-z]*$/.test(w))) {
+    const to = words.slice(1).filter((w) => !w.startsWith('-')).at(-1) ?? '';
+    if (lostIfDeleted(to.replace(/(.)\/$/, '$1'), cwd, ctx) || /:/.test(to)) return ask(`this deletes files in ${to} that aren't in the source`);
+  }
+  if (['shred', 'srm', 'dd', 'wipefs', 'fdisk', 'sfdisk', 'parted'].includes(p) || p.startsWith('mkfs')) return ask(`${p} can overwrite or wipe a disk or file`);
+  if (p === 'diskutil' && /^(erase|zero|secureerase|partitiondisk|reformat|apfs)/.test(rest[0] ?? '') && !/^(list|info)/.test(rest[1] ?? '')) return ask('this erases or repartitions a disk');
+  if (p === 'crontab' && rest.includes('-r')) return ask('this removes your whole crontab');
+  if (BOXES.includes(p)) {
+    const r = rest.filter((w) => !w.startsWith('-'));
+    const all = rest.join(' ');
+    if (['rm', 'rmi'].includes(r[0]) || (r[0] === 'system' && r[1] === 'prune') || (['volume', 'image', 'container', 'network', 'builder', 'buildx'].includes(r[0]) && ['rm', 'prune', 'remove'].includes(r[1])) || (/\bdown\b/.test(all) && /(^|\s)(-v|--volumes|--rmi)\b/.test(all)) || (/\brm\b/.test(all) && r[0] === 'compose' && r[1] === 'rm' && /(^|\s)-[a-z]*v/.test(all)))
+      return ask('this deletes Docker containers, images or volumes, and the data in them');
+  }
+  if (p === 'unpublish') return ask('this unpublishes a package other people may depend on');
+  if (p === 'dropdb' || p === 'dropuser' || (p === 'mysqladmin' && rest.includes('drop'))) return ask('this deletes a database');
+  if (DB_CLIS.includes(p) || SQLITE.includes(p)) {
+    // What it's told on the line, through a pipe, in a here-document or from a file.
+    const files = [...cmd.redirs.filter((r) => r.op === '<').map((r) => r.target), ...words.filter((_, i) => /^(-f|--file)$/.test(words[i - 1] ?? ''))];
+    const from = files.map((f) => known(f, cwd)).map((f) => (cwd === LOST && !path.isAbsolute(f) ? '' : (readSmall(path.resolve(cwd === LOST ? '/' : (cwd ?? process.cwd()), f)) ?? '')));
+    const sql = [words.join(' '), cmd.doc ?? '', ...(/\|/.test(line) ? [line] : []), ...cmd.redirs.filter((r) => r.op === '<<<').map((r) => r.target), ...from].join('\n').toLowerCase();
+    if (WIPES_DATA.test(sql) || (p === 'redis-cli' && rest.some((w) => /^(del|unlink)$/.test(w))) || rest.some((w) => /^--(drop|clean)$/.test(w)) || (p === 'pg_restore' && rest.includes('-c'))) return ask('this deletes data from a database');
+  }
+  if (p === 'git') {
+    const { sub: s, args: a, dir } = gitParts(words, cwd);
+    const flag = (re: RegExp) => a.some((w) => re.test(w));
+    /** Uncommitted changes to files git tracks, here. Unknown counts as yes. */
+    const edited = (paths: string[]) => !dir || dir === LOST || paths.some((f) => /[$`]/.test(f)) || (gitStatus(dir, paths, ['--untracked-files=no'])?.length ?? 1) > 0;
+    if (s === 'reset' && flag(/^--(hard|merge|keep)$/)) return ask('git reset --hard throws away uncommitted changes');
+    if (s === 'clean' && flag(/^-[a-z]*f|^--force$/i) && !flag(/^-[a-z]*n|^--dry-run$/i)) return ask('git clean deletes files git doesn’t track');
+    if ((s === 'checkout' && flag(/^(-[a-z]*f|--force)$/)) || (s === 'switch' && flag(/^(-[a-z]*f|--force|--discard-changes)$/))) {
+      if (edited(['.']) || edited([':/'])) return ask(`this ${s} throws away uncommitted changes`);
+    } else if (s === 'checkout' && !flag(/^(-[bB]|--orphan|--ours|--theirs|--track|-t)$/)) {
+      const dash = a.indexOf('--');
+      const named = a.filter((w) => !w.startsWith('-'));
+      const isRef = dash < 0 && named.length > 0 && dir && dir !== LOST && !!git(dir, ['rev-parse', '--verify', '--quiet', `${named[0]}^{commit}`]);
+      const paths = dash >= 0 ? a.slice(dash + 1) : isRef ? named.slice(1) : named;
+      // One bare word in a folder that can't be told is most likely a branch.
+      const unsure = dash < 0 && paths.length === 1 && paths[0] !== '.' && (!dir || dir === LOST);
+      if (flag(/^--pathspec-from-file/) || (paths.length && !unsure && edited(paths))) return ask('this checkout throws away uncommitted changes');
+    }
+    if (s === 'restore' && !(flag(/^(-S|--staged)$/) && !flag(/^(-W|--worktree)$/))) {
+      const paths = a.filter((w, i) => !w.startsWith('-') && !/^(-s|--source)$/.test(a[i - 1] ?? ''));
+      if (!paths.length || edited(paths)) return ask('git restore throws away uncommitted changes');
+    }
+    if (s === 'stash' && ['drop', 'clear'].includes(a[0])) return ask('this deletes stashed work');
+    if (s === 'branch' && flag(/^(-[a-z]*[dD][a-z]*|--delete)$/)) return ask('this deletes a branch');
+    if (s === 'tag' && flag(/^(-d|--delete)$/)) return ask('this deletes a tag');
+    if (s === 'rm' && flag(/^(-[a-z]*f[a-z]*|--force)$/)) return ask('git rm -f deletes files along with their uncommitted changes');
+    if (s === 'worktree' && a[0] === 'remove' && flag(/^(-f|--force)$/)) return ask('this deletes a worktree with its uncommitted changes');
+    if ((s === 'reflog' && a[0] === 'expire') || (s === 'gc' && flag(/^--prune/)) || s === 'filter-branch' || s === 'filter-repo' || (s === 'update-ref' && flag(/^-d$/))) return ask('this rewrites or prunes git history');
+    if (s === 'push' && go) {
+      if (flag(/^(-[a-z]*f[a-z]*|--force|--force-with-lease(=.*)?|--force-if-includes|--mirror)$/) || a.some((w) => /^\+/.test(w))) return ask('a force-push overwrites history on the remote');
+      if (flag(/^(-d|--delete|--prune)$/) || a.some((w) => /^:./.test(w))) return ask('this deletes a branch or tag on the remote');
+    }
+  }
+  if (p === 'gh') {
+    const at = words.findIndex((w, i) => i > 0 && !w.startsWith('-') && !/^(-R|--repo)$/.test(words[i - 1]));
+    const s2 = at < 0 ? '' : words.slice(at, at + 2).join(' ').toLowerCase();
+    if (/^(repo delete|release delete|issue delete|run delete|cache delete|gist delete|label delete|secret delete|variable delete|ssh-key delete|gpg-key delete)/.test(s2)) return ask(`gh ${s2} deletes it for good`);
+    if (s2.startsWith('api') && words.some((w, i) => /^(-X|--method)=?delete$/i.test(w) || (/^(-X|--method)$/.test(w) && /^delete$/i.test(words[i + 1] ?? '')))) return ask('this deletes something on GitHub');
+  }
+  return null;
+}
+
+/** Tools from connected services that delete, cancel, send, post or pay: paused for a yes. The first
+ * word that says what it does decides: get_comment reads, add_comment posts. */
+const MCP_READS = new Set(['get', 'list', 'read', 'search', 'fetch', 'find', 'query', 'count', 'describe', 'view', 'download', 'lookup', 'draft']);
+const MCP_OUT = new Set(
+  'delete remove destroy drop purge erase wipe trash revoke unpublish uninstall cancel refund void archive send forward reply respond comment comments invite post publish pay charge purchase transfer submit deploy'.split(' '),
+);
+/** sendMessage, send_message and send-message are the same words. */
+const toolWords = (tool: string) => tool.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+function outwardTool(tool: string, input: any): boolean {
+  const words = toolWords(tool);
+  const first = words.find((w) => MCP_READS.has(w) || MCP_OUT.has(w));
+  if (first && MCP_OUT.has(first)) return true;
+  // A calendar event with people on it sends them an invitation.
+  return !MCP_READS.has(first ?? '') && words.some((w) => /^(events?|meetings?)$/.test(w)) && hasGuests(input);
+}
+function hasGuests(x: any, depth = 0): boolean {
+  if (!x || typeof x !== 'object' || depth > 3) return false;
+  return Object.entries(x).some(([k, v]) => (/attendee|invitee|guest|participant/i.test(k) && (Array.isArray(v) ? v.length > 0 : typeof v === 'string' && !!v.trim())) || hasGuests(v, depth + 1));
+}
 
 // Go mode: pull request work that can't merge, close, delete or deploy anything. Lowercase: the
 // command line is lowercased before checks.
@@ -461,24 +1032,23 @@ function checkPath(p: string): Verdict {
 // Tools from connected services (MCP) that reach clouds or databases.
 const RISKY_MCP = /aws|amazon|bedrock|cloudformation|planetscale|supabase|neon|postgres|mysql|mongo|database|\bdb\b|redis|cloudflare|vercel|netlify|heroku|render|railway|gcp|google_cloud|azure|terraform|kubernetes|k8s|stripe/i;
 
-export function check(toolName: string, input: any, go = false, cwd?: string, protect?: string[]): Verdict {
-  if (toolName === 'Bash') return checkBash(String(input?.command ?? ''), go, cwd, protect);
+export function check(toolName: string, input: any, go = false, cwd?: string, protect?: string[], chat?: string): Verdict {
+  const ctx: Ctx = { go, protect, made: madeIn(chat) };
+  // Monitor runs a shell command too.
+  if (toolName === 'Bash' || toolName === 'Monitor') return checkBash(String(input?.command ?? ''), ctx, cwd);
   if (['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
     const file = String(input?.file_path ?? input?.notebook_path ?? '');
     const v = checkPath(file);
     if (v) return v;
     // Writing over a file git doesn't have: the old version is gone for good.
-    if (toolName === 'Write' && file && fs.existsSync(file) && fs.statSync(file).size > 0) {
-      const dir = path.dirname(path.resolve(cwd ?? process.cwd(), file));
-      if (!TEMP().some((t) => inside(real(dir), t)) && !git(dir, ['rev-parse', '--show-toplevel']))
-        return { decision: 'ask', reason: `Safety rule: this writes over ${file}, which isn't in git, so the old version can't be brought back. Go ahead?` };
-    }
-    return null;
+    const why = toolName === 'Write' && file ? lostIfWritten(file, cwd, ctx) : null;
+    return why ? ask(`this writes over ${file}: ${why}`) : null;
   }
   if (toolName === 'Grep' || toolName === 'Glob') return checkPath(String(input?.path ?? ''));
   if (toolName.startsWith('mcp__') && !toolName.startsWith('mcp__forkspace__')) {
-    const [, server = '', tool = ''] = toolName.split('__');
-    if (OUTWARD_MCP.test(tool)) return { decision: 'ask', reason: `Safety rule: ${tool.replace(/_/g, ' ')} in ${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')} can't be undone. Go ahead?` };
+    const [, server = '', ...more] = toolName.split('__');
+    const tool = more.join('__');
+    if (outwardTool(tool, input)) return { decision: 'ask', reason: `Safety rule: ${toolWords(tool).join(' ')} in ${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')} can't be undone. Go ahead?` };
   }
   if (toolName.startsWith('mcp__') && RISKY_MCP.test(toolName)) return { decision: 'ask', reason: `Safety rule: this uses a connected cloud or database service (${toolName.split('__')[1]}). Allow it this time?` };
   return null;
@@ -488,6 +1058,8 @@ export function check(toolName: string, input: any, go = false, cwd?: string, pr
 export interface LiveRules {
   mode?: string;
   protect?: string[];
+  /** This chat's line of work: files it made itself it may write over or delete. */
+  chat?: string;
 }
 
 /** The hook Forkspace attaches to every agent: runs before every tool, in every approval mode. */
@@ -496,10 +1068,10 @@ export const hooksFor = (live: () => LiveRules = () => ({})): Partial<Record<'Pr
     {
       hooks: [
         async (input: any): Promise<HookJSONOutput> => {
-          const { mode, protect } = live();
+          const { mode, protect, chat } = live();
           let v: Verdict;
           try {
-            v = check(input.tool_name, input.tool_input, isGo(mode), input.cwd, protect);
+            v = check(input.tool_name, input.tool_input, isGo(mode), input.cwd, protect, chat);
           } catch {
             // If the check itself breaks, ask rather than let it through.
             v = { decision: 'ask', reason: 'Safety check could not read this command. Allow it?' };

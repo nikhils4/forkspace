@@ -8,7 +8,7 @@ import { onRuns, runInTerminal, toast } from './store.ts';
 // command carries to the next. Fresh in the panel starts that tab over.
 //
 // Each command remembers that it ran: Running while it goes, then a green Ran (or a red Failed, from
-// the shell's real exit code) that stays, so you don't run the same thing twice by accident. The Mac
+// the shell's real exit code, or Stopped when its terminal closed first) that stays, so you don't run the same thing twice by accident. The Mac
 // keeps that, so a command run from the phone, or typed into a shell yourself, reads Ran here too. Running
 // it again takes a second click. A button only counts runs made after its own step started, so when
 // an agent asks for the same command again later, that later one reads Run, not Ran.
@@ -47,7 +47,7 @@ export const clean = (cmd: string) => {
 
 // ---- What ran: kept on the Mac (server/runs.ts), so this window, other windows and the phone agree. ----
 /** at: when the run started. code: the exit code, when the shell reported one. */
-export type RunState = { state: 'running' | 'done' | 'failed'; at: number; code?: number };
+export type RunState = { state: RunEntry['state']; at: number; code?: number };
 let server: RunEntry[] = [];
 /** Clicked here, before the Mac has it: shows Running at once. */
 const local = new Map<string, RunState>();
@@ -80,7 +80,7 @@ onRuns((list) => {
   for (const e of list) {
     if (!mine.has(e.id) || e.state === 'running') continue;
     mine.delete(e.id);
-    if (was.get(e.id) === 'running') toast(e.state === 'failed' ? `✕ ${short(e.cmd)} failed (exit ${e.code})` : `✓ Ran ${short(e.cmd)}`);
+    if (was.get(e.id) === 'running') toast(e.state === 'stopped' ? `${short(e.cmd)} was stopped before it finished` : e.state === 'failed' ? `✕ ${short(e.cmd)} failed (exit ${e.code})` : `✓ Ran ${short(e.cmd)}`);
   }
   // The Mac has caught up with a click: its own entry takes over.
   for (const [k, r] of local) if (list.some((e) => e.rootId && runKey(`run:${e.rootId}`, e.ident ?? e.cmd) === k && e.at >= r.at - 2000)) local.delete(k);
@@ -140,7 +140,7 @@ const ago = (at: number) => {
   return `${Math.round(s / 86400)} d ago`;
 };
 
-/** Run, then Running, then a green Ran or a red Failed that stays. Either asks before running again. */
+/** Run, then Running, then a green Ran, a red Failed or a grey Stopped that stays. Each asks before running again. */
 export function RunButton({ cmd, className, id }: { cmd: string; className: string; /** Where this button sits; buttons with the same text keep their own state. */ id?: string }) {
   const ctx = useContext(ShellCtx);
   const c = clean(cmd);
@@ -156,7 +156,7 @@ export function RunButton({ cmd, className, id }: { cmd: string; className: stri
     e.preventDefault();
     e.stopPropagation();
     if (r?.state === 'running') return;
-    if ((r?.state === 'done' || r?.state === 'failed') && !confirm) return setConfirm(true);
+    if (r && !confirm) return setConfirm(true);
     setConfirm(false);
     ctx.run(cmd, id);
   };
@@ -172,9 +172,11 @@ export function RunButton({ cmd, className, id }: { cmd: string; className: stri
             ? `Ran ${ago(r!.at)}. Click to run it again.\n${c}`
             : state === 'failed'
               ? `Failed ${ago(r!.at)} (exit ${r!.code}). Click to run it again.\n${c}`
-              : `Run it here\n${c}`
+              : state === 'stopped'
+                ? `Stopped before it finished, ${ago(r!.at)}. Click to run it again.\n${c}`
+                : `Run it here\n${c}`
       }
-      aria-label={state === 'done' ? 'Ran. Run again' : state === 'failed' ? 'Failed. Run again' : 'Run this command'}
+      aria-label={state === 'done' ? 'Ran. Run again' : state === 'failed' ? 'Failed. Run again' : state === 'stopped' ? 'Stopped. Run again' : 'Run this command'}
     >
       {state === 'running' ? (
         <>
@@ -187,6 +189,10 @@ export function RunButton({ cmd, className, id }: { cmd: string; className: stri
       ) : state === 'failed' ? (
         <>
           <Icon name="x" size={10} /> Failed
+        </>
+      ) : state === 'stopped' ? (
+        <>
+          <Icon name="stop" size={10} /> Stopped
         </>
       ) : state === 'again' ? (
         <>

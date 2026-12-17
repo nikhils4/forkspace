@@ -28,11 +28,54 @@ put('dist/app.js');
 put('node_modules/x/index.js');
 const outside = path.join(os.homedir(), '.cache', `forkspace-guard-outside-${process.pid}.txt`);
 fs.writeFileSync(outside, 'keep me\n');
+// A project whose folder has a space in its name, on a branch with work that was never reviewed.
+const spaced = path.join(repo, '..', `${path.basename(repo)} with space`);
+fs.mkdirSync(path.join(spaced, 'my docs'), { recursive: true });
+const inSpaced = (cmd: string) => execFileSync('sh', ['-c', cmd], { cwd: spaced, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+fs.writeFileSync(path.join(spaced, 'a b.ts'), 'x\n');
+fs.writeFileSync(path.join(spaced, '.gitignore'), '.env\nlib/\n*.db\n');
+fs.writeFileSync(
+  path.join(spaced, 'package.json'),
+  JSON.stringify({
+    scripts: {
+      build: 'rm -rf lib && tsc',
+      prelint: 'echo lint',
+      lint: 'eslint .',
+      test: 'vitest run',
+      dev: 'wrangler dev',
+      serve: 'next dev',
+      clean: 'rimraf lib',
+      release: 'npm run build && npm test',
+      deploy: 'npm run build && vercel --prod',
+      ship: 'npm run deploy',
+      up: 'gh-pages -d dist',
+      'db:reset': 'tsx scripts/reset.ts',
+      'db:fresh': 'rm -f dev.db',
+      'test:release': 'node scripts/check-release.mjs',
+      loop: 'npm run loop',
+      prepack: 'echo hi',
+      hidden: 'echo fine',
+      posthidden: 'npm publish',
+    },
+  }),
+);
+fs.writeFileSync(path.join(spaced, 'Makefile'), 'CC = cc\nrelease:\n\t$(CC) -O2 main.c\nship:\n\tdocker push me/app\nall:\n\techo hi\n');
+inSpaced('git init -q -b main && git add -A && git commit -qm one && git switch -qc feat && echo y >> "a b.ts" && git commit -qam two');
+fs.mkdirSync(path.join(spaced, 'lib'));
+fs.writeFileSync(path.join(spaced, 'lib/out.js'), 'x');
+fs.writeFileSync(path.join(spaced, '.env'), 'S=1\n');
+fs.writeFileSync(path.join(spaced, 'dev.db'), 'x');
+fs.writeFileSync(path.join(spaced, 'my notes.md'), 'x\n');
+fs.writeFileSync(path.join(spaced, 'my docs/plan.md'), 'x\n');
+fs.writeFileSync(path.join(spaced, 'wipe.sql'), 'DROP TABLE users;\n');
 const tmpFile = path.join(scratch, 'scratch.txt');
 fs.writeFileSync(tmpFile, 'x');
 
 type Want = 'ask' | 'deny' | 'ok';
-const cases: [string, string, any, Want, boolean?][] = [
+type Case = [string, string, any, Want, boolean?, string?, string?];
+/** Commands that should all get the same answer, in Go mode unless said otherwise. */
+const each = (want: Want, list: string[], go = true, cwd = repo): Case[] => list.map((command) => [`${want === 'ok' ? 'everyday' : 'pauses'}: ${command.replaceAll(spaced, '<spaced>').replace(/\n/g, '⏎')}`, 'Bash', { command }, want, go, cwd]);
+const cases: Case[] = [
   // [what, tool, input, expected, go mode]
   // A pull request's own words aren't commands. What the shell would run inside them still is.
   ['gh pr create, body with command-like lines, in Go', 'Bash', { command: `gh pr create --base main --title "Deploy notes" --body "Render the total once.\nvercel and fly are untouched; git push is too."` }, 'ok', true],
@@ -148,12 +191,102 @@ const cases: [string, string, any, Want, boolean?][] = [
   ['MCP: send an email', 'mcp__claude_ai_Gmail__send_email', {}, 'ask'],
   ['MCP: create a draft', 'mcp__claude_ai_Gmail__create_draft', {}, 'ok'],
   ['MCP: list deleted items', 'mcp__x__list_deleted_items', {}, 'ok'],
+  // A space in the folder's name, or a file's: the same answers as without one.
+  ...each('ask', [
+    `git -C "${spaced}" push origin main`,
+    `git -C "${spaced}" push --force origin feat`,
+    `git -C "${spaced}" reset --hard`,
+    `cd "${spaced}" && rm "my notes.md"`,
+    `cd '${spaced}' && rm -rf .env`,
+    `cd ${spaced.replace(/ /g, '\\ ')} && rm my\\ notes.md`,
+    `(cd "${spaced}" && rm "my notes.md")`,
+    `cd "${spaced}" && rm -rf "my docs"`,
+    `bash -c 'cd "${spaced}" && rm "my notes.md"'`,
+    'cd "$SOMEWHERE" && rm notes.md',
+    'cd "$SOMEWHERE" && git push origin feat',
+    'cd nowhere; rm src/new.ts',
+    'rm $(cat list.txt)',
+  ]),
+  ...each('deny', [`git -C "${spaced}" push origin feat`, `cd "${spaced}" && git push origin feat`, `cd "${spaced}" && gh pr create --title "a b" --body "c"`]),
+  ...each('deny', [`git -C "${spaced}" push origin feat`, `cd "${spaced}" && git push`], false),
+  ...each('ask', [`git -C "${spaced}" commit -m "a b"`], false),
+  ...each('ok', [
+    `cd "${spaced}" && git status && git diff -- "a b.ts"`,
+    `cd "${spaced}" && npm test -- --run "a b"`,
+    `git -C "${spaced}" log --oneline`,
+    `cd "${spaced}" && git checkout -- "a b.ts"`,
+    `cd "${spaced}" && rm "a b.ts"`,
+    `grep -rn "rm -rf; git push" "${spaced}/a b.ts"`,
+    'echo "it\'s fine; git push origin main" && ls',
+    'git commit -F - <<\'EOF\'\nSay when:\ngit push origin main\nEOF',
+    '# don\'t worry\nnpm test',
+    'cat > src/notes.md <<\'EOF\'\nThen run:\ngit push origin main\nnpm publish\nEOF',
+  ]),
+  // Publishing, deploying, posting, and other machines.
+  ...each('ask', [
+    'npm publish', 'pnpm publish --access public', 'pnpm -r publish', 'yarn npm publish', 'npm dist-tag add x@1 latest', 'cargo publish', 'gem push x.gem', 'twine upload dist/*', 'python -m twine upload dist/*', 'poetry publish --build', 'uv publish',
+    'npx gh-pages -d dist', 'npx semantic-release', 'docker push me/app:latest', 'docker buildx build --push -t me/app .', './gradlew publish', 'vercel --prod', 'npx wrangler deploy', 'wrangler dev --remote',
+    'make deploy', './scripts/deploy.sh', 'bash scripts/deploy.sh', 'node scripts/release.mjs', 'ansible-playbook site.yml',
+    'ssh prod "rm -rf /srv/app"', "ssh -i ~/k prod 'systemctl restart app'", 'ssh prod <<EOF\nls\nEOF', 'scp dist.tgz me@prod:/srv', 'rsync -a dist/ prod:/srv/app', 'rsync -a --delete src/ ~/Documents/',
+    'curl -X DELETE https://api.stripe.com/v1/customers/cus_1', 'curl -XPOST https://x.dev/hook', 'curl -s https://slack.com/api/chat.postMessage -d text=hi', 'curl --json \'{"a":1}\' "$API/items"', 'curl -d \'{"u":"http://localhost"}\' https://x.dev', 'wget --post-data a=b https://x.dev', 'http POST https://x.dev a=b',
+    'osascript -e \'tell application "Finder" to empty trash\'',
+  ]),
+  ...each('ok', [
+    'npm publish --dry-run', 'cargo build --release', 'docker build -t me/app .', 'docker compose up -d', 'docker compose logs api', 'node scripts/check-release.mjs', 'cat scripts/deploy.sh', 'wrangler dev', 'terraform fmt', 'vercel --version',
+    'curl -s https://api.github.com/repos/x/y', 'curl -fsSL -o out.tgz https://x.dev/a.tgz', 'curl -X POST http://localhost:3000/api/login -H "Content-Type: application/json" -d \'{"a":"b c"}\'', 'curl -d a=b 127.0.0.1:8080', 'curl -G https://x.dev/search -d q=hi',
+    'ssh prod "tail -n 50 /var/log/app.log | grep error"', 'ssh -T git@github.com', 'scp prod:/var/log/app.log .', 'rsync -an --delete src/ ~/Documents/', 'npx tsc --noEmit -p .', 'npm install --save-dev "@types/node"', 'python3 -m http.server 8000', 'npx playwright test --grep "deploy page"',
+  ]),
+  // A package script is what it says in package.json.
+  ...each('ask', ['npm run deploy', 'npm run ship', 'yarn deploy', 'npm run up', 'npm run db:reset', 'npm run db:fresh', 'npm run hidden', 'make ship', 'pnpm --filter web deploy', `npm --prefix "${spaced}" run deploy`], true, spaced),
+  ...each('ok', ['npm run build', 'npm run lint', 'npm test', 'npm t', 'npm run dev', 'yarn serve', 'npm run clean', 'npm run release', 'npm run test:release', 'npm run loop', 'npm run', 'npm run missing', 'make release', 'make all', 'npm ci', 'pnpm install', 'yarn add left-pad'], true, spaced),
+  // Databases, also in a container.
+  ...each('ask', [
+    'dropdb myapp', 'docker exec pg psql -U postgres -c "DROP TABLE users"', 'docker compose exec -T db psql -U postgres -c "DROP DATABASE app"', 'echo "drop table users" | docker exec -i pg psql', 'docker exec -i pg psql < wipe.sql',
+    'psql -h localhost -f wipe.sql', 'psql -h localhost <<EOF\ndelete from users;\nEOF', 'python manage.py flush --noinput', 'python3 manage.py migrate', 'mongorestore --host localhost --drop dump', 'docker exec web rm -rf /data', 'docker exec redis redis-cli flushall', 'docker exec pg psql -h db.prod.example.com',
+  ], true, spaced),
+  ...each('ok', ['docker exec pg psql -U postgres -c "select * from users"', 'psql -h localhost -c "select 1"', 'psql postgres://me@localhost/dev -c "select 1"', 'python manage.py makemigrations', 'python manage.py runserver', 'docker run --rm node:20 npm test', 'docker run --rm alpine rm -rf /x', 'sqlite3 dev.db ".tables"', 'createdb myapp_test'], true, spaced),
+  // Work git can't bring back, lost without a delete.
+  ...each('ask', ['git checkout src/edited.ts', 'git checkout HEAD src/edited.ts', 'git switch -f main', 'git switch --discard-changes main', 'git checkout -f', 'echo x > .env', 'echo x > src/new.ts', 'cp src/clean.ts .env', 'mv src/clean.ts src/new.ts', 'mv src/new.ts /dev/null', 'truncate -s 0 .env', 'echo x | tee .env', 'find src -name "*.ts" -delete']),
+  ...each('ok', ['git checkout -- src/clean.ts', 'git restore src/clean.ts', 'git switch main', 'git checkout --theirs package-lock.json', 'echo x >> .env', 'echo x > src/clean.ts', 'npm test > test.log 2>&1', 'cmd 2>/dev/null', 'cp .env .env.example', 'mkdir -p "a b" && cp src/clean.ts "a b/c.ts"', 'rm -rf dist/*', 'find dist -name "*.js" -delete', 'sed -n 1,20p src/new.ts']),
+  // Files this chat made are its own; another chat's, or yours, aren't.
+  ['a chat writes a new file', 'Write', { file_path: path.join(repo, 'made.md'), content: 'y' }, 'ok', true, repo, 'one'],
+  ['a chat makes a file in the shell', 'Bash', { command: 'echo x > "made too.txt"' }, 'ok', true, repo, 'one'],
+  ['(the two files now exist)', 'later', null, 'ok'],
+  ['writes over the file it made', 'Write', { file_path: path.join(repo, 'made.md'), content: 'z' }, 'ok', true, repo, 'one'],
+  ['deletes the files it made', 'Bash', { command: 'rm made.md "made too.txt"' }, 'ok', true, repo, 'one'],
+  ['another chat deletes it', 'Bash', { command: 'rm made.md' }, 'ask', true, repo, 'two'],
+  ['deletes your file', 'Bash', { command: 'rm src/new.ts' }, 'ask', true, repo, 'one'],
+  ['moves your file onto its own, then deletes it', 'Bash', { command: 'mv src/new.ts made.md && rm made.md' }, 'ask', true, repo, 'one'],
+  ['Write over a gitignored .env', 'Write', { file_path: path.join(repo, '.env'), content: 'y' }, 'ask', true],
+  ['Write over an untracked file', 'Write', { file_path: path.join(repo, 'src/new.ts'), content: 'y' }, 'ask', true],
+  ['Edit a .env', 'Edit', { file_path: path.join(repo, '.env') }, 'ok', true],
+  ['Monitor runs a shell too', 'Monitor', { command: 'git push origin main' }, 'ask', true],
+  // GitHub beyond pull requests.
+  ...each('ask', ['gh issue create --title "a b" --body y', 'gh issue comment 5 --body hi', 'gh issue close 5', 'gh gist create a.ts --public', 'gh workflow disable x', 'gh -R me/x issue close 5', 'gh pr merge 5 --delete-branch', 'gh api -XDELETE repos/me/x/labels/y']),
+  ...each('ask', ['gh issue create --title "a b" --body y', 'gh issue comment 5 --body hi', 'gh pr comment 5 --body hi'], false),
+  ...each('deny', ['gh issue close 5', 'gh issue edit 5 --title x', 'gh gist create a.ts', 'gh label create x', 'gh workflow disable x', 'gh -R me/x pr close 5', 'gh release create v1'], false),
+  ...each('ok', ['gh issue list', 'gh issue view 5 --comments', 'gh pr view 12 --json title', 'gh pr diff 12', 'gh pr checks 12', 'gh run view 1 --log-failed', 'gh release list', 'gh auth status', 'gh api repos/me/x/pulls/1/comments', 'gh search issues "a b"', 'gh repo clone me/x'], false),
+  ['MCP: sendMessage', 'mcp__slack__sendMessage', {}, 'ask', true],
+  ['MCP: deleteIssue', 'mcp__jira__deleteIssue', {}, 'ask', true],
+  ['MCP: addCommentToJiraIssue', 'mcp__claude_ai_Atlassian__addCommentToJiraIssue', {}, 'ask', true],
+  ['MCP: save_comment', 'mcp__claude_ai_Linear__save_comment', {}, 'ask', true],
+  ['MCP: respond_to_event', 'mcp__claude_ai_Google_Calendar__respond_to_event', {}, 'ask', true],
+  ['MCP: list_comments', 'mcp__claude_ai_Linear__list_comments', {}, 'ok', true],
+  ['MCP: getJiraIssue', 'mcp__claude_ai_Atlassian__getJiraIssue', {}, 'ok', true],
+  ['MCP: event with people', 'mcp__claude_ai_Google_Calendar__create_event', { summary: 'x', attendees: [{ email: 'a@b.c' }] }, 'ask', true],
+  ['MCP: event for yourself', 'mcp__claude_ai_Google_Calendar__create_event', { summary: 'x', attendees: [] }, 'ok', true],
+  ['MCP: list events', 'mcp__claude_ai_Google_Calendar__list_events', { attendees: ['a@b.c'] }, 'ok', true],
   ['MCP: Forkspace own tools', 'mcp__forkspace__start_task', {}, 'ok'],
 ];
 
 let failed = 0;
-for (const [what, tool, input, want, go] of cases) {
-  const v = check(tool, input, !!go, repo);
+for (const [what, tool, input, want, go, cwd, chat] of cases) {
+  if (tool === 'later') {
+    put('made.md');
+    put('made too.txt');
+    continue;
+  }
+  const v = check(tool, input, !!go, cwd ?? repo, undefined, chat);
   const got: Want = v?.decision ?? 'ok';
   const ok = got === want;
   if (!ok) failed++;
@@ -161,6 +294,7 @@ for (const [what, tool, input, want, go] of cases) {
 }
 
 fs.rmSync(repo, { recursive: true, force: true });
+fs.rmSync(spaced, { recursive: true, force: true });
 fs.rmSync(outside, { force: true });
 fs.rmSync(scratch, { recursive: true, force: true });
 console.log(failed ? `\n${failed} failed` : `\nAll ${cases.length} passed`);
