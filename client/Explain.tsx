@@ -47,6 +47,24 @@ function Failed({ error, again }: { error: string; again: () => void }) {
   );
 }
 
+/** What didn't fit: this explanation doesn't cover it, so it says which files. */
+function NotRead({ left, onFile }: { left: NonNullable<Of<'changes'>['left']>; onFile: (path: string) => void }) {
+  return (
+    <p className="ex-stale">
+      This change is too big to read at once. Not covered here:{' '}
+      <span className="ex-files">
+        {left.slice(0, 12).map((l) => (
+          <button key={l.file} className="ex-file" onClick={() => onFile(l.file)} title={`Go to ${l.file}`}>
+            {l.part ? 'the end of ' : ''}
+            {l.file.split('/').pop()}
+          </button>
+        ))}
+        {left.length > 12 && <span>and {left.length - 12} more</span>}
+      </span>
+    </p>
+  );
+}
+
 /** The whole change in plain words: what it does, its parts, and what deserves a careful look. */
 export function ChangesExplained({ ex, stale, onFile }: { ex: ReturnType<typeof useExplain<'changes'>>; stale: boolean; onFile: (path: string) => void }) {
   const d = ex.data;
@@ -73,6 +91,7 @@ export function ChangesExplained({ ex, stale, onFile }: { ex: ReturnType<typeof 
         <div className={ex.busy ? 'ex-body dim' : 'ex-body'}>
           {stale && !ex.busy && <p className="ex-stale">The changes have moved on since this was written.</p>}
           <p className="ex-sum">{inline(d.summary)}</p>
+          {!!d.left?.length && <NotRead left={d.left} onFile={onFile} />}
           {d.parts.length > 0 && (
             <ol className="ex-parts">
               {d.parts.map((p, i) => (
@@ -125,6 +144,7 @@ export function FileExplained({ ex }: { ex: ReturnType<typeof useExplain<'file'>
       ) : (
         <>
           <p className="ex-sum">{inline(d.summary)}</p>
+          {d.cut && <p className="ex-stale">This file's change is very long. Only its start was read.</p>}
           {d.points.length > 1 && (
             <ul className="ex-points">
               {d.points.map((p, i) => (

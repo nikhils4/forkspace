@@ -22,6 +22,14 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim();
 }
 
+/** Like git(), with text on its input. */
+export async function gitIn(cwd: string, input: string, ...args: string[]): Promise<string> {
+  const p = run('git', args, { cwd, env: GIT_ENV, maxBuffer: 64 * 1024 * 1024 });
+  p.child.stdin?.on('error', () => {});
+  p.child.stdin?.end(input);
+  return (await p).stdout.trim();
+}
+
 export async function repoRoot(dir: string): Promise<string | null> {
   try {
     return await git(dir, 'rev-parse', '--show-toplevel');
@@ -46,7 +54,7 @@ export async function uncommitted(dir: string): Promise<string[]> {
   return out.split('\n').flatMap((l) => l.match(/^\s*\S{1,2}\s+(?:.* -> )?(.+)$/)?.[1] ?? []);
 }
 
-const SNAP_SUBJECT = 'forkspace: snapshot of the folder';
+export const SNAP_SUBJECT = 'forkspace: snapshot of the folder';
 
 /** True for a hidden snapshot made by snapshot(), not a real commit on any branch. */
 export async function isSnapshot(dir: string, ref: string) {
@@ -241,6 +249,12 @@ export async function snapshot(root: string): Promise<string> {
   } finally {
     fs.rmSync(tmpIndex, { force: true });
   }
+}
+
+/** A hidden snapshot of this tree, on the commit the folder is on (or another one). */
+export async function snapshotOf(root: string, tree: string, on = 'HEAD'): Promise<string> {
+  const env = { ...GIT_ENV, ...((await hasIdentity(root)) ? {} : FALLBACK_IDENTITY) };
+  return (await run('git', ['commit-tree', tree, '-p', on, '-m', SNAP_SUBJECT], { cwd: root, env })).stdout.trim();
 }
 
 /** The tree a commit (or tree) holds. */

@@ -150,7 +150,7 @@ async function write(branchId: string, force: boolean) {
       const diff = await stepDiff((getBranch(t.branchId) ?? branch).cwd, t);
       const stepBranch = getBranch(t.branchId) ?? branch;
       const status = t.status === 'done' ? '' : ` (${t.status === 'error' ? 'failed' : t.status})`;
-      const part = [`### Step${status} on the ${where(t)}: "${clip(t.prompt, 1200)}"`, `What the agent did:\n${clip(describe(t.events, stepBranch), 9000)}`, diff].filter(Boolean).join('\n\n');
+      const part = [`### Step${status} on the ${where(t)}: "${clip(t.prompt, 1200)}"`, `What the agent did:\n${clip(describe(t.events, stepBranch), 9000)}`, lastWords(t) && `What it said at the end:\n${clip(lastWords(t), 4000)}`, diff].filter(Boolean).join('\n\n');
       steps.push(clip(part, Math.max(3000, budget)));
       budget -= part.length;
     }

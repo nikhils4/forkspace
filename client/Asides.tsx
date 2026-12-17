@@ -52,7 +52,7 @@ export function SelectionAsk({ scroller, node, onBranch }: { scroller: RefObject
       const r = range.getBoundingClientRect();
       const s = el.getBoundingClientRect();
       const left = Math.min(Math.max(8, r.left - s.left + r.width / 2), el.clientWidth - 8);
-      setSpot({ quote: text.trim().slice(0, 4000), top: r.bottom - s.top + el.scrollTop + 6, left });
+      setSpot({ quote: text.trim(), top: r.bottom - s.top + el.scrollTop + 6, left });
       setAsking(false);
       setOpenId(null);
     };

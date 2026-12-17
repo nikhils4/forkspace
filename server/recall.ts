@@ -243,10 +243,10 @@ let cached = 0; // characters of text held in chats
 function maskKeys(s: string) {
   return s
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[private key hidden]')
-    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|sk_(live|test)_[A-Za-z0-9]{16,}|rk_(live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|xox[abpr]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/g, '[key hidden]')
+    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|sk_(live|test)_[A-Za-z0-9]{16,}|rk_(live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|xox[abpr]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{20,8000}\.[A-Za-z0-9_-]{10,8000}\.[A-Za-z0-9_-]{10,})/g, '[key hidden]')
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/g, '$1 [hidden]')
     // Any link with a login in it: scheme://user:pass@host
-    .replace(/([a-z][a-z0-9+.-]*):\/\/[^\s:@/]+:[^\s@/]+@/gi, '$1://[hidden]@');
+    .replace(/([a-z][a-z0-9+.-]{0,30}):\/\/[^\s:@/]{1,400}:[^\s@/]{1,400}@/gi, '$1://[hidden]@');
 }
 
 const COUNT_PARTS = new Set(['max', 'min', 'count', 'limit', 'len', 'length', 'size', 'num', 'usage', 'cost', 'tokens']);
@@ -281,7 +281,35 @@ function clean(s: string) {
     .replace(/\s+\n/g, '\n')
     .trim();
   // Cut before masking, so masking only ever sees a bounded string.
-  return mask(said.length > 4100 ? said.slice(0, 4100) : said);
+  return said.length > MAX_MSG ? `${mask(said.slice(0, MAX_MSG))}\n[cut: ${count(said.length - MAX_MSG)} more characters, not searched]` : mask(said);
+}
+
+/** Kept of one message: far longer than anyone writes, short enough that a pasted log can't fill memory. */
+const MAX_MSG = 200_000;
+const count = (n: number) => n.toLocaleString('en-US');
+
+/**
+ * What the person said outside their messages: their answers to an agent's questions (Claude Code
+ * keeps those as a tool's result), and messages sent while it was working (kept as attachments).
+ */
+function saidAside(j: any): string {
+  const a = j.attachment;
+  if (j.type === 'attachment' && a?.type === 'queued_command') {
+    // Only their own words: a helper's report and a finished background task come the same way.
+    if (a.commandMode !== 'prompt' || a.isMeta || j.isMeta || (a.origin && a.origin.kind !== 'human')) return '';
+    return textOf(a.prompt);
+  }
+  if (j.type !== 'user') return '';
+  const answers = j.toolUseResult?.answers;
+  if (Array.isArray(j.toolUseResult?.questions) && answers && typeof answers === 'object')
+    return Object.entries(answers)
+      .map(([q, v]) => `Asked: ${q}\nThey answered: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+      .join('\n');
+  for (const b of Array.isArray(j.message?.content) ? j.message.content : []) {
+    const t = b?.type === 'tool_result' ? textOf(b.content) : '';
+    if (t.startsWith('Your questions have been answered')) return t;
+  }
+  return '';
 }
 
 function textOf(content: unknown): string {
@@ -293,7 +321,7 @@ function textOf(content: unknown): string {
     .join('\n');
 }
 
-/** A transcript's said words: what the person asked and what Claude answered. No tool traffic. */
+/** A transcript's said words: what the person asked, sent and answered, and what Claude said. No tool traffic. */
 async function readChat(file: string, place: Place, size: number, mtime: number): Promise<Chat> {
   const got = chats.get(file);
   if (got) {
@@ -316,21 +344,24 @@ async function readChat(file: string, place: Place, size: number, mtime: number)
     for await (const line of rl) {
       if (++n % 4000 === 0) await new Promise((r) => setImmediate(r));
       // Cheap skips before parsing: tool results, sub-agents, anything that isn't a message.
-      if (!line.startsWith('{') || line.includes('"isSidechain":true') || line.includes('"tool_result"')) continue;
-      if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue;
+      if (!line.startsWith('{') || line.includes('"isSidechain":true')) continue;
+      const aside = line.includes('"tool_result"') ? line.includes('"answers"') || line.includes('Your questions have been answered') : line.includes('"queued_command"');
+      if (!aside && (line.includes('"tool_result"') || (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')))) continue;
       let j: any;
       try {
         j = JSON.parse(line);
       } catch {
         continue;
       }
-      if ((j.type !== 'user' && j.type !== 'assistant') || j.isMeta || j.isCompactSummary) continue;
-      const text = clean(textOf(j.message?.content));
+      if (j.isMeta || j.isCompactSummary) continue;
+      const extra = aside ? saidAside(j) : '';
+      if (!extra && j.type !== 'user' && j.type !== 'assistant') continue;
+      const text = clean(extra || textOf(j.message?.content));
       if (text.length < 2 || text.startsWith('[Request interrupted')) continue;
       // Copied out of the transcript so the whole file can be let go.
-      const t = text.length > 4000 ? text.slice(0, 4000) + ' …' : (' ' + text).slice(1);
+      const t = (' ' + text).slice(1);
       msgs.push({
-        role: j.type === 'user' ? 'you' : 'claude',
+        role: j.type === 'assistant' ? 'claude' : 'you',
         at: String(j.timestamp ?? '').slice(0, 10),
         text: t,
       });
@@ -349,7 +380,7 @@ async function readChat(file: string, place: Place, size: number, mtime: number)
     size,
     mtime,
     msgs,
-    title: first ? first.text.replace(/\s+/g, ' ').slice(0, 90) : '(no messages)',
+    title: first ? short(first.text.slice(0, 400).replace(/\s+/g, ' '), 90) : '(no messages)',
   };
   // Two searches can read the same file at once; count it once.
   const twin = chats.get(file);
@@ -401,6 +432,7 @@ function allChats(): {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const day = (iso: string) => (iso ? iso.slice(0, 10) : '');
 
 function snippet(text: string, low: string, words: string[], width = 420) {
@@ -419,6 +451,32 @@ function matches(low: string, words: string[]) {
   let n = 0;
   for (const w of words) if (low.includes(w)) n++;
   return n;
+}
+
+/** Characters of one note shown in a search; the rest is read on request. */
+const NOTE_SHOWN = 2500;
+/** Characters of one message shown when reading a whole chat, and of one piece read by itself. */
+const MSG_SHOWN = 2500;
+const PIECE = 12_000;
+
+/** One piece of a long text, saying what is before and after it. */
+function piece(text: string, from: number, how: (at: number) => string) {
+  const start = Math.min(Math.max(0, Math.floor(from) || 0), text.length);
+  const left = text.length - start - PIECE;
+  return `${start ? `[starts ${count(start)} characters in]\n` : ''}${text.slice(start, start + PIECE)}${left > 0 ? `\n[${count(left)} more characters. Read on with ${how(start + PIECE)}]` : ''}`;
+}
+
+/** A saved note read whole, in pieces. Only notes the search covers: nothing else on the disk. */
+function readNote(name: string, from = 0): string {
+  const abs = path.resolve(name.replace(/^~(?=\/)/, home));
+  const at = places().find((p) => p.noteDir && path.dirname(abs) === p.noteDir);
+  try {
+    if (!at || fs.realpathSync(abs) !== path.join(fs.realpathSync(at.noteDir!), path.basename(abs))) throw new Error('not a note');
+    const text = mask(fs.readFileSync(abs, 'utf8').slice(0, MAX_MSG)).trim();
+    return `${at.name}: ${tilde(abs)}\n\n${piece(text, from, (n) => `from: ${n}`)}`;
+  } catch {
+    return 'No saved note there. Use a path from mcp__forkspace__recall.';
+  }
 }
 
 /** Search every folder's notes and chats. `skip`: sessions not to report (the asking thread's own). */
@@ -521,19 +579,25 @@ export async function recall(query: string, opts: { where?: string; skip?: Set<s
   const out: string[] = [];
   const shownNotes = notes.slice(0, 6);
   if (shownNotes.length) {
-    out.push(`## Saved notes (${notes.length} match${notes.length === 1 ? '' : 'es'})`);
+    out.push(`## Saved notes (${notes.length} match${notes.length === 1 ? '' : 'es'}${notes.length > shownNotes.length ? `, the best ${shownNotes.length} shown: use more exact words or "where" for the others` : ''})`);
     for (const n of shownNotes) {
-      const body = mask(n.body.length > 2500 ? n.body.slice(0, 2500) + '\n…' : n.body);
-      out.push(`### ${n.place.name}: ${tilde(n.file)}\n${body.trim()}`);
+      const all = mask(n.body.slice(0, MAX_MSG)).trim();
+      const body = all.slice(0, NOTE_SHOWN);
+      // What it matched on may sit further down than the part shown.
+      const rest = all.slice(NOTE_SHOWN);
+      const low = rest.toLowerCase();
+      const further = rest && words.some((w) => low.includes(w) && !body.toLowerCase().includes(w)) ? `\nFurther down: ${snippet(rest, low, words.filter((w) => !body.toLowerCase().includes(w)))}` : '';
+      out.push(`### ${n.place.name}: ${tilde(n.file)}\n${body}${rest ? `\n[cut: ${count(rest.length)} more characters. Read them with mcp__forkspace__read_chat, chat: "${tilde(n.file)}", from: ${NOTE_SHOWN}]${further}` : ''}`);
     }
   }
   const shownChats = found.slice(0, 8);
   if (shownChats.length) {
-    out.push(`## Past chats (${found.length} match${found.length === 1 ? '' : 'es'})`);
+    out.push(`## Past chats (${found.length} match${found.length === 1 ? '' : 'es'}${found.length > shownChats.length ? `, the best ${shownChats.length} shown: use more exact words or "where" for the others` : ''})`);
     for (const f of shownChats) {
       const last = f.chat.msgs.at(-1)?.at ?? '';
       out.push(`### ${f.chat.place.name}, ${day(f.hits[0].at)}${day(last) && day(last) !== day(f.hits[0].at) ? ` to ${day(last)}` : ''}: "${f.chat.title}"\nchat: ${f.chat.session}`);
       for (const m of f.hits.slice(0, 3)) out.push(`- ${m.role === 'you' ? 'They said' : 'Claude said'} (${day(m.at)}): ${snippet(m.text, m.text.toLowerCase(), words)}`);
+      if (f.hits.length > 3) out.push(`- ${f.hits.length - 3} more messages in this chat match: read it with "around".`);
     }
     out.push('Read more of a chat with mcp__forkspace__read_chat and its chat id.');
     out.push('Each result is about its own folder and may be out of date: check the current code before relying on it, and keep facts from one folder out of another.');
@@ -545,14 +609,21 @@ export async function recall(query: string, opts: { where?: string; skip?: Set<s
   return out.join('\n\n');
 }
 
-/** One past chat's words: around what matches `around`, or its start and end. */
-export async function readChatText(session: string, around?: string, max = 14_000): Promise<string> {
+/** One past chat's words: around what matches `around`, one `message` from `from` on, or its start and end. */
+export async function readChatText(session: string, around?: string, max = 14_000, one?: { message?: number; from?: number }): Promise<string> {
+  if (session.endsWith('.md')) return readNote(session, one?.from);
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(session)) return 'That is not a chat id. Use one from mcp__forkspace__recall.';
   const c = allChats().find((x) => path.basename(x.file, '.jsonl') === session);
   if (!c) return 'No chat with that id on this Mac.';
   const chat = await readChat(c.file, c.place, c.size, c.mtime);
   const head = `${chat.place.name}${chat.place.cwd ? ` (${tilde(chat.place.cwd)})` : ''}, ${day(chat.msgs[0]?.at ?? '')} to ${day(chat.msgs.at(-1)?.at ?? '')}, ${chat.msgs.length} messages.`;
+  if (one?.message) {
+    const m = chat.msgs[one.message - 1];
+    if (!m) return `${head}\n\nThere is no message ${one.message}.`;
+    return `${head}\n\n[${one.message}] ${m.role === 'you' ? 'They' : 'Claude'} (${day(m.at)}):\n${piece(m.text, one.from ?? 0, (n) => `message: ${one.message}, from: ${n}`)}`;
+  }
   const words = around ? wordsOf(around) : [];
+  let missed = '';
   let order: number[];
   if (words.length) {
     const need = words.length <= 2 ? 1 : Math.ceil(words.length * 0.5);
@@ -560,11 +631,14 @@ export async function readChatText(session: string, around?: string, max = 14_00
     const keep = new Set<number>();
     for (const i of hit) for (let k = i - 1; k <= i + 2; k++) if (k >= 0 && k < chat.msgs.length) keep.add(k);
     order = [...keep].sort((a, b) => a - b);
-    if (!order.length) order = chat.msgs.map((_, i) => i);
+    if (!order.length) {
+      missed = `Nothing in this chat matches "${short(around!, 200)}". This is the chat itself:`;
+      order = chat.msgs.map((_, i) => i);
+    }
   } else order = chat.msgs.map((_, i) => i);
   const fmt = (i: number) => {
     const m = chat.msgs[i];
-    const t = m.text.length > 2500 ? m.text.slice(0, 2500) + ' …' : m.text;
+    const t = m.text.length > MSG_SHOWN ? `${m.text.slice(0, MSG_SHOWN)}\n[cut: ${count(m.text.length - MSG_SHOWN)} more characters. Read them with message: ${i + 1}, from: ${MSG_SHOWN}]` : m.text;
     return `[${i + 1}] ${m.role === 'you' ? 'They' : 'Claude'} (${day(m.at)}):\n${t}`;
   };
   // Fill from both ends, so a long chat shows how it began and where it ended.
@@ -586,8 +660,8 @@ export async function readChatText(session: string, around?: string, max = 14_00
     used += b.length;
     hi--;
   }
-  const gap = lo <= hi ? [`… ${hi - lo + 1} messages left out. Pass "around" to read a part.`] : [];
-  return [head, ...front, ...gap, ...back].join('\n\n');
+  const gap = lo <= hi ? [`… ${hi - lo + 1} ${words.length && !missed ? 'matching messages (and the ones next to them)' : 'messages'} left out, between [${order[lo] + 1}] and [${order[hi] + 1}]. Pass "around" with other words to read a part, or "message" for one of them.`] : [];
+  return [head, ...(missed ? [missed] : []), ...front, ...gap, ...back].join('\n\n');
 }
 
 /** The two tools, for the forkspace tool server. `skip` lists the asking thread's own sessions. */
@@ -599,7 +673,7 @@ export function recallTools(skip: () => Set<string>) {
   return [
     tool(
       'recall',
-      "Search what the person has done in every folder on this Mac: the memory notes saved in each project, and every past chat (Forkspace and Claude Code), not just this folder. Use it whenever they mention a project, feature, decision or earlier work you don't see here. Returns matching notes in full and chat excerpts with chat ids.",
+      "Search what the person has done in every folder on this Mac: the memory notes saved in each project, and every past chat (Forkspace and Claude Code), not just this folder. Use it whenever they mention a project, feature, decision or earlier work you don't see here. Returns the best matching notes (long ones cut, and it says so) and chat excerpts with chat ids.",
       {
         query: z.string().describe('Words to look for: names, features, files, errors. A few distinctive words beat a sentence.'),
         where: z.string().optional().describe('Only folders whose project name or path contains this, e.g. "api" or "website"'),
@@ -608,12 +682,14 @@ export function recallTools(skip: () => Set<string>) {
     ),
     tool(
       'read_chat',
-      'Read one past chat found by mcp__forkspace__recall: what the person asked and what Claude answered, in order. Pass "around" to read the part about something.',
+      'Read one past chat found by mcp__forkspace__recall: what the person asked, sent and answered, and what Claude said, in order. Pass "around" to read the part about something, or "message" to read one long message whole. Also reads a saved note whole: pass its path as the chat.',
       {
-        chat: z.string().describe('The chat id from mcp__forkspace__recall'),
+        chat: z.string().describe('The chat id from mcp__forkspace__recall, or the path of a saved note it found'),
         around: z.string().optional().describe('Words; reads the messages about them and the ones next to them'),
+        message: z.number().int().min(1).optional().describe('Only this message, by the number in front of it'),
+        from: z.number().int().min(0).optional().describe('With message, or a note: start this many characters in'),
       },
-      async (a) => text(await readChatText(a.chat, a.around)),
+      async (a) => text(await readChatText(a.chat, a.around, undefined, { message: a.message, from: a.from })),
     ),
   ];
 }
