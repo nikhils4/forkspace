@@ -1145,7 +1145,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const there = async (ref?: string) => (ref && (await g.git(dir, 'cat-file', '-e', `${ref}^{commit}`).then(() => true, () => false)) ? ref : undefined);
       const landed = (await there(root.kept?.snap)) ?? base;
       const from = (await there(root.kept?.from)) ?? base;
-      let files = (await g.git(dir, 'diff', '--name-only', '--no-renames', from, snap)).split('\n').filter(Boolean);
+      let files = (await g.git(dir, '-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', from, snap)).split('\n').filter(Boolean);
       // A folder shared with other agents: keep only the files this task changed itself, never
       // what someone else changed there meanwhile.
       if (!branch.worktree) {
@@ -1160,16 +1160,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       }
       if (!files.length) throw new Error(root.kept?.commit ? `Nothing new since ${root.kept.commit}.` : 'There are no changes to keep.');
       if (branch.worktree) {
-        const patch = await g.git(dir, 'diff', '--binary', '--no-renames', landed, snap);
-        const file = path.join(os.tmpdir(), `forkspace-keep-${process.pid}-${Date.now()}.patch`);
-        fs.writeFileSync(file, patch + '\n');
         try {
-          if (patch.trim()) await g.git(board.repoRoot, 'apply', '--whitespace=nowarn', file);
+          await g.layPatch(board.repoRoot, dir, landed, snap);
         } catch (e: any) {
           const why = String(e?.stderr || e?.message || '').split('\n').find((l: string) => l.trim()) ?? '';
           throw new Error(`These changes don't fit your folder as it is now${why ? ` (${why.replace(/^error:\s*/, '')})` : ''}. Commit or stash your own edits there, then try again.`);
-        } finally {
-          fs.rmSync(file, { force: true });
         }
       }
       let commit: string | undefined;
