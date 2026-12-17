@@ -914,6 +914,8 @@ export type ClientMsg =
   | { type: 'runTask'; reqId: string; nodeId: string; branchId: string; cmd: string }
   | { type: 'termResize'; id: string; cols: number; rows: number }
   | { type: 'termClose'; id: string }
+  /** Forget what was on screen (Clear). */
+  | { type: 'termClear'; id: string }
   | { type: 'termSettings'; reqId: string }
   | { type: 'setCompleted'; nodeId: string; completed: boolean }
   | { type: 'setDiscarded'; nodeId: string; discarded: boolean }
@@ -1089,6 +1091,8 @@ export interface TerminalInfo {
   /** How many commands have finished here, and the exit code of the last one. */
   finished?: number;
   lastExit?: number;
+  /** The command running now, or the last one that ran. */
+  cmd?: string;
 }
 
 /** A model you can pick for a board (from your Claude account's list). */

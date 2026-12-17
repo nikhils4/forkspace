@@ -3,6 +3,8 @@ import { Terminal as XTerm, type IDecoration, type IDecorationOptions, type IMar
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Board, RunEntry, TerminalInfo } from '../shared/types.ts';
+import { composerInsert } from './Composer.tsx';
+import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
 import { markRefused, markRunning } from './RunBox.tsx';
 import { onTerminal, request, send, toast, useStore } from './store.ts';
@@ -38,6 +40,8 @@ function themeFor(dark: boolean) {
  * accent while it runs, green when it worked, red with the exit code when it failed.
  */
 function commandBlocks(t: XTerm) {
+  // The newest command's output: from here, to there (or to the cursor while it runs).
+  let out: { from: IMarker; to?: IMarker } | null = null;
   type Block = { prompt: IMarker; ran: boolean; bar?: IDecoration };
   let cur: Block | null = null;
   let seen = 0;
@@ -56,7 +60,7 @@ function commandBlocks(t: XTerm) {
     });
     return d;
   };
-  return t.parser.registerOscHandler(133, (data) => {
+  const handler = t.parser.registerOscHandler(133, (data) => {
     if (t.buffer.active.type === 'alternate') return true;
     const [kind, arg] = data.split(';');
     if (kind === 'A') {
@@ -65,28 +69,83 @@ function commandBlocks(t: XTerm) {
       cur = { prompt, ran: false };
     } else if (kind === 'C' && cur) {
       cur.ran = true;
+      out = { from: t.registerMarker(0) };
       const b = cur;
       const d = t.registerDecoration({ marker: b.prompt, width: 1, height: Math.max(1, line() - b.prompt.line + 1), layer: 'top' });
-      d?.onRender((el) => (el.className = 'xterm-decoration tb-bar run'));
+      // It grows with the output.
+      d?.onRender((el) => {
+        el.className = 'xterm-decoration tb-bar run';
+        const cell = (t.element?.querySelector('.xterm-screen')?.clientHeight ?? 0) / t.rows;
+        if (cell) el.style.height = `${Math.max(1, line() - b.prompt.line + 1) * cell}px`;
+      });
       b.bar = d;
     } else if (kind === 'D' && cur?.ran) {
       const b = cur;
       cur = null;
       b.bar?.dispose();
+      if (out) out.to = t.registerMarker(0);
       const code = Number(arg ?? 0) || 0;
       bar(b, line() - b.prompt.line, code === 0 ? 'ok' : 'fail');
       if (code !== 0) decorate(b.prompt, { anchor: 'right', width: 9, height: 1, layer: 'top' }, 'tb-exit', `exit ${code}`);
     }
     return true;
   });
+  /** What the newest command printed, as plain text. */
+  const output = () => {
+    if (!out || out.from.line < 0) return '';
+    const b = t.buffer.normal;
+    const end = out.to && out.to.line >= 0 ? out.to.line : b.baseY + b.cursorY + 1;
+    let text = '';
+    for (let y = out.from.line; y < end; y++) {
+      const l = b.getLine(y);
+      if (l) text += `${y > out.from.line && !l.isWrapped ? '\n' : ''}${l.translateToString(!b.getLine(y + 1)?.isWrapped)}`;
+    }
+    return text.trimEnd();
+  };
+  return { output, dispose: () => handler.dispose() };
 }
 
-export function TermView({ info, active, side }: { info: TerminalInfo; active: boolean; side?: 'l' | 'r' }) {
+const openLink = (url: string) => /^https?:\/\//i.test(url) && window.open(url, '_blank', 'noopener');
+const URL_RE = /https?:\/\/[^\s"'<>`|\\^{}]+/g;
+const tidyUrl = (u: string) => u.replace(/[.,;:!?)\]]+$/, '');
+/** Web addresses in the output open on a click, also when they wrap onto the next line. */
+function links(t: XTerm) {
+  return t.registerLinkProvider({
+    provideLinks(y, done) {
+      const b = t.buffer.active;
+      let top = y - 1;
+      while (top > 0 && b.getLine(top)?.isWrapped) top--;
+      let text = '';
+      for (let i = top; i === top || b.getLine(i)?.isWrapped; i++) text += (b.getLine(i)?.translateToString() ?? '').padEnd(t.cols);
+      const at = (n: number) => ({ x: (n % t.cols) + 1, y: top + Math.floor(n / t.cols) + 1 });
+      done(
+        [...text.matchAll(URL_RE)].map((m) => {
+          const url = tidyUrl(m[0]);
+          return { text: url, range: { start: at(m.index), end: at(m.index + url.length - 1) }, activate: () => void openLink(url) };
+        }),
+      );
+    },
+  });
+}
+
+/** The address of a server this command started, from what it printed. */
+const localUrl = (text: string) => {
+  const m = text.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):\d+[^\s"'<>`|\\^{}]*/);
+  return m ? tidyUrl(m[0]).replace(/\/\/(?:0\.0\.0\.0|\[::1?\])/, '//localhost') : undefined;
+};
+
+/** What the panel's buttons can ask of a terminal on screen. */
+type TermHandle = { output: () => string; clear: () => void; focus: () => void };
+const handles = new Map<string, TermHandle>();
+
+export function TermView({ info, active, side, onUrl }: { info: TerminalInfo; active: boolean; side?: 'l' | 'r'; onUrl?: (url?: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm | null>(null);
   const fit = useRef<FitAddon | null>(null);
   const theme = useResolvedTheme();
   const skin = useTheme();
+  const tellUrl = useRef(onUrl);
+  tellUrl.current = onUrl;
 
   useEffect(() => {
     const t = new XTerm({
@@ -96,10 +155,19 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
       cursorBlink: true,
       scrollback: 5000,
       allowProposedApi: true,
+      linkHandler: { activate: (_e, url) => void openLink(url) },
       theme: themeFor(theme === 'dark'),
       minimumContrastRatio: theme === 'dark' ? 1 : 4.5,
     });
     const blocks = commandBlocks(t);
+    const web = links(t);
+    handles.set(info.id, { output: blocks.output, clear: () => t.clear(), focus: () => t.focus() });
+    // Look for a server's address a moment after it prints something.
+    let look: ReturnType<typeof setTimeout> | undefined;
+    const printed = t.onWriteParsed(() => {
+      clearTimeout(look);
+      look = setTimeout(() => tellUrl.current?.(localUrl(blocks.output())), 250);
+    });
     const f = new FitAddon();
     t.loadAddon(f);
     t.open(host.current!);
@@ -142,6 +210,10 @@ export function TermView({ info, active, side }: { info: TerminalInfo; active: b
       off();
       el.removeEventListener('mouseup', copySel);
       blocks.dispose();
+      web.dispose();
+      printed.dispose();
+      clearTimeout(look);
+      handles.delete(info.id);
       input.dispose();
       resize.dispose();
       ro.disconnect();
@@ -183,8 +255,35 @@ function whenReady(id: string) {
   });
 }
 
+/** The end of a path, which is the part that tells you where you are. */
+const shortPath = (cwd: string, home?: string) => {
+  const p = home && cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
+  const parts = p.split('/');
+  return parts.length > 4 ? `…/${parts.slice(-2).join('/')}` : p;
+};
+const isBusy = (t: TerminalInfo) => t.exited === undefined && (!!t.busy || !!t.running);
+/** Failed on its own. Stopping it yourself (Ctrl+C) isn't a failure. */
+const failed = (code?: number) => !!code && ![130, 141, 143].includes(code);
+
+/** Running long enough to say so: a quick `ls` shouldn't make its tab change name and back. */
+function useBusy() {
+  const since = useRef(new Map<string, { at: number; n?: number }>());
+  const [, again] = useState(0);
+  return (t: TerminalInfo) => {
+    if (!isBusy(t)) return since.current.delete(t.id), false;
+    const was = since.current.get(t.id);
+    if (!was || was.n !== t.finished) {
+      since.current.set(t.id, { at: Date.now(), n: t.finished });
+      setTimeout(() => again((x) => x + 1), 620);
+      return false;
+    }
+    return Date.now() - was.at > 600;
+  };
+}
+
 export function TerminalPanel({ board, branchId, openFor, onClose, docked = false }: { board: Board; branchId?: string; openFor?: { branchId: string; n: number; type?: string; tag?: string; run?: string; runId?: string; show?: string } | null; onClose: () => void; /** Part of the layout, not floating over it. */ docked?: boolean }) {
-  const { connected, branches, nodes } = useStore();
+  const { connected, branches, nodes, home } = useStore();
+  const shownBusy = useBusy();
   const panel = useRef<HTMLDivElement>(null);
   // Docked extra: fill the window.
   const [max, setMax] = useState(false);
@@ -199,6 +298,8 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     }
   });
   const opened = useRef(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; right?: boolean; items: MenuItem[] } | null>(null);
+  const [urls, setUrls] = useState<Record<string, string | undefined>>({});
 
   const load = () =>
     request<TerminalInfo[]>({ type: 'termList', boardId: board.id }).then(
@@ -299,7 +400,17 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
     if (mine.length) setActive(mine[mine.length - 1].id);
   }, [branchId]);
 
+  // The tab you're on is always in view.
+  const tabsBox = useRef<HTMLDivElement>(null);
+  const activeNow = list.find((t) => t.id === active);
+  useEffect(() => {
+    const t = setTimeout(() => tabsBox.current?.querySelector('.term-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 50);
+    return () => clearTimeout(t);
+  }, [active, list.length, activeNow?.finished, activeNow?.busy]);
+
   const close = (id: string) => {
+    const t = list.find((x) => x.id === id);
+    if (t && isBusy(t) && !confirm(`${t.cmd || t.running || 'A command'} is still running. Stop it and close this terminal?`)) return;
     send({ type: 'termClose', id });
     setList((l) => l.filter((t) => t.id !== id));
     if (active === id) setActive(list.filter((t) => t.id !== id).at(-1)?.id ?? null);
@@ -351,46 +462,166 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
   };
 
   const current = list.find((t) => t.id === active);
+  const here = current && handles.get(current.id);
+  const state = (t: TerminalInfo) => (t.exited !== undefined ? 'ended' : shownBusy(t) ? 'run' : t.finished && failed(t.lastExit) ? 'fail' : 'idle');
+  const now = current ? state(current) : 'idle';
+  const url = current && now === 'run' ? urls[current.id] : undefined;
+  // Elsewhere than the project folder: say whose folder it is.
+  const away = (t: TerminalInfo) => (place(t) === folder ? '' : place(t));
+
+  const type = (id: string, cmd: string) => {
+    send({ type: 'termInput', id, data: cmd.includes('\n') ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd}\r` });
+    handles.get(id)?.focus();
+  };
+  const under = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: r.left, y: r.bottom + 4 };
+  };
+  /** The project's own scripts. One runs in the terminal you're in, or a new one when that's busy. */
+  const runMenu = async (e: React.MouseEvent) => {
+    const at = under(e);
+    const branch = current?.branchId;
+    const scripts = await request<{ name: string; cmd: string }[]>({ type: 'scripts', boardId: board.id, branchId: branch }).catch(() => []);
+    const go = async (cmd: string) => {
+      const t = current && current.exited === undefined && !isBusy(current) ? current : await open(branch, current?.tag);
+      if (t) type(t.id, cmd);
+    };
+    setMenu({ ...at, items: scripts.length ? scripts.map((x) => ({ label: x.name, icon: 'play', hint: x.cmd, onClick: () => void go(x.cmd) })) : [{ label: 'No scripts in package.json here', disabled: true, onClick: () => {} }] });
+  };
+  /** New: in the project folder. When the agent on screen has its own copy of the code, you choose. */
+  const newMenu = (e: React.MouseEvent) => {
+    const own = branchId ? branches[branchId] : undefined;
+    if (!own?.worktree) return void open();
+    setMenu({
+      ...under(e),
+      items: [
+        { label: `In ${folder}`, icon: 'folder', hint: 'project folder', onClick: () => void open() },
+        { label: `In ${own.prLine ? `pull request #${own.prLine.number}` : 'this agent'}’s copy`, icon: 'branch', hint: own.gitBranch, onClick: () => void open(branchId) },
+      ],
+    });
+  };
+  const moreMenu = (e: React.MouseEvent) => {
+    if (!current) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const t = current;
+    const out = here?.output();
+    setMenu({
+      x: r.right,
+      y: r.bottom + 4,
+      right: true,
+      items: [
+        { label: 'Copy last output', icon: 'copy', disabled: !out, onClick: () => void writeClipboard(out ?? '').then((ok) => toast(ok ? 'Copied' : 'Could not copy', ok ? undefined : 'error')) },
+        {
+          label: 'Clear',
+          icon: 'trash',
+          hint: 'the screen only',
+          onClick: () => {
+            send({ type: 'termClear', id: t.id });
+            here?.clear();
+            // An idle shell draws its prompt again.
+            if (!isBusy(t)) send({ type: 'termInput', id: t.id, data: '\x0c' });
+            here?.focus();
+          },
+        },
+        'sep',
+        { label: 'Restart the shell', icon: 'refresh', hint: 'same folder', confirm: isBusy(t) ? 'Stops what’s running. Click again' : undefined, onClick: () => void fresh(t) },
+      ],
+    });
+  };
+  /** Hand the failed command and what it printed to the agent on screen. You send it. */
+  const askAgent = (t: TerminalInfo) => {
+    setMax(false);
+    const out = (handles.get(t.id)?.output() ?? '').split('\n').slice(-60).join('\n').slice(-5000);
+    composerInsert(`This command failed in the terminal (exit ${t.lastExit}, in ${t.cwd}):\n\n\`\`\`\`\n$ ${t.cmd}\n${out}\n\`\`\`\`\n\nFind out why and fix it.`, document.querySelector('.px.focused'));
+  };
 
   return (
     <div className={`term-panel ${docked ? 'docked' : ''} ${max ? 'max' : ''}`} ref={panel} style={{ height: max ? undefined : height }}>
       <div className="term-grip" onPointerDown={drag} title="Drag to resize" />
+      {menu && <ContextMenu x={menu.x} y={menu.y} right={menu.right} items={menu.items} onClose={() => setMenu(null)} />}
       <div className="term-bar">
-        <div className="term-tabs">
-          {list.map((t) => (
-            <div
-              key={t.id}
-              className={`term-tab ${t.id === active ? 'on' : ''} ${t.exited !== undefined ? 'exited' : ''}`}
-              onClick={() => setActive(t.id)}
-              title={`${t.cwd}${t.running ? `\nRunning: ${t.running}` : ''}`}
-            >
-              <span>{label(t)}</span>
-              {t.exited !== undefined ? <em>ended</em> : t.running && <em className="term-running">{t.running}</em>}
-              <button
-                aria-label="Close terminal"
-                title="Close terminal"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  close(t.id);
-                }}
+        <div className="term-tabs" ref={tabsBox} role="tablist" aria-label="Terminals">
+          {list.map((t) => {
+            const st = state(t);
+            const named = (st === 'run' || st === 'fail') && (t.cmd || t.running);
+            return (
+              <div
+                key={t.id}
+                className={`term-tab ${t.id === active ? 'on' : ''} ${st}`}
+                onClick={() => setActive(t.id)}
+                onAuxClick={(e) => e.button === 1 && close(t.id)}
+                title={`${t.cwd}${t.cmd ? `\n${st === 'run' ? 'Running' : st === 'fail' ? `Failed (exit ${t.lastExit})` : 'Last'}: ${t.cmd}` : ''}`}
               >
-                <Icon name="x" size={11} />
-              </button>
-            </div>
-          ))}
-          <button className="term-new" onClick={() => open()} title={`New terminal in ${folder}`} aria-label="New terminal">
-            <Icon name="plus" size={13} />
-          </button>
+                <button className="term-tab-go" role="tab" aria-selected={t.id === active}>
+                  <i className="term-dot" aria-label={{ run: 'Running', fail: 'Failed', ended: 'Ended', idle: 'Idle' }[st]} />
+                  <span className={named ? 'mono' : ''}>{named || label(t)}</span>
+                  {named && away(t) && <em>{away(t)}</em>}
+                  {st === 'ended' && <em>ended</em>}
+                </button>
+                <button
+                  className="term-tab-x"
+                  aria-label="Close terminal"
+                  title="Close terminal"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    close(t.id);
+                  }}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            );
+          })}
         </div>
+        <button className="term-new" onClick={newMenu} title="New terminal" aria-label="New terminal">
+          <Icon name="plus" size={13} />
+        </button>
+        <button className="term-act quiet" onClick={runMenu} title="Run one of the project's scripts">
+          <Icon name="play" size={11} /> <span className="term-lbl">Run</span> <Icon name="chevronDown" size={10} />
+        </button>
         <span className="spacer" />
+        {/* What you'd want next, for the terminal on screen. */}
+        {current && now === 'run' && (
+          <>
+            {url && (
+              <button className="term-act" onClick={() => openLink(url)} title={`Open ${url} in the browser`}>
+                <Icon name="globe" size={12} /> Open {url.replace(/^https?:\/\//, '').replace(/\/.*$/, '')}
+              </button>
+            )}
+            <button className="term-act" onClick={() => (send({ type: 'termInput', id: current.id, data: '\x03' }), here?.focus())} title="Stop it (Ctrl+C)">
+              <Icon name="stop" size={12} /> <span className="term-lbl">Stop</span>
+            </button>
+          </>
+        )}
+        {current && now === 'fail' && current.cmd && (
+          <>
+            <button className="term-act" onClick={() => type(current.id, current.cmd!)} title={current.cmd}>
+              <Icon name="refresh" size={12} /> <span className="term-lbl">Run again</span>
+            </button>
+            <button className="term-act warn" onClick={() => askAgent(current)} title="Puts the command and its error in the agent's message box. You send it">
+              <Icon name="chat" size={12} /> Ask the agent to fix it
+            </button>
+          </>
+        )}
+        {current && now === 'ended' && (
+          <button className="term-act" onClick={() => void fresh(current)} title="A new shell in the same folder">
+            <Icon name="refresh" size={12} /> Start again
+          </button>
+        )}
+        {current && now === 'idle' && (
+          <span className="term-cwd ellipsis" title={current.cwd}>
+            {shortPath(current.cwd, home)}
+          </span>
+        )}
+        <span className="term-rule" />
         {current && (
-          <button className="icon-btn sm" onClick={() => void fresh(current)} title="Fresh: close this shell and start a new one in the same folder" aria-label="Fresh shell">
-            <Icon name="refresh" size={13} />
+          <button className="icon-btn sm" onClick={moreMenu} title="More: copy output, clear, restart" aria-label="More">
+            <Icon name="more" size={14} />
           </button>
         )}
         {docked && (
-          <button className={`icon-btn sm ${max ? 'on' : ''}`} onClick={() => setMax(!max)} title={max ? 'Restore' : 'Fill the window'} aria-label="Maximize" aria-pressed={max}>
-            <Icon name={max ? 'minus' : 'chevronUp'} size={15} />
+          <button className={`icon-btn sm ${max ? 'on' : ''}`} onClick={() => setMax(!max)} title={max ? 'Back to its size' : 'Fill the window'} aria-label="Fill the window" aria-pressed={max}>
+            <Icon name={max ? 'shrink' : 'expand'} size={13} />
           </button>
         )}
         <button className="icon-btn sm" onClick={onClose} title="Hide (Ctrl+`). Terminals keep running" aria-label="Hide terminal">
@@ -407,7 +638,7 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
             </button>
           </div>
         ) : (
-          list.map((t) => <TermView key={t.id} info={t} active={t.id === active} />)
+          list.map((t) => <TermView key={t.id} info={t} active={t.id === active} onUrl={(u) => setUrls((x) => (x[t.id] === u ? x : { ...x, [t.id]: u }))} />)
         )}
       </div>
     </div>

@@ -17,7 +17,7 @@ import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './ma
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
-import { attachTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runInTerminal, runTagged, setTerminalEmitter, setTerminalPrHook, terminalSupported, writeTerminal } from './terminal.ts';
+import { attachTerminal, clearTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runInTerminal, runTagged, setTerminalEmitter, setTerminalPrHook, terminalSupported, writeTerminal } from './terminal.ts';
 import { runList, setRunsEmit } from './runs.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
 import { saveCheckpoint, world } from './runner.ts';
@@ -966,6 +966,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'runList':
       return runList();
+    case 'termClear':
+      clearTerminal(msg.id);
+      return;
     case 'termOpen':
     case 'termList':
     case 'termAttach':

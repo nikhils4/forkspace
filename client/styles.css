@@ -4950,75 +4950,167 @@ kbd {
 .term-tab {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex: none;
   height: 26px;
-  padding: 0 4px 0 10px;
   border-radius: 7px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
 }
-.term-tab em {
-  font-style: normal;
-  font-size: 11px;
-  color: var(--text-3);
-  font-family: var(--mono);
+.term-tab:hover {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
 }
 .term-tab.on {
-  background: var(--surface-2);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
   color: var(--text);
 }
-.term-tab > svg {
-  flex: none;
-  color: var(--text-3);
+.term-tab-go {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 2px 0 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
-.term-tab.card > svg {
-  color: var(--accent);
-}
-.term-tab > span {
-  max-width: 200px;
+.term-tab-go > span {
+  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* what's running in it right now (yarn, node…) */
-.term-tab em.term-running {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border-radius: 999px;
-  line-height: 16px;
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+.term-tab-go > .mono {
+  font-family: var(--mono);
+  font-size: 11.5px;
 }
-.term-tab em.term-running::before {
-  content: '';
-  width: 5px;
-  height: 5px;
+.term-tab em {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+}
+/* How it's doing: grey and waiting, running, or failed. */
+.term-dot {
+  flex: none;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: currentColor;
+  background: color-mix(in srgb, var(--text-3) 45%, transparent);
 }
-.term-tab.exited span {
-  text-decoration: line-through;
-  opacity: 0.6;
+:is(.term-tab.run, .dock-btn) .term-dot {
+  background: var(--ok);
+  animation: term-live 1.8s ease-in-out infinite;
 }
-.term-tab button,
+.term-tab.fail .term-dot {
+  background: var(--err);
+}
+@keyframes term-live {
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .term-dot {
+    animation: none !important;
+  }
+}
+.term-tab.ended {
+  color: var(--text-3);
+}
+.term-tab-x,
 .term-new {
   display: grid;
   place-items: center;
+  flex: none;
   width: 20px;
   height: 20px;
+  margin-right: 4px;
+  padding: 0;
   border: 0;
   border-radius: 5px;
   background: none;
   color: var(--text-3);
   cursor: pointer;
 }
-.term-tab button:hover,
+.term-tab-x:hover,
 .term-new:hover {
   background: var(--surface-3);
   color: var(--text);
+}
+.term-bar .term-new {
+  margin: 0;
+}
+/* The next thing to do, in words. */
+.term-act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+.term-act:hover {
+  border-color: var(--border-2);
+  background: var(--surface-2);
+}
+.term-act svg {
+  color: var(--text-3);
+}
+.term-act.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--text-2);
+}
+.term-act.quiet:hover {
+  background: var(--surface-2);
+}
+.term-act.warn {
+  border-color: color-mix(in srgb, var(--err) 35%, var(--border));
+}
+.term-act.warn svg {
+  color: var(--err);
+}
+.term-cwd {
+  flex: 0 1000 auto;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+/* A narrow window: the tabs keep their room, the buttons keep their signs. */
+.term-panel {
+  container: term / inline-size;
+}
+@container term (max-width: 640px) {
+  .term-lbl,
+  .term-cwd,
+  .term-act.quiet svg:last-child {
+    display: none;
+  }
+  .term-act {
+    padding: 0 7px;
+  }
+}
+.term-rule {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--border);
 }
 .term-body {
   position: relative;

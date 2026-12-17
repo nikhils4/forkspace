@@ -202,6 +202,8 @@ Run your agents from the Forkspace iPhone app: reply with photos or files, start
 
 **Terminal** in the status line (or `` Ctrl+` ``) opens a real shell in the project folder. **Run** on any command an agent suggests runs it in a terminal for that task. If that shell is busy (a dev server, a watcher), Run opens another beside it, numbered 1, 2, and never blocks.
 
+A tab is named after the command it's running or the one that failed, with a dot: green while it runs, red when it failed, grey when it waits for you. The buttons on the right are the next step: open the address a server printed, stop what runs, run a failed command again, or **Ask the agent to fix it**, which puts the command and its error in the message box for you to send. **Run** lists the scripts in the project's `package.json`. The status line shows a dot while something runs, also with the terminal hidden. Telling which command runs needs zsh; in other shells a tab shows the program's name.
+
 Each command is its own block: a line above every prompt, and a bar beside each command that pulses while it runs, turns green when it works, and red with its exit code when it fails. This comes from a small hook added after your own zsh or bash startup files; set `FORKSPACE_SHELL_INTEGRATION=0` to turn it off.
 
 On Linux the terminal needs build tools for `node-pty`. Everything else works without it.

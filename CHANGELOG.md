@@ -3,6 +3,16 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.168.0
+
+- **The terminal says what's going on.** A tab carries the command it's running or the one that failed, with a dot: green while it runs, red when it failed, grey when it waits for you
+- **The next step is a button.** A server's address opens with **Open localhost:3000**. Something that runs has **Stop**. A command that failed has **Run again** and **Ask the agent to fix it**, which puts the command and its error in the message box for you to send
+- **Run** lists the project's own scripts (dev, test, build) and runs the one you pick
+- Web addresses in the output open with a click
+- **+** asks where when the agent you're on has its own copy of the code: the project folder, or that copy
+- Closing a terminal with something running asks first. The status bar shows a dot while something runs, also with the terminal hidden
+- Copy the last output, clear the screen and restart the shell are under **⋯**
+
 ## 0.167.0
 
 - **The main chat on the left, its pull requests on the right.** Each pull request is a card beside the main chat: its number, its title, where it stands, its own chat and its own reply box. You see them all at once, and you can fold a card or hide them all

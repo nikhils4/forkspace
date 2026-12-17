@@ -2159,12 +2159,12 @@
   padding-right: 110px;
 }
 
-.term-tab button {
+.term-tab-x {
   opacity: 0;
 }
-.term-tab:hover button,
-.term-tab.on button,
-.term-tab button:focus-visible {
+.term-tab:hover .term-tab-x,
+.term-tab.on .term-tab-x,
+.term-tab-x:focus-visible {
   opacity: 1;
 }
 

@@ -44,6 +44,7 @@ function readMarks(t: Term, d: string) {
     } else if (m[1] === 'C') {
       t.busy = true;
       changed = true;
+      t.cmd = t.nextCmd?.trim() || undefined;
       commandStarted(info(t), t.nextCmd);
       t.nextCmd = undefined;
     } else if (m[1] === 'D') {
@@ -155,7 +156,7 @@ function shell(): { file: string; args: string[]; env: Record<string, string> } 
   return { file, args: ['-l'], env: {} };
 }
 
-const info = (t: Term): TerminalInfo => ({ id: t.id, boardId: t.boardId, branchId: t.branchId, cwd: t.cwd, title: t.title, createdAt: t.createdAt, exited: t.exited, used: t.used, running: t.running, tag: t.tag, busy: t.busy, finished: t.finished, lastExit: t.lastExit });
+const info = (t: Term): TerminalInfo => ({ id: t.id, boardId: t.boardId, branchId: t.branchId, cwd: t.cwd, title: t.title, createdAt: t.createdAt, exited: t.exited, used: t.used, running: t.running, tag: t.tag, busy: t.busy, finished: t.finished, lastExit: t.lastExit, cmd: t.cmd?.slice(0, 400) });
 
 // Keep each tab's "what's running" up to date (yarn dev, node, vim…). Only tells screens when it changes.
 const SHELLS = new Set(['zsh', 'bash', 'sh', 'fish', 'login', '-zsh', '-bash', 'powershell.exe', 'cmd.exe', 'pwsh']);
@@ -245,6 +246,11 @@ export function resizeTerminal(id: string, cols: number, rows: number) {
   } catch {}
 }
 
+export function clearTerminal(id: string) {
+  const t = terms.get(id);
+  if (t) t.buffer = '';
+}
+
 export function closeTerminal(id: string) {
   const t = terms.get(id);
   if (!t) return;
@@ -274,6 +280,8 @@ export function runTagged(boardId: string, cwd: string, branchId: string | undef
 export function sendCommand(id: string, cmd: string) {
   const t = terms.get(id);
   if (!t) return;
+  // bash doesn't say which command it runs; zsh does, and replaces this.
+  t.nextCmd = cmd;
   const multi = cmd.includes('\n');
   writeTerminal(t.id, multi && /zsh/.test(t.title) ? `\x1b[200~${cmd}\x1b[201~\r` : `${cmd.replace(/\r?\n/g, '\r')}\r`);
 }

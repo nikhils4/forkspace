@@ -1,12 +1,12 @@
 import { repeatThread } from './Repeats.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { Board, CanvasNode, PermissionMode, TurnNode } from '../shared/types.ts';
+import type { Board, CanvasNode, PermissionMode, TerminalInfo, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
-import { getSnapshot, send, toast, useStore } from './store.ts';
+import { getSnapshot, onTerminal, request, send, toast, useStore } from './store.ts';
 import { ask, timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isTurn, pathTo } from './tree.ts';
 import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
@@ -587,6 +587,32 @@ function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number;
 
 // ---------------- the status bar along the bottom ----------------
 
+/** What runs in this project's terminals (a dev server, say), so you know with the panel hidden. */
+function useTermBusy(boardId?: string) {
+  const { connected } = useStore();
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    setBusy('');
+    if (!boardId || !connected) return;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    const look = () =>
+      request<TerminalInfo[]>({ type: 'termList', boardId }).then(
+        (l) => !gone && setBusy(l.filter((t) => t.exited === undefined && (t.busy || t.running)).map((t) => t.cmd || t.running || 'a command').join(', ')),
+        () => {},
+      );
+    void look();
+    // A moment later, so quick commands don't make it blink.
+    const off = onTerminal((m) => {
+      if (m.type === 'termData') return;
+      clearTimeout(wait);
+      wait = setTimeout(look, 700);
+    });
+    return () => ((gone = true), clearTimeout(wait), off());
+  }, [boardId, connected]);
+  return busy;
+}
+
 export function Dock({
   board,
   agents,
@@ -618,6 +644,7 @@ export function Dock({
 }) {
   const { connected } = useStore();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const busy = useTermBusy(board?.id);
   // Switch the approval mode right from the bar.
   const [modeAt, setModeAt] = useState<{ left: number; bottom: number } | null>(null);
   useEffect(() => {
@@ -682,8 +709,9 @@ export function Dock({
       <DockStates onPick={onPick} />
       <span className="spacer" />
       {extra}
-      <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} title="Terminal (Ctrl+`)">
+      <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} title={`Terminal (Ctrl+\`)${busy ? `\nRunning: ${busy}` : ''}`}>
         <Icon name="terminal" size={13} /> Terminal
+        {busy && <i className="term-dot" aria-label="Running" />}
       </button>
       <button className="dock-btn dock-keys" onClick={onKeys} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <kbd>?</kbd>
