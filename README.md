@@ -117,7 +117,7 @@ Step in any time by replying. The team waits, and **Carry on** has it check agai
 
 - **Rules.** When a pull request reviewer or the adversary catches something the builder had to fix, Forkspace proposes a rule if it teaches something beyond that one change. You keep or drop it. Kept rules go to every brief, build and adversary. They lapse after 90 days unless they catch a change breaking them, or you renew them.
 - **Weekly notes sweep.** A read-only check of CLAUDE.md, the README, docs and plans against the code. **Fix these notes** starts a task to update them.
-- **Pull requests.** When a finished task's pull request gets a failing check or a conflict, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. New comments show **Needs you**: you decide, and **Fix these** sends them. Agents never push.
+- **Pull requests.** When a finished task's pull request gets a failing check or a conflict, the team fixes it, checks it again and tells you to push. Up to 3 times, then it asks you. New comments show **Needs you**: you decide, and **Have the agent handle them** sends them. Agents never push.
 - **Parts at once.** If a brief splits into 2 or 3 parts that change different files, **Build parts at once** builds each in its own copy, checks each, then joins them and checks the whole.
 
 ## Pull requests it chases
@@ -131,7 +131,9 @@ Each pull request shows under its agent in the sidebar: failing checks, new comm
 - **Go mode:** the agent fixes, commits and pushes, then keeps watching.
 - **Other modes:** the agent fixes and ends with the commit and push commands. Run them, and it keeps watching.
 
-**Comments are always your call, in every mode.** When a reviewer or a bug finder comments, the agent reads the comment and the code, says whether it's right and what it suggests, and changes nothing. The pull request shows **Needs you** and you get a notification. Answer in the chat ("1 yes, 2 leave it") and it does only that. **Fix these** sends everything open and counts as your yes.
+**Comments are always your call, in every mode.** When a reviewer or a bug finder comments, the agent reads the comment and the code, says whether it's right and what it suggests, and changes nothing. The pull request shows **Needs you** and you get a notification. Answer in the chat ("1 yes, 2 leave it") and it does only that. **Do what it suggests** says yes to all of it.
+
+**Click a pull request's tag in the sidebar** to see what it's about: a bar above the reply box says what it needs, shows the open comments and failing checks, and has the button that moves it on. In the main chat the bar also appears by itself when a pull request needs you. ⌘-click a tag for GitHub.
 
 It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 

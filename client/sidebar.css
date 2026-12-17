@@ -400,22 +400,6 @@
 .sb-sub:hover {
   color: var(--text);
 }
-/* Floats over the tag's end, so hovering moves nothing. */
-.sb-pr-gh {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--tag) 30%, var(--row-bg));
-  opacity: 0;
-}
-.sb-pr:is(:hover, :focus-visible) .sb-pr-gh {
-  opacity: 1;
-}
 .sb-sub {
   width: 100%;
   height: 22px;

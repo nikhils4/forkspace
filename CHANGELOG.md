@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.165.1
+
+- **Click a pull request's tag and see what it's about.** A bar above the reply box says what it needs from you, shows the open comments and failing checks themselves, and has the button that moves it on: **Do what it suggests**, **Have the agent handle it**, or **Open its chat to answer**
+- In the main chat, the bar also shows by itself when one of its pull requests needs you
+- Only what really waits for you is amber now. A comment that's just open on GitHub has a quiet tag
+- The arrow no longer sits on top of a tag's words. ⌘-click a tag, or use the link in the bar, to open it on GitHub
+
 ## 0.165.0
 
 - **Out of usage on one model? Pick another right there.** When a model runs out, the chat now says so and shows the other models in a dropdown. **Switch and try again** changes the project's model and runs your message again. On iPhone and Android too

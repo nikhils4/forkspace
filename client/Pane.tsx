@@ -15,6 +15,7 @@ import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
+import { PrBar, prsHere, showPr, useShownPr } from './PrBar.tsx';
 import { StepError } from './StepError.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -707,6 +708,8 @@ export function AgentPane({
 
   const row = useMemo(() => (root ? threadsOf(nodes, branches, boards, ready, root.boardId).find((t) => t.root.id === rootId) : undefined), [nodes, branches, boards, ready, rootId]);
 
+  const shownPr = useShownPr(rootId);
+
   // Jump to the newest output and keep following it.
   const toBottom = () => {
     follow.current = true;
@@ -806,6 +809,14 @@ export function AgentPane({
   const lines = allLines.filter((l) => l.main || !branches[l.id]?.closed || l.id === tip.branchId || l.state);
   const closedLines = allLines.filter((l) => !lines.includes(l));
   const branchCount = lines.length;
+  // Its own pull request in a pull request's chat. In the main chat: the one you clicked, and any that needs you.
+  const prsAll = prsHere(branches, nodes, new Set(allLines.map((l) => l.id)));
+  const mine = prsAll.filter((p) => p.line?.branchId === tip.branchId);
+  const prBars = mine.length
+    ? mine
+    : prsAll.some((p) => p.pr.url === shownPr)
+      ? prsAll.filter((p) => p.pr.url === shownPr)
+      : prsAll.filter((p) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (p.pr.chase?.need && !(p.line && isLive(p.line))))).slice(0, 3);
   const openLine = (l: Line) => {
     if (branches[l.id]?.closed) send({ type: 'closeBranch', branchId: l.id, closed: false });
     if (l.head) (setTipId(l.head), onFocus(l.head));
@@ -1043,6 +1054,21 @@ export function AgentPane({
               <button onClick={() => (setBranchFrom(null), wantFork(null))}>Cancel</button>
             </div>
           )}
+          {prBars.map((p) => (
+            <PrBar
+              key={p.pr.url}
+              at={p}
+              here={p.line?.branchId === tip.branchId}
+              picked={p.pr.url === shownPr}
+              onOpen={() => {
+                showPr(rootId, p.pr.url);
+                setTipId(p.line!.id);
+                onFocus(p.line!.id);
+              }}
+              onSay={(text) => (toBottom(), onAsk(tip.id, text))}
+              onClose={() => showPr(rootId)}
+            />
+          ))}
           <RepeatLine rootId={rootId} />
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>

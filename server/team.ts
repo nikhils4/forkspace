@@ -737,7 +737,7 @@ export function onPrRead(branch: Branch) {
   if (t.stage !== 'done' || t.partOf) return;
   const fresh = (pr.items ?? []).filter((i) => i.kind !== 'changes' && !rekey(t.prHandled ?? [], pr).includes(prKey(i, pr.sha)));
   const said = fresh.filter(isComment).length;
-  const need = said ? `${said} new comment${said === 1 ? '' : 's'} for you to decide on. Fix these sends ${said === 1 ? 'it' : 'them'} to the agent.` : undefined;
+  const need = said ? `${said} new comment${said === 1 ? '' : 's'} for you to decide on.` : undefined;
   if (pr.chase?.need !== need) {
     pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need };
     const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
@@ -748,7 +748,7 @@ export function onPrRead(branch: Branch) {
   }
   if (fresh.length === said) return;
   if ((t.prFixes ?? 0) >= MAX_PR_FIXES) {
-    const note = `The pull request has ${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'}, and the team already fixed it ${MAX_PR_FIXES} times on its own. Over to you: Fix these on the pull request sends them.`;
+    const note = `The pull request has ${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'}, and the team already fixed it ${MAX_PR_FIXES} times on its own. Have a look before it tries again.`;
     if (t.note !== note) {
       set(branch, { note });
       const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;
@@ -824,10 +824,14 @@ function chase(branch: Branch) {
     const line = prLine(branch, pr.url);
     return (line && tipOf(line)) ?? head;
   };
-  const setNeed = (pr: PrInfo, need: string | undefined, push = false) => {
-    if (pr.chase?.need === need) return;
-    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined };
+  const setNeed = (pr: PrInfo, need: string | undefined, how: 'answer' | 'fix' | 'push' = 'fix') => {
+    const push = how === 'push';
+    const way = need && how !== 'push' ? how : undefined;
+    const same = pr.chase?.need === need;
+    if (same && pr.chase?.how === way) return;
+    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined, how: way };
     changed = true;
+    if (same) return;
     // A finished fix already told you so itself.
     const at = tip(pr);
     if (need && !push && at) notifyNode(at, 'waiting');
@@ -844,9 +848,9 @@ function chase(branch: Branch) {
     }
     const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
     const ask = asks(pr, head);
-    if (ask) setNeed(pr, ask);
-    else if (!isGo(board.permissionMode) && unpushed(pr, head)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of its chat.', true);
-    else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error. Fix these tries again.');
+    if (ask) setNeed(pr, ask, 'answer');
+    else if (!isGo(board.permissionMode) && unpushed(pr, head)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of its chat.', 'push');
+    else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error.');
     else setNeed(pr, undefined);
   };
   // Each pull request on its own: a thread can open a planned series one by one.
@@ -880,13 +884,14 @@ function chase(branch: Branch) {
       continue;
     }
     if (board.autoFix === false) {
-      setNeed(pr, `${fresh.length} new on the pull request. Fixing on its own is off for this project: Fix these sends them.`);
+      setNeed(pr, `${fresh.length} new on the pull request. Fixing on its own is off for this project, so it waits for you.`);
       continue;
     }
     const broken = fresh.filter((i) => !isComment(i)).length;
     const spent = broken > 0 && pr.chase.fixes >= MAX_PR_FIXES;
     if (spent && fresh.length === broken) {
-      setNeed(pr, asks(pr, tip(pr)) ?? `${broken} new on the pull request, and it already fixed it ${pr.chase.fixes} times on its own. Over to you: Fix these sends them.`);
+      const ask = asks(pr, tip(pr));
+      setNeed(pr, ask ?? `${broken} new on the pull request, and the agent already fixed it ${pr.chase.fixes} times on its own. Have a look before it tries again.`, ask ? 'answer' : 'fix');
       continue;
     }
     // One step at a time on its line: still working, or being set up, the next read tries again. The

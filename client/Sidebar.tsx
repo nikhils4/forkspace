@@ -3,6 +3,7 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { seenAt, useReady } from './review.ts';
+import { showPr } from './PrBar.tsx';
 import { prStage, prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
@@ -475,7 +476,7 @@ export function Sidebar({
                   <div className="sb-meta" onClick={(e) => e.target === e.currentTarget && onPick(tipFrom(nodes, t.root.id))} onContextMenu={(e) => at(e, agentMenu(t))}>
                     {state && <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>}
                     {open.map(({ pr, last, line }) => (
-                      <PrLine key={pr.url} pr={pr} line={line} on={on && currentPr === pr.number} last={last} onOpen={() => onPickLine(last)} />
+                      <PrLine key={pr.url} pr={pr} line={line} on={on && currentPr === pr.number} last={last} onOpen={() => (showPr(t.root.id, pr.url), onPickLine(last))} />
                     ))}
                     {!state && !open.length && (
                       <span className="sb-where" onClick={() => onPick(tipFrom(nodes, t.root.id))}>
@@ -644,7 +645,7 @@ function PrLine({ pr, last, on, line, onOpen }: { pr: PrInfo; last: TurnNode; on
         : st === 'failing'
           ? [pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad']
           : st === 'feedback'
-            ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'warn']
+            ? [talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', '']
             : st === 'checking'
               ? ['Checks running', 'run']
               : st === 'ready'
@@ -653,13 +654,10 @@ function PrLine({ pr, last, on, line, onOpen }: { pr: PrInfo; last: TurnNode; on
                   ? ['Draft', '']
                   : ['Open', ''];
   return (
-    <button className={`sb-pr ${kind} ${on ? 'on' : ''}`} onClick={onOpen} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\n${line ? 'Click to open its own chat' : 'Click to open the agent'}`}>
+    <button className={`sb-pr ${kind} ${on ? 'on' : ''}`} onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(pr.url, '_blank', 'noopener') : onOpen())} title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to see what's open on it. ⌘-click for GitHub`}>
       {working && <span className="tx-spin sb-st" />}
       <span className="sb-pr-n">#{pr.number}</span>
       <span className="sb-pr-st">{label}</span>
-      <span className="sb-pr-gh" role="link" tabIndex={-1} onClick={(e) => (e.stopPropagation(), window.open(pr.url, '_blank', 'noopener'))} title="Open on GitHub" aria-label={`Open #${pr.number} on GitHub`}>
-        <Icon name="external" size={10} />
-      </span>
     </button>
   );
 }
