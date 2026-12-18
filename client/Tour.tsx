@@ -117,7 +117,7 @@ export function TourView({ t, at, onAt, onFile, onClose }: { t: ReturnType<typeo
             </span>
             <h3>{s.title}</h3>
           </header>
-          <div className="tr-code">
+          <div className="tr-code" data-path={s.file}>
             <button className="tr-where" onClick={() => onFile(s.file)} title="See this file's whole change">
               <Icon name="file" size={12} />
               <span className="ellipsis">{s.file}</span>

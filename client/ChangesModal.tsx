@@ -154,7 +154,7 @@ export function ChangesModal({ node, file, tour: startTour, onClose, onBranch }:
           )}
           {(mode === 'tour' ? !!tr.data : files.length > 1) && <SizeGrip name="files" className="grip-files" label="Width of the file list" of={(g) => g.parentElement?.querySelector('.chm-files')} min={160} max={(el) => el.parentElement!.clientWidth * 0.6} />}
           <div className="chm-scroll" ref={scroll}>
-            {mode === 'tour' ? <TourView t={tr} at={stop} onAt={setStop} onFile={toFile} onClose={() => setMode('diff')} /> : <>
+            {mode === 'tour' ? <div data-step={node.id}><TourView t={tr} at={stop} onAt={setStop} onFile={toFile} onClose={() => setMode('diff')} /></div> : <>
             {branch?.pr && <PrSection branch={branch} last={last} />}
             {ex.open && <ChangesExplained ex={{ ...ex, run: (fresh?: boolean) => ((told.current = diff), ex.run(fresh)) }} stale={told.current !== diff} onFile={go} />}
             <div data-step={node.id} className="chm-diffs">
