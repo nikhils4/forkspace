@@ -908,7 +908,7 @@ function snapshot(count = HISTORY) {
     /** What this Mac speaks. The app tells you to update the Mac when it's older than the app expects. */
     proto: 2,
     /** What newer phones may ask of this Mac: a chat named in each command, to-do changes, and older history. */
-    can: ['line', 'todos', 'history'],
+    can: ['line', 'todos', 'history', 'tour'],
     mac: macName(),
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
@@ -1313,6 +1313,14 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, line);
       if (!step || step.boardId !== r.boardId) throw new Error('Step not found.');
       return { data: await desk?.({ type: 'explain', nodeId: step.id, scope, file: typeof m.file === 'string' ? m.file : undefined, fresh: m.fresh === true }) };
+    }
+    // "Walk me through it": the thread's change as a guided tour of its code.
+    case 'tour': {
+      const r = needRoot();
+      if (cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, line);
+      if (!step || step.boardId !== r.boardId) throw new Error('Step not found.');
+      return { data: await desk?.({ type: 'tour', nodeId: step.id, fresh: m.fresh === true }) };
     }
     case 'update': {
       if (m.action === 'apply') {

@@ -25,6 +25,7 @@ import { checkAttachments, deleteAttachment, saveAttachment } from './attachment
 import { saveCheckpoint, world } from './runner.ts';
 import { stepDiff, threadFiles, threadView } from './changes.ts';
 import { explain, learnCard } from './explain.ts';
+import { tour } from './tour.ts';
 import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
 import { fixPr, onPrRead, prSettled, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
@@ -771,6 +772,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!['changes', 'file', 'thread'].includes(msg.scope)) throw new Error('Unknown kind of explanation');
       return explain(String(msg.nodeId), msg.scope, typeof msg.file === 'string' ? msg.file : undefined, msg.fresh === true);
     }
+    case 'tour':
+      return tour(String(msg.nodeId), msg.fresh === true);
     case 'learnCard':
       if (!['got', 'clear', 'again'].includes(msg.what)) throw new Error('Unknown action');
       return learnCard(String(msg.nodeId), String(msg.eventId), msg.what);

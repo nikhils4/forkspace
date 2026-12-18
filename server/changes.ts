@@ -189,6 +189,11 @@ async function threadPair(c: Ctx, turn: TurnNode): Promise<{ dir: string; pair: 
   return pair && { dir, pair };
 }
 
+/** Everything this thread changed up to this step, as the two trees to compare. */
+export async function threadPairOf(w: World, turn: TurnNode) {
+  return threadPair(new Ctx(w), turn);
+}
+
 /** The diff of everything this thread changed, up to this step. */
 export async function threadDiff(w: World, turn: TurnNode): Promise<string> {
   const r = await threadPair(new Ctx(w), turn);

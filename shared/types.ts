@@ -149,6 +149,32 @@ export type Explained =
   | { scope: 'file'; summary: string; points: string[]; look: string[]; /** The change is too long: only its start was read. */ cut?: boolean }
   | { scope: 'thread'; asked: string; done: string[]; now: string; needs: string };
 
+/** "Walk me through it": a thread's change as a guided tour of its code, in the order it runs. */
+export interface Tour {
+  title: string;
+  intro: string;
+  stops: TourStop[];
+  /** Changed files with no stop, and why (tests, generated, deleted, too long). */
+  skipped: { file: string; why: string }[];
+  /** Files too long to read: the tour doesn't cover them, or only their start. */
+  left?: { file: string; part?: boolean }[];
+}
+
+export interface TourStop {
+  title: string;
+  file: string;
+  /** Lines in the file as the change left it, first and last. */
+  from: number;
+  to: number;
+  /** Those lines, read from the code. */
+  code: string[];
+  /** Which of them the change added or edited. */
+  added: number[];
+  say: string;
+  notice?: string;
+  check?: { q: string; a: string };
+}
+
 export interface TeamBrief {
   goal: string;
   approach: string[];
@@ -909,6 +935,7 @@ export type ClientMsg =
   | { type: 'deleteNodes'; ids: string[] }
   | { type: 'openEditor'; reqId: string; nodeId: string }
   | { type: 'diff'; reqId: string; nodeId: string; /** Everything since the task started, not just this step. */ whole?: boolean }
+  | { type: 'tour'; reqId: string; nodeId: string; fresh?: boolean }
   | { type: 'explain'; reqId: string; nodeId: string; /** The thread's changes, one changed file, or where the agent stands. */ scope: 'changes' | 'file' | 'thread'; file?: string; /** Write it again even if nothing changed. */ fresh?: boolean }
   | { type: 'listDir'; reqId: string; path: string }
   | { type: 'listModels'; reqId: string }

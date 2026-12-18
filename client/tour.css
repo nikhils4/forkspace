@@ -1,0 +1,63 @@
+/* Walk me through it: a guided tour of a change, one stop at a time. */
+.tr { display: grid; gap: 14px; max-width: 860px; font-family: var(--font); font-size: 13.5px; line-height: 1.6; color: var(--text); scroll-margin-top: 12px; transition: opacity 0.15s; }
+.tr.dim { opacity: 0.5; }
+.tr p { margin: 0; }
+.tr code { font-family: var(--mono); font-size: 0.92em; padding: 1px 4px; border-radius: 4px; background: var(--surface-3); }
+.tr-wait { color: var(--text-2); }
+
+.tr-intro { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--surface-2); }
+.tr-intro b { font-size: 14px; font-weight: 600; }
+.tr-intro p { color: var(--text-2); }
+
+.tr-stop { display: grid; gap: 12px; animation: tr-in 0.18s ease-out; }
+@keyframes tr-in { from { opacity: 0; transform: translateY(4px); } }
+.tr-stop header { display: grid; gap: 2px; }
+.tr-stop h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.tr-count { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+
+.tr-code { border: 1px solid var(--border-2); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.tr-code .dr { max-height: none; }
+.tr-where { display: flex; align-items: center; gap: 7px; width: 100%; padding: 7px 12px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-family: var(--mono); font-size: 11.5px; text-align: left; cursor: pointer; }
+.tr-where:hover { color: var(--text); }
+.tr-where .faint { margin-left: auto; flex: none; font-family: var(--font); }
+
+.tr-say { font-size: 14px; }
+.tr-notice { padding: 9px 12px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); }
+.tr-notice b, .tr-check b { margin-right: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+.tr-check { display: grid; gap: 6px; justify-items: start; padding: 10px 12px; border: 1px dashed var(--border-2); border-radius: 8px; }
+.tr-check b { color: var(--warn); }
+.tr-answer { color: var(--text-2); }
+
+.tr-skipped > b { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.tr-skipped ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.tr-skipped li { display: flex; align-items: baseline; gap: 8px; color: var(--text-2); font-size: 12.5px; }
+
+.tr-nav { position: sticky; bottom: -40px; display: flex; align-items: center; gap: 10px; padding: 12px 0 14px; background: linear-gradient(transparent, var(--surface) 30%); }
+.tr-nav .btn { display: inline-flex; align-items: center; gap: 4px; }
+.tr-dots { flex: 1; display: flex; justify-content: center; gap: 5px; }
+.tr-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--border-2); transition: width 0.18s, background 0.18s; }
+.tr-dots i.seen { background: color-mix(in srgb, var(--accent) 45%, var(--border-2)); }
+.tr-dots i.on { width: 16px; background: var(--accent); }
+
+/* The stops, in the left column instead of the files. */
+.tr-stops { margin: 0; padding: 4px; list-style: none; display: grid; gap: 1px; }
+.tr-stops button { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.tr-stops button:hover { background: var(--surface-3); color: var(--text); }
+.tr-stops button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.tr-num { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 9px; background: var(--surface-3); font-family: var(--mono); font-size: 10.5px; color: var(--text-2); }
+.tr-stops .seen .tr-num { background: color-mix(in srgb, var(--accent) 25%, var(--surface-3)); }
+.tr-stops .on .tr-num { background: var(--accent); color: var(--on-accent, #fff); }
+.tr-st { display: grid; min-width: 0; }
+.tr-sf { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
+
+.chm-mode { display: inline-flex; padding: 2px; border: 1px solid var(--border-2); border-radius: 7px; }
+.chm-mode button { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.chm-mode button.on { background: var(--surface-3); color: var(--text); }
+.chm-mode button svg { color: var(--accent); }
+
+.tx-tour { margin-left: 10px; padding: 1px 9px; border: 1px solid var(--border-2); border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; vertical-align: 1px; }
+.tx-tour svg { color: var(--accent); }
+.tx-tour:hover { color: var(--text); border-color: var(--accent); }
+.tr-code .dr { display: block; width: 100%; box-sizing: border-box; font: 12px/1.65 var(--mono, ui-monospace, 'SF Mono', Menlo, monospace); padding: 6px 0; overflow-x: auto; }
+.tr-code .dr-line { width: 100%; min-width: 100%; box-sizing: border-box; }
+.tr-code { display: block; width: 100%; box-sizing: border-box; }

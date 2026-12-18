@@ -3,6 +3,7 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment, TurnNode } from '../shared/types.ts';
 import { DiffFile } from './DiffReview.tsx';
 import { ChangesExplained, useExplain } from './Explain.tsx';
+import { TourStops, TourView, useTour } from './Tour.tsx';
 import { parseDiff } from './diff.ts';
 import { Icon } from './icons.tsx';
 import { PaneAsk } from './SideAsk.tsx';
@@ -16,7 +17,7 @@ import './changes.css';
 // right. Select any code to ask about it (answered beside it, never
 // added to the thread), branch from it, or quote it in a reply. Comment on lines as before.
 
-export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode; file?: string | null; onClose: () => void; onBranch: (nodeId: string, prompt: string, attachments?: Attachment[]) => void }) {
+export function ChangesModal({ node, file, tour: startTour, onClose, onBranch }: { node: TurnNode; file?: string | null; /** Open on the guided tour. */ tour?: boolean; onClose: () => void; onBranch: (nodeId: string, prompt: string, attachments?: Attachment[]) => void }) {
   const { nodes, branches } = useStore();
   const branch = branches[node.branchId];
   const [diff, setDiff] = useState<string | null>(null);
@@ -30,6 +31,14 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
   // "Explain": the whole change in plain words, written when asked. `told` is the diff it was written for.
   const ex = useExplain(node.id, 'changes');
   const told = useRef<string | null>(null);
+  // "Walk me through it": the same change as a guided tour, one stop at a time.
+  const [mode, setMode] = useState<'diff' | 'tour'>(startTour ? 'tour' : 'diff');
+  const tr = useTour(node.id);
+  const [stop, setStop] = useState(0);
+  useEffect(() => {
+    if (mode === 'tour' && !tr.data && !tr.busy && !tr.error) tr.run();
+  }, [mode]);
+  const toFile = (path: string) => (setMode('diff'), setAt(path));
   const toolsDone = node.events.filter((e) => e.t === 'tool' && e.result != null).length;
 
   // Only the latest answer counts, and drawing a big
@@ -53,7 +62,7 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
 
   // Esc closes, unless the ask popup is open (it takes Esc first).
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && onClose();
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, [onClose]);
@@ -85,11 +94,11 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
     setTimeout(() => el.classList.remove('flash'), 1200);
   };
   useEffect(() => {
-    if (!at || diff == null) return;
+    if (!at || diff == null || mode !== 'diff') return;
     const f = files.find((x) => at === x.path || at.endsWith('/' + x.path));
     setAt(null);
     if (f) setTimeout(() => go(f.path), 50);
-  }, [at, diff]);
+  }, [at, diff, mode]);
 
   const steps = pathTo(nodes, node.id);
   const last = turnsOfBranch(nodes, node.branchId).slice(-1)[0] ?? node;
@@ -107,7 +116,15 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
             </span>
           )}
           <span className="spacer" />
-          <button
+          <span className="chm-mode" role="tablist" aria-label="How to read the changes">
+            <button role="tab" aria-selected={mode === 'diff'} className={mode === 'diff' ? 'on' : ''} onClick={() => setMode('diff')}>
+              Changes
+            </button>
+            <button role="tab" aria-selected={mode === 'tour'} className={mode === 'tour' ? 'on' : ''} disabled={!files.length && diff != null} onClick={() => setMode('tour')} title="A guided tour of the code, one stop at a time, in the order it runs (← →)">
+              <Icon name="cap" size={12} /> Walk me through it
+            </button>
+          </span>
+          {mode === 'diff' && <button
             className={`chm-explain ${ex.open ? 'on' : ''}`}
             disabled={!files.length}
             onClick={() => {
@@ -119,20 +136,25 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
             title="Explain these changes in plain words: what they do, why, and what to check"
           >
             <Icon name="spark" size={12} /> Explain
-          </button>
+          </button>}
           <span className="chm-hint">Select code to ask about it</span>
           <button className="icon-btn sm" onClick={onClose} aria-label="Close" title="Close (Esc)">
             <Icon name="x" size={14} />
           </button>
         </header>
         <div className="chm-body">
-          {files.length > 1 && (
+          {mode === 'tour' && tr.data ? (
+            <nav className="chm-files" aria-label="Stops">
+              <TourStops tour={tr.data} at={stop} onPick={setStop} />
+            </nav>
+          ) : mode === 'diff' && files.length > 1 && (
             <nav className="chm-files" aria-label="Files">
               <FileTree files={files} onPick={go} />
             </nav>
           )}
-          {files.length > 1 && <SizeGrip name="files" className="grip-files" label="Width of the file list" of={(g) => g.parentElement?.querySelector('.chm-files')} min={160} max={(el) => el.parentElement!.clientWidth * 0.6} />}
+          {(mode === 'tour' ? !!tr.data : files.length > 1) && <SizeGrip name="files" className="grip-files" label="Width of the file list" of={(g) => g.parentElement?.querySelector('.chm-files')} min={160} max={(el) => el.parentElement!.clientWidth * 0.6} />}
           <div className="chm-scroll" ref={scroll}>
+            {mode === 'tour' ? <TourView t={tr} at={stop} onAt={setStop} onFile={toFile} onClose={() => setMode('diff')} /> : <>
             {branch?.pr && <PrSection branch={branch} last={last} />}
             {ex.open && <ChangesExplained ex={{ ...ex, run: (fresh?: boolean) => ((told.current = diff), ex.run(fresh)) }} stale={told.current !== diff} onFile={go} />}
             <div data-step={node.id} className="chm-diffs">
@@ -160,6 +182,7 @@ export function ChangesModal({ node, file, onClose, onBranch }: { node: TurnNode
               )}
             </div>
             {working && <p className="cp-live">Updates as the agent edits.</p>}
+            </>}
             <PaneAsk scroller={scroll} steps={steps} onBranch={onBranch} />
           </div>
         </div>

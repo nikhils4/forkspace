@@ -407,6 +407,12 @@ const hasWaiting = (n: TurnNode) => !!n.queued?.length || n.events.some((e) => e
 type StepActs = { branchHere: (t: TurnNode) => void; redo: (t: TurnNode) => void; go: (id: string) => void };
 // Redrawn only when the step itself changes: another agent's words, or opening a menu, leave it be.
 const StepBlock = memo(StepBlockNow, (a, b) => a.node === b.node && a.cwd === b.cwd && a.acts === b.acts && a.others.length === b.others.length && a.others.every((t, i) => t === b.others[i]));
+/** The latest finished step of a thread that changed a fair amount of code: worth a tour. */
+function tourable(b: Branch | undefined, node: TurnNode) {
+  const c = b?.changes;
+  return !!c && b!.headNodeId === node.id && (node.status === 'done' || node.status === 'stopped') && c.files > 0 && c.insertions + c.deletions >= 20;
+}
+
 function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: string; others: TurnNode[]; acts: { current: StepActs } }) {
   const branches = useSelect((s) => s.branches);
   const rootIdOf = (n: TurnNode) => pathTo(getSnapshot().nodes, n.id)[0]?.id ?? n.id;
@@ -545,6 +551,11 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
           node.status !== 'error' && (
             <div className="tx-worked">
               <span className="tx-star">✻</span> {node.status === 'stopped' ? 'Stopped after' : 'Worked for'} {took(node.finishedAt ? node.finishedAt - node.createdAt : node.durationMs!)}
+              {tourable(branches[node.branchId], node) && (
+                <button className="tx-tour" onClick={() => dispatchEvent(new CustomEvent('forkspace:changes', { detail: { tour: true } }))} title="A guided tour of the code it wrote, one stop at a time, in the order it runs">
+                  <Icon name="cap" size={12} /> Walk me through it
+                </button>
+              )}
             </div>
           )
         )}

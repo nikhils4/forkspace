@@ -181,7 +181,7 @@ function Shell() {
   // What the focused agent changed, on the right. Closed until you ask for it.
   // Changes open in a window now; the old side panel stays shut.
   const [sideOpen] = useState(false);
-  const [changes, setChanges] = useState<{ file?: string } | null>(null);
+  const [changes, setChanges] = useState<{ file?: string; tour?: boolean } | null>(null);
   // Your to-do list, at the bottom of the right column. Open unless you hid it.
   const [todoOpen, setTodoOpen] = useState(() => ls.get('forkspace:todo-panel') !== 'closed');
   useEffect(() => ls.set('forkspace:todo-panel', todoOpen ? 'open' : 'closed'), [todoOpen]);
@@ -401,7 +401,7 @@ function Shell() {
 
   // The diff on an agent's header opens what it changed.
   useEffect(() => {
-    const on = () => setChanges({});
+    const on = (e: Event) => setChanges((e as CustomEvent).detail?.tour ? { tour: true } : {});
     addEventListener('forkspace:changes', on);
     return () => removeEventListener('forkspace:changes', on);
   }, []);
@@ -1061,6 +1061,7 @@ function Shell() {
         <ChangesModal
           node={tipFrom(store.nodes, reading.id)}
           file={changes.file}
+          tour={changes.tour}
           onClose={() => setChanges(null)}
           onBranch={(nodeId, p, atts) => {
             setChanges(null);
