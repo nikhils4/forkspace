@@ -170,6 +170,12 @@ Click a box or a name to see its code, with what the thread changed marked (on y
 
 Screenshots show in the chat too: any image a tool returns to the agent appears where it happened.
 
+### Walk me through it
+
+When an agent has written a lot of code, **Walk me through it** (under its last step, or at the top of Changes) turns the change into a guided tour. It follows the code the way it runs, from where it starts (a button, a route, a command) to where it ends (what is saved, sent or shown), in 3 to 12 stops. Each stop shows the few real lines that carry one idea, with the new ones marked, then what they do, one thing to notice and sometimes a quick "what happens if" question. Tests, generated files and small renames are listed at the end instead of getting stops.
+
+Use ← and → or Next to move. Click a stop's file name to see that file's whole change, and select any code to ask about it. The lines always come from your code, never from the model. The tour is written once by one model call on your Mac and kept until the change moves on. The phone apps have it too, in the ⋯ menu and under the last step.
+
 ## Journal
 
 Every concept, decision and learning card an agent makes is kept in the **Journal**, by date, with **Not clear yet** for the ones you asked to have explained again, with its project and the files it was about. Search it, filter by project or kind, and jump back to the step it came from. Lessons from the old Learn tab moved in as older entries.

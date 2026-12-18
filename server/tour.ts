@@ -135,7 +135,7 @@ function asked(nodeId: string, branchId: string) {
 }
 
 /** Turn what the model planned into stops with real lines, dropping any that don't point at code. */
-async function place(plan: any, dir: string, to: string, adds: Map<string, Set<number>>): Promise<TourStop[]> {
+export async function place(plan: any, dir: string, to: string, adds: Map<string, Set<number>>): Promise<TourStop[]> {
   const files = new Map<string, string[] | null>();
   const stops: TourStop[] = [];
   for (const s of Array.isArray(plan?.stops) ? plan.stops : []) {
@@ -143,7 +143,10 @@ async function place(plan: any, dir: string, to: string, adds: Map<string, Set<n
     if (!adds.has(file)) continue;
     if (!files.has(file)) {
       const buf = await showFile(dir, to, file, 4 * 1024 * 1024);
-      files.set(file, buf && !buf.subarray(0, 8000).includes(0) ? buf.toString('utf8').split('\n') : null);
+      const text = buf && !buf.subarray(0, 8000).includes(0) ? buf.toString('utf8').split('\n') : null;
+      // A last newline isn't a line.
+      if (text && text.length > 1 && text[text.length - 1] === '') text.pop();
+      files.set(file, text);
     }
     const lines = files.get(file);
     if (!lines?.length) continue;

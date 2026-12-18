@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.179.0
+
+**Walk me through it.** Learn the code an agent wrote, not just which files changed.
+
+- Under an agent's last step, or at the top of Changes, **Walk me through it** turns the change into a guided tour, in the order the code runs
+- Each stop shows the few real lines that matter, with the new ones marked, what they do and one thing to notice. Some stops ask a quick question, with the answer behind a click
+- Move with ← and → or Next. A stop's file name opens that file's whole change, and you can select any code to ask about it
+- Tests, generated files and small renames are listed at the end instead
+- The lines come from your code, never from the model. The tour is written once and kept until the change moves on
+- On the iPhone and Android apps too: swipe through the stops, from the ⋯ menu or under the last step
+
 ## 0.178.0
 
 A big update to the iPhone and Android apps. They now look and work the same.
