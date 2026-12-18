@@ -167,7 +167,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private var disk: MacDisk? = null
     /** The outbox file was read (or there was none): only then may it be written. */
     private var outboxReady = false
-    private var can: Set<String> = emptySet()
+    private var can: Set<String> by mutableStateOf(emptySet())
     /** The last pages shown, newest last, by agent and chat. */
     private val recent = LinkedHashMap<String, Detail>()
     private var homeDirty = false
@@ -931,6 +931,16 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         val b = mutableMapOf<String, Any?>("op" to "explain", "agent" to agent, "scope" to scope, "fresh" to fresh)
         file?.let { b["file"] = it }; step?.let { b["step"] = it }
         send(b) { r -> done(r.decode(Explained.serializer()), if (r.ok) null else (r.error ?: "Couldn't explain it.")) }
+    }
+    /** The Mac can write a guided tour of a change (0.179 and later). */
+    val canTour: Boolean get() = demo || "tour" in can
+    /** A guided tour of what this agent changed, one stop at a time. */
+    fun tour(agent: String, step: String? = null, fresh: Boolean = false, done: (Tour?, String?) -> Unit) {
+        if (demo) { main.postDelayed({ done(Demo.tour(), null) }, 600); return }
+        if ("tour" !in can) { done(null, "Update Forkspace on your Mac to get a tour."); return }
+        val b = mutableMapOf<String, Any?>("op" to "tour", "agent" to agent, "fresh" to fresh)
+        step?.let { b["step"] = it }
+        send(b) { r -> done(r.decode(Tour.serializer()), if (r.ok) null else (r.error ?: "Couldn't write the tour.")) }
     }
     fun teamTab(agent: String, on: Boolean) = act(mapOf("op" to "team", "agent" to agent, "action" to if (on) "on" else "off"))
     fun reviewer(agent: String, who: String) = act(mapOf("op" to "team", "agent" to agent, "action" to "reviewer", "reviewer" to who))

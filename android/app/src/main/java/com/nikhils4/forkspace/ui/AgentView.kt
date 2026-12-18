@@ -172,6 +172,7 @@ private fun AgentPage(id: String) {
     val tray = remember { Tray() }
     var branching by remember { mutableStateOf<BranchTarget?>(null) }
     var explaining by remember { mutableStateOf<ExplainTarget?>(null) }
+    var touring by remember { mutableStateOf<TourTarget?>(null) }
 
     val d = link.detail?.takeIf { it.agent.id == id }
     val agent: Agent? = d?.agent ?: link.agent(id)
@@ -199,6 +200,7 @@ private fun AgentPage(id: String) {
             "Changes" -> router.open(Route.Changes(id, null))
         }
         DebugArgs.arg("-explain")?.let { explaining = ExplainTarget(scope = it) }
+        if (DebugArgs.has("-tour")) touring = TourTarget(agent = id)
         if (DebugArgs.has("-branchsheet")) link.detail?.takeIf { it.agent.id == id }?.steps?.firstOrNull()?.let { branching = BranchTarget(it, false) }
         if (DebugArgs.has("-remark")) {
             Remarks.clear(id)
@@ -380,6 +382,7 @@ private fun AgentPage(id: String) {
                 }
             })
             sections.add(buildList<MenuItem> {
+                if ((agent?.files ?: 0) > 0 && link.canTour && link.showCode) add(MenuItem("Walk me through it", "graduationcap") { touring = TourTarget(agent = id) })
                 add(MenuItem("Explain where it stands", "text.bubble") { explaining = ExplainTarget(scope = "thread") })
                 add(MenuItem("Adversarial review", "shield.lefthalf.filled") { challenging = true })
                 add(teamMenu)
@@ -521,6 +524,7 @@ private fun AgentPage(id: String) {
             LocalStepActions provides (if (agent?.open != false) StepActions(
                 branch = { step, redo -> branching = BranchTarget(step, redo) },
                 todos = { items -> agent?.project?.let { p -> link.addTodos(p, items) } },
+                tour = if (link.canTour && link.showCode && (agent?.add ?: 0) + (agent?.del ?: 0) >= 20) ({ touring = TourTarget(agent = id) }) else null,
             ) else null),
         ) {
             ChatList(
@@ -540,6 +544,7 @@ private fun AgentPage(id: String) {
     previewing?.let { PreviewSheet(it.project) { previewing = null } }
     branching?.let { BranchSheet(id, it) { branching = null } }
     explaining?.let { ExplainSheet(id, it) { explaining = null } }
+    touring?.let { TourSheet(it) { touring = null } }
     sheet?.let { s ->
         Sheet(
             onDismiss = { sheet = null },

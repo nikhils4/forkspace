@@ -275,7 +275,12 @@ private fun nearEnd(state: LazyListState, near: Int): Boolean {
 }
 
 /** What you can do with a finished step, set by the agent page: branch from it, or turn a reply into to-dos. */
-data class StepActions(val branch: (Step, Boolean) -> Unit, val todos: (List<String>) -> Unit)
+data class StepActions(
+    val branch: (Step, Boolean) -> Unit,
+    val todos: (List<String>) -> Unit,
+    /** "Walk me through it", when the agent changed enough code to be worth a tour. */
+    val tour: (() -> Unit)? = null,
+)
 val LocalStepActions = compositionLocalOf<StepActions?> { null }
 
 /** The agent's pull request: "#128" in its words links there. */
@@ -424,15 +429,16 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     }
                 }
             }
-            Footer(agent, step, stepActions, router)
+            Footer(agent, step, stepActions, router, last)
         }
     }
 }
 
 @Composable
-private fun Footer(agent: String, step: Step, stepActions: StepActions?, router: Router) {
+private fun Footer(agent: String, step: Step, stepActions: StepActions?, router: Router, last: Boolean) {
     val finished = step.status != "running" && step.status != "waiting"
     if (!finished || (step.ms == null && step.diff == null && stepActions == null)) return
+  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Fmt.dur(step.ms)?.let { t ->
             Text(if (step.status == "error" || step.status == "stopped") "Stopped after $t" else "Worked for $t", style = fs(Fs.caption), color = C.dim.copy(alpha = 0.8f))
@@ -449,6 +455,17 @@ private fun Footer(agent: String, step: Step, stepActions: StepActions?, router:
             }
         }
     }
+    val tour = stepActions?.tour
+    if (last && step.status != "error" && tour != null) {
+        Row(
+            Modifier.clip(CircleShape).background(C.accent.copy(alpha = 0.12f)).clickable(onClick = tour).padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(sym("graduationcap"), null, Modifier.size(15.dp), tint = C.accent)
+            Text("Walk me through it", style = fs(Fs.footnote).copy(fontWeight = FontWeight.Medium), color = C.accent)
+        }
+    }
+  }
 }
 
 /** The step's ⋯ menu. */

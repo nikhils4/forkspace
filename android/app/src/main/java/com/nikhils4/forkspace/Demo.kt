@@ -242,6 +242,26 @@ object Demo {
         return out.toByteArray()
     }
 
+    fun tour(): Tour = Tour(
+        title = "Wait for the redirect before checking",
+        intro = "The login test was flaky because it read the page title before the redirect finished. The tour follows the test from the click to the check, then the helper it now uses.",
+        stops = listOf(
+            Tour.Stop(
+                title = "The test clicks Log in", file = "tests/login.test.ts", from = 3, to = 9,
+                code = listOf("test('logs in', async ({ page }) => {", "  await page.goto('/login');", "  await page.fill('#email', 'asha@example.com');", "  await page.fill('#password', 'right-horse-battery');", "  await page.click('text=Log in');", "  await page.waitForURL('/home');", "  await expect(page).toHaveTitle('Home');"),
+                added = listOf(8), say = "The test fills the form and clicks **Log in**. The new line waits until the address is `/home` before anything is checked.",
+                notice = "`waitForURL` waits for the navigation itself, not for a fixed time, so a slow server can't make it fail.",
+                check = Tour.Check("What happens if the server takes 3 seconds to redirect?", "The test waits the 3 seconds at `waitForURL`, then checks the title. It still passes, up to the 30 second limit."),
+            ),
+            Tour.Stop(
+                title = "Only then the title", file = "tests/login.test.ts", from = 9, to = 11,
+                code = listOf("  await expect(page).toHaveTitle('Home');", "  await expect(page.locator('h1')).toHaveText('Welcome back');", "});"),
+                added = listOf(10), say = "With the page settled, the title and the heading are checked. The heading check is new: it proves the home page really drew.", notice = "", check = null,
+            ),
+        ),
+        skipped = listOf(Tour.Skip("package.json", "Version bump only")), left = null,
+    )
+
     fun explained(scope: String): Explained = when (scope) {
         "thread" -> Explained(scope, asked = "Find out why the login test fails one run in five, and fix it.", done = listOf("Found the test checks the title before the redirect finishes", "Made it wait for the URL first", "Ran the test 20 times: all passed"), now = "Waiting for you to allow one more test run.", needs = "Allow npm test so it can confirm the fix.")
         "file" -> Explained(scope, summary = "The test now waits for the page to land before it reads the title.", points = listOf("Waits for /dashboard before checking", "Same 5 second limit as the other tests"))

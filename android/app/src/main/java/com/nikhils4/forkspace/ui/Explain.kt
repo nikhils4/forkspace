@@ -168,10 +168,10 @@ private fun Bullets(list: List<String>) {
 
 /**
  * The iPhone's Markdown.inline: **bold**, *italic*, `code` (a step smaller, mono, on the raised colour)
- * and [links](url) in the accent. Private here: Markdown.kt (owner: chat) has no inline helper yet.
+ * and [links](url) in the accent. Here for Explain and the tour: Markdown.kt (owner: chat) has no inline helper yet.
  */
 @Composable
-private fun inline(s: String, size: Fs): AnnotatedString {
+internal fun inline(s: String, size: Fs): AnnotatedString {
     val mono = fsMono(size.smaller)
     val raised = C.raised
     val accent = C.accent

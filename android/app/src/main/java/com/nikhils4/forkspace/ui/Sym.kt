@@ -57,6 +57,7 @@ fun sym(name: String): ImageVector = when (name) {
     "folder" -> Icons.Outlined.Folder
     "folder.badge.plus" -> Icons.Rounded.CreateNewFolder
     "folder.fill" -> Icons.Rounded.Folder
+    "graduationcap" -> Icons.Rounded.School
     "house" -> Icons.Outlined.Home
     "house.fill" -> Icons.Rounded.Home
     "folder.fill.badge.gearshape" -> Icons.Rounded.FolderSpecial

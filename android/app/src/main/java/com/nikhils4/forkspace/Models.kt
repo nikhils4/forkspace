@@ -614,6 +614,31 @@ data class Attachment(val id: String, val name: String, val kind: String, val si
     val dict: Map<String, Any?> get() = mapOf("id" to id, "name" to name, "kind" to kind, "size" to size)
 }
 
+/** "Walk me through it": a change as a guided tour of its code, one stop at a time (Forkspace 0.179). */
+@Serializable
+data class Tour(
+    val title: String = "",
+    val intro: String = "",
+    val stops: List<Stop> = emptyList(),
+    val skipped: List<Skip> = emptyList(),
+    val left: List<Left>? = null,
+) {
+    @Serializable data class Stop(
+        val title: String = "",
+        val file: String = "",
+        val from: Int = 0,
+        val to: Int = 0,
+        val code: List<String> = emptyList(),
+        val added: List<Int> = emptyList(),
+        val say: String = "",
+        val notice: String? = null,
+        val check: Check? = null,
+    )
+    @Serializable data class Check(val q: String = "", val a: String = "")
+    @Serializable data class Skip(val file: String = "", val why: String = "")
+    @Serializable data class Left(val file: String = "", val part: Boolean? = null)
+}
+
 /** What Explain wrote: where an agent stands, or what a change or a file does. */
 @Serializable
 data class Explained(

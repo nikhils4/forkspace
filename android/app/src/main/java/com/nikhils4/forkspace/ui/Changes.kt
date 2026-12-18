@@ -163,6 +163,7 @@ fun ChangesPage(agent: String, step: String?) {
     /** Files the Mac left off the list (only with thousands of them). */
     var unlisted by remember { mutableIntStateOf(0) }
     var explaining by remember { mutableStateOf<ExplainTarget?>(null) }
+    var touring by remember { mutableStateOf<TourTarget?>(null) }
     var loads by remember { mutableIntStateOf(0) }
 
     val detail = link.detail?.takeIf { it.agent.id == agent }
@@ -208,6 +209,12 @@ fun ChangesPage(agent: String, step: String?) {
             }
             Summary(files, unlisted, step, steps)
             val f = files
+            if (f != null && f.isNotEmpty() && link.canTour) {
+                PageButton(
+                    "Walk me through it", { touring = TourTarget(agent, step) }, Modifier.fillMaxWidth(), prominent = true, capsule = true, icon = "graduationcap",
+                    style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
             if (f != null && f.isNotEmpty()) {
                 Bordered(Modifier.fillMaxWidth(), onClick = { explaining = ExplainTarget("changes", step = step) }) {
                     Icon(sym("text.bubble"), null, Modifier.size(16.dp), tint = C.accent)
@@ -243,6 +250,7 @@ fun ChangesPage(agent: String, step: String?) {
         RemarksBar(agent)
     }
     explaining?.let { ExplainSheet(agent, it) { explaining = null } }
+    touring?.let { TourSheet(it) { touring = null } }
 }
 
 /** The totals and a bar of added against removed. */

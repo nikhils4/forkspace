@@ -30,6 +30,8 @@ Keep the Swift structure, names, order of sections and comments, so the two are 
 | --- | --- |
 | `List` `.insetGrouped` | `LazyColumn` of `ListSection` / `ListRow` |
 | `.sheet` | `Sheet(...)` |
+| `.fullScreenCover` | a full-screen `Dialog` (`usePlatformDefaultWidth = false`), with a close button and back (Tour.kt) |
+| `TabView` `.page` | `HorizontalPager` |
 | `.confirmationDialog`, `.alert` | `Confirm(...)` |
 | `Menu`, `.contextMenu` | `Menu(...)`; context menus open on long press |
 | `.swipeActions` | `SwipeRow` (Swipe.kt) in a `SwipeBoard`, and the same actions in the long-press menu |
