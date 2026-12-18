@@ -797,7 +797,10 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
   const asking = steps.find((s) => s.pending);
   const ask = asking?.pending;
   const said = [...tip.events].reverse().find((e) => e.t === 'text') as { text: string } | undefined;
-  const files = steps.reduce((n, s) => n + (s.diffStat?.files ?? 0), 0);
+  // The thread's whole change, as the Mac's header counts it. Adding up the steps misses a step cut
+  // off by a restart and counts a file twice when two steps touch it.
+  const whole = branch?.changes && branch.headNodeId === tip.id ? branch.changes : undefined;
+  const files = whole ? whole.files : steps.reduce((n, s) => n + (s.diffStat?.files ?? 0), 0);
   const pr = branch?.pr;
   return {
     id: root.id,
@@ -817,8 +820,8 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
         : oneLine(plain(said ? said.text : tip.prompt), 160),
     cost: Math.round(steps.reduce((c, s) => c + (s.costUsd ?? 0), 0) * 100) / 100,
     files: files || undefined,
-    add: steps.reduce((n, s) => n + (s.diffStat?.insertions ?? 0), 0) || undefined,
-    del: steps.reduce((n, s) => n + (s.diffStat?.deletions ?? 0), 0) || undefined,
+    add: (whole ? whole.insertions : steps.reduce((n, s) => n + (s.diffStat?.insertions ?? 0), 0)) || undefined,
+    del: (whole ? whole.deletions : steps.reduce((n, s) => n + (s.diffStat?.deletions ?? 0), 0)) || undefined,
     gitBranch: branch?.gitBranch,
     team: branch?.team ? branch.team.stage : branch?.teamNext ? 'next' : undefined,
     pr: pr
