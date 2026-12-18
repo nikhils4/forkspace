@@ -191,6 +191,8 @@ private struct PinnedAsk: View {
 struct StepActions {
     var branch: (Step, Bool) -> Void
     var todos: ([String]) -> Void
+    /// "Walk me through it", when the agent changed enough code to be worth a tour.
+    var tour: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
@@ -376,6 +378,7 @@ struct StepView: View, Equatable {
     private var footer: some View {
         let finished = step.status != "running" && step.status != "waiting"
         if finished && (step.ms != nil || step.diff != nil || stepActions != nil) {
+          VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 if let t = Fmt.dur(step.ms) { Text(step.status == "error" || step.status == "stopped" ? "Stopped after \(t)" : "Worked for \(t)").font(.fs(.caption)).foregroundStyle(Color.fsDim.opacity(0.8)) }
                 if let a = stepActions { more(a) }
@@ -390,6 +393,17 @@ struct StepView: View, Equatable {
                     .buttonStyle(.plain)
                 }
             }
+            if last, step.status != "error", let tour = stepActions?.tour {
+                Button(action: tour) {
+                    Label("Walk me through it", systemImage: "graduationcap")
+                        .font(.fs(.footnote).weight(.medium))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color.fsAccent.opacity(0.12), in: Capsule())
+                        .foregroundStyle(Color.fsAccent)
+                }
+                .buttonStyle(.plain)
+            }
+          }
         }
     }
 

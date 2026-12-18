@@ -556,6 +556,29 @@ struct Attachment: Codable, Hashable, Identifiable {
 }
 
 /// What Explain wrote: where an agent stands, or what a change or a file does.
+/// "Walk me through it": a change as a guided tour of its code, one stop at a time (Forkspace 0.179).
+struct Tour: Codable, Hashable {
+    var title: String
+    var intro: String
+    var stops: [Stop]
+    var skipped: [Skip]
+    var left: [Left]?
+    struct Stop: Codable, Hashable {
+        var title: String
+        var file: String
+        var from: Int
+        var to: Int
+        var code: [String]
+        var added: [Int]
+        var say: String
+        var notice: String?
+        var check: Check?
+    }
+    struct Check: Codable, Hashable { var q: String; var a: String }
+    struct Skip: Codable, Hashable { var file: String; var why: String }
+    struct Left: Codable, Hashable { var file: String; var part: Bool? }
+}
+
 struct Explained: Codable, Hashable {
     var scope: String
     var asked: String?

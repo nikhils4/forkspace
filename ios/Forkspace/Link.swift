@@ -997,6 +997,16 @@ final class Link {
         if let step { b["step"] = step }
         send(b) { r in done(r.decode(Explained.self), r.ok ? nil : (r.error ?? "Couldn't explain it.")) }
     }
+    /// The Mac can write a guided tour of a change (0.179 and later).
+    var canTour: Bool { demo || can.contains("tour") }
+    /// A guided tour of what this agent changed, one stop at a time.
+    func tour(_ agent: String, step: String? = nil, fresh: Bool = false, done: @escaping (Tour?, String?) -> Void) {
+        if demo { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { done(Demo.tour(), nil) }; return }
+        guard can.contains("tour") else { done(nil, "Update Forkspace on your Mac to get a tour."); return }
+        var b: [String: Any] = ["op": "tour", "agent": agent, "fresh": fresh]
+        if let step { b["step"] = step }
+        send(b) { r in done(r.decode(Tour.self), r.ok ? nil : (r.error ?? "Couldn't write the tour.")) }
+    }
     func teamTab(_ agent: String, on: Bool) { act(["op": "team", "agent": agent, "action": on ? "on" : "off"]) }
     func reviewer(_ agent: String, _ who: String) { act(["op": "team", "agent": agent, "action": "reviewer", "reviewer": who]) }
     func macUpdate(check: Bool, done: @escaping (MacUpdate?, String?) -> Void) {

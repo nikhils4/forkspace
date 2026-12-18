@@ -230,6 +230,15 @@ enum Demo {
         return ["demo-shot-1": img]
     }
 
+    static func tour() -> Tour {
+        Tour(title: "Wait for the redirect before checking", intro: "The login test was flaky because it read the page title before the redirect finished. The tour follows the test from the click to the check, then the helper it now uses.", stops: [
+            .init(title: "The test clicks Log in", file: "tests/login.test.ts", from: 3, to: 9, code: [
+                "test('logs in', async ({ page }) => {", "  await page.goto('/login');", "  await page.fill('#email', 'asha@example.com');", "  await page.fill('#password', 'right-horse-battery');", "  await page.click('text=Log in');", "  await page.waitForURL('/home');", "  await expect(page).toHaveTitle('Home');",
+            ], added: [8], say: "The test fills the form and clicks **Log in**. The new line waits until the address is `/home` before anything is checked.", notice: "`waitForURL` waits for the navigation itself, not for a fixed time, so a slow server can't make it fail.", check: .init(q: "What happens if the server takes 3 seconds to redirect?", a: "The test waits the 3 seconds at `waitForURL`, then checks the title. It still passes, up to the 30 second limit.")),
+            .init(title: "Only then the title", file: "tests/login.test.ts", from: 9, to: 11, code: ["  await expect(page).toHaveTitle('Home');", "  await expect(page.locator('h1')).toHaveText('Welcome back');", "});"], added: [10], say: "With the page settled, the title and the heading are checked. The heading check is new: it proves the home page really drew.", notice: "", check: nil),
+        ], skipped: [.init(file: "package.json", why: "Version bump only")], left: nil)
+    }
+
     static func explained(_ scope: String) -> Explained {
         switch scope {
         case "thread":

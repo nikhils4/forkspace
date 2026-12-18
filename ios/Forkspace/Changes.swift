@@ -88,6 +88,7 @@ struct ChangesPage: View {
     /// Files the Mac left off the list (only with thousands of them).
     @State private var unlisted = 0
     @State private var explaining: ExplainTarget?
+    @State private var touring: TourTarget?
 
     private var detail: Detail? { link.detail?.agent.id == agent ? link.detail : nil }
     private var steps: [Step] { (detail?.steps ?? []).filter { $0.diff != nil } }
@@ -101,6 +102,16 @@ struct ChangesPage: View {
                         .card(padding: 14)
                 }
                 summary
+                if let files, !files.isEmpty, link.canTour {
+                    Button { touring = TourTarget(agent: agent, step: step) } label: {
+                        Label("Walk me through it", systemImage: "graduationcap")
+                            .font(.fs(.subheadline).weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                }
                 if let files, !files.isEmpty {
                     Button { explaining = ExplainTarget(scope: "changes", step: step) } label: {
                         Label("Explain this change", systemImage: "text.bubble")
@@ -140,6 +151,7 @@ struct ChangesPage: View {
         .fsBars()
         .safeAreaInset(edge: .bottom) { RemarksBar(agent: agent) }
         .sheet(item: $explaining) { ExplainSheet(agent: agent, target: $0) }
+        .fullScreenCover(item: $touring) { TourSheet(target: $0).fsLook() }
         .task(id: step) { load() }
     }
 

@@ -38,6 +38,7 @@ struct AgentView: View {
     @State private var tray = Tray()
     @State private var branching: BranchTarget?
     @State private var explaining: ExplainTarget?
+    @State private var touring: TourTarget?
 
     private var d: Detail? { link.detail?.agent.id == id ? link.detail : nil }
     private var agent: Agent? { d?.agent ?? link.agent(id) }
@@ -74,7 +75,8 @@ struct AgentView: View {
                 .environment(\.prLink, agent?.pr)
                 .environment(\.stepActions, agent?.open != false ? StepActions(
                     branch: { step, redo in branching = BranchTarget(step: step, redo: redo) },
-                    todos: { items in if let p = agent?.project { link.addTodos(p, items) } }
+                    todos: { items in if let p = agent?.project { link.addTodos(p, items) } },
+                    tour: link.canTour && link.showCode && (agent?.add ?? 0) + (agent?.del ?? 0) >= 20 ? { touring = TourTarget(agent: id) } : nil
                 ) : nil)
                 .frame(maxHeight: .infinity)
         }
@@ -86,6 +88,7 @@ struct AgentView: View {
         .sheet(item: $branching) { BranchSheet(agent: id, target: $0) }
         .sheet(item: $repeating) { RepeatForm(target: $0) }
         .sheet(item: $explaining) { ExplainSheet(agent: id, target: $0) }
+        .fullScreenCover(item: $touring) { TourSheet(target: $0).fsLook() }
         .sheet(item: $sheet) { s in
             NavigationStack {
                 Group {
@@ -132,6 +135,7 @@ struct AgentView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { asking = AskTarget(step: step, quote: "await page.waitForURL('/home')") }
             }
             if let i = args.firstIndex(of: "-explain"), i + 1 < args.count { explaining = ExplainTarget(scope: args[i + 1]) }
+            if args.contains("-tour") { touring = TourTarget(agent: id) }
             if args.contains("-branchsheet"), let st = d?.steps.first { branching = BranchTarget(step: st, redo: false) }
             if args.contains("-remark") {
                 Remarks.shared.clear(id)
@@ -345,6 +349,9 @@ struct AgentView: View {
                     }
                 }
                 Section {
+                    if let f = agent?.files, f > 0, link.canTour, link.showCode {
+                        Button { touring = TourTarget(agent: id) } label: { Label("Walk me through it", systemImage: "graduationcap") }
+                    }
                     Button { explaining = ExplainTarget(scope: "thread") } label: { Label("Explain where it stands", systemImage: "text.bubble") }
                     Button { challenging = true } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
                     teamMenu
