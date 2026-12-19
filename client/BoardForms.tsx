@@ -228,7 +228,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix' | 'autoMerge'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -288,6 +288,15 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             </div>
           </div>
         )}
+        <div className="field">
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Review every change</b>
+              <span>After each step that changes code, in every mode, an adversarial review reads the whole change and hunts for what the agent missed. What must be fixed goes back to the agent, up to 3 rounds; what's left after that waits for you. Each review costs a few dollars of usage. Team mode has its own.</span>
+            </div>
+            <Switch on={board.adversary !== false} onChange={(on) => update({ adversary: on })} />
+          </div>
+        </div>
         <div className="field">
           <div className="setting-row">
             <div className="setting-text">

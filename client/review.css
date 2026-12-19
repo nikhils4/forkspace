@@ -1,0 +1,60 @@
+/* Under a step: what Forkspace's adversarial review made of the change. */
+.rv-line {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-family: var(--font);
+  font-size: 12px;
+  color: var(--text-3);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.rv-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 22px;
+}
+.rv-head > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.rv-head b {
+  color: var(--text);
+  font-weight: 600;
+}
+.rv-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.rv-acts .pn-yes {
+  height: 22px;
+  padding: 0 9px;
+}
+.rv-clean svg {
+  color: var(--ok);
+}
+.rv-checking svg {
+  color: var(--accent);
+}
+.rv-found {
+  color: var(--text-2);
+  background: var(--warn-soft);
+}
+.rv-found svg,
+.rv-fixing svg {
+  color: var(--warn);
+}
+.rv-list {
+  margin: 6px 0 2px;
+  padding-left: 20px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.rv-list li + li {
+  margin-top: 3px;
+}
+.rv-minor {
+  color: var(--text-3);
+}

@@ -30,6 +30,8 @@ export interface Board {
   sweep?: TeamSweep;
   /** Team mode: failing PR checks and new review comments start a fix on their own (unset: on). */
   autoFix?: boolean;
+  /** The adversarial review after every step that changed code (unset: on). */
+  adversary?: boolean;
   /** Go mode: an agent's pull request is merged by Forkspace once GitHub says it's ready (unset: off). */
   autoMerge?: boolean;
   name: string;
@@ -119,6 +121,8 @@ export interface Branch {
   headNodeId?: string;
   /** What this thread itself has changed so far (the same count the Changes window shows). */
   changes?: { files: number; insertions: number; deletions: number };
+  /** The adversarial review Forkspace runs after each step that changed code (outside Team mode). */
+  review?: StepReview;
   /** Brought in from an existing Claude Code session; runs in the board's own folder. */
   imported?: boolean;
   /** The thread's living note: what it's for, what changed, how it works. */
@@ -331,6 +335,24 @@ export interface PrItem {
 }
 
 /** A linked pull request, as last read from GitHub. */
+/** Forkspace's own adversarial review of a thread's change, after a step that changed code. */
+export interface StepReview {
+  /** checking: reading it now. clean: nothing to fix. fixing: sent back to the agent. found: problems left
+   * for you (after the rounds ran out, or you moved on). failed: couldn't finish. skipped: you skipped it. */
+  stage: 'checking' | 'clean' | 'fixing' | 'found' | 'failed' | 'skipped';
+  /** The step it read. */
+  nodeId: string;
+  /** Fix rounds sent back in a row. */
+  rounds: number;
+  /** Must-fix findings, one line each. */
+  found?: string[];
+  /** Minor or unsure ones, one line each. */
+  minor?: string[];
+  note?: string;
+  at: number;
+  costUsd?: number;
+}
+
 export interface PrInfo {
   url: string;
   number: number;
@@ -727,6 +749,8 @@ export interface TurnNode {
   forPr?: number;
   /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
   teamRole?: 'brief' | 'build' | 'fix' | 'join';
+  /** Started by Forkspace's review to fix what it found: which round. */
+  fromReview?: number;
   /** Your comments on this card. */
   comments?: CardComment[];
   /** Quick side questions about this card's answer. */
@@ -897,7 +921,7 @@ export type ClientMsg =
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -905,6 +929,7 @@ export type ClientMsg =
   /** A message to a pull request's own chat. Starts that chat when there is none yet. */
   | { type: 'prSay'; reqId: string; branchId: string; url: string; prompt: string; attachments?: Attachment[] }
   | { type: 'prHide'; branchId: string; url: string }
+  | { type: 'reviewAction'; reqId: string; branchId: string; action: 'skip' | 'fix' | 'again' }
   | { type: 'prFix'; reqId: string; branchId: string; /** Which pull request (default: the one that needs you most). */ url?: string }
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }

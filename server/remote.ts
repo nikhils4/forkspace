@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { prOwner } from './prline.ts';
+import { fromReview } from '../shared/review.ts';
 import { MERGED_SHOWN, fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
@@ -1099,7 +1100,7 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
       id: s.id,
       prompt: clipMiddle(s.prompt, 12_000),
       /** Started by Forkspace from what's on GitHub: what came in. The whole message is folded under it. */
-      auto: fromGitHub(s),
+      auto: fromGitHub(s) ?? fromReview(s),
       status: s.status,
       at: s.createdAt,
       ms: s.durationMs,

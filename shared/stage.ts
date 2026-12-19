@@ -41,6 +41,10 @@ export function prStage(pr?: PrInfo): Stage | undefined {
 export function lineStage(turns: TurnNode[], branch: Branch | undefined, completed = false): Stage {
   if (turns.some((t) => t.status === 'waiting')) return 'needs';
   if (turns.some((t) => t.status === 'running')) return 'working';
+  // Forkspace's review is reading the change: still at work.
+  if (branch?.review?.stage === 'checking') return 'working';
+  // It found problems it left for you, on the newest step.
+  if (branch?.review?.stage === 'found' && branch.review.nodeId === branch.headNodeId) return 'needs';
   const team = branch?.team?.stage;
   if (team === 'brief' || team === 'stuck' || team === 'paused') return 'needs';
   if (team === 'proving' || team === 'challenging') return 'working';

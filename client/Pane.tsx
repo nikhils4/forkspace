@@ -15,6 +15,8 @@ import { RunButton, RunScope, RunSince, TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './StepStory.tsx';
 import { DiagramCard } from './Diagram.tsx';
+import { ReviewLine } from './ReviewLine.tsx';
+import { fromReview } from '../shared/review.ts';
 import { PrNeed, fromGitHub, prNeeds, type PrHere } from './PrBar.tsx';
 import { StepError } from './StepError.tsx';
 import { ThreadExplainButton } from './Explain.tsx';
@@ -416,7 +418,7 @@ function tourable(b: Branch | undefined, node: TurnNode) {
 function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: string; others: TurnNode[]; acts: { current: StepActs } }) {
   const branches = useSelect((s) => s.branches);
   const rootIdOf = (n: TurnNode) => pathTo(getSnapshot().nodes, n.id)[0]?.id ?? n.id;
-  const auto = fromGitHub(node);
+  const auto = fromGitHub(node) ?? fromReview(node);
   const [whole, setWhole] = useState(false);
   const live = isLive(node);
   const beats = beatsOf(node, useLearn(node));
@@ -560,6 +562,7 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
           )
         )}
       </div>
+      <ReviewLine branch={branches[node.branchId]} node={node} since={(at) => <Since at={at} />} />
       {others.length > 0 && (
         <div className="tx-forks">
           <Icon name="branch" size={12} />

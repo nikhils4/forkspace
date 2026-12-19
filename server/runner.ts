@@ -1,3 +1,4 @@
+import { willReview } from './stepreview.ts';
 import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
 import { learnHook, liveNote, taughtNote } from './journal.ts';
@@ -105,7 +106,7 @@ export function workNote(node: TurnNode, board: Board) {
   const review = node.teamRole
     ? ''
     : `
-- A change that touches more than a few files, or anything risky (sign-in, money, stored data, access, things running at once), gets reviewed before you report it: run mcp__forkspace__review_changes, fix what it says must be fixed, and run it again until it's clean. Always before a push or a pull request. Small, plain changes don't need it.`;
+- After every step that changes code, Forkspace runs its adversarial review of the whole change itself and sends you what must be fixed as your next message. So don't stop to review small changes yourself. Before a push or a pull request, always run mcp__forkspace__review_changes, fix what it says must be fixed, and run it again until it's clean.`;
   return `
 
 # How good work is done here
@@ -672,7 +673,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     const goesOn = (node.status === 'done' || (node.status === 'stopped' && !!r.sendNext)) && !!node.queued?.length;
     // A step that read comments says "Needs you" instead, once the pull request is read.
     // Team steps say so themselves once the team has decided what happens next.
-    if (!node.teamRole && ((node.status === 'done' && !goesOn && !node.lookOnly) || node.status === 'error')) notifyFn(node, 'finished');
+    // A step the review reads next says it's finished once the review is done (stepreview.ts).
+    if (!node.teamRole && ((node.status === 'done' && !goesOn && !node.lookOnly && !willReview(node, board, branch)) || node.status === 'error')) notifyFn(node, 'finished');
     // Every finished step counts for the thread's notes, stopped or failed ones too.
     activityFn(node, true);
     if (goesOn) runQueued(node).catch(() => {});

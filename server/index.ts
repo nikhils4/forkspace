@@ -41,6 +41,7 @@ import { addServer, cancelSignIn, connections, forget, removeServer, sessionActi
 const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) => b.id === boardId)?.cwd) || (state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd);
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { autoMerge } from './automerge.ts';
+import { reviewAction, reviewStep } from './stepreview.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
@@ -411,6 +412,7 @@ setActivityHook((node, final) => {
   if (!final) return;
   repeatEnded(node);
   prAfterStep(node);
+  void reviewStep(node).catch(() => {});
 });
 
 const send = (ws: WebSocket, msg: ServerMsg) => ws.send(JSON.stringify(msg));
@@ -502,6 +504,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('team' in p) board.team = p.team === true || undefined;
       if ('autoFix' in p) board.autoFix = p.autoFix === false ? false : undefined;
       if ('autoMerge' in p) board.autoMerge = p.autoMerge === true || undefined;
+      if ('adversary' in p) board.adversary = p.adversary === false ? false : undefined;
       if ('checks' in p)
         board.checks = Array.isArray(p.checks)
           ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)
@@ -642,6 +645,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'prHide':
       prSettled(msg.branchId, String(msg.url));
+      return;
+    case 'reviewAction':
+      if (!['skip', 'fix', 'again'].includes(msg.action)) throw new Error('Unknown review action');
+      await reviewAction(String(msg.branchId), msg.action);
       return;
     case 'prFix':
       await fixPr(msg.branchId, undefined, typeof msg.url === 'string' ? msg.url : undefined);

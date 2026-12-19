@@ -61,6 +61,8 @@ export interface ReviewOpts {
   disputes?: { finding: string; why: string }[];
   /** What the person or the builder wants looked at hardest. */
   focus?: string;
+  /** What the person asked for, in their words: a finding against what they asked (tests they said to skip) is no finding. */
+  asked?: string[];
   /** Overrides the model (team mode's cheaper reviewer). */
   model?: string;
   signal?: AbortSignal;
@@ -354,6 +356,7 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
   const context = [
     `The change: everything on this branch since ${base.ref === base.at ? base.at.slice(0, 10) : `${base.ref} (merge base ${base.at.slice(0, 10)})`}, including work not committed yet. ${files.length} files: ${files.slice(0, 80).join(', ')}${files.length > 80 ? '…' : ''}.${skipped.length ? ` Also changed, not in the diff below (lockfiles, images, generated files): ${some(skipped)}.` : ''}`,
     o.focus ? `Look hardest at: ${o.focus}` : '',
+    o.asked?.length ? `What the person asked for, in their own words. Judge the change against this. Anything they said not to do or not needed (tests, docs, a part left out) is not a finding:\n${o.asked.map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n')}` : '',
     o.brief ? `The brief the person approved:\n\n${briefText(o.brief)}` : '',
     o.checks?.length ? `Forkspace ran the project's checks itself:\n${o.checks.map((c) => `- \`${c.cmd}\`: ${c.skipped ? `not run (${c.skipped})` : c.ok ? 'passed' : `FAILED\n\`\`\`\n${c.tail.slice(-1200)}\n\`\`\``}`).join('\n')}` : '',
     o.earlier?.length ? `Earlier reviews sent these back to be fixed. Check each one really is:\n${o.earlier.map((e) => `- ${e}`).join('\n')}` : '',

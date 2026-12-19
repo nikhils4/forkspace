@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.184.0
+
+- **Every change gets an adversarial review, in every mode.** After each step that changes code, Forkspace has its review hunt for what the agent missed, without anyone asking. What must be fixed goes straight back to the same agent, and the review reads it again after, up to 3 rounds. What's still left after that shows under the step with Fix these and Review again, and the thread says Needs you. Skip stops one that's running. On for every project; turn it off in the project's settings under Review every change. Team mode keeps its own adversary
+- **Phones show it too:** a step started by the review says what it found, and the thread reads as working while the review runs
+
 ## 0.183.0
 
 - **Writing a pull request body no longer asks for a yes.** A body saved to a file before `gh pr edit` that mentioned `~/.aws`, `.env.production` or a cloud database address paused as if the agent were reading secrets or connecting. Text written to a notes file is now treated as text. Reading those files, or running what's written, still asks
