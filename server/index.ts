@@ -40,6 +40,7 @@ import { addServer, cancelSignIn, connections, forget, removeServer, sessionActi
 /** The folder a Connections check runs in: the picked project, else the first project, else Home. */
 const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) => b.id === boardId)?.cwd) || (state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd);
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
+import { autoMerge } from './automerge.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
@@ -396,7 +397,12 @@ watchCustomCss((at) => broadcast({ type: 'customCss', at }));
 setNotesEmit(broadcast);
 setJournalEmit(broadcast);
 setPrEmit(broadcast);
-setPrHook(onPrRead);
+setPrHook((b) => {
+  void onPrRead(b)
+    .catch(() => {})
+    .then(() => autoMerge(b))
+    .catch(() => {});
+});
 startPrWatch();
 recoverTeams();
 recoverSweeps();
@@ -495,6 +501,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
       if ('team' in p) board.team = p.team === true || undefined;
       if ('autoFix' in p) board.autoFix = p.autoFix === false ? false : undefined;
+      if ('autoMerge' in p) board.autoMerge = p.autoMerge === true || undefined;
       if ('checks' in p)
         board.checks = Array.isArray(p.checks)
           ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)

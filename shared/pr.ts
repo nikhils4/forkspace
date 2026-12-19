@@ -36,6 +36,15 @@ export function prLabel(pr: PrInfo, last?: TurnNode): { label: string; kind: str
   return is(st === 'review' ? 'Draft' : 'Open');
 }
 
+/** Go mode's auto-merge, in a line: why it couldn't merge this commit, or that it merged it. */
+export function autoMergeLine(pr: PrInfo): string | undefined {
+  const a = pr.autoMerge;
+  if (!a) return undefined;
+  if (pr.state === 'MERGED' && !a.error) return 'Forkspace merged it, as your project settings say.';
+  if (pr.state === 'OPEN' && a.error && a.sha === pr.sha) return `Forkspace couldn’t merge it: ${a.error}. Merge it on GitHub, or push a new commit and it tries again.`;
+  return undefined;
+}
+
 export interface PrHere {
   pr: PrInfo;
   /** The branch that opened it. */

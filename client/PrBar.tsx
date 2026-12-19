@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { plainText, prNeeds, type PrHere } from '../shared/pr.ts';
+import { autoMergeLine, plainText, prNeeds, type PrHere } from '../shared/pr.ts';
 import type { PrInfo, PrItem } from '../shared/types.ts';
 import { prStage } from './status.ts';
 import { Icon } from './icons.tsx';
@@ -146,8 +146,11 @@ export function PrStart({ at }: { at: PrHere }) {
   const items = openItems(pr);
   const need = pr.chase?.need;
   const s = prStage(pr);
+  const merging = autoMergeLine(pr);
   const say = need
     ? need.replace(/`/g, '')
+    : merging
+      ? merging
     : items.length
       ? `${items.length === 1 ? 'This is' : 'These are'} still open on GitHub. The agent isn't working on ${items.length === 1 ? 'it' : 'them'}.`
       : s === 'ready'

@@ -228,7 +228,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix' | 'autoMerge'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -276,6 +276,17 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             />
             <span className="field-hint">Agents pause before pushing to, merging into or deleting these. Every other branch runs freely. The repo's default branch is always protected. release/* covers every branch starting with release/.</span>
           </label>
+        )}
+        {board.permissionMode === 'go' && (
+          <div className="field">
+            <div className="setting-row">
+              <div className="setting-text">
+                <b>Merge pull requests when ready</b>
+                <span>When an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it. Protected branches too. It waits a couple of minutes on the same commit first, and leaves the branch in place.</span>
+              </div>
+              <Switch on={board.autoMerge === true} onChange={(on) => update({ autoMerge: on })} />
+            </div>
+          </div>
         )}
         <div className="field">
           <div className="setting-row">

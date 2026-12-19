@@ -239,6 +239,8 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 
 In Go mode, opening the pull request and commenting on it are part of the job and don't ask.
 
+In Go mode you can also turn on **Merge pull requests when ready** in the project's settings (off unless you do). Once an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it with the repo's own merge method. It waits a couple of minutes on the same commit first, merges only that commit, never overrides the repo's rules, and leaves the branch in place. If GitHub refuses, the pull request says why.
+
 In Go mode, a database on your Mac, or in a container on it, is the agent's: it can migrate, seed, reset and wipe it without asking. That holds when the command or the project's `.env` points at this machine. A database anywhere else, or one Forkspace can't place, still waits for your yes, migrations included.
 
 Agents are told this rule, and a guard checks each command before it runs. It reads the scripts in your `package.json` too. It is a safety net, not a wall: other script files are judged by their name, not by what's inside. `npm run check:guard` tests it.

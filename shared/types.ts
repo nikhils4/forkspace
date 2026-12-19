@@ -30,6 +30,8 @@ export interface Board {
   sweep?: TeamSweep;
   /** Team mode: failing PR checks and new review comments start a fix on their own (unset: on). */
   autoFix?: boolean;
+  /** Go mode: an agent's pull request is merged by Forkspace once GitHub says it's ready (unset: off). */
+  autoMerge?: boolean;
   name: string;
   /** The Home agent's project: your home folder, above the other projects. One at most. */
   home?: boolean;
@@ -367,6 +369,12 @@ export interface PrInfo {
   byYou?: boolean;
   /** Outside Team mode: the agent chasing this pull request until it's merged. */
   chase?: PrChase;
+  /** The branch it merges into. */
+  base?: string;
+  /** GitHub says it can merge right now: no conflicts, nothing blocking it. */
+  clean?: boolean;
+  /** Go mode's auto-merge: when Forkspace merged it, or why it couldn't. */
+  autoMerge?: { at: number; sha?: string; error?: string };
 }
 
 /** An agent chasing its pull request: new failures and comments start a fix on their own. */
@@ -889,7 +897,7 @@ export type ClientMsg =
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }

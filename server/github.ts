@@ -64,7 +64,7 @@ const CHECKS = `nodes{
 // Threads come newest last, so they're read from the end: past the limit, the oldest are the ones left out.
 const THREADS = `nodes{isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url createdAt}} latest:comments(last:30){nodes{author{__typename login} body url createdAt}}} pageInfo{hasPreviousPage startCursor}`;
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  number url title body state isDraft mergeable reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
+  number url title body state isDraft mergeable mergeStateStatus baseRefName reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state contexts(first:100){${CHECKS}}}}}}
   reviewThreads(last:100){${THREADS}}
   comments(last:100){nodes{author{__typename login} body url createdAt}}
@@ -250,6 +250,8 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
     moreItems: found - items.length || undefined,
     checkedAt: Date.now(),
     head: pr.headRefName || undefined,
+    base: pr.baseRefName || undefined,
+    clean: (pr.mergeable === 'MERGEABLE' && /^(CLEAN|HAS_HOOKS)$/.test(pr.mergeStateStatus ?? '')) || undefined,
     headRepo: pr.isCrossRepository ? (pr.headRepository?.nameWithOwner ?? 'unknown') : undefined,
     sha: pr.headRefOid || undefined,
     about: clip(tidy(pr.body ?? ''), ABOUT) || undefined,
@@ -265,7 +267,7 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
 let viewer: string | null | undefined;
 let viewerAt = 0;
 /** The GitHub login gh is signed in as (null when it can't tell). */
-async function me() {
+export async function me() {
   if (viewer !== undefined && Date.now() - viewerAt < 3_600_000) return viewer;
   viewerAt = Date.now();
   viewer = await run('gh', ['api', 'user', '--jq', '.login'], { timeout: 15_000 }).then(
@@ -320,7 +322,7 @@ export function refocus(b: Branch) {
 function put(b: Branch, url: string, next: PrInfo) {
   const list = prsOf(b);
   const i = list.findIndex((p) => p.url === url);
-  const merged = { ...next, chase: list[i]?.chase ?? next.chase, byYou: list[i]?.byYou ?? next.byYou };
+  const merged = { ...next, chase: list[i]?.chase ?? next.chase, byYou: list[i]?.byYou ?? next.byYou, autoMerge: next.autoMerge ?? list[i]?.autoMerge };
   if (i < 0) list.push(merged);
   else list[i] = merged;
   b.prs = list;

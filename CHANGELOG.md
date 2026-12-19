@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.182.0
+
+- **Go mode can merge pull requests for you.** Turn on Merge pull requests when ready in the project's settings (it starts off). Once an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it. It waits a couple of minutes on the same commit first, merges only that commit, keeps the repo's own rules and merge method, and leaves the branch in place. If GitHub says no, the pull request shows why
+
 ## 0.181.0
 
 - **Go mode works on local databases without asking.** On a database on your Mac or in a container on it, Go now runs migrations, seeds, resets and wipes on its own, and can delete a SQLite file in the project. A database anywhere else, or one whose settings Forkspace can't read, still waits for your yes. Other modes ask as before

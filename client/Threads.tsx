@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Branch, PrInfo, TurnNode } from '../shared/types.ts';
+import { autoMergeLine } from '../shared/pr.ts';
 import { Icon } from './icons.tsx';
 import { branchColor } from './nodes.tsx';
 import { useReady } from './review.ts';
@@ -277,6 +278,7 @@ function PrCard({ branch, last, pr, startLinking }: { branch: Branch; last: Turn
           <Icon name="check" size={13} /> Nothing open. Ready to merge.
         </div>
       )}
+      {autoMergeLine(pr) && <div className="pr-ready">{autoMergeLine(pr)}</div>}
       {items.length > 0 && (
         <ul className="pr-items">
           {items.map((it, i) => (
