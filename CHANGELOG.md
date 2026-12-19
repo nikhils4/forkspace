@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.180.0
+
+- **No more limit of 10 terminals per project.** Open as many as you need in one project. Only past 50 running terminals across all your projects does Forkspace ask you to close one, and it says which projects have them
+
 ## 0.179.0
 
 **Walk me through it.** Learn the code an agent wrote, not just which files changed.

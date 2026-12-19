@@ -1,5 +1,5 @@
-// Checks the terminal limit: only live shells count, it's per project, and a cap across all
-// projects names which ones hold the slots. Opens real shells: npm run check:terminal
+// Checks the terminal limit: only live shells count, one cap across all projects, and hitting it
+// names which projects hold the slots. Opens real shells: npm run check:terminal
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +15,7 @@ if (!term.terminalSupported()) {
   process.exit(0);
 }
 
-const boards = ['Shop', 'Blog', 'Docs', 'Site', 'App'];
+const boards = ['Shop', 'Blog', 'Docs'];
 for (const id of boards) state.boards.push({ id, name: id } as any);
 const open = (board: string) => term.openTerminal(board, scratch, undefined, 80, 24);
 const live = (board: string) => term.listTerminals(board).filter((t) => t.exited === undefined).length;
@@ -26,35 +26,29 @@ const waitExit = async (id: string) => {
 let ok = 0;
 const pass = (what: string) => (ok++, console.log(`  ok  ${what}`));
 
-// 10 in one project: the 11th there is refused with a message about this project.
-const shop = Array.from({ length: 10 }, () => open('Shop'));
-assert.throws(() => open('Shop'), /^Error: 10 terminals are open in this project\. Close one first\.$/);
-pass('11th in one project is refused, naming this project');
+// No limit per project: 30 in one is fine.
+const shop = Array.from({ length: 30 }, () => open('Shop'));
+pass('30 in one project open');
 
-// Other projects aren't blocked by it.
-open('Blog');
-pass('a full project does not block another');
+// 50 live across projects: the next is refused, naming who holds them.
+while (live('Blog') < 20) open('Blog');
+assert.throws(() => open('Docs'), (e: any) => {
+  assert.equal(e.message, '50 terminals are open across your projects: Shop (30), Blog (20). Close one in any of them first.');
+  return true;
+});
+pass('the 51st is refused, naming the projects holding them');
 
 // A shell that exited frees its slot, and stays listed.
 term.writeTerminal(shop[0].id, 'exit\r');
 await waitExit(shop[0].id);
-assert.equal(live('Shop'), 9);
-assert.equal(term.listTerminals('Shop').length, 10);
-open('Shop');
+assert.equal(live('Shop'), 29);
+assert.equal(term.listTerminals('Shop').length, 30);
+open('Docs');
 pass('an exited shell frees its slot and stays as a tab');
 
-// 40 live across projects: the next is refused, naming who holds them.
-for (const b of ['Blog', 'Docs', 'Site']) while (live(b) < 10) open(b);
-assert.throws(() => open('App'), (e: any) => {
-  assert.match(e.message, /^40 terminals are open across your projects: /);
-  for (const b of ['Shop', 'Blog', 'Docs', 'Site']) assert.ok(e.message.includes(`${b} (10)`), e.message);
-  return true;
-});
-pass('the cap across projects names the projects holding them');
-
 // Closing one anywhere makes room.
-term.closeTerminal(term.listTerminals('Docs')[0].id);
-open('App');
+term.closeTerminal(term.listTerminals('Blog')[0].id);
+open('Docs');
 pass('closing one anywhere makes room');
 
 for (const b of boards) term.closeBoardTerminals(b);

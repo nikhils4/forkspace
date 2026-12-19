@@ -62,10 +62,9 @@ function readMarks(t: Term, d: string) {
   if (changed) emit({ type: 'termList', boardId: t.boardId });
 }
 
-// Live shells only: one that has exited holds nothing and doesn't count. The limit is per project,
-// so tabs open elsewhere never block this one; the overall cap stops a runaway across projects.
-const MAX_PER_BOARD = 10;
-const MAX_TOTAL = 40;
+// Live shells only: one that has exited holds nothing and doesn't count. One cap across all
+// projects, only there to stop a runaway.
+const MAX_TOTAL = 50;
 // Exited shells stay as tabs so you can read how they ended; past this many, the oldest go.
 const MAX_EXITED = 20;
 const MAX_BUFFER = 256 * 1024;
@@ -185,7 +184,7 @@ setInterval(() => {
 export function openTerminal(boardId: string, cwd: string, branchId: string | undefined, cols: number, rows: number, tag?: string): TerminalInfo {
   const lib = loadPty();
   if (!lib) throw new Error('The terminal needs node-pty, which could not load here. On Linux, install build tools and run npm install.');
-  roomFor(boardId);
+  roomFor();
   const exited = [...terms.values()].filter((t) => t.exited !== undefined);
   for (const t of exited.slice(0, Math.max(0, exited.length - MAX_EXITED + 1))) closeTerminal(t.id);
   if (!fs.existsSync(cwd)) throw new Error('That folder no longer exists.');
@@ -223,9 +222,8 @@ export function openTerminal(boardId: string, cwd: string, branchId: string | un
 }
 
 /** Throws, naming what holds the slots, when one more live shell would be too many. */
-function roomFor(boardId: string) {
+function roomFor() {
   const live = [...terms.values()].filter((t) => t.exited === undefined);
-  if (live.filter((t) => t.boardId === boardId).length >= MAX_PER_BOARD) throw new Error(`${MAX_PER_BOARD} terminals are open in this project. Close one first.`);
   if (live.length < MAX_TOTAL) return;
   const per = new Map<string, number>();
   for (const t of live) per.set(t.boardId, (per.get(t.boardId) ?? 0) + 1);
