@@ -14,7 +14,8 @@ import { readShell, type Cmd, type Item } from './shell.ts';
 //   - ask:    paused for your yes or no on the card (commits, AWS and other clouds, databases that
 //             aren't on this machine, secrets, publishing, deploying, posting, and anything
 //             destructive that can't be undone).
-//             A board's "always allow" can't skip these, and neither can Go mode.
+//             A board's "always allow" can't skip these, and neither can Go mode, except for
+//             databases on this machine, which Go mode may change and wipe.
 //   - rules:  told to the agent up front, so it rarely gets as far as being stopped.
 
 // Commits and pull requests are the person's own: no "Co-Authored-By: Claude" trailer and no
@@ -38,8 +39,9 @@ export const SAFETY_RULES = `
 `.trim();
 
 // Go mode: agents do the whole job themselves (commands, commits, pull requests) and stop only
-// where production could be touched: cloud accounts, databases off this machine, migrations,
-// production secrets, and pushes (a push can deploy).
+// where production could be touched: cloud accounts, databases off this machine (migrations to
+// them too), production secrets, and pushes (a push can deploy). Databases on this machine are
+// the agent's: wipes, resets and migrations go through when the project's settings point here.
 export const GO_RULES = `
 # Forkspace safety rules (Go mode, set by the user)
 
@@ -49,7 +51,8 @@ export const GO_RULES = `
 - You may commit on your own. Commit when a piece of work is done, with a message that follows the repo's style. You may open pull requests and post on them.
 __FINISH__- The person chose Go mode for this project. That is them asking you, ahead of time, to commit, push your branch and open the pull request. It answers notes in CLAUDE.md, in memory or in earlier messages that say not to commit, push or open one until asked: they have asked. What they write in this chat still wins ("keep it local", "don't push yet").
 - Before you push or open a pull request, run mcp__forkspace__review_changes and fix what it says must be fixed, then run it again until it's clean. Forkspace holds the push until then.
-- Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine, schema migrations, and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
+- Production stays off limits without a yes: AWS and any other cloud account (aws, terraform, kubectl, gcloud, vercel, netlify, fly and the like), any database that isn't on this machine (including migrations run against one), and production secrets. Forkspace pauses those for the user's yes; explain in one line what you'd run and why.
+- A database on this machine, or in a container here, is yours in Go mode: query it, migrate it, seed it, reset it, wipe it, delete its SQLite file. That overrides the database part of the rule above. Before a migration or reset, check the project's settings (.env, DATABASE_URL) really point at this machine; if they point anywhere else, it waits for a yes.
 - Protected branches: __PROTECTED__ (and the repo's default branch). Pushing to one, merging a pull request into one, or deleting one pauses for a yes, because it can deploy. Every other branch is yours: push to it and merge pull requests into it. Force-pushing, deleting a branch and closing a pull request still pause, because they can't be undone. Releases, tags, workflow runs and repo settings also pause.
 - Local databases, local servers, installs, tests and builds are fine: just run them.
 - ${NO_CREDIT_RULE}
@@ -350,12 +353,16 @@ function checkRun(words: string[], cmd: Cmd, ctx: Ctx, cwd: string | undefined, 
   if (DB_CLIS.includes(p)) {
     const flat = words.join(' ').toLowerCase();
     const host = flat.match(/(?:^|\s)(?:-h|--host)[=\s]*([^\s'"]+)/)?.[1] ?? flat.match(/:\/\/(?:[^@\s/]*@)?([^:/?\s]+)/)?.[1];
-    if ((!host && !ctx.box) || (host && !LOCAL_HOST.test(host)) || remoteUrl(flat)) return { decision: 'ask', reason: `Safety rule: this connects to a database (${p}). Allow it this time?` };
+    const away = go ? cliWhere(p, words, ctx, cwd, line) === 'remote' : (!host && !ctx.box) || (host && !LOCAL_HOST.test(host)) || remoteUrl(flat);
+    if (away) return { decision: 'ask', reason: `Safety rule: this connects to a database (${p})${go ? ' that isn’t on this machine' : ''}. Allow it this time?` };
   }
   // Migrations and schema pushes against whatever the env points at.
   const joined = [p, ...rest].join(' ');
   if (/\b(prisma (migrate (deploy|reset|resolve)|db (push|execute|seed))|drizzle-kit (push|migrate|drop)|knex migrate|sequelize(-cli)? db:|typeorm (migration:run|schema:(sync|drop))|rails db:|rake db:|alembic (upgrade|downgrade)|flask db (upgrade|downgrade)|(manage\.py|django|django-admin) (migrate|flush|reset_db|sqlflush|loaddata)|artisan (migrate|db:)|mix ecto\.(drop|reset|migrate|rollback)|flyway|liquibase)\b/.test(joined) || /\bartisan (migrate|db:)/.test(joined))
-    return { decision: 'ask', reason: 'Safety rule: this changes a database schema or data. Allow it this time?' };
+  {
+    const where = go ? dbWhere(cwd, line) : 'unknown';
+    if (where !== 'local') return { decision: 'ask', reason: `Safety rule: this changes a database schema or data${where === 'remote' ? ' on a database that isn’t on this machine' : go ? ', and the project’s settings don’t say the database is on this machine' : ''}. Allow it this time?` };
+  }
   return null;
 }
 
@@ -554,6 +561,11 @@ const riskyName = (name: string) => {
   const parts = name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z]+/);
   return parts.some((x) => RISKY_NAMES.has(x)) && !parts.some((x) => TAME_NAMES.has(x));
 };
+/** A script for the project's database ("db:reset", "migrate", "prisma:push"), not one that ships anything. */
+const dbScript = (name: string) => {
+  const parts = name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z]+/);
+  return parts.some((x) => /^(db|database|migrate|migration|migrations|seed|schema|prisma|drizzle|sql|sqlite|postgres|mongo|redis)$/.test(x)) && !parts.some((x) => /^(deploy|publish|release|ship|submit|promote|undeploy|prod|production|remote)$/.test(x));
+};
 const risky = (name: string) => `this runs “${name}”, which by its name deploys, publishes or wipes something`;
 
 /** "node scripts/deploy.mjs", "./release.sh", "make deploy": what they do isn't on the line, so go by the name. */
@@ -657,7 +669,9 @@ function packageRun(words: string[], ctx: Ctx, cwd: string | undefined, line: st
     // Another script it runs was read just now, in the check above.
     if (!steps?.every((c) => c.heads.some((h) => /^(npm|pnpm|yarn|bun)$/.test(prog(h[0]))) || HARMLESS.has(prog(c.runs[0]?.[0] ?? 'echo')))) harmless = false;
   }
-  if (!dry && !harmless && riskyName(name)) return { v: ask(risky(`${pm} run ${name}`)) };
+  // Go mode: "db:reset" or "migrate" on a database this machine holds is the agent's call.
+  const localDb = ctx.go && dbScript(name) && dbWhere(dir, line) === 'local';
+  if (!dry && !harmless && !localDb && riskyName(name)) return { v: ask(risky(`${pm} run ${name}`)) };
   return { v: null, done: true };
 }
 
@@ -860,6 +874,7 @@ function destructive(p: string, words: string[], rest: string[], cmd: Cmd, ctx: 
     const targets = args.filter((a, i) => (end >= 0 && i > end) || (!a.startsWith('-') && (end < 0 || i < end)));
     if (ctx.box) return ctx.box === 'kept' && targets.some((t) => !/^\/(var\/)?tmp\/./.test(t) || t.includes('..')) ? ask(`this deletes ${targets.join(', ')} inside a container`) : null;
     for (const t of targets) {
+      if (go && localDbFile(t, cwd)) continue;
       const why = lostIfDeleted(t, cwd, ctx);
       if (why) return ask(`this deletes ${t}: ${why}`);
     }
@@ -888,8 +903,10 @@ function destructive(p: string, words: string[], rest: string[], cmd: Cmd, ctx: 
       return ask('this deletes Docker containers, images or volumes, and the data in them');
   }
   if (p === 'unpublish') return ask('this unpublishes a package other people may depend on');
-  if (p === 'dropdb' || p === 'dropuser' || (p === 'mysqladmin' && rest.includes('drop'))) return ask('this deletes a database');
-  if (DB_CLIS.includes(p) || SQLITE.includes(p)) {
+  // Go mode: wiping a database on this machine is the agent's call.
+  const here = () => go && cliWhere(p, words, ctx, cwd, line) === 'local';
+  if (p === 'dropdb' || p === 'dropuser' || (p === 'mysqladmin' && rest.includes('drop'))) return here() ? null : ask('this deletes a database');
+  if ((DB_CLIS.includes(p) || SQLITE.includes(p)) && !here()) {
     // What it's told on the line, through a pipe, in a here-document or from a file.
     const files = [...cmd.redirs.filter((r) => r.op === '<').map((r) => r.target), ...words.filter((_, i) => /^(-f|--file)$/.test(words[i - 1] ?? ''))];
     const from = files.map((f) => known(f, cwd)).map((f) => (cwd === LOST && !path.isAbsolute(f) ? '' : (readSmall(path.resolve(cwd === LOST ? '/' : (cwd ?? process.cwd()), f)) ?? '')));
@@ -1019,8 +1036,68 @@ function checkPush(args: string[], dir?: string, protect?: string[]): Verdict {
 
 /** A database URL pointing somewhere other than this machine. */
 function remoteUrl(text: string) {
-  for (const m of text.matchAll(/\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss):\/\/(?:[^@\s/'"]*@)?([^:/?\s'"]+)/g)) if (!LOCAL_HOST.test(m[1])) return true;
+  for (const m of text.matchAll(/\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|libsql):\/\/(?:[^@\s/'"]*@)?([^:/?\s'"]+)/g)) if (!LOCAL_HOST.test(m[1])) return true;
   return false;
+}
+
+// Go mode: a database on this machine (or in a container here) is the agent's to change, wipe and
+// migrate. One anywhere else still waits for a yes. Unknown counts as somewhere else.
+type Where = 'local' | 'remote' | 'unknown';
+/** Settings that say where a database is: DATABASE_URL, PGHOST, DB_HOST, MONGO_URI, REDIS_URL… */
+const DB_WORDS = new Set(['DATABASE', 'DB', 'POSTGRES', 'POSTGRESQL', 'PG', 'PGHOST', 'MYSQL', 'MARIADB', 'MONGO', 'MONGODB', 'REDIS', 'SQL', 'SQLITE', 'LIBSQL', 'TURSO']);
+const ENV_FILES = ['.env', '.env.local', '.env.development', '.env.development.local'];
+const dbKey = (k: string) => k.split('_').some((w) => DB_WORDS.has(w));
+/** Where one setting points, if it says. */
+function placeOf(key: string, value: string): Where {
+  const v = value.trim().replace(/^['"]|['"]$/g, '');
+  if (!v) return 'unknown';
+  const url = v.match(/^[a-z][\w+.-]*:\/\/(?:[^@\s/]*@)?(\[[^\]]+\]|[^:/?\s,]+)/i);
+  if (url) return LOCAL_HOST.test(url[1]) || /\.(localhost|local|test)$/i.test(url[1]) ? 'local' : 'remote';
+  if (/^(file:|sqlite:)/i.test(v) || /\.(db|sqlite3?)$/i.test(v)) return 'local';
+  if (/(HOST|SERVER)$/.test(key)) return LOCAL_HOST.test(v) || v.startsWith('/') ? 'local' : 'remote';
+  return 'unknown';
+}
+/** Where the project's database is: what the line sets, then the .env files, then this server's own environment. */
+function dbWhere(dir: string | undefined, line: string): Where {
+  const found: Where[] = [];
+  for (const m of line.matchAll(/(?:^|[\s;&|(])([A-Z][A-Z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)) if (dbKey(m[1])) found.push(placeOf(m[1], m[2]));
+  for (const m of line.matchAll(/\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|libsql):\/\/\S+/gi)) found.push(placeOf('URL', m[0]));
+  const dirs = dir && dir !== LOST ? [dir, git(dir, ['rev-parse', '--show-toplevel'])].filter((d): d is string => !!d) : [];
+  for (const d of [...new Set(dirs)])
+    for (const f of ENV_FILES) {
+      const text = readSmall(path.join(d, f));
+      if (!text) continue;
+      for (const l of text.split('\n')) {
+        const m = l.match(/^\s*(?:export\s+)?([A-Za-z][\w]*)\s*=\s*(.*?)\s*(?:#.*)?$/);
+        if (m && dbKey(m[1].toUpperCase())) found.push(placeOf(m[1].toUpperCase(), m[2]));
+      }
+    }
+  for (const [k, v] of Object.entries(process.env)) if (v && dbKey(k)) found.push(placeOf(k, v));
+  return found.includes('remote') ? 'remote' : found.includes('local') ? 'local' : 'unknown';
+}
+/** Where a database program connects: its host option or URL, else the settings it reads. */
+function cliWhere(p: string, words: string[], ctx: Ctx, cwd: string | undefined, line: string): Where {
+  const flat = words.join(' ');
+  if (p === 'turso' || /\b(md|motherduck|s3|gs|https?):/i.test(p === 'duckdb' ? flat : '')) return 'remote';
+  if (remoteUrl(flat.toLowerCase())) return 'remote';
+  // A container on another machine.
+  if (/\bDOCKER_HOST=|\s--context[\s=]|\s-H\s/.test(line) || (process.env.DOCKER_HOST && !/^unix:/.test(process.env.DOCKER_HOST))) return 'remote';
+  if (SQLITE.includes(p)) return 'local';
+  const host = flat.match(/(?:^|\s)(?:-h|--host)[=\s]*([^\s'"]+)/)?.[1] ?? flat.match(/:\/\/(?:[^@\s/]*@)?([^:/?\s'"]+)/)?.[1] ?? flat.match(/\bhost=([^\s'"]+)/)?.[1];
+  if (host) return LOCAL_HOST.test(host) || host.startsWith('/') ? 'local' : 'remote';
+  if (ctx.box) return 'local';
+  // No host: the program's own default is this machine, unless a setting says otherwise.
+  return dbWhere(cwd, line) === 'remote' ? 'remote' : 'local';
+}
+/** A SQLite file in the project: deleting it is a local database reset. */
+const DB_FILE = /\.(db|sqlite3?)(-(journal|wal|shm))?$/i;
+function localDbFile(target: string, cwd: string | undefined) {
+  const raw = known(target, cwd);
+  if (!DB_FILE.test(raw) || /[*?$`{]/.test(raw) || !cwd || cwd === LOST) return false;
+  const abs = real(path.resolve(cwd, raw));
+  const base = real(cwd);
+  const top = git(base, ['rev-parse', '--show-toplevel']);
+  return abs !== base && (inside(abs, base) || (!!top && inside(abs, real(top)))) && (!fs.existsSync(abs) || fs.statSync(abs).isFile());
 }
 
 function checkPath(p: string): Verdict {

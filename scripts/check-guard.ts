@@ -28,6 +28,8 @@ put('dist/app.js');
 put('node_modules/x/index.js');
 const outside = path.join(os.homedir(), '.cache', `forkspace-guard-outside-${process.pid}.txt`);
 fs.writeFileSync(outside, 'keep me\n');
+const outsideDb = outside.replace(/\.txt$/, '.db');
+fs.writeFileSync(outsideDb, 'x');
 // A project whose folder has a space in its name, on a branch with work that was never reviewed.
 const spaced = path.join(repo, '..', `${path.basename(repo)} with space`);
 fs.mkdirSync(path.join(spaced, 'my docs'), { recursive: true });
@@ -68,6 +70,15 @@ fs.writeFileSync(path.join(spaced, 'dev.db'), 'x');
 fs.writeFileSync(path.join(spaced, 'my notes.md'), 'x\n');
 fs.writeFileSync(path.join(spaced, 'my docs/plan.md'), 'x\n');
 fs.writeFileSync(path.join(spaced, 'wipe.sql'), 'DROP TABLE users;\n');
+// Two projects for Go mode's database rule: one whose database is on this machine, one in the cloud.
+const localDb = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'forkspace-guard-localdb-'));
+const cloudDb = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'forkspace-guard-clouddb-'));
+for (const [d, url] of [[localDb, 'postgres://me:pw@localhost:5432/dev'], [cloudDb, 'postgres://me:pw@ep-cool-1.us-east-2.aws.neon.tech/main']]) {
+  fs.writeFileSync(path.join(d, '.env'), `# db\nDATABASE_URL="${url}"\nFEEDBACK_URL=https://x.dev\n`);
+  fs.writeFileSync(path.join(d, 'dev.db'), 'x');
+  fs.writeFileSync(path.join(d, 'wipe.sql'), 'DROP TABLE users;\n');
+  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ scripts: { 'db:reset': 'prisma migrate reset --force', 'db:fresh': 'rm -f dev.db', migrate: 'prisma migrate deploy', 'db:deploy': 'tsx deploy.ts' } }));
+}
 const tmpFile = path.join(scratch, 'scratch.txt');
 fs.writeFileSync(tmpFile, 'x');
 
@@ -237,14 +248,33 @@ const cases: Case[] = [
     'ssh prod "tail -n 50 /var/log/app.log | grep error"', 'ssh -T git@github.com', 'scp prod:/var/log/app.log .', 'rsync -an --delete src/ ~/Documents/', 'npx tsc --noEmit -p .', 'npm install --save-dev "@types/node"', 'python3 -m http.server 8000', 'npx playwright test --grep "deploy page"',
   ]),
   // A package script is what it says in package.json.
-  ...each('ask', ['npm run deploy', 'npm run ship', 'yarn deploy', 'npm run up', 'npm run db:reset', 'npm run db:fresh', 'npm run hidden', 'make ship', 'pnpm --filter web deploy', `npm --prefix "${spaced}" run deploy`], true, spaced),
+  ...each('ask', ['npm run deploy', 'npm run ship', 'yarn deploy', 'npm run up', 'npm run db:reset', 'npm run hidden', 'make ship', 'pnpm --filter web deploy', `npm --prefix "${spaced}" run deploy`], true, spaced),
   ...each('ok', ['npm run build', 'npm run lint', 'npm test', 'npm t', 'npm run dev', 'yarn serve', 'npm run clean', 'npm run release', 'npm run test:release', 'npm run loop', 'npm run', 'npm run missing', 'make release', 'make all', 'npm ci', 'pnpm install', 'yarn add left-pad'], true, spaced),
   // Databases, also in a container.
   ...each('ask', [
     'dropdb myapp', 'docker exec pg psql -U postgres -c "DROP TABLE users"', 'docker compose exec -T db psql -U postgres -c "DROP DATABASE app"', 'echo "drop table users" | docker exec -i pg psql', 'docker exec -i pg psql < wipe.sql',
-    'psql -h localhost -f wipe.sql', 'psql -h localhost <<EOF\ndelete from users;\nEOF', 'python manage.py flush --noinput', 'python3 manage.py migrate', 'mongorestore --host localhost --drop dump', 'docker exec web rm -rf /data', 'docker exec redis redis-cli flushall', 'docker exec pg psql -h db.prod.example.com',
-  ], true, spaced),
+    'psql -h localhost -f wipe.sql', 'psql -h localhost <<EOF\ndelete from users;\nEOF', 'mongorestore --host localhost --drop dump', 'docker exec redis redis-cli flushall', 'npm run db:fresh',
+  ], false, spaced),
+  // In Go too: where the database is isn't said, a container's own files, a database elsewhere.
+  ...each('ask', ['python manage.py flush --noinput', 'python3 manage.py migrate', 'docker exec web rm -rf /data', 'docker exec pg psql -h db.prod.example.com'], true, spaced),
   ...each('ok', ['docker exec pg psql -U postgres -c "select * from users"', 'psql -h localhost -c "select 1"', 'psql postgres://me@localhost/dev -c "select 1"', 'python manage.py makemigrations', 'python manage.py runserver', 'docker run --rm node:20 npm test', 'docker run --rm alpine rm -rf /x', 'sqlite3 dev.db ".tables"', 'createdb myapp_test'], true, spaced),
+  // Go mode: a database on this machine is the agent's. One anywhere else still waits.
+  ...each('ok', [
+    'psql -h localhost -c "DROP TABLE users"', 'psql -c "truncate users"', 'psql -h localhost -f wipe.sql', 'dropdb myapp', 'sqlite3 dev.db "delete from users"', 'rm dev.db', 'rm -f dev.db-wal',
+    'npx prisma migrate reset --force', 'npx prisma db push', 'npx prisma migrate deploy', 'python manage.py migrate', 'npm run db:reset', 'npm run db:fresh', 'npm run migrate',
+    'docker exec pg psql -U postgres -c "DROP TABLE users"', 'docker exec redis redis-cli flushall', 'mongosh --host 127.0.0.1 --eval "db.users.deleteMany({})"',
+    'DATABASE_URL=postgres://me@localhost/dev npx prisma migrate deploy',
+  ], true, localDb),
+  ...each('ask', [
+    'psql -c "truncate users"', 'psql -c "select 1"', 'dropdb myapp', 'npx prisma migrate reset --force', 'npx prisma migrate deploy', 'npm run db:reset', 'npm run migrate', 'python manage.py migrate',
+    'psql "postgres://me@db.prod.example.com/app" -c "select 1"', 'turso db shell app "delete from users"',
+  ], true, cloudDb),
+  ...each('ask', [
+    'psql -h db.prod.example.com -c "DROP TABLE users"', 'mongosh "mongodb+srv://me@x.mongodb.net/app" --eval "db.users.drop()"', 'DATABASE_URL=postgres://me@db.prod.example.com/app npx prisma migrate deploy',
+    'npm run db:deploy', `rm ${outsideDb}`, 'DOCKER_HOST=ssh://prod docker exec pg psql -c "drop table users"',
+  ], true, localDb),
+  // Outside Go mode, local databases still ask.
+  ...each('ask', ['psql -h localhost -c "DROP TABLE users"', 'dropdb myapp', 'npx prisma migrate deploy', 'rm dev.db', 'npm run db:reset'], false, localDb),
   // Work git can't bring back, lost without a delete.
   ...each('ask', ['git checkout src/edited.ts', 'git checkout HEAD src/edited.ts', 'git switch -f main', 'git switch --discard-changes main', 'git checkout -f', 'echo x > .env', 'echo x > src/new.ts', 'cp src/clean.ts .env', 'mv src/clean.ts src/new.ts', 'mv src/new.ts /dev/null', 'truncate -s 0 .env', 'echo x | tee .env', 'find src -name "*.ts" -delete']),
   ...each('ok', ['git checkout -- src/clean.ts', 'git restore src/clean.ts', 'git switch main', 'git checkout --theirs package-lock.json', 'echo x >> .env', 'echo x > src/clean.ts', 'npm test > test.log 2>&1', 'cmd 2>/dev/null', 'cp .env .env.example', 'mkdir -p "a b" && cp src/clean.ts "a b/c.ts"', 'rm -rf dist/*', 'find dist -name "*.js" -delete', 'sed -n 1,20p src/new.ts']),
@@ -295,7 +325,10 @@ for (const [what, tool, input, want, go, cwd, chat] of cases) {
 
 fs.rmSync(repo, { recursive: true, force: true });
 fs.rmSync(spaced, { recursive: true, force: true });
+fs.rmSync(localDb, { recursive: true, force: true });
+fs.rmSync(cloudDb, { recursive: true, force: true });
 fs.rmSync(outside, { force: true });
+fs.rmSync(outsideDb, { force: true });
 fs.rmSync(scratch, { recursive: true, force: true });
 console.log(failed ? `\n${failed} failed` : `\nAll ${cases.length} passed`);
 process.exit(failed ? 1 : 0);

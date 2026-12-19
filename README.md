@@ -231,13 +231,15 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 - deleting files git can't bring back (untracked or uncommitted work, ignored files like `.env`, anything outside a git repo); build output like `dist` and `node_modules` is fine
 - throwing away uncommitted changes (`git reset --hard`, `git clean`, `git checkout` or `restore` of changed files, dropping a stash)
 - force-pushing, deleting branches or tags, closing pull requests
-- dropping or deleting data in a database, also one on your Mac, Docker volumes and images, wiping disks
+- dropping or deleting data in a database, also one on your Mac (except in Go mode, below), Docker volumes and images, wiping disks
 - replacing a whole file when git doesn't have what's in it now; files the agent made itself in this chat, logs and build output are fine
 - publishing or unpublishing packages, pushing images, deploying
 - changing something on another machine, or sending a web request off your Mac that changes something; looking around is fine
 - a connected service's tools that delete, cancel, send, post, comment, invite, publish or pay; a calendar event asks only when it has guests
 
 In Go mode, opening the pull request and commenting on it are part of the job and don't ask.
+
+In Go mode, a database on your Mac, or in a container on it, is the agent's: it can migrate, seed, reset and wipe it without asking. That holds when the command or the project's `.env` points at this machine. A database anywhere else, or one Forkspace can't place, still waits for your yes, migrations included.
 
 Agents are told this rule, and a guard checks each command before it runs. It reads the scripts in your `package.json` too. It is a safety net, not a wall: other script files are judged by their name, not by what's inside. `npm run check:guard` tests it.
 

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.181.0
+
+- **Go mode works on local databases without asking.** On a database on your Mac or in a container on it, Go now runs migrations, seeds, resets and wipes on its own, and can delete a SQLite file in the project. A database anywhere else, or one whose settings Forkspace can't read, still waits for your yes. Other modes ask as before
+
 ## 0.180.0
 
 - **No more limit of 10 terminals per project.** Open as many as you need in one project. Only past 50 running terminals across all your projects does Forkspace ask you to close one, and it says which projects have them
