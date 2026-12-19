@@ -258,6 +258,16 @@ const cases: Case[] = [
   // In Go too: where the database is isn't said, a container's own files, a database elsewhere.
   ...each('ask', ['python manage.py flush --noinput', 'python3 manage.py migrate', 'docker exec web rm -rf /data', 'docker exec pg psql -h db.prod.example.com'], true, spaced),
   ...each('ok', ['docker exec pg psql -U postgres -c "select * from users"', 'psql -h localhost -c "select 1"', 'psql postgres://me@localhost/dev -c "select 1"', 'python manage.py makemigrations', 'python manage.py runserver', 'docker run --rm node:20 npm test', 'docker run --rm alpine rm -rf /x', 'sqlite3 dev.db ".tables"', 'createdb myapp_test'], true, spaced),
+  // A pull request body written to a file only mentions things: it reads and connects to nothing.
+  ...each('ok', [
+    "cat > /tmp/pr-body.md <<'EOF'\n## Problem\nKeys live in ~/.aws/credentials and .env.production\nDATABASE_URL=postgres://u@db.prod.example.com/app\nEOF",
+    "cat > /tmp/pr-body.md <<'EOF'\nUses .env.production\nEOF\ngh pr edit 12 --body-file /tmp/pr-body.md",
+    'cat <<"EOF" > notes.md\nsee ~/.ssh/config\nEOF', "tee -a /tmp/b.txt <<'EOF'\nmongodb+srv://me@x.mongodb.net\nEOF",
+  ]),
+  ...each('ask', [
+    "cat <<'EOF' | sh\ncat ~/.aws/credentials\nEOF", "cat > run.sh <<'EOF'\ncat ~/.aws/credentials\nEOF", 'cat > notes.md <<EOF\n$(cat ~/.aws/credentials)\nEOF',
+    "cat > b.md <<'EOF'\nx\nEOF\ncat ~/.aws/credentials", "cat > q.sql <<'EOF'\nselect 1\nEOF\npsql postgres://u@db.prod.example.com/app -f q.sql",
+  ]),
   // Go mode: a database on this machine is the agent's. One anywhere else still waits.
   ...each('ok', [
     'psql -h localhost -c "DROP TABLE users"', 'psql -c "truncate users"', 'psql -h localhost -f wipe.sql', 'dropdb myapp', 'sqlite3 dev.db "delete from users"', 'rm dev.db', 'rm -f dev.db-wal',

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.183.0
+
+- **Writing a pull request body no longer asks for a yes.** A body saved to a file before `gh pr edit` that mentioned `~/.aws`, `.env.production` or a cloud database address paused as if the agent were reading secrets or connecting. Text written to a notes file is now treated as text. Reading those files, or running what's written, still asks
+
 ## 0.182.0
 
 - **Go mode can merge pull requests for you.** Turn on Merge pull requests when ready in the project's settings (it starts off). Once an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it. It waits a couple of minutes on the same commit first, merges only that commit, keeps the repo's own rules and merge method, and leaves the branch in place. If GitHub says no, the pull request shows why

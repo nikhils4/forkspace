@@ -159,6 +159,17 @@ const prog = (w: string) => w.replace(/^\\/, '').replace(/["']/g, '').replace(/^
  * line like "Render the total" or \`vercel\` in it reads as a cloud command and pauses. Only plain
  * words are blanked: quoted text the shell would still run something in is left to be checked.
  */
+function withoutNotes(line: string) {
+  // "cat > body.md <<'EOF' … EOF": with the word quoted, the shell runs nothing inside, and the text
+  // only lands in a file. Not when it's piped on, or the file is a script.
+  return line.replace(/(^|[\n;&(]\s*)((?:cat|tee)\b[^\n]*?<<-?\s*(['"]?)\\?(\w+)\3([^\n]*))\n[\s\S]*?\n[ \t]*\4[ \t]*(?=\n|$)/g, (all, lead, head, q, word, after) => {
+    const quoted = !!q || /<<-?\s*\\/.test(head);
+    const into = head.match(/(?:>>?|\btee(?:\s+-a)?)\s*([^\s|;&<>]+)/)?.[1] ?? '';
+    const piped = /\|/.test(head.replace(/^tee\b/, ''));
+    return quoted && into && !piped && /\.\w+$/.test(into) && !/\.(sh|bash|zsh|command|py|js|mjs|ts|rb|pl|php|sql)$/i.test(into) ? `${lead}${head}\n${word}` : all;
+  });
+}
+
 function withoutProse(line: string) {
   if (!/\b(gh\s+(pr|issue)|git\b[^\n]*\bcommit)\b/.test(line)) return line;
   return line
@@ -234,10 +245,12 @@ function checkBash(whole: string, ctx: Ctx, cwd?: string): Verdict {
       }
     }
   }
-  // Secrets and cloud credentials, however they're read.
-  if (/(^|[\s'"=/])(~|\$home|\/users\/[^/\s]+|\/home\/[^/\s]+)\/\.(aws|ssh|kube|docker\/config|config\/gcloud|azure|netrc|pgpass)\b/.test(text) || /\.env\.(prod|production)\b/.test(text))
+  // Secrets and cloud credentials, however they're read. Text only written to a notes file
+  // (a pull request body that mentions ~/.aws) reads nothing.
+  const said = withoutNotes(line).toLowerCase();
+  if (/(^|[\s'"=/])(~|\$home|\/users\/[^/\s]+|\/home\/[^/\s]+)\/\.(aws|ssh|kube|docker\/config|config\/gcloud|azure|netrc|pgpass)\b/.test(said) || /\.env\.(prod|production)\b/.test(said))
     return { decision: 'ask', reason: 'Safety rule: this reads credentials or production secrets. Allow it this time?' };
-  if (remoteUrl(text)) return { decision: 'ask', reason: 'Safety rule: this connects to a database that isn’t on this machine. Allow it this time?' };
+  if (remoteUrl(said)) return { decision: 'ask', reason: 'Safety rule: this connects to a database that isn’t on this machine. Allow it this time?' };
   return null;
 }
 
