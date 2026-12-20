@@ -258,3 +258,123 @@
 .apikey-form input {
   font-family: var(--mono);
 }
+
+/* ---------- Cloud walkthrough ---------- */
+.cw {
+  list-style: none;
+  margin: 14px 0 6px;
+  padding: 0;
+  display: grid;
+}
+.cw-step {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  column-gap: 12px;
+  position: relative;
+  padding-bottom: 14px;
+}
+/* The line joining one step to the next. */
+.cw-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 11.5px;
+  top: 26px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--border-2);
+}
+.cw-step.done:not(:last-child)::before {
+  background: color-mix(in srgb, var(--ok) 55%, transparent);
+}
+.cw-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1px solid var(--border-2);
+  color: var(--text-3);
+  background: var(--surface);
+}
+.cw-step.now .cw-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg, #fff);
+}
+.cw-step.done .cw-num {
+  background: color-mix(in srgb, var(--ok) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+  color: var(--ok);
+}
+.cw-title {
+  border: 0;
+  background: none;
+  padding: 3px 0 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.cw-step.later .cw-title,
+.cw-step.done .cw-title {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.cw-more {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.cw-more p {
+  margin: 0;
+}
+.cw-more > .btn {
+  justify-self: start;
+}
+.cw-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cw-card {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 12.5px;
+}
+.cw-card b {
+  color: var(--text);
+  font-size: 13.5px;
+}
+.cw-card:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cw-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.cw-list .link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.cw-more .cloud-steps {
+  margin: 0;
+}
