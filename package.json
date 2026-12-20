@@ -102,6 +102,7 @@
     "agent-plugin",
     "bin",
     "build",
+    "cloud/setup.sh",
     "dist",
     "mac"
   ],

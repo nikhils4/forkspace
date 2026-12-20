@@ -535,11 +535,11 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
         <b className="td-title">To-do</b>
         <span className="spacer" />
         <button className="px-btn" onClick={() => setPrinting(true)} title="Print the list, or save it as a PDF" aria-label="Print the to-do list">
-          <Icon name="printer" size={13} />
+          <Icon name="printer" size={14} />
         </button>
         {onClose && (
           <button className="px-btn" onClick={onClose} title="Hide the to-do list" aria-label="Hide the to-do list">
-            <Icon name="x" size={12} />
+            <Icon name="x" size={14} />
           </button>
         )}
       </header>

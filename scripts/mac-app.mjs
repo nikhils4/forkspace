@@ -61,6 +61,8 @@ fs.mkdirSync(path.join(APP, 'Contents', 'MacOS'), { recursive: true });
 fs.mkdirSync(path.join(RES, 'app'), { recursive: true });
 const copy = (from, to = from) => fs.cpSync(path.join(ROOT, from), path.join(RES, 'app', to), { recursive: true, verbatimSymlinks: true });
 for (const f of ['package.json', 'CHANGELOG.md', 'LICENSE', 'README.md', 'build', 'dist', 'agent-plugin', 'bin']) if (fs.existsSync(f)) copy(f);
+// Cloud mode sends this to your server over SSH.
+copy('cloud/setup.sh');
 fs.mkdirSync(path.join(RES, 'app', 'mac'));
 copy('mac/AppIcon.icns');
 

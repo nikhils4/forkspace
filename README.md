@@ -34,7 +34,7 @@ Then, in **Settings**:
 - **Repeating tasks**: an agent does something every day at a time, or every few hours, with no window open. Ask for it in the chat, or right click an agent → Repeat on a schedule. You choose if it notifies you. Forkspace has to be running and the Mac awake; a missed time runs once when it's back.
 - **Mac app** (macOS): a native Forkspace app in your Applications folder. It chimes and shows a banner when an agent finishes or needs you, even with its window closed. Compiled on your Mac from `mac/Forkspace.swift` when Xcode's command line tools are there, else taken from the copy built from that file in `mac/`. Signed on your Mac, so macOS doesn't block it.
 
-Forkspace is a third party app, so it signs in with an API key. Anthropic asks third party apps not to use Claude.ai logins.
+Forkspace is a third party app, so it signs in with an API key. Anthropic asks third party apps not to use Claude.ai logins. Add yours in Settings → General → **Claude sign-in** (checked with Anthropic, then kept in `~/.forkspace/apikey.json`, readable only by you), or set `ANTHROPIC_API_KEY` before you start Forkspace. A key set at start wins.
 
 ## The layout
 
@@ -212,6 +212,10 @@ Agents read GitHub, pull request comments included, with the `gh` command line.
 ## Your phone
 
 Run your agents from the Forkspace iPhone app: reply with photos or files, start new ones, stop them, allow or deny what they ask, branch, comment on their changes and ask for an explanation. Pair it in Settings → Phone. The apps are in a private beta for now; to use one, build it yourself from [ios/](ios/README.md) or [android/](android/README.md). Open a project's app on the phone too: set its app address in project settings (like `http://localhost:3000`) and turn on Settings → Phone → **Open your apps on your phone**. The phone asks your Mac for each page and the Mac fetches it from that address, sealed the same way; nothing on your Mac is opened to the network. Your Mac does the work and keeps every file. The phone and Mac meet at a small relay and seal every message end to end, so the relay can't read them. How it works, and how to run your own relay: [ios/README.md](ios/README.md).
+
+## Cloud
+
+Run Forkspace on your own small Linux server, so agents keep going when your Mac is closed. Create an Ubuntu 24.04 server with 8 GB of memory at any provider, such as Hetzner or Hostinger, with your Mac's SSH key. Then type its address in Settings → Cloud and press **Set up**. It installs Forkspace in a locked-down container, closes every port but SSH and turns on security updates. Your Mac opens it through an SSH tunnel and your phone pairs with it like a Mac. Step by step, and what it changes on the server: [cloud/README.md](cloud/README.md).
 
 ## Terminal
 

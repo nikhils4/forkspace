@@ -14,12 +14,15 @@ import './workspace.css';
 import './shell.css';
 import './sidebar.css';
 import './themes.css';
+import './polish.css';
+import { keepBalanced } from './contrast.ts';
 
 applyTheme();
 applyMono();
 applyLook();
 applySizes();
 loadCustomCss();
+keepBalanced();
 removeOldServiceWorker();
 connect();
 createRoot(document.getElementById('root')!).render(

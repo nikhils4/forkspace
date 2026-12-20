@@ -451,6 +451,11 @@ function Shell() {
         if (e.key === 'r') wantFork(null);
         composerFocus.current?.focus();
       }
+      // N: a new agent in this project.
+      if (e.key === 'n' && board) {
+        e.preventDefault();
+        return newThread();
+      }
       // B: branch from the open card (or the one you're replying to).
       if (e.key === 'b') {
         const id = openId ?? targetId;
@@ -575,9 +580,7 @@ function Shell() {
         <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f).then(Boolean)} onClear={() => setTargetId(null)} />
       )}
     </div>
-  ) : (
-    <Welcome onNew={() => setSheet('new')} />
-  );
+  ) : null;
 
   // The files to search: read when the palette opens, so they're there without opening Code first.
   const paletteBranch = palette && board ? (target?.branchId ?? `main:${board.id}`) : undefined;
@@ -1144,7 +1147,20 @@ function Welcome({ onNew }: { onNew: () => void }) {
           <Icon name="branch" size={28} strokeWidth={2} />
         </div>
         <h1>All your agents, one place</h1>
-        <p>Add a project folder, then start an agent in it. Every message is a step you can go back to. Branch from any step to try another idea, and the code branches with it.</p>
+        <ol className="welcome-steps">
+          <li>
+            <b>Add a project</b>
+            <span>Pick a folder with your code.</span>
+          </li>
+          <li>
+            <b>Tell an agent what to do</b>
+            <span>Write it like a message. In a git project it works on its own copy.</span>
+          </li>
+          <li>
+            <b>Look, then keep it</b>
+            <span>See what changed, then commit. Or branch from any step to try another idea.</span>
+          </li>
+        </ol>
         <button className="btn primary lg" onClick={onNew}>
           <Icon name="plus" size={16} /> Add a project
         </button>

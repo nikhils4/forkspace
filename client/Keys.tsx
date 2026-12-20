@@ -18,6 +18,7 @@ const GROUPS: [string, [string[], string][]][] = [
   [
     'Agent',
     [
+      [['N'], 'New agent'],
       [['/'], 'Write to the agent'],
       [['B'], 'Branch from the step you have open'],
       [[']'], 'See what changed'],

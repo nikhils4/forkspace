@@ -1,0 +1,12 @@
+# Only what the cloud image builds from.
+.git
+node_modules
+build
+dist
+dist-mac
+mac
+ios
+android
+site
+*.log
+.env*

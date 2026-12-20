@@ -49,6 +49,11 @@ import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, 
 import { ensureHome } from './home.ts';
 import { carryOn, carryOnAll, tryAgain } from './carryon.ts';
 import { cancelLogin, logIn, loginCode } from './login.ts';
+import { apiKeyState, clearApiKey, loadApiKey, setApiKey } from './apikey.ts';
+
+// A saved API key is in place before any agent starts.
+loadApiKey();
+import { cloudForget, cloudKey, cloudOpen, cloudSetup, cloudState } from './cloud.ts';
 import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface } from './repeats.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
@@ -921,6 +926,17 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return { ok: true };
     case 'carryOn':
       return { id: (await carryOn(msg.nodeId)).id };
+    case 'cloud': {
+      // Only this computer's own Forkspace sets up a server: never the cloud one itself.
+      if (process.env.FORKSPACE_IN_CONTAINER === '1') return { inCloud: true };
+      if (msg.action === 'setup') return cloudSetup(String(msg.host ?? ''));
+      if (msg.action === 'open') return cloudOpen();
+      if (msg.action === 'key' || msg.action === 'makeKey') return cloudKey(msg.action === 'makeKey');
+      if (msg.action === 'forget') return cloudForget(), cloudState();
+      return cloudState();
+    }
+    case 'apiKey':
+      return msg.action === 'set' ? setApiKey(String(msg.key ?? '')) : msg.action === 'clear' ? clearApiKey() : apiKeyState();
     case 'logIn':
       return logIn();
     case 'loginCode':

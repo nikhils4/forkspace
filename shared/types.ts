@@ -949,6 +949,8 @@ export type ClientMsg =
   | { type: 'carryOn'; reqId: string; nodeId: string }
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
+  | { type: 'apiKey'; reqId: string; action: 'status' | 'set' | 'clear'; key?: string }
+  | { type: 'cloud'; reqId: string; action: 'status' | 'setup' | 'open' | 'forget' | 'key' | 'makeKey'; host?: string }
   | { type: 'logIn'; reqId: string }
   | { type: 'loginCode'; reqId: string; code: string }
   | { type: 'cancelLogin' }

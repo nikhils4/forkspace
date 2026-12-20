@@ -1,0 +1,260 @@
+/* =========================================================
+   Polish: clearer layers, one colour per state, easier to read.
+   Loaded last. Faint text and lines are also lifted per theme by contrast.ts.
+   ========================================================= */
+
+/* ---------- Layers: page, sidebar, panel, card, pop-up each a clear step apart ---------- */
+:root[data-resolved='dark']:not([data-theme]),
+:root[data-theme='dark'] {
+  --bg: #0b0c10;
+  --bg-2: #101117;
+  --surface: #16171e;
+  --surface-2: #1e1f28;
+  --surface-3: #282a35;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-2: rgba(255, 255, 255, 0.16);
+  --text: #eeeff4;
+  --text-2: #b3b6c5;
+  --text-3: #8a8d9f;
+}
+:root[data-resolved='light']:not([data-theme]),
+:root[data-theme='light'] {
+  --bg: #f3f3f0;
+  --bg-2: #ebebe8;
+  --surface: #ffffff;
+  --surface-2: #f3f3f0;
+  --surface-3: #e6e6e2;
+  --border: rgba(20, 20, 25, 0.1);
+  --border-2: rgba(20, 20, 25, 0.18);
+  --text: #16161a;
+  --text-2: #4d4d55;
+  --text-3: #6c6c75;
+}
+
+/* ---------- One colour per state, everywhere ----------
+   working: the accent · needs you: amber · ready: green · failed: red · checks: cyan · merged: violet */
+:root {
+  --st-working: var(--accent);
+  --st-needs: var(--warn);
+  --st-ready: var(--ok);
+  --st-failed: var(--err);
+  --st-checks: #3aa9c9;
+  --st-merged: #9a6bff;
+  --ready: var(--st-ready);
+  --ready-soft: color-mix(in srgb, var(--st-ready) 13%, transparent);
+}
+:root[data-resolved='light'] {
+  --st-checks: #0e7fa1;
+  --st-merged: #7c4ddb;
+  --ready: var(--st-ready);
+  --ready-soft: color-mix(in srgb, var(--st-ready) 10%, transparent);
+}
+.dock-state.st-working {
+  color: var(--st-working);
+}
+.dock-state.st-working .dock-state-dot {
+  background: var(--st-working);
+}
+.dock-state.st-checks {
+  color: var(--st-checks);
+}
+:is(.sb-pill.checks, .sb-pr.run) {
+  --tag: var(--st-checks);
+}
+:is(.sb-pill.merged, .sb-pr.done) {
+  --tag: var(--st-merged);
+}
+
+/* ---------- Sidebar ---------- */
+/* The row colour animates, so anything that fades into it (hover buttons) follows. */
+@property --row-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+/* Terminal paints the open row bright, so the hover buttons fade into that. */
+:root[data-theme='terminal'] .sb-agent-wrap:has(> .sb-agent.on) {
+  --row-bg: var(--accent);
+}
+/* An agent's state also shows as a short bar on its row's left edge: amber needs you, red failed, green ready. */
+.sb-agent-wrap:has(> .sb-agent:is(.st-needs, .st-failed, .st-ready):not(.on)):not(.drop-above)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  height: 30px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--edge);
+  pointer-events: none;
+}
+.sb-agent-wrap:has(> .sb-agent.st-needs) {
+  --edge: var(--st-needs);
+}
+.sb-agent-wrap:has(> .sb-agent.st-failed) {
+  --edge: var(--st-failed);
+}
+.sb-agent-wrap:has(> .sb-agent.st-ready) {
+  --edge: var(--st-ready);
+}
+/* The moment an agent becomes ready, needs you or fails: one soft flash. */
+.sb-agent-wrap.flash {
+  animation: sb-flash 1.4s var(--ease);
+}
+@keyframes sb-flash {
+  0%,
+  30% {
+    --row-bg: color-mix(in srgb, var(--edge, var(--accent)) 26%, var(--bg-2));
+  }
+}
+/* Section labels: small, but readable. */
+.sb-sec,
+.sb-task-h {
+  color: var(--text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-agent-wrap.flash {
+    animation: none;
+  }
+}
+
+/* ---------- Chat ---------- */
+/* What you asked stands apart from what the agent did. */
+.tx-you {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 6px;
+}
+.tx-you .tx-caret {
+  color: var(--accent);
+}
+/* Room between steps, so each turn reads as one block. */
+.tx-step + .tx-step {
+  margin-top: 26px;
+}
+/* "Worked for 3s": quiet, but readable. */
+.tx-worked {
+  color: var(--text-3);
+}
+
+/* ---------- Everywhere ---------- */
+/* Focus you can see, for keyboard use. */
+:where(button, a, [role='button'], [role='tab'], input, textarea, select, summary):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
+  outline-offset: 2px;
+}
+/* Numbers that tick don't jiggle. */
+:is(.sb-count-n, .sb-task-n, .sb-age, .sb-pr-n, .dock-n, .dock-state, .td-gn, .td-n, .px-diff, .px-prs, .px-summary-n, .tx-worked, .sb-count) {
+  font-variant-numeric: tabular-nums;
+}
+/* Pop-ups float clearly above the page. */
+:is(.ctx, .td-pop, .ex-pop, .tmp, .sheet) {
+  border-color: var(--border-2);
+}
+
+/* ---------- Chat ---------- */
+/* Headings in a reply step down clearly, so a long answer can be skimmed. */
+.tx-md .md .md-h1 {
+  font-size: 1.32em;
+  margin-top: 1.3em;
+}
+.tx-md .md .md-h2 {
+  font-size: 1.16em;
+  margin-top: 1.2em;
+}
+.tx-md .md .md-h3 {
+  font-size: 1em;
+  color: var(--text);
+}
+.tx-md .md .md-h4 {
+  font-size: 0.92em;
+  color: var(--text-2);
+}
+.tx-md .md > .md-h:first-child {
+  margin-top: 0.1em;
+}
+/* Looking around, folded into one quiet line. */
+.tx-fold-line {
+  align-items: center;
+  color: var(--text-2);
+}
+.tx-fold-line > svg:last-child {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.tx-fold-line:is(:hover, :focus-visible) {
+  color: var(--text);
+}
+.tx-fold-line:is(:hover, :focus-visible) > svg:last-child,
+.tx-fold.open .tx-fold-line > svg:last-child {
+  opacity: 0.8;
+}
+.tx-fold.open {
+  display: grid;
+  gap: 6px;
+}
+.tx-fold.open > .tx-tool {
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+/* The working line reads as the live edge of the chat. */
+.tx-working {
+  color: var(--text-2);
+}
+.tx-working .tx-star {
+  color: var(--accent);
+}
+
+/* ---------- First run ---------- */
+.welcome-steps {
+  list-style: none;
+  counter-reset: ws;
+  margin: 18px 0 26px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.welcome-steps li {
+  counter-increment: ws;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  column-gap: 12px;
+  align-items: baseline;
+}
+.welcome-steps li::before {
+  content: counter(ws);
+  grid-row: span 2;
+  align-self: start;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.welcome-steps b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.welcome-steps span {
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* ---------- Claude sign-in ---------- */
+.apikey-acts {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.card-section .apikey-form {
+  margin-top: 10px;
+}
+.apikey-form input {
+  font-family: var(--mono);
+}

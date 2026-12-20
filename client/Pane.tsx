@@ -293,6 +293,83 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
   );
 }
 
+/** What the newest running tool is doing, in a few plain words, for the working line. */
+function doingNow(beats: { k: string; list?: Tool[] }[], cwd?: string): string {
+  const running = beats.flatMap((b) => (b.k === 'tools' && b.list ? b.list : [])).filter((e) => e.result == null);
+  const e = running[running.length - 1];
+  if (!e) return '';
+  const i = (e.input ?? {}) as any;
+  const file = (p: unknown) => String(p ?? '').split('/').pop() || 'a file';
+  const cut = (t: string) => (t.length > 48 ? t.slice(0, 47) + '…' : t);
+  switch (e.name) {
+    case 'Read':
+      return `reading ${file(i.file_path)}`;
+    case 'Edit':
+    case 'MultiEdit':
+    case 'Write':
+    case 'NotebookEdit':
+      return `editing ${file(i.file_path ?? i.notebook_path)}`;
+    case 'Bash':
+      return i.description ? cut(String(i.description).replace(/^./, (c) => c.toLowerCase())) : `running ${cut(cwd ? String(i.command ?? '').split(cwd + '/').join('') : String(i.command ?? ''))}`;
+    case 'Grep':
+    case 'Glob':
+    case 'LS':
+      return 'searching the code';
+    case 'WebFetch':
+    case 'WebSearch':
+      return 'checking the web';
+    case 'Task':
+    case 'Agent':
+      return i.description ? `a helper is on ${cut(String(i.description).replace(/^./, (c) => c.toLowerCase()))}` : 'a helper is working';
+    default:
+      return '';
+  }
+}
+
+/** Tools that only look around. Three or more in a row fold into one line, so the work that changed something stands out. */
+const LOOKS = new Set(['Read', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'ToolSearch', 'NotebookRead']);
+const isLook = (e: Tool) => LOOKS.has(e.name) && e.result != null && !e.isError;
+function foldLooks(list: Tool[]): (Tool | Tool[])[] {
+  const out: (Tool | Tool[])[] = [];
+  let run: Tool[] = [];
+  const flush = () => {
+    if (run.length >= 3) out.push(run);
+    else out.push(...run);
+    run = [];
+  };
+  for (const e of list) {
+    if (isLook(e)) run.push(e);
+    else {
+      flush();
+      out.push(e);
+    }
+  }
+  flush();
+  return out;
+}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "Read 4 files, searched 2 times", opening to the full rows. */
+function LookFold({ list, cwd, live, step }: { list: Tool[]; cwd?: string; live: boolean; step?: TurnNode }) {
+  const [open, setOpen] = useState(false);
+  const reads = new Set(list.filter((e) => e.name === 'Read' || e.name === 'NotebookRead').map((e) => String((e.input as any)?.file_path ?? (e.input as any)?.notebook_path ?? e.id))).size;
+  const finds = list.filter((e) => e.name === 'Grep' || e.name === 'Glob' || e.name === 'LS' || e.name === 'ToolSearch').length;
+  const web = list.filter((e) => e.name === 'WebFetch' || e.name === 'WebSearch').length;
+  const parts = [reads && `read ${plural(reads, 'file', 'files')}`, finds && `searched ${plural(finds, 'time', 'times')}`, web && `checked the web ${plural(web, 'time', 'times')}`].filter(Boolean) as string[];
+  const text = parts.join(', ');
+  return (
+    <div className={`tx-fold ${open ? 'open' : ''}`}>
+      <button className="tx-tool-line tx-fold-line" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Fold these up' : 'Show each one'}>
+        <span className="tx-ico">
+          <Icon name="search" size={12} />
+        </span>
+        <span>{text.charAt(0).toUpperCase() + text.slice(1)}</span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={11} />
+      </button>
+      {open && list.map((e) => <ToolRow key={e.id} e={e} cwd={cwd} live={live} step={step} />)}
+    </div>
+  );
+}
+
 function Thinking({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -517,9 +594,9 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
             <ShotRow key={i} ids={b.ids} label={b.label} />
           ) : (
             <div key={i} className="tx-tools">
-              {b.list.map((e) => (
-                <ToolRow key={e.id} e={e} cwd={cwd} live={live} step={node} />
-              ))}
+              {foldLooks(b.list).map((g) =>
+                Array.isArray(g) ? <LookFold key={g[0].id} list={g} cwd={cwd} live={live} step={node} /> : <ToolRow key={g.id} e={g} cwd={cwd} live={live} step={node} />,
+              )}
             </div>
           ),
         )}
@@ -531,7 +608,7 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
         {node.error && <StepError node={node} />}
         {live ? (
           <div className="tx-working">
-            <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}{node.slow ? `: ${node.slow}` : ''}… (<Since at={node.createdAt} />
+            <span className="tx-star">✻</span> {node.status === 'waiting' ? 'Waiting for you' : 'Working'}{node.slow ? `: ${node.slow}` : node.status !== 'waiting' && doingNow(beats, cwd) ? `: ${doingNow(beats, cwd)}` : ''}… (<Since at={node.createdAt} />
             {node.status === 'waiting' && node.pending && node.pending.toolName !== 'AskUserQuestion' ? ' · y allow · n skip' : ''})
             {node.status !== 'waiting' && (
               <button onClick={() => send({ type: 'stop', nodeId: node.id })} title={hasWaiting(node) ? 'Stop it here and send your waiting message' : 'Stop it here. You can carry on with a new message'}>

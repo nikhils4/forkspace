@@ -1,3 +1,4 @@
+import { ApiKeyForm } from './ApiKey.tsx';
 import { useEffect, useState } from 'react';
 import { loggedOut, outOfUsage, sameModel } from '../shared/limits.ts';
 import type { ModelChoice, TurnNode } from '../shared/types.ts';
@@ -70,11 +71,13 @@ export function StepError({ node }: { node: TurnNode }) {
 function LoggedOut({ node, last }: { node: TurnNode; last: boolean }) {
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState<string>();
+  const [headless, setHeadless] = useState(false);
   const [code, setCode] = useState('');
+  const [useKey, setUseKey] = useState(false);
   const go = () => {
     setBusy(true);
-    request<{ done?: boolean; url?: string }>({ type: 'logIn' })
-      .then((r) => (r?.done ? setBusy(false) : setUrl(r?.url ?? '')))
+    request<{ done?: boolean; url?: string; headless?: boolean }>({ type: 'logIn' })
+      .then((r) => (r?.done ? setBusy(false) : (setHeadless(!!r?.headless), setUrl(r?.url ?? ''))))
       .catch((e) => (setBusy(false), toast(String(e?.message ?? e), 'error')));
   };
   const paste = () =>
@@ -91,23 +94,35 @@ function LoggedOut({ node, last }: { node: TurnNode; last: boolean }) {
       <span className="tx-ico">✗</span>
       <div className="tx-err-b">
         <b>Claude Code is logged out.</b>
-        {last && <p>{url === undefined ? 'Log in and this agent starts again where it stopped.' : 'Finish logging in in your browser. This agent starts again by itself.'}</p>}
-        {last && url === undefined && (
+        {last && <p>{url === undefined ? 'Log in and this agent starts again where it stopped.' : headless ? 'Open the login page, sign in, then paste the code it gives you. This agent starts again by itself.' : 'Finish logging in in your browser. This agent starts again by itself.'}</p>}
+        {last && url === undefined && !useKey && (
           <div className="tx-err-go">
             <button onClick={go} disabled={busy}>
               {busy ? 'Opening…' : 'Log in'}
             </button>
+            <button className="ghost" onClick={() => setUseKey(true)} title="An Anthropic API key from console.anthropic.com, billed by use">
+              Use an API key instead
+            </button>
           </div>
         )}
+        {last && url === undefined && useKey && <ApiKeyForm onCancel={() => setUseKey(false)} />}
         {last && url !== undefined && (
           <div className="tx-login">
             {url && (
               <p className="faint small">
-                Browser didn't open?{' '}
-                <a href={url} target="_blank" rel="noreferrer">
-                  Open the login page
-                </a>
-                , then paste the code it gives you.
+                {headless ? (
+                  <a href={url} target="_blank" rel="noreferrer">
+                    Open the login page
+                  </a>
+                ) : (
+                  <>
+                    Browser didn't open?{' '}
+                    <a href={url} target="_blank" rel="noreferrer">
+                      Open the login page
+                    </a>
+                    , then paste the code it gives you.
+                  </>
+                )}
               </p>
             )}
             <div className="tx-err-go">

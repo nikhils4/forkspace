@@ -730,13 +730,18 @@ function boxed(words: string[]): { words: string[]; box: 'kept' | 'thrown away' 
 
 /** Build output and caches: safe to delete, the next build makes them again. */
 const DISPOSABLE = new Set(['node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.svelte-kit', '.turbo', '.vite', '.parcel-cache', '.cache', 'coverage', '.nyc_output', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'target', 'deriveddata', '.gradle', '.expo', '.angular', 'storybook-static', '.eslintcache', '.tsbuildinfo', 'tsconfig.tsbuildinfo']);
-const TEMP = () => [os.tmpdir(), '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].map((d) => {
+const realOr = (d: string) => {
   try {
     return fs.realpathSync(d);
   } catch {
     return d;
   }
-});
+};
+// A temp folder that holds your home folder (a container or a test set up that way) isn't scratch space.
+const TEMP = () => {
+  const home = realOr(os.homedir());
+  return [os.tmpdir(), '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].map(realOr).filter((d) => !inside(home, d));
+};
 const inside = (child: string, parent: string) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 const real = (p: string) => {
   try {

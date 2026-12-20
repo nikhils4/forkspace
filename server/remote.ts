@@ -172,7 +172,9 @@ const pairLink = () =>
 /** The Mac's own name ("Sam's MacBook Pro"), as the phone shows it. */
 let nameCache = '';
 const macName = () => {
-  if (!nameCache) {
+  // A cloud copy has no computer name worth showing: it's named where it's set up.
+  if (!nameCache) nameCache = (process.env.FORKSPACE_NAME ?? '').trim();
+  if (!nameCache && process.platform === 'darwin') {
     try {
       nameCache = execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim();
     } catch {}

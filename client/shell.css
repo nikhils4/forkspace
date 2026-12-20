@@ -5978,3 +5978,35 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .tx-say-acts .tx-save-lbl {
   display: none;
 }
+
+/* Settings → Cloud: the setup steps as they happen. */
+.cloud-steps {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.cloud-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+.cloud-steps li.done svg {
+  color: var(--ok);
+}
+.cloud-steps li.now {
+  color: var(--text);
+}
+.cloud-steps li.err {
+  color: var(--err);
+  align-items: flex-start;
+}
+.cloud-steps .spinner {
+  width: 12px;
+  height: 12px;
+}

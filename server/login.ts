@@ -43,7 +43,7 @@ export function stoppedForLogin(): TurnNode[] {
 }
 
 /** Start each one again. How many did. */
-async function startAgain(): Promise<number> {
+export async function startAgain(): Promise<number> {
   let n = 0;
   for (const s of stoppedForLogin()) await tryAgain(s.id).then(() => n++, () => {});
   return n;
@@ -56,7 +56,7 @@ const said = (n: number) => (n ? ` Started ${n === 1 ? 'it' : `${n} agents`} aga
  * them again right away. Otherwise answers once the sign-in link is known, and finishes the rest
  * in the background.
  */
-export async function logIn(): Promise<{ done?: boolean; url?: string }> {
+export async function logIn(): Promise<{ done?: boolean; url?: string; headless?: boolean }> {
   if ((await isLoggedIn()) === true) {
     const n = await startAgain();
     emitToast(`Claude Code is logged in.${said(n)}`);
@@ -66,7 +66,8 @@ export async function logIn(): Promise<{ done?: boolean; url?: string }> {
   // The link comes a moment after it starts. Without one, the browser still opened.
   await Promise.race([new Promise<void>((ok) => { const t = setInterval(() => (l.url || now !== l) && (clearInterval(t), ok()), 200); }), new Promise((ok) => setTimeout(ok, 8_000))]);
   if (now !== l && !l.url) await l.done;
-  return { url: l.url };
+  // On a server there's no browser to open: the link is the only way in.
+  return { url: l.url, headless: process.env.FORKSPACE_IN_CONTAINER === '1' || undefined };
 }
 
 function begin(): Login {

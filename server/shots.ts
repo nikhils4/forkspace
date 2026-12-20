@@ -136,6 +136,8 @@ export async function capture(url: string): Promise<string> {
         `--user-data-dir=${path.join(tmp, 'profile')}`,
         '--window-size=1280,800',
         '--virtual-time-budget=5000',
+        // In the cloud image the container is the sandbox: Chrome's own can't start in it, and /dev/shm is small.
+        ...(process.env.FORKSPACE_IN_CONTAINER === '1' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
         `--screenshot=${file}`,
         url,
       ],

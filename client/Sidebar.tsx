@@ -303,6 +303,21 @@ export function Sidebar({
   const working = [...(homeB ? [homeB] : []), ...projects].flatMap((b) => ordered(b.id).filter(underWay));
   // All active agents in one project: its name and mark on every row say nothing.
   const oneProject = new Set(working.map((t) => t.root.boardId)).size <= 1;
+  // The moment an agent becomes ready, needs you or fails, its row flashes once.
+  const seenState = useRef(new Map<string, string>());
+  const [flashing, setFlashing] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    const now: string[] = [];
+    for (const t of working) {
+      const was = seenState.current.get(t.root.id);
+      if (was && was !== t.state && (t.state === 'ready' || t.state === 'needs' || t.state === 'failed')) now.push(t.root.id);
+      seenState.current.set(t.root.id, t.state);
+    }
+    if (!now.length) return;
+    setFlashing((x) => new Set([...x, ...now]));
+    const tm = setTimeout(() => setFlashing((x) => new Set([...x].filter((id) => !now.includes(id)))), 1500);
+    return () => clearTimeout(tm);
+  }, [working.map((t) => `${t.root.id}:${t.state}`).join(',')]);
   // Merged and closed pull requests fold into one line under their agent until you open it.
   const [showEnded, setShowEnded] = useState<Set<string>>(() => new Set());
   const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
@@ -425,7 +440,7 @@ export function Sidebar({
                 <div
                   key={t.root.id}
                   style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)' } as React.CSSProperties}
-                  className={`sb-agent-wrap ${up ? 'up' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
+                  className={`sb-agent-wrap ${up ? 'up' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
                   draggable={renaming !== t.root.id}
                   onDragStart={(e) => {
@@ -573,7 +588,7 @@ export function Sidebar({
         </button>
       </div>
 
-      <button className="sb-new" onClick={() => onNew(board?.id)} title={board ? `New agent in ${board.name}` : 'New agent'} disabled={!board && !projects.length && !homeB}>
+      <button className="sb-new" onClick={() => onNew(board?.id)} title={board ? `New agent in ${board.name} (N)` : 'New agent (N)'} disabled={!board && !projects.length && !homeB}>
         <Icon name="plus" size={13} />
         <span>New agent</span>
         {board && <span className="sb-new-in ellipsis">{board.name}</span>}

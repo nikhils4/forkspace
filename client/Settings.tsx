@@ -10,6 +10,8 @@ import { TONES, playTone, setSoundPrefs, useSoundPrefs, type SoundKind, type Ton
 import { useStore } from './store.ts';
 import { ConnectionsSection } from './Connections.tsx';
 import { PhoneSection } from './Phone.tsx';
+import { CloudSection } from './Cloud.tsx';
+import { ApiKeySection } from './ApiKey.tsx';
 import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
@@ -397,11 +399,12 @@ function AlwaysOn() {
   );
 }
 
-type Tab = 'general' | 'connections' | 'phone' | 'look' | 'updates' | 'help';
+type Tab = 'general' | 'connections' | 'phone' | 'cloud' | 'look' | 'updates' | 'help';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'general', label: 'General' },
   { value: 'connections', label: 'Connections' },
   { value: 'phone', label: 'Phone' },
+  { value: 'cloud', label: 'Cloud' },
   { value: 'look', label: 'Look and sound' },
   { value: 'updates', label: 'Updates' },
   { value: 'help', label: 'Help' },
@@ -438,6 +441,7 @@ export function Settings() {
       <div className="settings-pane" key={tab}>
       {tab === 'connections' && <ConnectionsSection />}
       {tab === 'phone' && <PhoneSection />}
+      {tab === 'cloud' && <CloudSection />}
 
       {tab === 'look' && (
         <>
@@ -450,6 +454,7 @@ export function Settings() {
 
       {tab === 'general' && (
         <>
+          <ApiKeySection />
           <LearnSection />
           <CarrySection />
           <section className="card-section">
