@@ -38,7 +38,9 @@ enum Demo {
                   prs: [
                     PrLine(number: 121, title: "Shared price table", url: "https://github.com/#121", label: "Merged", kind: "done", branch: "p121"),
                     PrLine(number: 128, title: "Pricing page on phones", url: "https://github.com/#128", label: "Needs you", kind: "warn", branch: "p128",
-                           need: "Should tablets show two cards in a row or three? The reviewer asked for two. The design file shows three.", suggest: "Two cards, as the reviewer asked. Prices stay readable at 768 px.", how: "answer"),
+                           need: "Should tablets show two cards in a row or three? The reviewer asked for two. The design file shows three.", suggest: "Two cards, as the reviewer asked. Prices stay readable at 768 px.",
+                           points: [PrPoint(said: "Show two cards in a row on tablets, not three.", fix: "Use two columns from 640 to 1024 px wide.", plan: "Change the grid in pricing.css and check it at 768 px."),
+                                    PrPoint(said: "Use the shared breakpoint instead of a fixed 640 px.", fix: "Swap 640px for $bp-sm from vars.css.", plan: "Edit pricing.css only. Nothing else changes.")], how: "answer"),
                     PrLine(number: 131, title: "Yearly and monthly switch", url: "https://github.com/#131", label: "Working", kind: "fix", working: true, branch: "p131"),
                   ], morePrs: 2),
             Agent(id: "a5", project: "p1", title: "Update the README badges", stage: "failed", at: ago(40), startedAt: ago(45), steps: 1, last: "Fable is out of usage for now.", cost: 0.02),

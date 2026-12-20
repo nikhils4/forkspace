@@ -440,8 +440,20 @@ export interface PrChase {
   need?: string;
   /** What the agent would do about it, in a few words. */
   suggest?: string;
+  /** Each comment it read: what was said, the fix, and what it will do once you say yes. */
+  points?: PrPoint[];
   /** A need you answered or put away: not raised again until it's a different one. */
   hid?: string;
+}
+
+/** One comment on a pull request, for you to decide on. */
+export interface PrPoint {
+  /** What the comment says, in plain words. */
+  said: string;
+  /** What solves it, or that nothing should change (with the reply to post). */
+  fix?: string;
+  /** What the agent will do once you say yes. */
+  plan?: string;
 }
 
 /** A thread's note, rewritten by Claude after each step. */

@@ -109,10 +109,37 @@ export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean;
         )}
       </header>
       {!folded && <p className="pn-q">{ask}</p>}
-      {!folded && c?.suggest && !waits && (
-        <p className="pn-s">
-          <span>It suggests:</span> {c.suggest.replace(/`/g, '')}
-        </p>
+      {!folded && !waits && c?.points?.length ? (
+        <ol className="pn-pts" aria-label="Each comment">
+          {c.points.map((p, i) => (
+            <li key={i}>
+              <span className="pn-n">{i + 1}</span>
+              <div>
+                <p>
+                  <span>Comment</span> {p.said.replace(/`/g, '')}
+                </p>
+                {p.fix && (
+                  <p>
+                    <span>Fix</span> {p.fix.replace(/`/g, '')}
+                  </p>
+                )}
+                {p.plan && (
+                  <p>
+                    <span>Plan</span> {p.plan.replace(/`/g, '')}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        !folded &&
+        c?.suggest &&
+        !waits && (
+          <p className="pn-s">
+            <span>It suggests:</span> {c.suggest.replace(/`/g, '')}
+          </p>
+        )
       )}
       {here && more && !folded && <Items items={items} more={pr.moreItems} />}
       {!folded && <div className="pn-go">

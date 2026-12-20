@@ -785,6 +785,8 @@ function prRows(steps: TurnNode[]) {
           waits,
           need: waits ? 'It wants your OK to go on.' : c?.need ? clip(c.need.replace(/`/g, ''), 1200) : undefined,
           suggest: waits || !c?.suggest ? undefined : clip(c.suggest.replace(/`/g, ''), 600),
+          /** Each comment: what was said, the fix, and what it will do once you say yes. */
+          points: waits || !c?.points?.length ? undefined : c.points.slice(0, 12).map((p) => ({ said: clip(p.said.replace(/`/g, ''), 400), fix: p.fix ? clip(p.fix.replace(/`/g, ''), 400) : undefined, plan: p.plan ? clip(p.plan.replace(/`/g, ''), 400) : undefined })),
           push: (!waits && c?.push) || undefined,
           how: waits ? undefined : c?.how,
         };

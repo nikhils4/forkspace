@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -155,10 +156,20 @@ fun PrNeed(agent: String, pr: PrLine, here: Boolean) {
         }
         if (!folded) {
             SelectionContainer {
-                Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(pr.need ?: "", style = fs(Fs.callout), color = C.text)
                     val dim = C.dim
-                    pr.suggest?.let {
+                    val points = pr.points.orEmpty()
+                    if (points.isNotEmpty()) points.forEachIndexed { i, p ->
+                        Row(Modifier.fillMaxWidth().background(C.text.copy(alpha = 0.05f), RoundedCornerShape(10.dp)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${i + 1}", Modifier.width(14.dp), style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = dim)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for ((label, text) in listOf("Comment" to p.said, "Fix" to p.fix, "Plan" to p.plan)) if (text != null)
+                                    Text(buildAnnotatedString { withStyle(SpanStyle(color = dim)) { append("$label  ") }; append(text) }, style = fs(Fs.subheadline), color = C.text)
+                            }
+                        }
+                    }
+                    else pr.suggest?.let {
                         Text(buildAnnotatedString { withStyle(SpanStyle(color = dim)) { append("It suggests: ") }; append(it) }, style = fs(Fs.subheadline), color = C.text)
                     }
                 }

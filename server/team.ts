@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Attachment, Board, Branch, PermissionMode, PrInfo, PrItem, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
+import type { Attachment, Board, Branch, PermissionMode, PrInfo, PrItem, PrPoint, TeamBrief, TeamCheck, TeamPart, TeamRound, TeamRun, TurnNode } from '../shared/types.ts';
 import { isGo, safetyHooks } from './guard.ts';
 import { addKeys, hasKey, isComment, prKey, refocus } from './github.ts';
 import { prsOf } from '../shared/stage.ts';
@@ -627,7 +627,9 @@ function askPrompt(branch: Branch, pr: PrInfo, items: PrItem[], head: TurnNode |
     `The person decides on every comment, not you. In this step only look: read the code each one is about and check whether it's right. Change, commit, push and post nothing; Forkspace blocks edits here.`,
     where,
     about,
-    `For each comment, with the same number: what it asks in plain words, whether it's right and how you checked, and what you suggest: the fix you'd make, or leaving it with the reply they could post. Keep it short, so they can answer "1 yes, 2 leave it". End with two lines of their own. The first starts with "Suggested:" and says what you would do, in plain words, under 15 words. The last starts with "Needs you:" and asks the choice as one short question, under 25 words, that someone can answer without reading the rest: say what would change for them, and name files or code only when the question is about the name.`,
+    `For each comment, with the same number: what it asks in plain words, whether it's right and how you checked, and what you suggest: the fix you'd make, or leaving it with the reply they could post. Keep it short, so they can answer "1 yes, 2 leave it".`,
+    `Then, for each comment in order, three lines of their own in exactly this shape, each in plain words and under 25 words:\nComment 1: what the reviewer said or asked, so someone who hasn't seen it understands.\nFix: what solves it. If nothing should change, say so and give the reply to post.\nPlan: what you will do once they say yes, and which files it touches.`,
+    `End with two lines of their own. The first starts with "Suggested:" and says what you would do, in plain words, under 15 words. The last starts with "Needs you:" and asks the choice as one short question, under 25 words, that someone can answer without reading the rest: say what would change for them, and name files or code only when the question is about the name.`,
     `Once they answer, do only what they approved.${unpushed(pr, head) ? " Your last fix is not on GitHub yet: if you give commands then, one set has to cover it too." : ''}`,
   ]
     .filter(Boolean)
@@ -702,7 +704,7 @@ export async function fixPr(branchId: string, auto?: 'fix' | 'look', url?: strin
       prLearn,
     });
     const c = pr.chase ?? { handled: [], fixes: 0 };
-    pr.chase = { ...c, handled: addKeys(rekey(c.handled, pr), items, pr.sha), fixes: auto ? c.fixes + 1 : 0, need: undefined, how: undefined, push: undefined, suggest: undefined, hid: undefined };
+    pr.chase = { ...c, handled: addKeys(rekey(c.handled, pr), items, pr.sha), fixes: auto ? c.fixes + 1 : 0, need: undefined, how: undefined, push: undefined, suggest: undefined, points: undefined, hid: undefined };
     refocus(branch);
     save();
     emitBranch(branch);
@@ -773,6 +775,7 @@ export function prSettled(branchId: string, url?: string, answer = false) {
     how: undefined,
     push: undefined,
     suggest: undefined,
+    points: undefined,
     hid: c.need,
     settled: asked?.at ?? c.settled,
     waits: answer || asked ? [] : c.waits,
@@ -935,8 +938,26 @@ const needLine = (n: TurnNode) => {
   const said = ownLine(n, 'Needs you');
   return said && !/^(nothing|none|no one|n\/a)\b/i.test(said) ? said : undefined;
 };
+/** The step's own Comment / Fix / Plan lines, one set per comment. */
+export function pointsOf(text: string): PrPoint[] {
+  const out: PrPoint[] = [];
+  const line = (s: string) => s.replace(/^[\s>*_-]*/, '').replace(/[*_]+(?=:)/, '');
+  const value = (s: string) => s.replace(/^[^:]*:[*_]*\s*/, '').replace(/[*_]+$/, '').trim().slice(0, 400);
+  for (const raw of text.split('\n')) {
+    const l = line(raw);
+    if (/^comment\s*\d+\s*:/i.test(l)) out.push({ said: value(l) });
+    else if (out.length && /^fix\s*:/i.test(l)) out[out.length - 1].fix ??= value(l);
+    else if (out.length && /^plan\s*:/i.test(l)) out[out.length - 1].plan ??= value(l);
+  }
+  return out.filter((p) => p.said).slice(0, 12);
+}
+const pointsIn = (n: TurnNode) => {
+  const p = pointsOf(lastAgentText(n));
+  return p.length ? p : undefined;
+};
+
 /** What you have to decide: on the comments it read, or on something from its last fix. Over once you write in the chat. */
-function asks(pr: PrInfo, head: TurnNode | undefined): { need: string; suggest?: string; at: string } | undefined {
+function asks(pr: PrInfo, head: TurnNode | undefined): { need: string; suggest?: string; points?: PrPoint[]; at: string } | undefined {
   const c = pr.chase;
   /** You answered or put away this step's question, or a later one. */
   const over = (id: string) => !!c?.settled && !!since(head, id)?.some((n) => n.id === c.settled);
@@ -951,18 +972,18 @@ function asks(pr: PrInfo, head: TurnNode | undefined): { need: string; suggest?:
     return !n.cutAt && n.status !== 'running' && n.status !== 'waiting' && list.slice(0, i).every((x) => FIX_PROMPT.test(x.prompt)) && !over(n.id) ? n : undefined;
   };
   const look = waits(pr.chase?.ask?.nodeId);
-  if (look && (pr.items ?? []).some((i) => isComment(i) && (!c?.waits || hasKey(c.waits, i)))) return { need: needLine(look) ?? 'Comments are waiting for your decision. Say in the chat what to do.', suggest: ownLine(look, 'Suggested'), at: look.id };
+  if (look && (pr.items ?? []).some((i) => isComment(i) && (!c?.waits || hasKey(c.waits, i)))) return { need: needLine(look) ?? 'Comments are waiting for your decision. Say in the chat what to do.', suggest: ownLine(look, 'Suggested'), points: pointsIn(look), at: look.id };
   // You answered, and its reply asks you something more.
   if (head?.forPr === pr.number && head.status === 'done' && !FIX_PROMPT.test(head.prompt) && !over(head.id)) {
     const more = needLine(head);
-    if (more) return { need: more, suggest: ownLine(head, 'Suggested'), at: head.id };
+    if (more) return { need: more, suggest: ownLine(head, 'Suggested'), points: pointsIn(head), at: head.id };
   }
   const n = waits(pr.chase?.fix?.nodeId);
   if (!n || n.status !== 'done') return;
   // Its question stands until you answer, also when its own push made the checks pass.
   const open = (pr.items ?? []).some((i) => i.kind !== 'changes');
   const said = open || (n.finishedAt ?? 0) > (c?.kept ?? Infinity) ? needLine(n) : undefined;
-  if (said) return { need: said, suggest: ownLine(n, 'Suggested'), at: n.id };
+  if (said) return { need: said, suggest: ownLine(n, 'Suggested'), points: pointsIn(n), at: n.id };
   if (!open) return;
   if (!n.diffStat?.files && !unpushed(pr, head) && pr.chase!.fix!.sha === pr.sha) return { need: 'It changed nothing for what is still open. Read its answer in the chat and decide.', at: n.id };
 }
@@ -993,14 +1014,15 @@ function chase(branch: Branch) {
     const line = prLine(branch, pr.url);
     return (line && tipOf(line)) ?? head;
   };
-  const setNeed = (pr: PrInfo, raise: string | undefined, how: 'answer' | 'fix' | 'push' = 'fix', suggest?: string) => {
+  const setNeed = (pr: PrInfo, raise: string | undefined, how: 'answer' | 'fix' | 'push' = 'fix', suggest?: string, points?: PrPoint[]) => {
     if (!raise && pr.chase?.hid) (pr.chase = { ...pr.chase, hid: undefined }), (changed = true);
     const need = raise && raise === pr.chase?.hid ? undefined : raise;
     const push = how === 'push';
     const way = need && how !== 'push' ? how : undefined;
     const same = pr.chase?.need === need;
-    if (same && pr.chase?.how === way) return;
-    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined, how: way, suggest: need ? suggest : undefined };
+    const pts = need ? points : undefined;
+    if (same && pr.chase?.how === way && JSON.stringify(pr.chase?.points) === JSON.stringify(pts)) return;
+    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined, how: way, suggest: need ? suggest : undefined, points: pts };
     changed = true;
     if (same) return;
     // A finished fix already told you so itself.
@@ -1019,7 +1041,7 @@ function chase(branch: Branch) {
     }
     const n = pr.chase?.fix && getTurn(pr.chase.fix.nodeId);
     const ask = asks(pr, head);
-    if (ask) setNeed(pr, ask.need, 'answer', ask.suggest);
+    if (ask) setNeed(pr, ask.need, 'answer', ask.suggest, ask.points);
     else if (!isGo(board.permissionMode) && unpushed(pr, head)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of its chat.', 'push');
     else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error.');
     else setNeed(pr, undefined);
@@ -1074,7 +1096,7 @@ function chase(branch: Branch) {
     const spent = broken > 0 && pr.chase.fixes >= MAX_PR_FIXES;
     if (spent && fresh.length === broken) {
       const ask = asks(pr, tip(pr));
-      setNeed(pr, ask?.need ?? `${broken} new on the pull request, and the agent already fixed it ${pr.chase.fixes} times on its own. Have a look before it tries again.`, ask ? 'answer' : 'fix', ask?.suggest);
+      setNeed(pr, ask?.need ?? `${broken} new on the pull request, and the agent already fixed it ${pr.chase.fixes} times on its own. Have a look before it tries again.`, ask ? 'answer' : 'fix', ask?.suggest, ask?.points);
       continue;
     }
     // One step at a time on its line: still working, or being set up, the next read tries again. The

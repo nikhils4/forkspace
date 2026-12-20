@@ -619,7 +619,7 @@ export function Sidebar({
             ['notes', 'Notes', counts.notes, 'folder'],
           ] as [string, string, number, IconName][]
         ).map(([id, label, n, icon]) => (
-          <button key={id} className={`sb-link ${page === id ? 'on' : ''}`} onClick={(e) => {
+          <button key={id} className={`sb-link ${page === id ? 'on' : ''}`} title={label} aria-label={label} onClick={(e) => {
               if (id !== 'history') return onPage(id as 'work' | 'notes' | 'journal');
               // The list opens beside the rail, its bottom near the link.
               const r = e.currentTarget.getBoundingClientRect();
@@ -627,7 +627,7 @@ export function Sidebar({
               dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, bottom: Math.max(8, innerHeight - r.bottom) } }));
               onHistory();
             }}>
-            <Icon name={icon} size={14} /> <span>{label}</span>
+            <Icon name={icon} size={18} />
             {n > 0 && (
               <span className={`sb-count ${id === 'work' ? 'warn' : id === 'notes' ? 'accent' : ''}`} title={id === 'notes' ? `${n} saved to review` : undefined}>
                 {n}
@@ -635,11 +635,11 @@ export function Sidebar({
             )}
           </button>
         ))}
-        <button className="sb-link" onClick={openRepeats}>
-          <Icon name="refresh" size={14} /> <span>Repeats</span>
+        <button className="sb-link" onClick={openRepeats} title="Repeats" aria-label="Repeats">
+          <Icon name="refresh" size={18} />
         </button>
-        <button className="sb-link" onClick={onSettings}>
-          <Icon name="settings" size={14} /> <span>Settings</span>
+        <button className="sb-link" onClick={onSettings} title="Settings" aria-label="Settings">
+          <Icon name="settings" size={18} />
         </button>
       </nav>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

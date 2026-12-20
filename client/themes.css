@@ -1236,7 +1236,3 @@ html.theme-fade *::after {
   box-shadow: 0 0 0 1px var(--border-2);
 }
 
-/* Monospace is wider: smaller names under the page icons, so they don't run together. */
-:root[data-theme='terminal'] .sb-link {
-  font-size: 9.5px;
-}

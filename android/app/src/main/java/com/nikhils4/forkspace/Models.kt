@@ -131,11 +131,16 @@ data class PrLine(
     /** The question for you, and what the agent would do. */
     val need: String? = null,
     val suggest: String? = null,
+    /** Each comment: what was said, the fix, and what it will do once you say yes (Forkspace 0.187). */
+    val points: List<PrPoint>? = null,
     /** The fix is done on the Mac: you push it. */
     val push: Boolean? = null,
     /** What moves it on: your answer, or sending it to the agent again ("fix"). */
     val how: String? = null,
 )
+
+/** One comment on a pull request, for you to decide on. */
+@Serializable data class PrPoint(val said: String, val fix: String? = null, val plan: String? = null)
 
 /** A step Forkspace started by itself from what's on GitHub: what came in, without the instructions around it. */
 @Serializable data class AutoStep(val title: String, val lines: List<String> = emptyList())

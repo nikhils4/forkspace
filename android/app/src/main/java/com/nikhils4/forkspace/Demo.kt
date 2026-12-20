@@ -47,7 +47,9 @@ object Demo {
             prs = listOf(
                 PrLine(121, "Shared price table", "https://github.com/#121", "Merged", "done", branch = "p121"),
                 PrLine(128, "Pricing page on phones", "https://github.com/#128", "Needs you", "warn", branch = "p128",
-                    need = "Should tablets show two cards in a row or three? The reviewer asked for two. The design file shows three.", suggest = "Two cards, as the reviewer asked. Prices stay readable at 768 px.", how = "answer"),
+                    need = "Should tablets show two cards in a row or three? The reviewer asked for two. The design file shows three.", suggest = "Two cards, as the reviewer asked. Prices stay readable at 768 px.", how = "answer",
+                    points = listOf(PrPoint("Show two cards in a row on tablets, not three.", "Use two columns from 640 to 1024 px wide.", "Change the grid in pricing.css and check it at 768 px."),
+                        PrPoint("Use the shared breakpoint instead of a fixed 640 px.", "Swap 640px for \$bp-sm from vars.css.", "Edit pricing.css only. Nothing else changes."))),
                 PrLine(131, "Yearly and monthly switch", "https://github.com/#131", "Working", "fix", working = true, branch = "p131"),
             ), morePrs = 2),
         Agent(id = "a5", project = "p1", title = "Update the README badges", stage = "failed", at = ago(40.0), startedAt = ago(45.0), steps = 1, last = "Fable is out of usage for now.", cost = 0.02),

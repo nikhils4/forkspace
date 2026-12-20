@@ -16,6 +16,8 @@ struct PrLine: Codable, Hashable, Identifiable {
     /// The question for you, and what the agent would do.
     var need: String?
     var suggest: String?
+    /// Each comment: what was said, the fix, and what it will do once you say yes (Forkspace 0.187).
+    var points: [PrPoint]?
     /// The fix is done on the Mac: you push it.
     var push: Bool?
     /// What moves it on: your answer, or sending it to the agent again ("fix").
@@ -33,6 +35,9 @@ struct PrLine: Codable, Hashable, Identifiable {
         }
     }
 }
+
+/// One comment on a pull request, for you to decide on.
+struct PrPoint: Codable, Hashable { let said: String; var fix: String?; var plan: String? }
 
 /// A step Forkspace started by itself from what's on GitHub: what came in, without the instructions around it.
 struct AutoStep: Codable, Hashable { let title: String; var lines: [String] }
@@ -141,12 +146,29 @@ struct PrNeed: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(pr.need ?? "").font(.fs(.callout)).foregroundStyle(Color.fsText).textSelection(.enabled)
-            if let s = pr.suggest {
+            if let points = pr.points, !points.isEmpty {
+                ForEach(Array(points.enumerated()), id: \.offset) { i, p in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("\(i + 1)").font(.fs(.subheadline).weight(.semibold)).foregroundStyle(Color.fsDim).frame(width: 14, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 4) {
+                            point("Comment", p.said)
+                            if let f = p.fix { point("Fix", f) }
+                            if let pl = p.plan { point("Plan", pl) }
+                        }
+                    }
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.fsText.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            } else if let s = pr.suggest {
                 (Text("It suggests: ").foregroundStyle(Color.fsDim) + Text(s).foregroundStyle(Color.fsText)).font(.fs(.subheadline)).textSelection(.enabled)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, 8)
+    }
+
+    private func point(_ label: String, _ text: String) -> some View {
+        (Text("\(label)  ").foregroundStyle(Color.fsDim) + Text(text).foregroundStyle(Color.fsText)).font(.fs(.subheadline)).textSelection(.enabled)
     }
 
     private var go: some View {
