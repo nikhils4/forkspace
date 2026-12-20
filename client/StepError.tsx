@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { outOfUsage, sameModel } from '../shared/limits.ts';
+import { loggedOut, outOfUsage, sameModel } from '../shared/limits.ts';
 import type { ModelChoice, TurnNode } from '../shared/types.ts';
 import { loadModels } from './BoardForms.tsx';
-import { request, toast, useStore } from './store.ts';
+import { request, send, toast, useStore } from './store.ts';
 
 // Why a step failed, with the way on right there. When one model ran out of usage, trying again on
 // it can't work: pick another, and the whole project uses that one from now on.
@@ -30,6 +30,7 @@ export function StepError({ node }: { node: TurnNode }) {
       .catch((e) => toast(String(e?.message ?? e), 'error'))
       .finally(() => setBusy(false));
   };
+  if (node.status === 'error' && loggedOut(node.error)) return <LoggedOut node={node} last={last} />;
   return (
     <div className="tx-err">
       <span className="tx-ico">✗</span>
@@ -56,6 +57,68 @@ export function StepError({ node }: { node: TurnNode }) {
             <button onClick={again} disabled={busy || (!!out && !chosen)}>
               {busy ? 'Starting…' : out && chosen ? 'Switch and try again' : 'Try again'}
             </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Claude Code is logged out. Log in opens your browser; once you're in, this step (and any other
+ *  that stopped for it) starts again by itself. The link and code box are for when the browser
+ *  didn't open. */
+function LoggedOut({ node, last }: { node: TurnNode; last: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState<string>();
+  const [code, setCode] = useState('');
+  const go = () => {
+    setBusy(true);
+    request<{ done?: boolean; url?: string }>({ type: 'logIn' })
+      .then((r) => (r?.done ? setBusy(false) : setUrl(r?.url ?? '')))
+      .catch((e) => (setBusy(false), toast(String(e?.message ?? e), 'error')));
+  };
+  const paste = () =>
+    request({ type: 'loginCode', code })
+      .then(() => setCode(''))
+      .catch((e) => toast(String(e?.message ?? e), 'error'));
+  const cancel = () => (send({ type: 'cancelLogin' }), setBusy(false), setUrl(undefined));
+  // A new step comes once it starts again: this one stays as it was.
+  useEffect(() => {
+    if (node.status !== 'error') setBusy(false);
+  }, [node.status]);
+  return (
+    <div className="tx-err">
+      <span className="tx-ico">✗</span>
+      <div className="tx-err-b">
+        <b>Claude Code is logged out.</b>
+        {last && <p>{url === undefined ? 'Log in and this agent starts again where it stopped.' : 'Finish logging in in your browser. This agent starts again by itself.'}</p>}
+        {last && url === undefined && (
+          <div className="tx-err-go">
+            <button onClick={go} disabled={busy}>
+              {busy ? 'Opening…' : 'Log in'}
+            </button>
+          </div>
+        )}
+        {last && url !== undefined && (
+          <div className="tx-login">
+            {url && (
+              <p className="faint small">
+                Browser didn't open?{' '}
+                <a href={url} target="_blank" rel="noreferrer">
+                  Open the login page
+                </a>
+                , then paste the code it gives you.
+              </p>
+            )}
+            <div className="tx-err-go">
+              <input value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && paste()} placeholder="Paste the code" aria-label="Login code" />
+              <button onClick={paste} disabled={!code.trim()}>
+                Send
+              </button>
+              <button className="ghost" onClick={cancel}>
+                Cancel
+              </button>
+            </div>
           </div>
         )}
       </div>

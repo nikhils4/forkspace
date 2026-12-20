@@ -12,7 +12,7 @@ import { PROOF } from './chrome.ts';
 import { startTurn } from './runner.ts';
 import { getBoard, state } from './store.ts';
 
-export const HOME_TOOLS = ['mcp__forkspace__start_task', 'mcp__forkspace__check_task'];
+export const HOME_TOOLS = ['mcp__forkspace__start_task', 'mcp__forkspace__check_task', 'mcp__forkspace__find_agent'];
 
 export const homeBoard = () => state.boards.find((b) => b.home);
 
@@ -46,6 +46,7 @@ ${
   }
 - Coding: their projects are listed above. Hand coding work to the project's own agent with mcp__forkspace__start_task (it has that codebase's context and rules), and follow up with mcp__forkspace__check_task. Don't wait for it in a loop: check once or twice, then tell them it's running and where to see it, and check again when they ask. A new idea that needs its own folder: make it beside their other projects, add it with mcp__forkspace__add_project, then start_task there. Small one-off scripts you can do yourself.
 - Their tracker: if a to-do or project tracker is connected (Linear, Todoist, Things, Notion or your own MCP server), it is the one place their work lives. When they start something new or mention a plan, check it has a project and a to-do there; if not, say so and offer to add them. Add to-dos and projects directly only when they ask you to. When it's your own idea, use the tracker's suggest tool so it waits for their yes; if it has none, ask in chat first and add it only after they say yes. When work on a project moves on, keep its next step current.
+- Where an agent is: when they ask where some work is, or which agent did something, use mcp__forkspace__find_agent and answer with the link it gives, written as is (a markdown link to forkspace://agent?id=…). Tapping it opens that project and the agent's tab, so give the link rather than directions to a folder.
 - Know them: before asking something, look in memory and with mcp__forkspace__recall; they may have told you or another agent before. Save what you learn about them (preferences, accounts, routines, people) to memory.
 - Be brief: what got done, what waits on them, and any "Assumed:" lines.`;
 }
@@ -96,6 +97,47 @@ let starting = 0;
 
 const STATE: Record<string, string> = { running: 'working', waiting: 'waiting for them to answer a question or allow a step', done: 'finished', error: 'stopped with an error', stopped: 'stopped' };
 
+/** A link the chat opens in Forkspace: the agent's project, with its tab. */
+export const agentLink = (id: string, title: string) => `[${title.replace(/[[\]\n]/g, ' ').trim().slice(0, 80) || 'Open the agent'}](forkspace://agent?id=${id})`;
+
+const ago = (at: number) => {
+  const m = Math.round((Date.now() - at) / 60_000);
+  return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+};
+
+/** Agents on every project that match these words (all of them, any order), open ones first. No words: every open one. */
+export function findAgents(q: string, most = 12): string {
+  const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+  const all = turns();
+  const kids = new Map<string, TurnNode[]>();
+  for (const t of all) if (t.parentId) kids.set(t.parentId, [...(kids.get(t.parentId) ?? []), t]);
+  const rows: { root: TurnNode; tip: TurnNode; hay: string; open: boolean }[] = [];
+  for (const root of all) {
+    if (root.parentId || root.discarded) continue;
+    const b = getBoard(root.boardId);
+    if (!b || b.home) continue;
+    const steps: TurnNode[] = [];
+    const walk = (n: TurnNode) => (steps.push(n), (kids.get(n.id) ?? []).forEach(walk));
+    walk(root);
+    const tip = steps.reduce((x, y) => (y.createdAt > x.createdAt ? y : x), root);
+    const prs = state.branches.filter((br) => steps.some((st) => st.branchId === br.id)).flatMap((br) => [br.gitBranch ?? '', ...(br.prs ?? []).map((p) => `#${p.number} ${p.title ?? ''}`)]);
+    const hay = [root.title, root.task, b.name, b.cwd, ...steps.slice(0, 30).map((st) => st.prompt.slice(0, 400)), ...prs].join(' ').toLowerCase();
+    rows.push({ root, tip, hay, open: !root.completed });
+  }
+  const hits = rows
+    .filter((r) => (words.length ? words.every((w) => r.hay.includes(w)) : r.open))
+    .sort((x, y) => Number(y.open) - Number(x.open) || y.tip.createdAt - x.tip.createdAt);
+  if (!hits.length) return words.length ? `No agent matches "${q}". Try fewer or other words, or leave them out to list every open agent.` : 'No open agents.';
+  const line = (r: (typeof rows)[number]) =>
+    `- ${agentLink(r.root.id, r.root.title || r.root.prompt.slice(0, 60))} · ${getBoard(r.root.boardId)!.name} · ${r.open ? (STATE[r.tip.status] ?? r.tip.status) : 'closed'} · ${ago(r.tip.createdAt)}${r.root.task ? ` · ${r.root.task}` : ''}`;
+  return [
+    ...hits.slice(0, most).map(line),
+    ...(hits.length > most ? [`(${hits.length - most} more: use more exact words.)`] : []),
+    '',
+    'Give them the link as written: tapping it opens the project and that agent’s tab in Forkspace.',
+  ].join('\n');
+}
+
 /** Only the Home agent gets these: start work in a project, and see how it's going. */
 export function homeTools(me: TurnNode) {
   const board = getBoard(me.boardId);
@@ -122,11 +164,17 @@ export function homeTools(me: TurnNode) {
         try {
         const low = state.nodes.filter((n) => n.boardId === b.id).reduce((y, n) => Math.max(y, n.position.y), 0);
           const node = await startTurn(b.id, null, a.task.trim(), { x: 0, y: low + 400 }, [], false, undefined, undefined, true);
-          return text(`Started in ${b.name}. Task id ${node.id}. Check on it with check_task.`);
+          return text(`Started in ${b.name}. Task id ${node.id}. Check on it with check_task. Link for them: ${agentLink(node.id, node.title || b.name)}`);
         } finally {
           starting--;
         }
       },
+    ),
+    tool(
+      'find_agent',
+      'Find agents in any of their Forkspace projects: where some work is, which agent did something, what is open. Matches the words against agent names, what they were asked, their project, branches and pull requests. Each result has a link that opens the project and that agent’s tab. Leave the words out to list every open agent.',
+      { words: z.string().optional().describe('Words to look for, like "phone terminal" or "#42". All must match.') },
+      async (a) => text(findAgents(a.words ?? '')),
     ),
     tool(
       'check_task',

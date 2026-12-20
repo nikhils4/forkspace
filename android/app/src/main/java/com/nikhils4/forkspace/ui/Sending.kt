@@ -92,12 +92,12 @@ object Sending {
         if (link.status != Link.Status.online && !link.demo) link.toast = null
     }
 
-    fun start(project: String, text: String, files: List<Attachment>, team: Boolean, link: Link): String {
+    fun start(project: String, text: String, files: List<Attachment>, team: Boolean, link: Link, also: List<String> = emptyList()): String {
         val m = Msg(link = link, project = project, text = text, files = files)
         list = list + m
         asks[m.id] = m
         if (held(link)) return m.id
-        link.start(project, text, team, files, keep = true, failed = { failed(m.id, link) }) { a ->
+        link.start(project, text, team, files, keep = true, also = also, failed = { failed(m.id, link) }) { a ->
             link.toast = null
             made = made + (m.id to a)
             edit(m.id) { it.copy(agent = a) }

@@ -50,12 +50,12 @@ import SwiftUI
         if link.status != .online, !link.demo { link.toast = nil }
     }
 
-    func start(project: String, _ text: String, _ files: [Attachment], team: Bool, link: Link) -> UUID {
+    func start(project: String, _ text: String, _ files: [Attachment], team: Bool, also: [String] = [], link: Link) -> UUID {
         var m = Msg(agent: nil, project: project, team: team, text: text, files: files)
         m.room = link.room
         list.append(m)
         let id = m.id
-        link.start(project: project, text: text, team: team, files: files, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] a in
+        link.start(project: project, text: text, team: team, also: also, files: files, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] a in
             link.toast = nil
             self?.edit(id) { $0.agent = a }
             self?.arrived(id)

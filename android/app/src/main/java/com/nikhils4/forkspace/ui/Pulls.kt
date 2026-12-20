@@ -98,7 +98,7 @@ fun PrRows(agent: Agent) {
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
         for (p in prs) PrRow(agent.id, p)
         val n = agent.morePrs ?: 0
-        if (n > 0) Text("$n more merged", style = fs(Fs.caption2), color = C.tertiary, modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp))
+        if (n > 0) Text("$n older", style = fs(Fs.caption2), color = C.tertiary, modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp))
     }
 }
 

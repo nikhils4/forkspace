@@ -4,7 +4,7 @@ import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { seenAt, useReady } from './review.ts';
-import { MERGED_SHOWN, prLabel, usePrPick } from './PrBar.tsx';
+import { prLabel, usePrPick } from './PrBar.tsx';
 import { prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
@@ -24,6 +24,8 @@ import { Collapse, motion, useFlip } from './motion.tsx';
 // Everything starts at one of two left edges: marks, and the names beside them. An active agent has
 // its name on one line and its state under it, then its pull requests and helpers branching off it.
 
+/** The shortcut key's name here: ⌘ on a Mac, Ctrl elsewhere. */
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl+';
 const secs = (ms: number) => (ms < 60000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60000)}m`);
 /** A short age: <1m, 4m, 3h, 2d. */
 const age = (at: number) => {
@@ -91,6 +93,7 @@ export function Sidebar({
   onNewBoard,
   onBoardSettings,
   onSearch,
+  onPickProject,
   onPage,
   onHistory,
   onSettings,
@@ -112,6 +115,8 @@ export function Sidebar({
   onNewBoard: () => void;
   onBoardSettings: (id: string) => void;
   onSearch: () => void;
+  /** ⌘P: the project picker. */
+  onPickProject: () => void;
   onPage: (p: 'work' | 'notes' | 'journal') => void;
   onHistory: () => void;
   onSettings: () => void;
@@ -216,7 +221,7 @@ export function Sidebar({
       icon: 'pin',
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
-    ...(held(t) ? [] : [{ label: underWay(t) ? 'Move to Idle' : 'Move to Active', icon: underWay(t) ? 'chevronDown' : 'chevronUp', onClick: () => shelve(t, underWay(t) ? 'idle' : 'active') } as MenuItem]),
+    ...(held(t) ? [] : [{ label: underWay(t) ? 'Put away' : 'Move to Active', icon: underWay(t) ? 'chevronDown' : 'chevronUp', onClick: () => shelve(t, underWay(t) ? 'idle' : 'active') } as MenuItem]),
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, t.root.id) },
     { label: 'Rename', icon: 'note', hint: 'double-click', onClick: () => setRenaming(t.root.id) },
@@ -261,7 +266,6 @@ export function Sidebar({
     const other = list[list.findIndex((x) => x.root.id === t.root.id) + dir];
     if (other) place(t.root.boardId, t.root.id, other.root.id, dir === 1);
   };
-  const [allMerged, setAllMerged] = useState<Record<string, boolean>>({});
   const [drag, setDrag] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   // Dragging an agent to the other part: onto Active, or onto its own project to put it away.
@@ -395,10 +399,9 @@ export function Sidebar({
               const own = boards.find((b) => b.id === t.root.boardId);
               const prs = prsIn(t);
               const open = prs.filter((p) => p.pr.state === 'OPEN');
-              const merged = prs.filter((p) => p.pr.state === 'MERGED');
-              // Merged ones stay under their agent, the newest few, until you close the agent.
-              const hidden = allMerged[t.root.id] ? 0 : Math.max(0, merged.length - MERGED_SHOWN);
-              const rowsOf = [...open, ...merged.slice(hidden)].sort((a, b) => a.pr.number - b.pr.number);
+              const ended = prs.filter((p) => p.pr.state !== 'OPEN');
+              // Merged and closed ones stay under their agent, every one, until you close the agent.
+              const rowsOf = [...open, ...ended].sort((a, b) => a.pr.number - b.pr.number);
               // Active: under the name. Idle: at the end of its one line.
               const state =
                 t.state === 'idle' ? null : (
@@ -504,12 +507,6 @@ export function Sidebar({
                     }
                   />
                 ))}
-                {hidden > 0 && (
-                  <button className="sb-kid k-done" onClick={() => setAllMerged((x) => ({ ...x, [t.root.id]: true }))}>
-                    <span className="sb-elbow" aria-hidden />
-                    <span className="sb-kid-t faint">{hidden} more merged</span>
-                  </button>
-                )}
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -562,6 +559,12 @@ export function Sidebar({
         </button>
       </div>
 
+      <button className="sb-new" onClick={() => onNew(board?.id)} title={board ? `New agent in ${board.name}` : 'New agent'} disabled={!board && !projects.length && !homeB}>
+        <Icon name="plus" size={13} />
+        <span>New agent</span>
+        {board && <span className="sb-new-in ellipsis">{board.name}</span>}
+      </button>
+
       <div className="sb-tree" ref={agentsBox}>
         {homeB ? (
           project(homeB)
@@ -574,22 +577,34 @@ export function Sidebar({
 
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
-            <div className="sb-sec" title="Agents you're working on. One moves to its project once it's been quiet for 4 hours. Drag one here to keep it, or onto its project to put it away.">
+            <div className="sb-sec" title="Agents you're working on. Each stays here until you close it or put it away from its menu. Put-away agents are in Open a project.">
               <span>Active</span>
               <span className="sb-count-n">{working.length}</span>
             </div>
-            {working.map(agentRow)}
+            {byTask(working).map((g) =>
+              g.name ? (
+                <div className="sb-task" key={g.other ? 'task-other' : `task:${g.name}`}>
+                  <div className="sb-task-h" title={g.other ? 'Agents on work of their own' : `${g.rows.length} agents on ${g.name}. Forkspace groups agents by the work they're on.`}>
+                    <span className="ellipsis">{g.name}</span>
+                    <span className="sb-task-n">{g.rows.length}</span>
+                  </div>
+                  {g.rows.map(agentRow)}
+                </div>
+              ) : (
+                g.rows.map(agentRow)
+              ),
+            )}
           </div>
         )}
 
-        <div className="sb-sec">
-          <span>Projects</span>
-          <button className="sb-icon sm" onClick={onNewBoard} title="Add a project" aria-label="Add a project">
-            <Icon name="plus" size={13} />
+        {/* Projects aren't listed: ⌘P finds one and opens a new agent in it. */}
+        {projects.length ? (
+          <button className="sb-pick" onClick={onPickProject} title="Pick a project and start an agent in it">
+            <Icon name="folder" size={13} />
+            <span className="ellipsis">Open a project</span>
+            <kbd>{MOD}P</kbd>
           </button>
-        </div>
-        {projects.map(project)}
-        {!projects.length && (
+        ) : (
           <button className="sb-empty" onClick={onNewBoard}>
             <Icon name="plus" size={12} /> Add your first project
           </button>
@@ -643,11 +658,37 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   );
 }
 
-/** An agent's pull requests that are still of interest, each with the last step of its own chat, once it has one. */
+/** An agent's pull requests, open, merged or closed, each with the last step of its own chat, once it has one. */
+/** Active rows clustered by the work they're on, each group where its first agent was. Once there are
+ * groups, agents on their own go last under Other, so none looks part of the group above it. */
+type TaskGroup = { name?: string; other?: boolean; rows: AgentRow[] };
+function byTask(rows: AgentRow[]): TaskGroup[] {
+  const out: TaskGroup[] = [];
+  const at = new Map<string, TaskGroup>();
+  const count = new Map<string, number>();
+  const alone: AgentRow[] = [];
+  for (const t of rows) if (t.root.task) count.set(t.root.task, (count.get(t.root.task) ?? 0) + 1);
+  for (const t of rows) {
+    const name = t.root.task && (count.get(t.root.task) ?? 0) > 1 ? t.root.task : undefined;
+    if (!name) {
+      alone.push(t);
+      continue;
+    }
+    const g = at.get(name);
+    if (g) g.rows.push(t);
+    else {
+      const ng = { name, rows: [t] };
+      at.set(name, ng);
+      out.push(ng);
+    }
+  }
+  if (!out.length) return [{ rows: alone }];
+  return alone.length ? [...out, { name: 'Other', other: true, rows: alone }] : out;
+}
+
 const prsIn = (t: AgentRow) =>
   t.branches.flatMap((b) =>
     prsOf(b.branch)
-      .filter((p) => p.state !== 'CLOSED')
       .map((pr) => {
         const line = t.branches.find((x) => x.branch?.prLine?.of === b.branchId && x.branch.prLine.url === pr.url);
         return { pr, line: line?.last };

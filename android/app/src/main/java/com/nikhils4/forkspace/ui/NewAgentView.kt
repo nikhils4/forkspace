@@ -96,6 +96,15 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
         ?: link.agents.maxByOrNull { it.at }?.project ?: link.projects.firstOrNull()?.id ?: ""
     var project by remember { mutableStateOf(guess()) }
     var team by remember { mutableStateOf(request.team || link.project(project)?.team == true) }
+    // Other projects it works in too. Tapping one in the list adds or removes it; the first stays the main one.
+    var also by remember { mutableStateOf(listOf<String>()) }
+    fun flip(id: String) {
+        val q = link.project(id) ?: return
+        if (q.home == true || link.project(project)?.home == true) { project = id; also = emptyList() }
+        else if (id == project) { if (also.isNotEmpty()) { project = also.first(); also = also.drop(1) } }
+        else also = if (id in also) also - id else also + id
+        team = link.project(project)?.team == true
+    }
     val tray = remember { Tray().apply { restore(ComposeDraft.files); ComposeDraft.files = emptyList() } }
     val box = remember {
         val t = ComposeDraft.text.ifEmpty { Drafts.get(newDraft) }
@@ -117,7 +126,7 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
         if (sent[0] || project.isEmpty() || tray.uploading || (words.isEmpty() && tray.ready.isEmpty())) return
         Prefs.setString("lastProject", project)
         sent[0] = true
-        val id = Sending.start(project, words, tray.ready, team, link)
+        val id = Sending.start(project, words, tray.ready, team, link, also)
         box.clear()
         Drafts.set(newDraft, "")
         tray.clear()
@@ -192,8 +201,10 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AttachButton(tray)
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Menu(link.projects.map { pr -> MenuItem(pr.name, if (pr.id == project) "checkmark" else if (pr.home == true) "house" else "folder") { project = pr.id; team = pr.team == true } }) { open ->
-                        SetChip(if (p?.home == true) "house" else "folder", p?.name ?: "Pick a project", "Project: ${p?.name ?: "none"}", open)
+                    val more = also.mapNotNull { link.project(it)?.name }
+                    val label = if (p == null) "Pick a project" else if (more.isEmpty()) p.name else if (more.size == 1) "${p.name} + ${more[0]}" else "${p.name} +${more.size}"
+                    Menu(link.projects.map { pr -> MenuItem(pr.name, if (pr.id == project || pr.id in also) "checkmark" else if (pr.home == true) "house" else "folder", stay = true) { flip(pr.id) } }) { open ->
+                        SetChip(if (p?.home == true) "house" else "folder", label, "Projects: $label", open)
                     }
                     Menu(
                         listOf(

@@ -1,4 +1,5 @@
 import { check, safetyHooks } from './guard.ts';
+import { PLAIN_WORDS } from './tutor.ts';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -160,7 +161,7 @@ export async function readOnly<T>(prompt: string, system: string, schema: object
       strictMcpConfig: true,
       persistSession: false, settings: keepTranscripts(),
       maxTurns,
-      systemPrompt: system,
+      systemPrompt: system + PLAIN_WORDS,
       outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },
       // Safety rules apply here too; with nobody to ask, anything they'd pause (credential files) is refused.
       hooks: safetyHooks,

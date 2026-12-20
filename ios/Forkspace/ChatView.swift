@@ -345,6 +345,8 @@ struct StepView: View, Equatable {
             }
             if let out = step.outOf, last, stepActions != nil {
                 OutOfUsage(agent: agent, step: step.id, model: out)
+            } else if step.loggedOut == true, last, stepActions != nil, link.canLogin {
+                LoggedOut()
             } else if let e = step.error {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(e, systemImage: "exclamationmark.triangle.fill").font(.fs(.footnote)).foregroundStyle(Color.fsDel)
@@ -818,10 +820,62 @@ private struct OutOfUsage: View {
         Button { link.again(agent, step: step, model: chosen.value) } label: { Text("Switch and try again").lineLimit(1).modifier(Pill()) }.buttonStyle(.plain)
     }
 
-    private struct Pill: ViewModifier {
-        func body(content: Content) -> some View {
-            content.font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText)
-                .padding(.horizontal, 12).padding(.vertical, 6).background(Color.fsRaised, in: Capsule())
+}
+
+private struct Pill: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsText)
+            .padding(.horizontal, 12).padding(.vertical, 6).background(Color.fsRaised, in: Capsule())
+    }
+}
+
+/// Claude Code is logged out on the Mac. Log in opens the browser there. Away from it, the link signs
+/// you in on this phone and its page gives a code to send back. Then the agent starts again by itself.
+private struct LoggedOut: View {
+    @Environment(Link.self) private var link
+    @Environment(\.openURL) private var openURL
+    @State private var asked = false
+    @State private var busy = false
+    @State private var url: URL?
+    @State private var code = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Claude Code is logged out on your Mac.", systemImage: "exclamationmark.triangle.fill")
+                .font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsDel)
+            Text(!asked ? "Log in and this agent starts again where it stopped." : url == nil ? "Finish logging in in your Mac's browser. The agent starts again by itself." : "Not at your Mac? Log in here, then paste the code the page gives you. The agent starts again by itself.")
+                .font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+            if !asked {
+                Button { start() } label: { Text(busy ? "Opening…" : "Log in").modifier(Pill()) }.buttonStyle(.plain).disabled(busy)
+            } else if let url {
+                Button { openURL(url) } label: { Label("Open the login page", systemImage: "arrow.up.right").modifier(Pill()) }.buttonStyle(.plain)
+                HStack(spacing: 8) {
+                    TextField("Paste the code", text: $code)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.send).onSubmit(sendCode)
+                        .font(.fs(.footnote)).padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Color.fsRaised, in: Capsule())
+                    Button(action: sendCode) { Text("Send").modifier(Pill()) }.buttonStyle(.plain).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
         }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.fsDel.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func start() {
+        busy = true
+        link.login { u, done in
+            busy = false
+            guard !done else { return }
+            url = u.flatMap(URL.init(string:))
+            asked = true
+        }
+    }
+
+    private func sendCode() {
+        let c = code.trimmingCharacters(in: .whitespaces)
+        guard !c.isEmpty else { return }
+        link.loginCode(c)
+        code = ""
     }
 }

@@ -1,4 +1,4 @@
-import { outOfUsage, sameModel } from '../shared/limits.ts';
+import { loggedOut, outOfUsage, sameModel } from '../shared/limits.ts';
 import type { ModelChoice } from '../shared/types.ts';
 import { DIAGRAM_TOOL, NOTE_TOOL, diagramProblem } from './journal.ts';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { prOwner } from './prline.ts';
 import { fromReview } from '../shared/review.ts';
-import { MERGED_SHOWN, fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
+import { fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
 import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
@@ -757,18 +757,16 @@ const lastLoud = (steps: TurnNode[]) => {
   return s.finishedAt ?? s.createdAt;
 };
 
-/** Its pull requests like the desktop's sidebar: the open ones and the newest merged, each with its own line. */
+/** Its pull requests like the desktop's sidebar: every one, merged and closed too, each with its own line. */
 function prRows(steps: TurnNode[]) {
   const ids = new Set(steps.map((s) => s.branchId));
   const heads = Object.fromEntries([...ids].map((id) => [getBranch(id)?.headNodeId ?? '', steps.find((s) => s.id === getBranch(id)?.headNodeId)]));
   const all = prsHere(Object.fromEntries([...ids].map((id) => [id, getBranch(id)])), heads, ids);
-  const merged = all.filter((p) => p.pr.state === 'MERGED');
-  const old = new Set(merged.slice(0, -MERGED_SHOWN));
   if (!all.length) return {};
+  // Only a very long list is cut, to keep what goes to the phone small.
   return {
-    morePrs: old.size || undefined,
+    morePrs: Math.max(0, all.length - 20) || undefined,
     prs: all
-      .filter((p) => !old.has(p))
       .slice(-20)
       .map((p) => {
         const { label, kind, working } = prLabel(p.pr, p.line);
@@ -821,6 +819,8 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
       ? oneLine(ask.toolName === 'AskUserQuestion' ? 'Has a question for you' : repeatAsk(ask.toolName, ask.input) ? 'Wants to set up a repeating task' : `Wants to use ${ask.toolName}${ask.input.command ? `: ${ask.input.command}` : ''}`, 160)
       : tip.status === 'error' && outOfUsage(tip.error)
         ? `${outOfUsage(tip.error)} is out of usage for now.`
+        : tip.status === 'error' && loggedOut(tip.error)
+          ? 'Claude Code is logged out on your Mac.'
         : oneLine(plain(said ? said.text : tip.prompt), 160),
     cost: Math.round(steps.reduce((c, s) => c + (s.costUsd ?? 0), 0) * 100) / 100,
     files: files || undefined,
@@ -915,7 +915,7 @@ function snapshot(count = HISTORY) {
     /** What this Mac speaks. The app tells you to update the Mac when it's older than the app expects. */
     proto: 2,
     /** What newer phones may ask of this Mac: a chat named in each command, to-do changes, and older history. */
-    can: ['line', 'todos', 'history', 'tour'],
+    can: ['line', 'todos', 'history', 'tour', 'login'],
     mac: macName(),
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
@@ -1113,6 +1113,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
       error: s.error ? oneLine(s.error, 600) : undefined,
       /** The model that ran out of usage: the phone offers another one. */
       outOf: s.status === 'error' ? outOfUsage(s.error) : undefined,
+      /** Claude Code is logged out on the Mac: the phone offers Log in. */
+      loggedOut: (s.status === 'error' && loggedOut(s.error)) || undefined,
       diff: s.diffStat?.files ? { files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions } : undefined,
       role: s.teamRole,
       items: kept.items,
@@ -1213,6 +1215,10 @@ const attachList = (v: unknown) => (Array.isArray(v) ? v.slice(0, 10) : []);
 type Out = { note?: string; data?: unknown } | void;
 
 /** A terminal the phone may use: any of the agent's project's. Phones before 0.185 don't say the agent: only agents' own run terminals. */
+/** The other projects a phone picked for a new agent: real ones, not the main one, not Home. */
+const alsoList = (raw: unknown, main: string) =>
+  Array.isArray(raw) ? [...new Set(raw.map(String))].filter((id) => id !== main && getBoard(id) && !getBoard(id)!.home).slice(0, 6) : undefined;
+
 function phoneTerm(id: unknown, root: TurnNode | undefined) {
   const t = typeof id === 'string' ? termInfo(id) : null;
   if (!t) return null;
@@ -1357,7 +1363,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const board = getBoard(String(m.project));
       if (!board) throw new Error('That project is gone from your Mac.');
       const low = state.nodes.filter((n) => n.boardId === board.id).reduce((y, n) => Math.max(y, n.position.y), 0);
-      const made = (await desk?.({ type: 'send', boardId: board.id, parentId: null, prompt: text, position: { x: 0, y: low + 400 }, attachments: attachList(m.attachments), team: typeof m.team === 'boolean' ? m.team : undefined })) as { id?: string } | undefined;
+      const made = (await desk?.({ type: 'send', boardId: board.id, parentId: null, prompt: text, position: { x: 0, y: low + 400 }, attachments: attachList(m.attachments), team: typeof m.team === 'boolean' ? m.team : undefined, also: alsoList(m.also, board.id) })) as { id?: string } | undefined;
       return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: made?.id } };
     }
     case 'stop': {
@@ -1624,6 +1630,13 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       await desk?.({ type: 'updateBoard', id: board.id, patch });
       return { note: 'Saved.' };
     }
+    case 'login':
+      // Claude Code is logged out on this Mac. The browser opens there; on the phone, the link
+      // signs you in and its page gives a code to send back with loginCode.
+      return { data: await desk?.({ type: 'logIn' }) };
+    case 'loginCode':
+      await desk?.({ type: 'loginCode', code: text || String(m.code ?? '') });
+      return { note: 'Sent. Logging in…' };
     case 'models':
       return {
         data: ((await desk?.({ type: 'listModels' })) as ModelChoice[] | undefined)

@@ -41,6 +41,7 @@ export function autoMergeLine(pr: PrInfo): string | undefined {
   const a = pr.autoMerge;
   if (!a) return undefined;
   if (pr.state === 'MERGED' && !a.error) return 'Forkspace merged it, as your project settings say.';
+  if (pr.state === 'OPEN' && a.held && a.sha === pr.sha) return `Forkspace left this one for you to merge: ${a.held}.`;
   if (pr.state === 'OPEN' && a.error && a.sha === pr.sha) return `Forkspace couldn’t merge it: ${a.error}. Merge it on GitHub, or push a new commit and it tries again.`;
   return undefined;
 }

@@ -983,6 +983,19 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     /** Run a failed step again. With a model, the project uses that one from now on. */
     fun again(agent: String, step: String, model: String) = act(mapOf("op" to "again", "agent" to agent, "step" to step, "model" to model))
 
+    /** The Mac can log Claude Code back in for you (Forkspace 0.186). */
+    val canLogin: Boolean get() = demo || "login" in can
+    /** Claude Code is logged out on the Mac. Its browser opens there; the link is for signing in on this
+     *  phone instead, and its page gives a code to send back with [loginCode]. done: it was already
+     *  logged in, and the agents that stopped for it started again. */
+    fun login(then: (url: String?, done: Boolean) -> Unit) = ask(mapOf("op" to "login")) { r ->
+        if (!r.ok) { toastError = true; toast = r.error ?: "That didn't work."; return@ask then(null, false) }
+        val done = ((r.data as? kotlinx.serialization.json.JsonObject)?.get("done") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        if (done) { toastError = false; toast = "Logged in. Starting again." }
+        then(r.str("url"), done)
+    }
+    fun loginCode(code: String) = act(mapOf("op" to "loginCode", "code" to code))
+
     /** Shows the change at once (a toggle or a ticked to-do doesn't snap back while the Mac answers,
      *  and two quick edits build on each other). A refusal asks the Mac for the real values.
      *  To-dos go as what changed, so a list that's hours old can't undo what the Mac did since. */
@@ -1042,8 +1055,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         act(b)
     }
 
-    fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), keep: Boolean = false, failed: (() -> Unit)? = null, opened: (String) -> Unit) {
-        val body = mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "attachments" to files.map { it.dict })
+    fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), keep: Boolean = false, also: List<String> = emptyList(), failed: (() -> Unit)? = null, opened: (String) -> Unit) {
+        val body = mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "also" to also, "attachments" to files.map { it.dict })
         act(body) { r ->
             if (!r.ok) {
                 // The page closed when it was started: keep the words for you.

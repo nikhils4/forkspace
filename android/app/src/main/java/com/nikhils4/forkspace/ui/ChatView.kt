@@ -406,6 +406,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                 }
             }
             if (step.outOf != null && last && stepActions != null) OutOfUsage(agent, step.id, step.outOf)
+            else if (step.loggedOut == true && last && stepActions != null && LocalLink.current.canLogin) LoggedOut()
             else step.error?.let { e ->
                 Column(
                     Modifier.fillMaxWidth().background(C.del.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(10.dp),
@@ -829,6 +830,56 @@ private fun OutOfUsage(agent: String, step: String, model: String) {
                 }
             }
             Text("Switch and try again", Modifier.then(pill).clickable { link.again(agent, step, chosen.value) }.padding(horizontal = 12.dp, vertical = 6.dp), style = words, color = C.text)
+        }
+    }
+}
+
+/** Claude Code is logged out on the Mac. Log in opens the browser there. Away from it, the link signs
+ *  you in on this phone and its page gives a code to send back. Then the agent starts again by itself. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun LoggedOut() {
+    val link = LocalLink.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var asked by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var url by remember { mutableStateOf<String?>(null) }
+    var code by remember { mutableStateOf("") }
+    val pill = Modifier.clip(CircleShape).background(C.raised)
+    val words = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold)
+    val send = { val c = code.trim(); if (c.isNotEmpty()) { link.loginCode(c); code = "" } }
+    Column(
+        Modifier.fillMaxWidth().background(C.del.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(sym("exclamationmark.triangle.fill"), null, Modifier.padding(top = 1.dp).size(14.dp), tint = C.del)
+            Text("Claude Code is logged out on your Mac.", style = words, color = C.del)
+        }
+        Text(
+            if (!asked) "Log in and this agent starts again where it stopped."
+            else if (url == null) "Finish logging in in your Mac's browser. The agent starts again by itself."
+            else "Not at your Mac? Log in here, then paste the code the page gives you. The agent starts again by itself.",
+            style = fs(Fs.footnote), color = C.dim,
+        )
+        if (!asked) {
+            Text(
+                if (busy) "Opening…" else "Log in",
+                pill.clickable(enabled = !busy) {
+                    busy = true
+                    link.login { u, done -> busy = false; if (!done) { url = u; asked = true } }
+                }.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = words, color = C.text,
+            )
+        } else url?.let { u ->
+            Row(pill.clickable { runCatching { uri.openUri(u) } }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Open the login page", style = words, color = C.text)
+                Icon(sym("arrow.up.right"), null, Modifier.size(12.dp), tint = C.text)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlainField(code, { code = it }, "Paste the code", Modifier.weight(1f).clip(CircleShape).background(C.raised), fs(Fs.footnote), pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp))
+                Text("Send", pill.clickable(enabled = code.isNotBlank()) { send() }.padding(horizontal = 12.dp, vertical = 6.dp), style = words, color = if (code.isNotBlank()) C.text else C.dim)
+            }
         }
     }
 }

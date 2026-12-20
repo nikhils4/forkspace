@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import type { UpdateInfo } from '../shared/types.ts';
+import { useEffect, useMemo, useState } from 'react';
+import type { CanvasNode, TurnNode, UpdateInfo } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
-import { onUpdateInfo, request, toast, useStore } from './store.ts';
+import { openStep } from './saved.ts';
+import { onUpdateInfo, request, send, snapshotNodes, toast, useStore } from './store.ts';
+import { isTurn } from './tree.ts';
 
 let shared: UpdateInfo | null = null;
 /** Latest update info, for code outside React (bug reports). */
@@ -40,9 +42,41 @@ export function useUpdate() {
   return info;
 }
 
+const isBusy = (n: CanvasNode | undefined): n is TurnNode => isTurn(n) && (n.status === 'running' || n.status === 'waiting');
+
+/** Agents still working, one line each (by their first step), with the steps to stop. */
+function useWorking() {
+  const { nodes, boards } = useStore();
+  return useMemo(() => {
+    const out = new Map<string, { root: string; title: string; project: string; steps: string[] }>();
+    for (const n of Object.values(nodes)) {
+      if (!isBusy(n)) continue;
+      let r: TurnNode = n;
+      for (let i = 0; i < 500 && r.parentId && isTurn(nodes[r.parentId]); i++) r = nodes[r.parentId] as TurnNode;
+      const b = boards.find((x) => x.id === r.boardId);
+      const row: { root: string; title: string; project: string; steps: string[] } = out.get(r.id) ?? { root: r.id, title: r.title || r.prompt.slice(0, 60) || 'An agent', project: b?.home ? 'Home' : (b?.name ?? ''), steps: [] };
+      row.steps.push(n.id);
+      out.set(r.id, row);
+    }
+    return [...out.values()];
+  }, [nodes, boards]);
+}
+
+/** Stop these steps, then wait (up to 20 s) until they have. One started since is left to the update's own check. */
+async function stopAll(steps: string[]) {
+  for (const id of steps) send({ type: 'stop', nodeId: id });
+  for (let i = 0; i < 40; i++) {
+    const all = snapshotNodes() as Record<string, CanvasNode>;
+    if (!steps.some((id) => all[id] && isBusy(all[id]))) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('Some agents haven’t stopped yet. Try again in a moment.');
+}
+
 export function UpdateSection() {
   const info = useUpdate();
   const { update } = useStore();
+  const working = useWorking();
   const [checking, setChecking] = useState(false);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState('');
@@ -68,10 +102,11 @@ export function UpdateSection() {
     setChecking(false);
   };
 
-  const apply = async (setAside = false) => {
+  const apply = async (setAside = false, stopFirst = false) => {
     setRunning(true);
     setFailed('');
     try {
+      if (stopFirst) await stopAll(working.flatMap((w) => w.steps));
       const r = await request<{ restarted: boolean }>({ type: 'applyUpdate', setAside });
       if (!r.restarted) {
         setRunning(false);
@@ -152,11 +187,30 @@ export function UpdateSection() {
               Set your edits aside to update. They stay safe in <code>git stash</code>.
             </div>
           )}
-          <button className="btn primary update-btn" onClick={() => apply(blocked)} disabled={running}>
+          {working.length > 0 && !running && (
+            <div className="update-busy">
+              <span>
+                {working.length === 1 ? 'An agent is' : `${working.length} agents are`} still working. Forkspace updates once {working.length === 1 ? 'it stops' : 'they stop'}.
+              </span>
+              <ul>
+                {working.map((w) => (
+                  <li key={w.root}>
+                    <button className="linkish" onClick={() => openStep(w.root)} title="Open its tab">
+                      <span className="tx-spin" /> <b className="ellipsis">{w.title}</b>
+                      {w.project && <span className="faint"> · {w.project}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <button className="btn primary update-btn" onClick={() => apply(blocked, working.length > 0)} disabled={running}>
             {running ? (
               <>
                 <span className="spinner light" /> {update?.stage ?? 'Starting the update…'}
               </>
+            ) : working.length ? (
+              `Stop ${working.length === 1 ? 'it' : `all ${working.length}`} and ${blocked ? 'set aside my edits and ' : ''}${label.toLowerCase()}`
             ) : blocked ? (
               `Set aside my edits and ${label.toLowerCase()}`
             ) : (

@@ -282,7 +282,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
             <div className="setting-row">
               <div className="setting-text">
                 <b>Merge pull requests when ready</b>
-                <span>When an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it. Protected branches too. It waits a couple of minutes on the same commit first, and leaves the branch in place.</span>
+                <span>When an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it. Protected branches too. It waits a couple of minutes on the same commit first, and leaves the branch in place. Anything but a plain merge stays yours: a warning in the description or a comment, a deploy request or migration that goes first, or a base that isn't main.</span>
               </div>
               <Switch on={board.autoMerge === true} onChange={(on) => update({ autoMerge: on })} />
             </div>

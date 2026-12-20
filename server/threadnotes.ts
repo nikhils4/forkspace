@@ -1,16 +1,18 @@
 import { nanoid } from 'nanoid';
 import type { Branch, ConceptDoc, ServerMsg, ThreadNote, TurnNode } from '../shared/types.ts';
-import { readOnly } from './codemap.ts';
 import * as g from './git.ts';
 import { getBoard, getBranch, save, state } from './store.ts';
-import { describe } from './tutor.ts';
+import { ask, describe } from './tutor.ts';
 
-// Each thread keeps one living note, status first: where it stands and what's next, then a table
-// of the work and its state, what changed, how it works (with links to the code), what was decided
-// and what's open. Claude rewrites it after every step. When the thread is deleted, the note moves
-// to Concepts.
+// Each chat keeps one living summary, read from the button at the top of the chat: where it stands,
+// then what happened, what was decided and why, how the code is built now, the ideas involved and
+// what's still open. One plain line per point, so nothing is missed and anyone can follow it. Haiku
+// folds in each step as it finishes (no tools, so it's cheap). When the chat is deleted, the
+// summary moves to Concepts.
 
-const MODEL = process.env.FORKSPACE_NOTES_MODEL || 'sonnet';
+/** The summary's current shape. */
+const SHAPE = 2;
+const MODEL = process.env.FORKSPACE_SUMMARY_MODEL || process.env.FORKSPACE_NOTES_MODEL || 'haiku';
 
 let emit: (m: ServerMsg) => void = () => {};
 export const setNotesEmit = (fn: (m: ServerMsg) => void) => (emit = fn);
@@ -27,10 +29,9 @@ const SCHEMA = {
 };
 
 const SYSTEM =
-  'You keep the working notes for a thread of coding work, for the developer who owns it. ' +
-  'Write like a sharp senior engineer explaining to a teammate: plain words, short sentences, no filler, no jargon without a few words saying what it means. ' +
-  'Be exact and complete: real file paths and lines, real names, real numbers. Only write what is true in the code and the activity. ' +
-  'Refer to code as `path/to/file.ts:42` in backticks so it becomes a link.';
+  'You keep the summary of a chat between a developer and their coding agent, so they never lose track of it. ' +
+  'Write in plain, everyday language anyone can follow: short lines, one point per line, no jargon. When a technical word is needed, say what it means in a few words. ' +
+  'Be complete: every change, decision and open question belongs in it, so nothing is missed. Be exact: real names and numbers. Only write what really happened.';
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)} …` : s);
 const turnsOf = (branchId: string) =>
@@ -92,7 +93,7 @@ const running = new Map<string, { pending: boolean }>();
 /** A step finished (done, stopped or failed): fold it into its thread's note. */
 export function noteAfterStep(node: TurnNode) {
   const board = getBoard(node.boardId);
-  if (!board || board.learn?.on === false) return;
+  if (!board || node.forPr || node.repeat) return;
   void update(threadBranchId(node.branchId), false);
 }
 
@@ -121,6 +122,8 @@ async function write(branchId: string, force: boolean) {
   const branch = getBranch(branchId);
   const board = branch && getBoard(branch.boardId);
   if (!branch || !board) return;
+  // A note from before the plain summary: start it over in the new shape.
+  if (branch.note?.markdown && branch.note.shape !== SHAPE) force = true;
   const turns = threadTurns(branchId).filter(isDone);
   // Which steps are already in the note. Older notes only kept a count of this branch's steps.
   const had = branch.note?.stepIds ?? turnsOf(branchId).filter(isDone).slice(0, branch.note?.steps ?? 0).map((t) => t.id);
@@ -158,37 +161,29 @@ async function write(branchId: string, force: boolean) {
     const prompt =
       (prev ? `The note so far:\n\n${prev}\n\n---\n\nFold in what happened since:\n\n` : `${context}Write the note for this thread from what happened:\n\n`) +
       steps.join('\n\n') +
-      `\n\nRead the code where you need to, to be exact about how it works. Then write the whole note, in exactly this shape. ` +
-      `It's read by someone picking the thread back up: where things stand comes first, detail after.\n\n` +
-      `# <the title>\n` +
-      `**Now:** one line: where the thread stands right now.\n` +
-      `**Next:** one line: the next concrete thing to do. Leave this line out when nothing is left.\n` +
-      `## Work\n` +
-      `A table of every piece of work in the thread (features, fixes, tickets, tries), one row each:\n` +
-      `| Item | What | State |\n|---|---|---|\n` +
-      `Item is a short name, keeping any ticket id. What is a few words. State is one of: done, in progress, planned, open, dropped, failed.` +
-      (branched ? ` Add the branch to What when the work happened on a branch.` : '') +
-      ` Skip this section when the thread is one single piece of work.\n` +
-      `## What changed\n` +
-      `Bullets, grouped by area: what changed and why, with \`path:line\`. Skip this section when no code changed.\n` +
-      `## How it works\n` +
-      `Short bullets in the order things happen, each with its \`path:line\`. Special cases and errors as sub-bullets: "If …: …". ` +
-      `One short realistic example at the end if it helps. Keep it tight: the key steps, not every line.\n` +
-      (branched
-        ? `## Branches\n` +
-          `One bullet per branch: what it tried, and where it stands. Keep "What changed" and "How it works" about the main line unless a branch replaced it.\n`
-        : '') +
-      `## Decided\n` +
-      `Bullets as "Choice: why". Include options turned down. Skip if nothing.\n` +
+      `\n\nWrite the whole summary, in exactly this shape. It's read by someone coming back to the chat: where it stands first, then everything that matters, one line each.\n\n` +
+      `# <the title: what this chat is about, 3 to 8 plain words>\n` +
+      `**Now:** one line: where things stand right now.\n` +
+      `**Next:** one line: the next thing to do. Leave this line out when nothing is left.\n` +
+      `## What happened\n` +
+      `One line per thing done or found, in order. Say what it means for the person, not how it was typed.\n` +
+      `## Decisions\n` +
+      `One line each: "Chose X, because Y." Include what was turned down and why. Every decision, big or small, from the person or the agent.\n` +
+      `## How it's built\n` +
+      `One line each for changes to how the code is put together: a new part, what talks to what, where data now lives. Name a file in backticks only when it helps find it.\n` +
+      (branched ? `## Branches\nOne line per branch: what it tried, and where it stands.\n` : '') +
+      `## Ideas to know\n` +
+      `One line each: "Name: what it means here, in plain words." Only ideas the chat really used.\n` +
       `## Open\n` +
-      `Questions, risks, things to check. Skip if nothing.\n\n` +
-      `Rules: leave out any section with nothing in it (never write "Nothing" or "None"). Write about the work, not about yourself or these notes: ` +
-      `no "I", no "my record", no "cut off". Short bullets over paragraphs. ` +
-      (prev ? `Rewrite the note so far into this shape even if it used another one. Keep everything still true, update what changed, remove what was undone. ` : '') +
-      `Leave out anything that didn't happen. Questions without code changes still count: note what was learned.`;
-    const res = await readOnly<{ title: string; markdown: string }>(prompt, SYSTEM, SCHEMA, branch.cwd, () => {}, 14, MODEL);
+      `One line each: questions, risks, things not checked yet.\n\n` +
+      `Rules: every line is one plain sentence, under about 25 words. No paragraphs. Leave out any section with nothing in it (never write "None"). ` +
+      `Write about the work, not yourself: no "I". ` +
+      (prev ? `Rewrite the summary so far into this shape even if it used another one. Keep everything still true, update what changed, remove what was undone. ` : '') +
+      `Leave out anything that didn't happen. A question with no code change still counts: say what was learned.`;
+    const res = await ask<{ title: string; markdown: string }>(prompt, SYSTEM, SCHEMA, branch.cwd, MODEL);
+    if (!res?.markdown) throw new Error('The summary could not be written.');
     const ids = [...new Set([...(force ? [] : had), ...fresh.map((t) => t.id)])].filter((id) => turns.some((t) => t.id === id));
-    const note: ThreadNote = { title: res.title.trim() || 'Thread notes', markdown: res.markdown.trim(), updatedAt: Date.now(), steps: ids.length, stepIds: ids };
+    const note: ThreadNote = { title: res.title.trim() || 'Summary', markdown: res.markdown.trim(), updatedAt: Date.now(), steps: ids.length, stepIds: ids, shape: SHAPE };
     const now = getBranch(branchId);
     if (!now) {
       // Deleted while writing: the note still goes to Concepts.

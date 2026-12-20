@@ -157,7 +157,10 @@ export function TaskTabs({
   todoOn,
   todoCount,
   onTodo,
+  bare,
 }: {
+  /** No strip: the sidebar is the tabs. Keys, History and the close events still work. */
+  bare?: boolean;
   board: Board;
   currentRootId: string | null;
   view: ActiveTab | '';
@@ -406,6 +409,13 @@ export function TaskTabs({
     if (title.trim() && title.trim() !== t.title) send({ type: 'setTitle', nodeId: t.root.id, title: title.trim() });
   };
   const openFromHistory = (t: ThreadRow) => onPick(tipFrom(nodes, t.root.id));
+  if (bare)
+    return (
+      <>
+        {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} items={menuFor(tabMenu.t)} onClose={() => setTabMenu(null)} />}
+        {histAt && <HistoryPanel at={histAt} rows={history} openIds={new Set(open.map((t) => t.root.id))} onOpen={openFromHistory} onClose={() => setHistAt(null)} />}
+      </>
+    );
   return (
     <header className="ws-tabs tk-bar">
       <div className="tk-wrap">
@@ -523,6 +533,37 @@ export function TaskTabs({
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} items={menuFor(tabMenu.t)} onClose={() => setTabMenu(null)} />}
       {histAt && <HistoryPanel at={histAt} rows={history} openIds={new Set(open.map((t) => t.root.id))} onOpen={openFromHistory} onClose={() => setHistAt(null)} />}
     </header>
+  );
+}
+
+/** Split, Changes, To-do and the views, in the status line now that there's no bar at the top. */
+export function ViewTools({ view, onView, changesOn, onChanges, onSplit, canSplit, todoOn, todoCount, onTodo }: { view: ActiveTab | ''; onView: (v: ActiveTab) => void; changesOn: boolean; onChanges: () => void; onSplit: () => void; canSplit: boolean; todoOn: boolean; todoCount: number; onTodo: () => void }) {
+  return (
+    <div className="dock-tools">
+      {view === 'stacks' && (
+        <>
+          <button className="dock-btn" onClick={onSplit} disabled={!canSplit} title="Split: show another agent beside this one" aria-label="Split">
+            <Icon name="split" size={13} />
+          </button>
+          <button className={`dock-btn ${changesOn ? 'on' : ''}`} onClick={onChanges} disabled={!canSplit} title="Changes: what the focused agent changed (])" aria-label="Changes">
+            <Icon name="changes" size={13} />
+          </button>
+          <button className={`dock-btn ${todoOn ? 'on' : ''}`} onClick={onTodo} title={`To-do: one list for all your projects${todoCount ? ` (${todoCount} open)` : ''}`} aria-label="To-do">
+            <Icon name="list" size={13} />
+            {todoCount > 0 && <span className="dock-n">{todoCount}</span>}
+          </button>
+          <span className="dock-sep" />
+        </>
+      )}
+      <div className="dock-views" role="tablist" aria-label="Views">
+        {PINNED.map((p, i) => (
+          <button key={p.id} role="tab" aria-selected={view === p.id} className={`dock-btn ${view === p.id ? 'on' : ''}`} onClick={() => onView(p.id)} title={`${p.label} (${i + 1})`} aria-label={p.label}>
+            <Icon name={p.icon} size={13} />
+          </button>
+        ))}
+      </div>
+      <span className="dock-sep" />
+    </div>
   );
 }
 

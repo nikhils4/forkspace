@@ -422,6 +422,8 @@ deleted file mode 100644
             "termInput" -> done("Sent.")
             "interrupt" -> { runStart = 0; done("Stopped.") }
             "again" -> done("Trying again.")
+            "login" -> done("", json(mapOf("url" to "https://claude.com/")))
+            "loginCode" -> done("Sent. Logging in…")
             "models" -> done("", Wire.encodeToJsonElement(ListSerializer(ModelChoice.serializer()), listOf(ModelChoice("opus", "Opus"), ModelChoice("sonnet", "Sonnet"), ModelChoice("haiku", "Haiku"))))
             "new" -> {
                 val a = Agent(id = "n${now.toLong()}", project = body["project"] as? String ?: "p1", title = (body["text"] as? String ?: "").take(60), stage = "working", at = now, startedAt = now, steps = 1, last = "Starting…", team = if (body["team"] == true) "understanding" else null)

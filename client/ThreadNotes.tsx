@@ -59,7 +59,7 @@ export function useThreadNote(branchId: string) {
     if (root) walk(root.id);
     const branch = branches[rootId];
     const note = branch?.note;
-    const behind = !note ? done.length : note.stepIds ? done.filter((id) => !note.stepIds!.includes(id)).length : Math.max(0, done.length - note.steps);
+    const behind = !note || (note.markdown && note.shape !== 2) ? done.length : note.stepIds ? done.filter((id) => !note.stepIds!.includes(id)).length : Math.max(0, done.length - note.steps);
     return { rootId, branch, note, behind, total: done.length };
   }, [nodes, branches, branchId]);
 }
@@ -122,6 +122,32 @@ export function NoteButton({ branchId }: { branchId: string }) {
   return (
     <button className={`icon-btn sm tnote-btn ${behind && !n.busy ? 'behind' : ''}`} onClick={() => openThreadNote(rootId)} title={`Thread notes · ${status}`} aria-label="Thread notes">
       {n.busy ? <span className="spinner" /> : <Icon name="note" size={15} />}
+    </button>
+  );
+}
+
+/** How many lines a section of the summary has ("## Decisions": its bullets). */
+const linesUnder = (md: string, heading: string) => {
+  const at = md.search(new RegExp(`^##\\s+${heading}\\s*$`, 'im'));
+  if (at < 0) return 0;
+  const body = md.slice(at).split('\n').slice(1);
+  const end = body.findIndex((l) => /^#{1,2}\s/.test(l));
+  return (end < 0 ? body : body.slice(0, end)).filter((l) => /^\s*[-*]\s+\S/.test(l)).length;
+};
+
+/** At the top of the chat: the chat's summary in one click. What happened, what was decided, how it's built. */
+export function SummaryChip({ branchId }: { branchId: string }) {
+  useTick();
+  const { rootId, note: n, behind, total } = useThreadNote(branchId);
+  if (!total && !n?.markdown) return null;
+  const decided = n?.markdown ? linesUnder(n.markdown, 'Decisions') : 0;
+  const status = n?.busy ? 'Catching up with the latest step…' : !n?.markdown ? 'Not written yet. Click to write it.' : behind ? `${behind} new step${behind === 1 ? '' : 's'} not in it yet. Opening it catches up.` : `Up to date · ${timeAgo(n.updatedAt)}`;
+  return (
+    <button className={`px-summary ${behind && !n?.busy ? 'behind' : ''}`} onClick={() => openThreadNote(rootId)} title={`What happened in this chat, what was decided and why, in plain words. ${status}`}>
+      {n?.busy ? <span className="spinner" /> : <Icon name="note" size={12} />}
+      <span className="px-lbl">Summary</span>
+      {decided > 0 && <span className="px-summary-n">{decided} decision{decided === 1 ? '' : 's'}</span>}
+      {behind > 0 && !n?.busy && <span className="px-line-dot" />}
     </button>
   );
 }
@@ -197,7 +223,7 @@ export function NoteSheet() {
   const boardId = branch?.boardId ?? doc?.boardId ?? '';
   const boardName = boards.find((b) => b.id === boardId)?.name ?? doc?.boardName ?? '';
   const markdown = note?.markdown ?? doc?.markdown ?? '';
-  const title = note?.title || doc?.title || 'Thread notes';
+  const title = note?.title || doc?.title || 'Summary';
   if (!branch && !doc) return null;
 
   const openCode = (path: string, line?: number) => {
@@ -210,17 +236,17 @@ export function NoteSheet() {
       <article className="note-sheet" onClick={(e) => e.stopPropagation()}>
         <header className="ns-head">
           <div className="ns-kicker">
-            <Icon name={doc ? 'spark' : 'note'} size={13} /> {doc ? 'Concept' : 'Thread notes'}
+            <Icon name={doc ? 'spark' : 'note'} size={13} /> {doc ? 'Concept' : 'Summary of this chat'}
             {boardName && <span>· {boardName}</span>}
           </div>
           <div className="ns-actions">
             {branch && (note?.busy || thread.behind > 0 || note?.error) && (
-              <button className="btn sm primary" disabled={note?.busy} onClick={() => sync(branch.id, 'sync')} title="Fold the steps that aren't in the notes yet">
+              <button className="btn sm primary" disabled={note?.busy} onClick={() => sync(branch.id, 'sync')} title="Add the steps that aren't in the summary yet">
                 {note?.busy ? <span className="spinner" /> : <Icon name="refresh" size={13} />} {note?.busy ? 'Syncing…' : thread.behind ? `Sync ${thread.behind} new` : 'Try again'}
               </button>
             )}
             {branch && !note?.busy && (
-              <button className="btn sm ghost" onClick={() => sync(branch.id, 'rewrite')} title="Write the notes again from scratch, from every step in the thread">
+              <button className="btn sm ghost" onClick={() => sync(branch.id, 'rewrite')} title="Write the summary again from scratch, from every step in the chat">
                 Rewrite
               </button>
             )}
@@ -229,7 +255,7 @@ export function NoteSheet() {
                 className={`btn sm ${kept ? 'ghost' : ''}`}
                 onClick={() =>
                   request({ type: 'keepNote', branchId: branch.id }).then(
-                    () => toast(kept ? 'Concepts copy updated' : 'Kept in Concepts. It stays in sync while the thread lives'),
+                    () => toast(kept ? 'Concepts copy updated' : 'Kept in Concepts. It stays in sync while the chat lives'),
                     (e: Error) => toast(e.message, 'error'),
                   )
                 }
@@ -266,7 +292,7 @@ export function NoteSheet() {
             ? 'Updating with the latest steps…'
             : note
               ? thread.behind
-                ? `${thread.behind} of ${thread.total} steps aren't in the notes yet · updated ${timeAgo(note.updatedAt)}`
+                ? `${thread.behind} of ${thread.total} steps aren't in the summary yet · updated ${timeAgo(note.updatedAt)}`
                 : `Up to date with all ${thread.total} step${thread.total === 1 ? '' : 's'} · updated ${timeAgo(note.updatedAt)}`
               : doc
                 ? `${doc.steps} step${doc.steps === 1 ? '' : 's'} · kept ${timeAgo(doc.at)}${branches[doc.branchId] ? '' : ' · the thread was deleted'}`
@@ -305,7 +331,7 @@ export function NoteSheet() {
             </CodeRefCtx.Provider>
           ) : (
             <div className="ns-empty">
-              <span className="spinner" /> Writing the notes for this thread…
+              <span className="spinner" /> Writing the summary of this chat…
             </div>
           )}
         </div>

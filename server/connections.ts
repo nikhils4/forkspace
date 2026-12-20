@@ -173,7 +173,7 @@ export async function connections(cwd = os.homedir(), fresh = false): Promise<Co
 // ---- changing them ----
 
 /** Claude Code's command line: the one the SDK runs agents with, else `claude` on the PATH. */
-function claudeBin(): string {
+export function claudeBin(): string {
   try {
     const req = createRequire(import.meta.url);
     const dir = path.dirname(req.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`));

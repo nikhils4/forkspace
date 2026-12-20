@@ -10602,3 +10602,33 @@ code.code-ref:hover {
   cursor: auto;
   user-select: text;
 }
+/* Updates: the agents still working, each a way to its tab. */
+.update-busy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: var(--r-sm);
+  padding: 9px 11px;
+  background: var(--warn-soft, var(--bg-2));
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.update-busy ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.update-busy .linkish {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  text-align: left;
+}
+.update-busy .linkish b {
+  font-weight: 560;
+  min-width: 0;
+}

@@ -1,4 +1,5 @@
 import { query, tool, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
+import { PLAIN_WORDS } from './tutor.ts';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -296,7 +297,7 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
         canUseTool: readOnly,
         allowedTools: ['Read', 'Grep', 'Glob'],
         disallowedTools: EDIT_TOOLS,
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${system}${rulesNote(o.board, 'adversary')}` },
+        systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${system}${rulesNote(o.board, 'adversary')}${PLAIN_WORDS}` },
         hooks: safetyHooks,
         outputFormat: { type: 'json_schema', schema },
         maxTurns,

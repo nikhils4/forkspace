@@ -1,4 +1,5 @@
 import { RepeatLine, repeatThread, setUpRepeat } from './Repeats.tsx';
+import { SummaryChip } from './ThreadNotes.tsx';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addPlan, planItems } from './Todos.tsx';
 import { TeamCard, TeamTabChip } from './Team.tsx';
@@ -923,6 +924,7 @@ export function AgentPane({
     ...(canClose ? ['sep' as const, { label: 'Close this pane', icon: 'x' as const, onClick: onClose }] : []),
   ];
 
+  const alsoNames = (branches[tip.branchId]?.also ?? []).map((a) => boards.find((b) => b.id === a.boardId)?.name).filter((n): n is string => !!n);
   return (
     <PrLink.Provider value={branches[tip.branchId]?.prLine ? prsOf(prOwner(branches, tip.branchId)).find((p) => p.number === tip.forPr) : branches[tip.branchId]?.pr}>
     <TaskShell rootId={root.id} branchId={tip.branchId} boardId={root.boardId}>
@@ -945,6 +947,7 @@ export function AgentPane({
                   <span className="px-crumb-br ellipsis">{gitBranch}</span>
                 </>
               )}
+              {alsoNames.length > 0 && <span className="px-crumb-also ellipsis" title={`Also works in ${alsoNames.join(', ')}`}>+ {alsoNames.join(', ')}</span>}
             </span>
           )}
           {diff && (
@@ -954,6 +957,7 @@ export function AgentPane({
             </button>
           )}
           {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
+          <SummaryChip branchId={root.branchId} />
           <span className="spacer" />
           {prs && !prs.shown && prs.list.length > 0 && (
             <button className="px-prs" onClick={() => prs.open()} title="Show its pull requests beside this chat, each with its own chat">

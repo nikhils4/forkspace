@@ -4956,6 +4956,30 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .tx-err-go button:disabled {
   opacity: 0.5;
 }
+.tx-err-go input {
+  height: 26px;
+  width: 200px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+}
+.tx-err-go input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.tx-err-go button.ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--text-2);
+}
+.tx-login p a {
+  color: var(--accent);
+}
 
 /* A pull request with no chat yet: where it stands. */
 .pr-bar {
@@ -5703,3 +5727,78 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
     display: none;
   }
 }
+
+/* Split, Changes, To-do and the views: in the status line, now that there's no bar at the top. */
+.dock-tools,
+.dock-views {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.dock .dock-tools .dock-btn {
+  padding: 0 5px;
+}
+.dock-n {
+  margin-left: 3px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.dock-sep {
+  width: 1px;
+  height: 12px;
+  margin: 0 4px;
+  background: var(--border);
+}
+/* The chat's summary, pinned at the top of the chat: one click to what happened and what was decided. */
+.px-summary {
+  position: relative;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 0 9px;
+  margin-left: 6px;
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.px-summary > svg {
+  color: var(--accent);
+}
+.px-summary:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-2));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.px-summary-n {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.px-summary .spinner {
+  width: 11px;
+  height: 11px;
+}
+.px-summary .px-line-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+}
+/* Narrow panes: the summary folds to its icon (the tooltip says what it is), so the title keeps its room. */
+@container (max-width: 720px) {
+  .px-head .px-summary :is(.px-lbl, .px-summary-n) {
+    display: none;
+  }
+  .px-head .px-summary {
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 7px;
+  }
+}
+.px-crumb-also { margin-left: 6px; color: var(--text-3); font-size: 11.5px; min-width: 0; }

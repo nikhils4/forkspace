@@ -57,19 +57,14 @@ export function lineStage(turns: TurnNode[], branch: Branch | undefined, complet
   return 'idle';
 }
 
-/** How long an agent stays Active after it finished and you saw it. Finishing alone never makes it idle. */
-export const STALE_MS = 4 * 3600_000;
-
 /** Active or idle, for the desktop's sidebar (the phones have the same rule in their Models files).
- * Working or waiting on you is always active. After that your own choice counts: moved to Active, it
- * stays until you move it back; moved to Idle, until it does something new. Otherwise it's active with
- * an open pull request, a result you haven't seen, or anything in the last few hours.
- * A repeating task's quiet runs don't count: `live` and `last` leave them out.
- * `last` is when it last did something, `seen` when you first saw that (Infinity: not yet). */
-export function isActive(a: { live: boolean; openPr: boolean; last: number; seen: number; shelf?: Shelf }, now = Date.now()) {
+ * An agent stays Active until you put it away: finishing, a merged pull request or quiet hours never
+ * move it. Moved to Idle, it stays there until it does something new; working or waiting on you is
+ * always active. A repeating task's quiet runs don't count: `live` and `last` leave them out.
+ * `last` is when it last did something. */
+export function isActive(a: { live: boolean; openPr?: boolean; last: number; seen?: number; shelf?: Shelf }) {
   if (a.live || a.shelf?.to === 'active') return true;
-  if (a.shelf?.to === 'idle' && a.last <= a.shelf.at) return false;
-  return a.openPr || now - Math.max(a.last, a.seen) < STALE_MS;
+  return !(a.shelf?.to === 'idle' && a.last <= a.shelf.at);
 }
 
 export const worst = (stages: Stage[]): Stage => stages.reduce((a, b) => (STAGES.indexOf(b) < STAGES.indexOf(a) ? b : a), 'done' as Stage);

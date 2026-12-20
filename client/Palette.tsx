@@ -9,6 +9,8 @@ export interface PaletteItem {
   icon?: IconName;
   color?: string;
   keywords?: string;
+  /** Only shown once you type (rarely needed, like a project's settings). */
+  searchOnly?: boolean;
   run: () => void;
 }
 
@@ -24,14 +26,14 @@ function score(q: string, label: string, text: string) {
   // All the words, in any order.
   const words = q.split(/\s+/);
   if (words.length > 1 && words.every((w) => text.includes(w))) return 1000;
-  // The letters in order, in the name or path only: in a long message almost anything matches.
-  const name = text.slice(0, 160);
+  // The letters in order, in the name only: in a long path or message almost anything matches.
+  const name = label.slice(0, 160);
   let j = 0;
   for (const ch of name) if (ch === q[j]) j++;
   return j === q.length ? 100 - name.length / 20 : -1;
 }
 
-export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void }) {
+export function Palette({ items, onClose, placeholder, label, icon }: { items: PaletteItem[]; onClose: () => void; placeholder?: string; label?: string; icon?: IconName }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -39,7 +41,7 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
   const { shown, hidden } = useMemo(() => {
     const scored = items
       .map((it) => ({ it, s: score(q.trim(), it.label, `${it.label} ${it.hint ?? ''} ${it.keywords ?? ''}`) }))
-      .filter((x) => x.s >= 0);
+      .filter((x) => x.s >= 0 && (!x.it.searchOnly || q.trim()));
     if (q.trim()) scored.sort((a, b) => b.s - a.s);
     // Without a query, keep groups in order and cap long ones (files).
     const out: PaletteItem[] = [];
@@ -72,13 +74,13 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
   let lastGroup = '';
   return (
     <div className="sheet-bg palette-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette" role="dialog" aria-label="Command palette">
+      <div className="palette" role="dialog" aria-label={label ?? 'Command palette'}>
         <div className="palette-input">
-          <Icon name="spark" size={16} />
+          <Icon name={icon ?? 'spark'} size={16} />
           <input
             autoFocus
             value={q}
-            placeholder="Search projects, agents, files and actions…"
+            placeholder={placeholder ?? 'Search projects, agents, files and actions…'}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {

@@ -681,3 +681,153 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   pointer-events: none;
 }
+
+/* ---- New agent, at the top of the rail ---- */
+.sb-new {
+  flex: none;
+  height: 30px;
+  margin: 6px 0 2px;
+  display: flex;
+  align-items: center;
+  gap: var(--sb-gap);
+  padding: 0 var(--sb-pad);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font: inherit;
+  font-weight: 540;
+  color: var(--text);
+  cursor: pointer;
+}
+.sb-new > svg {
+  width: var(--sb-slot);
+  flex: none;
+  color: var(--text-2);
+}
+.sb-new:hover {
+  border-color: var(--border-2);
+  background: var(--surface-2);
+}
+.sb-new:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sb-new-in {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 50%;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--text-3);
+}
+
+/* ---- the open agent joins the window ----
+   Its row takes the window's colour and runs through the rail's edge into it, with the edge curving
+   out above and below, like a tab that is part of the page it opens. */
+:root:not([data-theme='terminal']) .sb-tree {
+  margin-right: -9px;
+  padding-right: 9px;
+}
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on) {
+  --row-bg: var(--surface);
+  --trunk: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  margin-right: -9px;
+  padding-right: 9px;
+  border-radius: 9px 0 0 9px;
+  /* Top and bottom lines stop where the curves take over, so nothing runs into the window. */
+  box-shadow: inset 1px 0 0 var(--border);
+  background-image: linear-gradient(var(--border), var(--border)), linear-gradient(var(--border), var(--border));
+  background-size: calc(100% - 10px) 1px;
+  background-position: left top, left bottom;
+  background-repeat: no-repeat;
+  z-index: 1;
+}
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on):not(.drop-above):not(.drop-below)::before,
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on):not(.drop-above):not(.drop-below)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+/* Above: the rail's edge bends into the row's top. The border colour rides the curve. */
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on):not(.drop-above):not(.drop-below)::before {
+  top: -10px;
+  background: radial-gradient(circle at 0 0, transparent 9px, var(--border) 9px, var(--border) 10px, var(--surface) 10.5px);
+}
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on):not(.drop-above):not(.drop-below)::after {
+  bottom: -10px;
+  background: radial-gradient(circle at 0 100%, transparent 9px, var(--border) 9px, var(--border) 10px, var(--surface) 10.5px);
+}
+/* The window sits against the rail, so the rail's edge is the window's edge and the open row flows into it. */
+:root:not([data-theme='terminal']) .ws:has(.sb) .tp-panes,
+:root:not([data-theme='terminal']) .ws:has(.sb) .ws-main > .main-body {
+  margin: 8px 8px 8px 0;
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+}
+/* Active, grouped by the work: a quiet line names what the agents under it are on. */
+.sb-task {
+  display: flex;
+  flex-direction: column;
+}
+.sb-task + .sb-task,
+.sb-agent-wrap + .sb-task {
+  margin-top: 6px;
+}
+.sb-task-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 var(--sb-pad) 0 calc(var(--sb-pad) + 2px);
+  font-size: 11px;
+  font-weight: 520;
+  color: var(--text-3);
+}
+.sb-task-h > .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+.sb-task-n {
+  font-variant-numeric: tabular-nums;
+}
+/* In place of a project list: one quiet line that says how to open a project. */
+.sb-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+  height: 32px;
+  padding: 0 var(--sb-pad);
+  border: 1px dashed var(--border-2);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.sb-pick > .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+.sb-pick:hover {
+  color: var(--text);
+  border-style: solid;
+  background: var(--bg-2);
+}
+.sb-pick kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-2);
+  border-radius: 5px;
+  color: var(--text-3);
+}
+:root[data-theme='terminal'] :is(.sb-pick, .sb-pick kbd) {
+  border-radius: 0;
+}

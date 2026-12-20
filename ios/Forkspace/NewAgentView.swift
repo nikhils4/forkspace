@@ -27,6 +27,8 @@ struct NewAgentView: View {
     let request: ComposeRequest
     @AppStorage("lastProject") private var last = ""
     @State private var project = ""
+    /// Other projects it works in too. Tapping a project in the list adds or removes it; the first stays the main one.
+    @State private var also: [String] = []
     @State private var team = false
     @State private var text = ""
     @State private var tray = Tray()
@@ -105,11 +107,14 @@ struct NewAgentView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         Menu {
-                            Picker("Project", selection: Binding(get: { project }, set: { project = $0; team = p?.team == true })) {
-                                ForEach(link.projects) { Text($0.name).tag($0.id) }
+                            ForEach(link.projects) { q in
+                                Button { flip(q) } label: {
+                                    Label(q.name, systemImage: q.id == project || also.contains(q.id) ? "checkmark" : (q.home == true ? "house" : "folder"))
+                                }
                             }
-                        } label: { chip(p?.home == true ? "house" : "folder", p?.name ?? "Pick a project") }
-                            .accessibilityLabel("Project: \(p?.name ?? "none")")
+                        } label: { chip(p?.home == true ? "house" : "folder", projectLabel) }
+                            .menuActionDismissBehavior(.disabled)
+                            .accessibilityLabel("Projects: \(projectLabel)")
                         Menu {
                             Picker("How", selection: $team) {
                                 Label("Solo: one agent does it", systemImage: "person").tag(false)
@@ -135,6 +140,29 @@ struct NewAgentView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.fsLine).frame(height: 1) }
     }
 
+    private var projectLabel: String {
+        guard let p else { return "Pick a project" }
+        let more = also.compactMap { link.project($0)?.name }
+        return more.isEmpty ? p.name : more.count == 1 ? "\(p.name) + \(more[0])" : "\(p.name) +\(more.count)"
+    }
+
+    /// Add or remove a project. Home works alone: picking it, or another project while it's picked, swaps.
+    private func flip(_ q: Project) {
+        if q.home == true || p?.home == true {
+            project = q.id
+            also = []
+        } else if q.id == project {
+            guard let next = also.first else { return }
+            project = next
+            also.removeFirst()
+        } else if let i = also.firstIndex(of: q.id) {
+            also.remove(at: i)
+        } else {
+            also.append(q.id)
+        }
+        team = p?.team == true
+    }
+
     private func chip(_ icon: String, _ label: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fsDim)
@@ -150,7 +178,7 @@ struct NewAgentView: View {
         guard can else { return }
         last = project
         sent = true
-        let id = Sending.shared.start(project: project, words, tray.ready, team: team, link: link)
+        let id = Sending.shared.start(project: project, words, tray.ready, team: team, also: also, link: link)
         text = ""
         Drafts.set(Self.draft, "")
         tray.clear()

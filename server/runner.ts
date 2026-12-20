@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
-import type { Attachment, Board, Branch, PendingPermission, Position, TurnEvent, TurnNode } from '../shared/types.ts';
+import type { AlsoIn, Attachment, Board, Branch, PendingPermission, Position, TurnEvent, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
@@ -251,13 +251,59 @@ async function pickBranch(board: Board, parent: TurnNode | null, fork = false): 
   return newBranch(board, parent.commit ?? null);
 }
 
+/** Copies of the other projects a new agent works in: a worktree on the agent's branch name where the
+ * project uses worktrees, so their own folders stay as they are; the folder itself otherwise. */
+export async function alsoFor(main: Board, branch: Branch, ids: string[]): Promise<AlsoIn[]> {
+  const out: AlsoIn[] = [];
+  // Projects in one repo (folders of a monorepo) share one copy: a git branch can only be checked out once.
+  const copies = new Map<string, string>();
+  if (branch.worktree && main.repoRoot) copies.set(main.repoRoot, branch.worktree);
+  let at: string | undefined;
+  try {
+    for (const id of [...new Set(ids)].slice(0, 6)) {
+      const b = getBoard(id);
+      if (!b || b.id === main.id || b.home) continue;
+      at = id;
+      if (b.isolation === 'worktree' && b.repoRoot) {
+        const shared = copies.get(b.repoRoot);
+        if (shared) {
+          out.push({ boardId: b.id, cwd: b.relPath ? path.join(shared, b.relPath) : shared });
+          continue;
+        }
+        const worktree = path.join(HOME, 'worktrees', b.id, branch.id);
+        const gitBranch = branch.gitBranch ?? `forkspace/${branch.id}`;
+        await g.addWorktree(b.repoRoot, worktree, gitBranch, 'HEAD');
+        copies.set(b.repoRoot, worktree);
+        out.push({ boardId: b.id, cwd: b.relPath ? path.join(worktree, b.relPath) : worktree, worktree, gitBranch });
+      } else out.push({ boardId: b.id, cwd: b.cwd });
+    }
+  } catch (e: any) {
+    for (const a of out) {
+      const b = getBoard(a.boardId);
+      if (a.worktree && b?.repoRoot) await g.removeWorktree(b.repoRoot, a.worktree, a.gitBranch).catch(() => {});
+    }
+    throw new Error(`Couldn't set up ${(at && getBoard(at)?.name) || 'another project'} for this agent: ${String(e?.message ?? e).split('\n')[0]}`);
+  }
+  return out;
+}
+
+/** Told to an agent that works in more than one project: where each one is. */
+export function alsoNote(board: Board, branch: Branch) {
+  if (!branch.also?.length) return '';
+  const lines = branch.also.map((a) => {
+    const b = getBoard(a.boardId);
+    return `- ${b?.name ?? 'Project'}: ${a.cwd}${a.worktree ? ` (its own copy for you, on branch ${a.gitBranch}; their folder ${b?.cwd} stays as it is)` : ' (their folder itself)'}`;
+  });
+  return `\n\n# Other projects in this task\nYou work in ${board.name} (${branch.cwd}) and also in:\n${lines.join('\n')}\nRead and change these folders directly when the task needs it. Treat each one like your main project: its own git repo, its own commits and pull requests. Say which project each change is in.`;
+}
+
 // ---- turns ----
 
 const startsAlone = (line: Branch | undefined, parent: TurnNode) =>
   !!line?.prLine && parent.branchId !== line.id && (!parent.sessionId || parent.status === 'running' || parent.status === 'waiting');
 const ALONE = "[Forkspace: this chat starts without the main chat's messages, because the main chat is still working on its first step. If you need them, read them with mcp__forkspace__read_line, line \"Main\".]\n\n";
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat'], into?: Branch): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat'], into?: Branch, also?: string[]): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -269,6 +315,12 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
   if (parent && !alone && !parent.sessionId && !repeat?.fresh) throw new Error('That turn never started a session, so it cannot be continued.');
 
   const branch = into ?? (await pickBranch(board, parent ?? null, fork));
+  // Other projects it works in too: picked for a new agent, carried by every branch of its thread.
+  if (!parent && also?.length && !branch.also) branch.also = await alsoFor(board, branch, also);
+  else if (parent && !branch.also && !branch.prLine) {
+    const had = getBranch(parent.branchId)?.also;
+    if (had?.length) branch.also = had;
+  }
   const teamRole = repeat ? undefined : roleFor(board, branch, parent ?? null, role, team);
   const node: TurnNode = {
     kind: 'turn',
@@ -391,6 +443,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     team: teamNote(node, board, branch),
     chrome: board.home ? '' : chromeNote(chrome),
     lines: linesNote(node),
+    also: alsoNote(board, branch),
   };
   node.told = Object.fromEntries(Object.entries(tell).map(([k, v]) => [k, keyOf(k === 'work' ? `${go}` : v)]));
   const alone = !!parent && startsAlone(branch, parent);
@@ -544,7 +597,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     prompt: withImages() as any,
     options: {
       cwd: branch.cwd,
-      ...(onDisk.length ? { additionalDirectories: [...new Set(onDisk.map((f) => path.dirname(f)))] } : {}),
+      ...(onDisk.length || branch.also?.length ? { additionalDirectories: [...new Set([...onDisk.map((f) => path.dirname(f)), ...(branch.also ?? []).map((a) => a.cwd)])] } : {}),
       resume,
       forkSession: !!resume,
       // Imported cards share one transcript; resume it exactly where this card ended.
@@ -560,7 +613,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       // It says back each message as it reads it, so one it never got to can be sent again.
@@ -1086,6 +1139,12 @@ async function prune() {
     state.branches.splice(i, 1);
     const board = getBoard(b.boardId);
     if (b.worktree && board?.repoRoot) await g.removeWorktree(board.repoRoot, b.worktree, b.gitBranch).catch(() => {});
+    // Its copies of other projects go too, once no branch left in the thread uses them.
+    for (const a of b.also ?? []) {
+      if (!a.worktree || state.branches.some((o) => o.also?.some((x) => x.worktree === a.worktree))) continue;
+      const other = getBoard(a.boardId);
+      if (other?.repoRoot) await g.removeWorktree(other.repoRoot, a.worktree, a.gitBranch).catch(() => {});
+    }
   }
   save();
 }

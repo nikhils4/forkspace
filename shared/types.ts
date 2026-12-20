@@ -109,6 +109,16 @@ export interface Link {
   target: string;
 }
 
+/** A project an agent also works in, beside its own. */
+export interface AlsoIn {
+  boardId: string;
+  /** Where the agent works on it. */
+  cwd: string;
+  /** Its own copy, when the project uses worktrees. */
+  worktree?: string;
+  gitBranch?: string;
+}
+
 export interface Branch {
   id: string;
   boardId: string;
@@ -117,6 +127,9 @@ export interface Branch {
   /** Worktree root (worktree isolation only). */
   worktree?: string;
   gitBranch?: string;
+  /** Other projects this agent works in too, picked when it started. Each has its own copy (a worktree on
+   * the same branch name) unless the project works in its folder. Shared by every branch of the thread. */
+  also?: AlsoIn[];
   /** Last turn started on this branch. A reply to it keeps the branch; a reply to anything else forks. */
   headNodeId?: string;
   /** What this thread itself has changed so far (the same count the Changes window shows). */
@@ -396,7 +409,7 @@ export interface PrInfo {
   /** GitHub says it can merge right now: no conflicts, nothing blocking it. */
   clean?: boolean;
   /** Go mode's auto-merge: when Forkspace merged it, or why it couldn't. */
-  autoMerge?: { at: number; sha?: string; error?: string };
+  autoMerge?: { at: number; sha?: string; error?: string; /** Not a plain merge, so it was left for you: why. */ held?: string };
 }
 
 /** An agent chasing its pull request: new failures and comments start a fix on their own. */
@@ -441,6 +454,8 @@ export interface ThreadNote {
   steps: number;
   /** Exactly which steps (across every branch of the thread) are in the note, so it can say how far behind it is. */
   stepIds?: string[];
+  /** 2: the plain summary (What happened, Decisions, How it's built…). Older notes are rewritten into it when opened. */
+  shape?: number;
   /** Being rewritten right now. */
   busy?: boolean;
   error?: string;
@@ -798,6 +813,8 @@ export interface TurnNode {
   startAt?: string;
   /** The left-bar group it's in (on its first step): an id from its board's groups. */
   group?: string;
+  /** On a thread's first step: the piece of work it's grouped under in the sidebar's Active list. Forkspace names it. */
+  task?: string;
   /** You moved this agent to Active or Idle yourself (on its first step), and when. */
   shelf?: Shelf;
   /** You named it yourself (Rename). Otherwise Forkspace writes the name. */
@@ -920,6 +937,9 @@ export type ClientMsg =
   | { type: 'carryOn'; reqId: string; nodeId: string }
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
+  | { type: 'logIn'; reqId: string }
+  | { type: 'loginCode'; reqId: string; code: string }
+  | { type: 'cancelLogin' }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
   | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
@@ -954,7 +974,7 @@ export type ClientMsg =
   | { type: 'deleteBoard'; id: string }
   /** Start fresh: remove every step, note and worktree but keep the board and its settings. */
   | { type: 'clearBoard'; id: string }
-  | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean }
+  | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean; /** A new thread: other projects it works in too. */ also?: string[] }
   | { type: 'teamTab'; branchId: string; on?: boolean; reviewer?: 'sonnet' | 'builder' }
   | { type: 'closeBranch'; branchId: string; closed: boolean }
   | { type: 'stop'; nodeId: string }

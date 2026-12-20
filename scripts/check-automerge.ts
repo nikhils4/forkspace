@@ -14,6 +14,10 @@ process.env.FORKSPACE_AUTOMERGE_WAIT_MS = '20';
 const bin = path.join(tmp, 'bin');
 const log = path.join(tmp, 'gh.log');
 const failFile = path.join(tmp, 'fail');
+const textFile = path.join(tmp, 'text.json');
+const plain = { data: { repository: { defaultBranchRef: { name: 'main' }, pullRequest: { title: 'Add search', body: 'Adds a search box.', baseRefName: 'main', labels: { nodes: [] }, comments: { nodes: [] }, reviews: { nodes: [] }, reviewThreads: { nodes: [] } } } } };
+const setText = (pr: any = {}) => fs.writeFileSync(textFile, JSON.stringify({ data: { repository: { ...plain.data.repository, pullRequest: { ...plain.data.repository.pullRequest, ...pr } } } }));
+setText();
 fs.mkdirSync(bin);
 fs.writeFileSync(
   path.join(bin, 'gh'),
@@ -22,6 +26,7 @@ echo "$*" >> "${log}"
 case "$1 $2" in
   "auth token") echo tok ;;
   "api user") echo Me ;;
+  "api graphql") cat "${textFile}" ;;
   "repo view") echo '{"squashMergeAllowed":false,"mergeCommitAllowed":true,"rebaseMergeAllowed":true}' ;;
   "pr merge") if [ -f "${failFile}" ]; then echo "GraphQL: Base branch policy prohibits the merge" >&2; exit 1; fi ;;
   *) exit 1 ;;
@@ -32,7 +37,7 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { state } = await import('../server/store.ts');
-const { autoMerge, notReady } = await import('../server/automerge.ts');
+const { autoMerge, notReady, holdReason } = await import('../server/automerge.ts');
 const { autoMergeLine } = await import('../shared/pr.ts');
 type PrInfo = import('../shared/types.ts').PrInfo;
 
@@ -136,6 +141,58 @@ branch.prs = [{ ...pr(), sha: 'd'.repeat(40), error: undefined }];
 await twice();
 assert.equal(merges().length, 3);
 ok('a new commit is tried again');
+
+// Only plain merges: anything that says otherwise is left for you.
+const say = (body: string) => ({ title: 'Add search', body, base: 'main', main: 'main' });
+assert.equal(holdReason(say('Adds a search box.\n\n<!-- Warning: fill this in -->')), undefined);
+ok('a plain one, template notes ignored: merges');
+for (const [what, t] of [
+  ['warning in the description', say('> [!WARNING]\n> Breaks the old API.')],
+  ['caution', say('Caution: touches billing.')],
+  ['warning sign', say('⚠️ heads up')],
+  ['deploy request', say('Deploy request on PlanetScale needs to go first.')],
+  ['goes first', say('The backend change goes out first.')],
+  ['merge after', say('Merge after #12.')],
+  ['depends on', say('Depends on #40.')],
+  ['migration', say('Run the migration before this.')],
+  ['don’t merge', say('Please don’t merge yet.')],
+  ['WIP in the title', { ...say(''), title: 'WIP: search' }],
+  ['a label', { ...say(''), labels: ['do not merge'] }],
+  ['not into main', { ...say(''), base: 'feature/x' }],
+  ['a comment', { ...say(''), said: [{ who: 'alice', body: 'Careful, this needs the deploy request merged first' }] }],
+  ['bold in the middle', say("Don't **merge** this one.")],
+  ['dashes', say('do-not-merge')],
+  ['must not be merged', say('This must not be merged until Monday.')],
+  ['after a number', say('Goes in after #12 lands.')],
+  ['needs a number', say('Needs #12 first.')],
+  ['requires a pull request', say('Requires PR #12.')],
+  ['no branch names read', { ...say(''), base: undefined, main: undefined }],
+  ['comments cut off', { ...say(''), cut: true }],
+] as const) {
+  assert.ok(holdReason(t as any), what);
+  ok(`left for you: ${what}`);
+}
+
+// The real path: a warning in a comment, read fresh right before the merge.
+const before = merges().length;
+setText({ comments: { nodes: [{ author: { login: 'alice' }, body: 'Heads up: the deploy request has to go first.' }] } });
+branch.prs = [ready({ sha: 'e'.repeat(40) })];
+await twice();
+assert.equal(merges().length, before);
+assert.match(pr().autoMerge?.held ?? '', /deploy request|heads up/i);
+assert.match(autoMergeLine(pr()) ?? '', /left this one for you to merge/);
+ok('a comment asking for order: not merged, the reason shown');
+setText({ reviewThreads: { nodes: [{ isResolved: true, comments: { nodes: [{ author: { login: 'bot' }, body: '⚠️ Potential issue' }] } }] } });
+branch.prs = [ready({ sha: 'f'.repeat(40) })];
+await twice();
+assert.equal(merges().length, before + 1);
+ok('a resolved review thread doesn’t hold it');
+fs.writeFileSync(textFile, 'not json');
+branch.prs = [ready({ sha: '1'.repeat(40) })];
+await twice();
+assert.equal(merges().length, before + 1);
+assert.match(pr().autoMerge?.held ?? '', /couldn’t be read/);
+ok('can’t read its comments: not merged');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nAll ${n} passed`);

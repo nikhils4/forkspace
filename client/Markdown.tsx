@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { openStep } from './saved.ts';
 
 // Markdown for agent replies, summaries and concepts: headings, lists (nested, numbered, tasks),
 // tables, quotes, rules, code, links. Built as React elements, never raw HTML, so nothing an
@@ -7,6 +8,8 @@ import { createContext, useContext, type ReactNode } from 'react';
 type CodeRender = (code: string, lang: string, key: number) => ReactNode;
 
 const SAFE_URL = /^(https?:|mailto:)/i;
+/** A link an agent writes to one of your agents: opens its project and its tab. */
+const AGENT_URL = /^forkspace:\/\/agent\?id=([\w-]{1,40})$/;
 
 /** Where a `path:line` in the text should open. Without one, code stays plain. */
 export const CodeRefCtx = createContext<((path: string, line?: number) => void) | null>(null);
@@ -45,8 +48,19 @@ export function inline(s: string, keyBase = 0): ReactNode[] {
     else if (m[3]) out.push(<s key={k++}>{inline(t.slice(2, -2), k * 100)}</s>);
     else if (m[4]) {
       const lm = t.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)!;
+      const agent = lm[2].match(AGENT_URL);
       out.push(
-        SAFE_URL.test(lm[2]) ? (
+        agent ? (
+          <a
+            key={k++}
+            href="#"
+            className="agent-link"
+            title="Open this agent in Forkspace"
+            onClick={(e) => (e.preventDefault(), e.stopPropagation(), openStep(agent[1]))}
+          >
+            {inline(lm[1], k * 100)}
+          </a>
+        ) : SAFE_URL.test(lm[2]) ? (
           <a key={k++} href={lm[2]} target="_blank" rel="noreferrer noopener">
             {inline(lm[1], k * 100)}
           </a>

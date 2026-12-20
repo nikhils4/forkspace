@@ -3,6 +3,20 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.186.0
+
+- **A cleaner sidebar.** The top bar is gone, and the open tab now blends into the window with a soft curve. **New agent** sits at the top of the sidebar. Agents in Active never hide by themselves: only you close one or put it away
+- **Active is grouped by task.** Agents working on the same thing sit together, across projects, with a short name for each group. The rest sit under Other
+- **⌘P opens a project.** Projects aren't listed in the sidebar anymore. Press ⌘P (Ctrl+P elsewhere), or click Open a project, to search them and start an agent in one. Agents you put away are in the same box. ⌘K still searches everything
+- **One agent, several projects.** Also in, in the new thread box, lets an agent work in other projects too. Each gets its own copy on the agent's branch. The phones pick several projects the same way: tap to add or remove
+- **Auto-merge only does plain merges.** Go mode leaves a pull request for you when its description, a comment or a review has a warning, a deploy or order note, a "don't merge yet", a migration or other step outside the merge, or when it targets a branch other than the repo's main one. It says why
+- **Log in from the error.** If Claude Code gets logged out, the stopped step shows Log in. Your browser opens, and once you're in, the agents that stopped for it start again. On your phone, open the login page there and paste the code it gives you
+- **Update while agents run.** Settings lists which agents are running, each a link to its tab, and a button to stop them and update
+- **"Where is that agent?"** Ask Home and it answers with a link that opens the agent's tab in its project
+- **Summary of a chat.** A Summary chip at the top of each chat holds what changed, the decisions, how it's built and what's still open, in plain words
+- **Plainer words everywhere.** Agents and Forkspace's own helpers are told to write short, plain, one-line points
+- **Every pull request shows in the sidebar.** Merged ones no longer drop off after a few
+
 ## 0.185.0
 
 - **The phone's terminal is a real terminal now.** ⋯ → Terminal opens the agent's terminal on your Mac as it is, so closing it loses nothing. Switch at the top to any terminal in the project, another agent's or one opened on the Mac, and run there without going to another thread. Each command is its own card with Ran or Failed and its output, wrapped to fit. Clear, Restart and Copy all are in ⋯. While something runs, what you type answers it, with Stop beside it. A Running button in the chat opens it

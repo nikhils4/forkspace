@@ -399,6 +399,8 @@ enum Demo {
             runStart = .distantPast
             return done("Stopped.")
         case "again": return done("Trying again.")
+        case "login": return done("", data: try? JSONSerialization.data(withJSONObject: ["url": "https://claude.com/"]))
+        case "loginCode": return done("Sent. Logging in…")
         case "models":
             return done("", data: try? JSONEncoder().encode([ModelChoice(value: "opus", name: "Opus"), ModelChoice(value: "sonnet", name: "Sonnet"), ModelChoice(value: "haiku", name: "Haiku")]))
         case "new":

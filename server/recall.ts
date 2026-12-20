@@ -10,9 +10,23 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { Board } from '../shared/types.ts';
+import type { Board, TurnNode } from '../shared/types.ts';
 import { PROJECTS, folderKey, projectDir } from './sessions.ts';
 import { HOME, state } from './store.ts';
+
+/** The Forkspace agent a chat belongs to, as a link that opens its tab. Claude Code chats have none. */
+function agentOf(session: string) {
+  const step = state.nodes.find((n): n is TurnNode => n.kind === 'turn' && n.sessionId === session);
+  if (!step) return undefined;
+  let root = step;
+  for (let i = 0; i < 500 && root.parentId; i++) {
+    const up = state.nodes.find((n) => n.id === root.parentId);
+    if (!up || up.kind !== 'turn') break;
+    root = up;
+  }
+  if (root.discarded) return undefined;
+  return `[${(root.title || root.prompt.slice(0, 60)).replace(/[[\]\n]/g, ' ').trim()}](forkspace://agent?id=${root.id})`;
+}
 
 export const RECALL_TOOLS = ['mcp__forkspace__recall', 'mcp__forkspace__read_chat'];
 
@@ -595,7 +609,8 @@ export async function recall(query: string, opts: { where?: string; skip?: Set<s
     out.push(`## Past chats (${found.length} match${found.length === 1 ? '' : 'es'}${found.length > shownChats.length ? `, the best ${shownChats.length} shown: use more exact words or "where" for the others` : ''})`);
     for (const f of shownChats) {
       const last = f.chat.msgs.at(-1)?.at ?? '';
-      out.push(`### ${f.chat.place.name}, ${day(f.hits[0].at)}${day(last) && day(last) !== day(f.hits[0].at) ? ` to ${day(last)}` : ''}: "${f.chat.title}"\nchat: ${f.chat.session}`);
+      const agent = agentOf(f.chat.session);
+      out.push(`### ${f.chat.place.name}, ${day(f.hits[0].at)}${day(last) && day(last) !== day(f.hits[0].at) ? ` to ${day(last)}` : ''}: "${f.chat.title}"\nchat: ${f.chat.session}${agent ? `\nOpen it in Forkspace (give them this link as is): ${agent}` : ''}`);
       for (const m of f.hits.slice(0, 3)) out.push(`- ${m.role === 'you' ? 'They said' : 'Claude said'} (${day(m.at)}): ${snippet(m.text, m.text.toLowerCase(), words)}`);
       if (f.hits.length > 3) out.push(`- ${f.hits.length - 3} more messages in this chat match: read it with "around".`);
     }

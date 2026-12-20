@@ -34,19 +34,21 @@ import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, ru
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
-import { deleteConcept, keepNote, refreshNote, setNotesEmit } from './threadnotes.ts';
+import { deleteConcept, keepNote, noteAfterStep, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { addServer, cancelSignIn, connections, forget, removeServer, sessionAction, signIn, signOut } from './connections.ts';
 
 /** The folder a Connections check runs in: the picked project, else the first project, else Home. */
 const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) => b.id === boardId)?.cwd) || (state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd);
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { autoMerge } from './automerge.ts';
+import { startTaskGroups } from './taskgroups.ts';
 import { reviewAction, reviewStep } from './stepreview.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
 import { carryOn, carryOnAll, tryAgain } from './carryon.ts';
+import { cancelLogin, logIn, loginCode } from './login.ts';
 import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface } from './repeats.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
@@ -412,6 +414,8 @@ setActivityHook((node, final) => {
   if (!final) return;
   repeatEnded(node);
   prAfterStep(node);
+  // The chat's summary, at the top of the chat: this step folded in.
+  noteAfterStep(node);
   void reviewStep(node).catch(() => {});
 });
 
@@ -614,7 +618,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         saveNow();
         return { id: parent.id, queued: true };
       }
-      const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined);
+      const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined, undefined, undefined, undefined, undefined, !msg.parentId && Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string') : undefined);
       prSettled(node.branchId, undefined, true);
       saveNow();
       return { id: node.id };
@@ -831,8 +835,15 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'updateInfo':
       return checkForUpdate(!!msg.force);
     case 'applyUpdate': {
-      const busy = state.nodes.some((n) => n.kind === 'turn' && (n.status === 'running' || n.status === 'waiting'));
-      if (busy) throw new Error('Agents are still working. Let them finish (or stop them), then update.');
+      const busy = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && (n.status === 'running' || n.status === 'waiting'));
+      if (busy.length) {
+        const root = (n: TurnNode) => {
+          for (let i = 0; i < 500 && n.parentId; i++) n = (getNode(n.parentId) as TurnNode | undefined) ?? n;
+          return n;
+        };
+        const names = [...new Set(busy.map((n) => { const r = root(n); return r.title || r.prompt.slice(0, 40); }))];
+        throw new Error(`${names.length === 1 ? 'An agent is' : `${names.length} agents are`} still working: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}. Stop ${names.length === 1 ? 'it' : 'them'} in Settings, then update.`);
+      }
       // Every step and any failure goes to the log too, so a stuck update is never a mystery.
       console.log(`  Update: started from ${msg.setAside ? 'Settings (setting edits aside)' : 'Settings'}`);
       return applyUpdate(
@@ -910,6 +921,12 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return { ok: true };
     case 'carryOn':
       return { id: (await carryOn(msg.nodeId)).id };
+    case 'logIn':
+      return logIn();
+    case 'loginCode':
+      return loginCode(String(msg.code ?? '')), {};
+    case 'cancelLogin':
+      return cancelLogin(), {};
     case 'tryAgain':
       if (msg.model && getTurn(msg.nodeId)) await handle({ type: 'updateBoard', id: getTurn(msg.nodeId)!.boardId, patch: { model: msg.model === 'default' ? undefined : msg.model } } as ClientMsg, currentWs);
       return { id: (await tryAgain(msg.nodeId)).id };
@@ -1312,6 +1329,7 @@ server.once('listening', () => {
     await recoverCheckpoints().catch(() => {});
     await carryOnAll().catch((err) => console.error('[forkspace] carry on', err));
     startRepeats();
+    startTaskGroups();
     void noteAgents();
   }, 3000);
 });

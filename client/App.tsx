@@ -1,6 +1,7 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
+import { alsoForNew, resetAlsoForNew } from './AlsoPicker.tsx';
 import { NoteSheet, setCodeOpener } from './ThreadNotes.tsx';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Attachment, FilesResult, NoteNode, TurnNode } from '../shared/types.ts';
@@ -16,7 +17,7 @@ import { Splash, StartCommand, UnreachableScreen } from './Gate.tsx';
 import { Icon } from './icons.tsx';
 import { useAgents } from './Inbox.tsx';
 import { WorkPage } from './Threads.tsx';
-import { Dock, TaskTabs, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
+import { Dock, TaskTabs, ViewTools, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
@@ -88,6 +89,8 @@ function Shell() {
     const step = (e: Event) => {
       const n = store.nodes[(e as CustomEvent<string>).detail];
       if (!n || !isTurn(n)) return toast('That step is gone.', 'error');
+      // From Settings (an agent still working) or any other sheet: the agent's tab, not the sheet.
+      setSheet(null);
       setPage('board');
       goToRef.current(n);
     };
@@ -144,6 +147,8 @@ function Shell() {
     return () => removeEventListener('forkspace:term-show', on);
   }, []);
   const [palette, setPalette] = useState(false);
+  /** ⌘P: pick a project and start working in it. */
+  const [projectPick, setProjectPick] = useState(false);
   const [codeOpen, setCodeOpen] = useState<{ path: string; line?: number; n: number } | null>(null);
   // Views are mounted on first visit and then kept alive, so switching never loses your place.
   const [visited, setVisited] = useState<Record<string, View[]>>({});
@@ -413,9 +418,10 @@ function Shell() {
         setPalette((p) => !p);
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p' && board) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
-        setPalette(true);
+        setPalette(false);
+        setProjectPick((v) => !v);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
@@ -473,8 +479,9 @@ function Shell() {
     try {
       if (moves.length) send({ type: 'move', moves });
       const team = parentId ? undefined : teamForNew(board);
-      const { id, queued, sent } = await request<{ id: string; queued?: boolean; sent?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team });
-      if (!parentId) resetTeamForNew(board.id);
+      const also = parentId ? undefined : alsoForNew(board.id);
+      const { id, queued, sent } = await request<{ id: string; queued?: boolean; sent?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team, ...(also?.length ? { also } : {}) });
+      if (!parentId) (resetTeamForNew(board.id), resetAlsoForNew(board.id));
       // Sent to a step that's still working: it reads it straight away (it shows in the step).
       if (sent) return true;
       // It couldn't take it right then: it waits on that card and runs next.
@@ -642,9 +649,28 @@ function Shell() {
         });
   }
 
+  const pickItems: PaletteItem[] = [];
+  if (projectPick) {
+    const homeB = store.boards.find((b) => b.home);
+    const ordered = [...store.boards.filter((b) => !b.home), ...(homeB ? [homeB] : [])];
+    for (const b of ordered)
+      pickItems.push({ id: `p-${b.id}`, group: 'Projects', label: b.name, hint: b.home ? 'Your files, Chrome and everything else' : b.cwd.replace(store.home, '~'), icon: b.home ? 'home' : 'folder', keywords: b.cwd, run: () => newThread(b.id) });
+    pickItems.push({ id: 'p-add', group: 'Projects', label: 'Add a project', hint: 'A folder on this Mac', icon: 'plus', keywords: 'new folder repo', run: () => setSheet('new') });
+    // Agents you put away: the sidebar shows only what you're working on, so they're found here.
+    for (const n of Object.values(store.nodes)) {
+      if (!isTurn(n) || n.parentId || n.completed || n.discarded || n.shelf?.to !== 'idle') continue;
+      const b = store.boards.find((x) => x.id === n.boardId);
+      if (!b) continue;
+      const tip = leaves(store.nodes, b.id).find((t) => pathTo(store.nodes, t.id)[0]?.id === n.id) ?? n;
+      pickItems.push({ id: `i-${n.id}`, group: 'Put away', label: n.title || plain(n.prompt).slice(0, 120) || 'Agent', hint: b.name, keywords: n.prompt.slice(0, 2000), color: branchColor(n.branchId), run: () => (send({ type: 'setShelf', nodeId: n.id, to: 'active' }), goTo(tip)) });
+    }
+    for (const b of ordered) pickItems.push({ id: `s-${b.id}`, group: 'Settings', label: `${b.name} settings`, icon: 'settings', searchOnly: true, keywords: 'settings rename remove model approval', run: () => (setBoardId(b.id), setSheet('board')) });
+  }
+
   const sheets = (
     <>
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
+      {projectPick && <Palette items={pickItems} onClose={() => setProjectPick(false)} label="Open a project" icon="folder" placeholder="Open a project: type its name…" />}
       <AnimatePresence>
       {sheet === 'new' && (
         <NewBoard
@@ -948,6 +974,7 @@ function Shell() {
           onNewBoard={() => setSheet('new')}
           onBoardSettings={(id) => (setBoardId(id), setSheet('board'))}
           onSearch={() => setPalette(true)}
+          onPickProject={() => setProjectPick(true)}
           onPage={togglePage}
           onHistory={() => setPage('board')}
           onSettings={() => setSheet('devices')}
@@ -955,8 +982,9 @@ function Shell() {
         />
       )}
       <div className="ws-col">
-      {board ? (
+      {board && (
         <TaskTabs
+          bare
           board={board}
           currentRootId={reading ? (rootOf(store.nodes, reading.id)?.id ?? null) : null}
           view={page === 'board' ? desk : ''}
@@ -972,8 +1000,6 @@ function Shell() {
           onSplit={split}
           canSplit={!!reading}
         />
-      ) : (
-        <header className="ws-tabs" />
       )}
       <main className="main ws-main">
         <ConnectionBanner />
@@ -1084,6 +1110,19 @@ function Shell() {
         onKeys={() => setSheet('keys')}
         extra={
           <>
+            {board && (
+              <ViewTools
+                view={page === 'board' ? desk : ''}
+                onView={pickTab}
+                changesOn={!!changes}
+                onChanges={() => setChanges(changes ? null : {})}
+                todoOn={todoOpen}
+                todoCount={openTodos(board?.todos).length}
+                onTodo={() => setTodoOpen(!todoOpen)}
+                onSplit={split}
+                canSplit={!!reading}
+              />
+            )}
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />
             <ThemeToggle onOpen={() => setSheet('themes')} />
           </>

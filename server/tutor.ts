@@ -7,6 +7,10 @@ import { keepTranscripts } from './sessions.ts';
 
 const MODEL = process.env.FORKSPACE_MENTOR_MODEL || 'haiku';
 
+/** Added to every helper that writes something the person reads: Forkspace speaks plainly everywhere. */
+export const PLAIN_WORDS =
+  '\n\nHow to write anything the person reads: plain, everyday words, the way you would explain it to a smart friend who is not an engineer. Short lines, one idea each. If a technical word is needed, say what it means in a few words. No filler. If they would have to read it twice, rewrite it.';
+
 const clip = (s: unknown, n: number) => {
   const t = typeof s === 'string' ? s : JSON.stringify(s ?? '');
   return t.length > n ? t.slice(0, n) + ' …' : t;
@@ -53,6 +57,9 @@ export function describe(events: TurnEvent[], branch?: Branch): string {
       case 'AskUserQuestion':
         out.push(askedText(i, e.result));
         break;
+      case 'mcp__forkspace__note':
+        out.push(`Agent's live note (${i.kind ?? 'note'}${i.concept ? `: ${clip(i.concept, 80)}` : ''}): ${clip(i.text, 800)}`);
+        break;
       default:
         out.push(`${e.name}: ${clip(i.pattern ?? i.url ?? i.query ?? i.description ?? '', 150)}`);
     }
@@ -71,7 +78,7 @@ export async function ask<T>(prompt: string, system: string, schema: object, cwd
       strictMcpConfig: true,
       persistSession: false, settings: keepTranscripts(),
       maxTurns: 3,
-      systemPrompt: system,
+      systemPrompt: system + PLAIN_WORDS,
       outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },
     },
   });

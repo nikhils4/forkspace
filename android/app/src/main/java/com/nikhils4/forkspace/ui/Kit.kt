@@ -170,7 +170,8 @@ fun Confirm(show: Boolean, title: String, message: String? = null, buttons: List
 }
 
 /** An item in a Menu: a label with an icon, or a divider (text = ""). Items with children open a submenu. */
-data class MenuItem(val text: String, val icon: String? = null, val destructive: Boolean = false, val enabled: Boolean = true, val children: List<MenuItem>? = null, val action: () -> Unit = {})
+/** `stay`: the menu stays open after it's tapped, for lists where you pick several. */
+data class MenuItem(val text: String, val icon: String? = null, val destructive: Boolean = false, val enabled: Boolean = true, val children: List<MenuItem>? = null, val stay: Boolean = false, val action: () -> Unit = {})
 
 /** The iPhone's Menu: a button that opens a list of actions. `anchor` draws the button; call `open()` from it. */
 @Composable
@@ -189,7 +190,7 @@ fun Menu(items: List<MenuItem>, anchor: @Composable (open: () -> Unit) -> Unit) 
                     text = { Text(m.text, style = fs(Fs.body), color = if (m.destructive) C.del else C.text) },
                     leadingIcon = m.icon?.let { i -> { Icon(sym(i), null, tint = if (m.destructive) C.del else C.text) } },
                     trailingIcon = if (m.children != null) ({ Icon(sym("chevron.right"), null, tint = C.dim) }) else null,
-                    onClick = { if (m.children != null) sub = m else { expanded = false; sub = null; m.action() } },
+                    onClick = { if (m.children != null) sub = m else if (m.stay) m.action() else { expanded = false; sub = null; m.action() } },
                 )
             }
         }

@@ -197,13 +197,12 @@ data class Agent(
 ) {
     /** Working or waiting on you: it can't be put away until it's done. */
     val held: Boolean get() = stage == "working" || stage == "needs"
-    /** Active or idle, the desktop's rule (isActive in shared/stage.ts): finishing alone never makes
-     * it idle, 4 quiet hours do. Your own choice comes first. */
+    /** Active or idle, the desktop's rule (isActive in shared/stage.ts): it stays Active until you put
+     * it away. Finishing, a merged pull request or quiet hours never move it. */
     val active: Boolean get() = when {
         (held && !(quiet == true && stage == "working")) || shelf?.to == "active" -> true
         shelf?.to == "idle" && at <= shelf.at -> false
-        openPr == true || id in Seen.unseen -> true
-        else -> System.currentTimeMillis() - maxOf(at, Seen.times[id] ?: 0.0) < 4 * 3_600_000
+        else -> true
     }
     val live: Boolean get() = stage != "done"
     /** Can you still send it a message? Marked done or discarded, no; merged or closed PR, yes. */
@@ -357,6 +356,8 @@ data class Step(
     val error: String? = null,
     /** The model that ran out of usage, when that is why it failed. */
     val outOf: String? = null,
+    /** Claude Code is logged out on the Mac, so it stopped (Forkspace 0.186). */
+    val loggedOut: Boolean? = null,
     val diff: DiffStat? = null,
     val role: String? = null,
     /** Started by Forkspace from what's on GitHub (0.175). */

@@ -7,13 +7,16 @@ description: Use every time you write to the person, before you send it: when yo
 
 The person reads your message in Forkspace, often between other agents, sometimes on a phone. They should know what happened and what to do next after reading your first two lines.
 
+**The test:** a smart person who isn't an engineer could read it once and follow it. If they would need to read it twice, or look a word up, rewrite it. This applies to everything you write to them: progress, questions, errors, summaries, decisions, and the message at the end.
+
 ## How to write it
 
 1. **Start with the result.** What is true now that wasn't before. "The login page loads again." Not "I looked into the issue and…".
-2. **Short sentences, one idea each.** Everyday words. If you must use a technical term, say what it means in a few words the first time.
-3. **Say what changed and why**, in a sentence or a short list. Name files only when the person will want to open them.
-4. **Say what you didn't do.** Anything you skipped, couldn't check, or are unsure of, said plainly. A failed test is reported as failed, with the line that shows it.
-5. **End with what you need**, if anything: one clear question, or the one thing to check. If you need nothing, stop.
+2. **Short sentences, one idea each.** Everyday words. If you must use a technical term, say what it means in a few words the first time: "a cache (a saved copy, so it loads faster)".
+3. **Decisions in one line each.** "Chose X, because Y." Say what you turned down when it matters. A design or architecture change gets the same: what part does what now, in one plain line.
+4. **Say what changed and why**, in a sentence or a short list. Name files only when the person will want to open them.
+5. **Say what you didn't do.** Anything you skipped, couldn't check, or are unsure of, said plainly. A failed test is reported as failed, with the line that shows it.
+6. **End with what you need**, if anything: one clear question, or the one thing to check. If you need nothing, stop.
 
 ## Questions
 

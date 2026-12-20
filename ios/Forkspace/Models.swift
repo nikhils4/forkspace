@@ -224,6 +224,8 @@ struct Step: Codable, Identifiable, Hashable {
     var error: String?
     /// The model that ran out of usage, when that is why it failed.
     var outOf: String?
+    /// Claude Code is logged out on the Mac, so it stopped (Forkspace 0.186).
+    var loggedOut: Bool?
     var diff: DiffStat?
     var role: String?
     /// Started by Forkspace from what's on GitHub (0.175).
@@ -236,7 +238,7 @@ struct Step: Codable, Identifiable, Hashable {
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, diff, role, auto, items, hidden, slow, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, loggedOut, diff, role, auto, items, hidden, slow, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -247,7 +249,7 @@ struct Step: Codable, Identifiable, Hashable {
         prompt = c.maybe(.prompt) ?? ""
         status = c.maybe(.status) ?? "done"
         at = c.maybe(.at) ?? 0
-        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto)
+        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); loggedOut = c.maybe(.loggedOut); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto)
         items = c.list(.items)
         hidden = c.maybe(.hidden)
         slow = c.maybe(.slow)
@@ -532,13 +534,12 @@ extension Agent {
     var stateLabel: String { state == "idle" && active ? "Finished" : StageStyle.of(state).label }
     /// Working or waiting on you: it can't be put away until it's done.
     var held: Bool { stage == "working" || stage == "needs" }
-    /// Active or idle, the desktop's rule (isActive in shared/stage.ts): finishing alone never makes
-    /// it idle, 4 quiet hours do. Your own choice comes first.
+    /// Active or idle, the desktop's rule (isActive in shared/stage.ts): it stays Active until you put
+    /// it away. Finishing, a merged pull request or quiet hours never move it.
     var active: Bool {
         if (held && !(quiet == true && stage == "working")) || shelf?.to == "active" { return true }
         if let s = shelf, s.to == "idle", at <= s.at { return false }
-        if openPr == true || Seen.shared.unseen.contains(id) { return true }
-        return Date().timeIntervalSince1970 * 1000 - max(at, Seen.shared.times[id] ?? 0) < 4 * 3_600_000
+        return true
     }
 }
 
