@@ -5875,3 +5875,106 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   }
 }
 .px-crumb-also { margin-left: 6px; color: var(--text-3); font-size: 11.5px; min-width: 0; }
+
+/* to-do rows: the text runs to the edge. Grip and tools float, nothing reflows. */
+.td-row {
+  padding: 4px 6px 4px 14px;
+}
+.td-grip {
+  position: absolute;
+  left: 2px;
+  top: 4px;
+}
+.td-tools {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 18px;
+  background: linear-gradient(90deg, transparent, var(--surface-2, var(--surface-3)) 18px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.td-row:hover .td-tools,
+.td-row:focus-visible .td-tools,
+.td-row.menu-open .td-tools,
+.td-tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.td-tools .td-pbtn,
+.td-tools .td-pbtn.set,
+.td-tools .td-del {
+  opacity: 1;
+}
+.td-gfill {
+  flex: 1;
+}
+
+/* Header: changed lines and pull requests share one chip. */
+.px-work {
+  flex: none;
+  display: inline-flex;
+  align-items: stretch;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.px-work > button {
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.px-work > button + button {
+  border-left: 1px solid var(--border);
+}
+.px-work > button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* The pinned ask: one quiet line. Click it to go to the whole message. */
+.px-pin {
+  padding: 5px 20px 5px 22px;
+  box-shadow: none;
+  border-bottom-color: color-mix(in srgb, var(--border) 60%, transparent);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.px-pin:hover {
+  color: var(--text);
+}
+.px-pin-text {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* To-do and Save on a reply: small icons in the right gutter, never over the text. */
+.px-doc {
+  padding-right: 34px;
+}
+.tx-say > .tx-say-acts {
+  top: 0;
+  right: -30px;
+  flex-direction: column;
+  gap: 2px;
+}
+.tx-say-acts > .tx-save {
+  width: 22px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  box-shadow: none;
+}
+.tx-say-acts > .tx-save:hover {
+  background: var(--surface-3);
+}
+.tx-say-acts .tx-save-lbl {
+  display: none;
+}

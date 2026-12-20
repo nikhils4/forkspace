@@ -301,6 +301,10 @@ export function Sidebar({
   const homeB = boards.find((b) => b.home);
   const projects = boards.filter((b) => !b.home);
   const working = [...(homeB ? [homeB] : []), ...projects].flatMap((b) => ordered(b.id).filter(underWay));
+  // All active agents in one project: its name and mark on every row say nothing.
+  const oneProject = new Set(working.map((t) => t.root.boardId)).size <= 1;
+  // Merged and closed pull requests fold into one line under their agent until you open it.
+  const [showEnded, setShowEnded] = useState<Set<string>>(() => new Set());
   const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
   useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());
   const openHome = () =>
@@ -453,7 +457,7 @@ export function Sidebar({
                   onContextMenu={(e) => at(e, agentMenu(t))}
                   data-peek={renaming === t.root.id ? undefined : t.root.id}
                 >
-                  <span className="sb-slot">{up ? mark(own) : isPinned(t) ? <Icon name="pin" size={11} /> : <span className="sb-dot" />}</span>
+                  <span className="sb-slot">{up && !oneProject ? mark(own) : !up && isPinned(t) ? <Icon name="pin" size={11} /> : <span className="sb-dot" />}</span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
@@ -485,12 +489,12 @@ export function Sidebar({
                       <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>
                     ) : (
                       <span className="sb-where" onClick={() => onPick(tipFrom(nodes, t.root.id))}>
-                        {own?.name} · {age(t.at)}
+                        {oneProject ? age(t.at) : `${own?.name} · ${age(t.at)}`}
                       </span>
                     )}
                   </div>
                 )}
-                {rowsOf.map(({ pr, line }) => (
+                {(ended.length > 1 && !showEnded.has(t.root.id) ? open.sort((a, b) => a.pr.number - b.pr.number) : rowsOf).map(({ pr, line }) => (
                   <PrRow
                     key={pr.url}
                     rootId={t.root.id}
@@ -507,6 +511,16 @@ export function Sidebar({
                     }
                   />
                 ))}
+                {ended.length > 1 && (
+                  <button
+                    className="sb-kid sb-ended"
+                    onClick={() => setShowEnded((x) => { const n = new Set(x); if (!n.delete(t.root.id)) n.add(t.root.id); return n; })}
+                    title={showEnded.has(t.root.id) ? 'Fold the merged and closed ones' : ended.map((e) => `#${e.pr.number} ${e.pr.title ?? ''}`).join('\n')}
+                  >
+                    <span className="sb-elbow" aria-hidden />
+                    <span className="sb-kid-t ellipsis">{showEnded.has(t.root.id) ? 'Hide' : ended.length} {ended.every((e) => e.pr.state === 'MERGED') ? 'merged' : 'merged or closed'}</span>
+                  </button>
+                )}
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -579,7 +593,7 @@ export function Sidebar({
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
             <div className="sb-sec" title="Agents you're working on. Each stays here until you close it or put it away from its menu. Put-away agents are in Open a project.">
               <span>Active</span>
-              <span className="sb-count-n">{working.length}</span>
+              {!byTask(working)[0]?.name && <span className="sb-count-n">{working.length}</span>}
             </div>
             {byTask(working).map((g) =>
               g.name ? (

@@ -270,6 +270,8 @@ function Row({
           {t.text}
         </span>
       )}
+      {/* Floats over the end of the row on hover, so the text keeps the full width. */}
+      <span className="td-tools">
       <span className="td-anchor">
         <button className={`td-pbtn ${p ? 'set' : ''}`} onClick={() => setMenu(menu === 'priority' ? null : 'priority')} aria-label={`Priority: ${PRIORITY_LABEL[p]}`} title={`${PRIORITY_LABEL[p]} · click to change`}>
           <PriorityIcon p={p} />
@@ -288,6 +290,7 @@ function Row({
       <button className="td-del" onClick={remove} aria-label="Delete" title="Delete">
         <Icon name="x" size={11} />
       </button>
+      </span>
     </motion.li>
   );
 }
@@ -584,7 +587,7 @@ export function TodoPanel({ board, onClose }: { board: Board; onClose?: () => vo
                       {g.items.length}
                     </motion.span>
                   </button>
-                  <span className="td-gline" />
+                  <span className="td-gfill" />
                   {g.key.endsWith('done') && g.items.length > 0 && !isShut && (
                     <button className="td-clear" onClick={() => save(list.filter((x) => statusOf(x) !== 'done'))}>
                       Clear

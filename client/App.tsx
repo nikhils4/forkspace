@@ -611,6 +611,7 @@ function Shell() {
     if (board) paletteItems.push({ id: 'a-import', group: 'Actions', label: 'Bring in Claude Code sessions', icon: 'download', run: () => setSheet('import') });
     if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTermOpen(!termOpen)) });
     paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), setSheet('devices')) });
+    paletteItems.push({ id: 'a-keys', group: 'Actions', label: 'Keyboard shortcuts', hint: '?', icon: 'grid', run: () => setSheet('keys') });
     paletteItems.push({ id: 't-studio', group: 'Themes', label: 'Themes…', hint: 'try every theme live', icon: 'spark', run: () => setSheet('themes') });
     for (const x of THEMES) paletteItems.push({ id: `t-${x.id}`, group: 'Themes', label: `Theme: ${x.label}`, hint: x.note, icon: x.dark ? 'moon' : 'sun', run: () => setTheme(x.id) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
@@ -1070,6 +1071,7 @@ function Shell() {
             {((reading && sideOpen) || todoOpen) && <SizeGrip name="side" dir={-1} className="grip-side" label="Width of the side panel" of={(g) => g.parentElement?.querySelector(':scope > .tp-side')} min={260} max={(el) => el.parentElement!.clientWidth - room} />}
           </div>
         )}
+        {!board && page === 'board' && <Welcome onNew={() => setSheet('new')} />}
         {termOpen && board && (
           <Suspense fallback={null}>
             <TerminalPanel board={board} branchId={reading?.branchId ?? target?.branchId} openFor={termFor} onClose={() => setTermOpen(false)} docked />
@@ -1124,11 +1126,9 @@ function Shell() {
               />
             )}
             <UpdatePill onOpen={() => (settingsTab('updates'), setSheet('devices'))} />
-            <ThemeToggle onOpen={() => setSheet('themes')} />
           </>
         }
       />
-      {!board && <Welcome onNew={() => setSheet('new')} />}
       {sheets}
       <ShotViewer />
       <NoteSheet />
@@ -1144,9 +1144,9 @@ function Welcome({ onNew }: { onNew: () => void }) {
           <Icon name="branch" size={28} strokeWidth={2} />
         </div>
         <h1>All your agents, one place</h1>
-        <p>Point a board at a project folder. Every prompt becomes a step you can return to. Branch from any step to try another idea, and the code branches with it.</p>
+        <p>Add a project folder, then start an agent in it. Every message is a step you can go back to. Branch from any step to try another idea, and the code branches with it.</p>
         <button className="btn primary lg" onClick={onNew}>
-          <Icon name="plus" size={16} /> Create a board
+          <Icon name="plus" size={16} /> Add a project
         </button>
       </div>
     </div>

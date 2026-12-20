@@ -90,42 +90,6 @@ export function splitStatus(md: string) {
   return { now, next, rest };
 }
 
-/** The tab on a thread's first card. */
-export function NoteTab({ branchId, inline }: { branchId: string; inline?: boolean }) {
-  const { branch, note: n, behind } = useThreadNote(branchId);
-  if (!branch || !n || (!n.markdown && !n.busy)) return null;
-  return (
-    <button
-      className={`tnote-tab nodrag ${inline ? 'inline' : ''} ${n.busy ? 'busy' : ''}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        openThreadNote(branch.id);
-      }}
-      title="This thread's notes: what changed and how it works"
-    >
-      {n.busy ? <span className="spinner" /> : <Icon name="note" size={12} />}
-      <span className="ellipsis">{inline ? (n.busy && !n.markdown ? 'Writing notes…' : 'Notes') : n.busy && !n.markdown ? 'Writing thread notes…' : n.title || 'Thread notes'}</span>
-      {n.busy && n.markdown && <em>updating</em>}
-      {!n.busy && behind > 0 && <em className="behind">{behind} new</em>}
-      {!n.busy && n.error && !behind && <em className="behind err">failed</em>}
-    </button>
-  );
-}
-
-/** A thread's notes in a line, for the details panel and the chat. */
-/** The thread's notes as one small icon: a spinner while they're written, a dot when new steps aren't in them yet. */
-export function NoteButton({ branchId }: { branchId: string }) {
-  useTick();
-  const { rootId, note: n, behind } = useThreadNote(branchId);
-  if (!n || (!n.markdown && !n.busy)) return null;
-  const status = n.busy ? 'Writing the notes…' : behind ? `${behind} new step${behind === 1 ? '' : 's'} not in the notes yet (opening them catches up)` : n.error ? 'Last update failed' : `Up to date · ${timeAgo(n.updatedAt)}`;
-  return (
-    <button className={`icon-btn sm tnote-btn ${behind && !n.busy ? 'behind' : ''}`} onClick={() => openThreadNote(rootId)} title={`Thread notes · ${status}`} aria-label="Thread notes">
-      {n.busy ? <span className="spinner" /> : <Icon name="note" size={15} />}
-    </button>
-  );
-}
-
 /** How many lines a section of the summary has ("## Decisions": its bullets). */
 const linesUnder = (md: string, heading: string) => {
   const at = md.search(new RegExp(`^##\\s+${heading}\\s*$`, 'im'));
@@ -147,39 +111,7 @@ export function SummaryChip({ branchId }: { branchId: string }) {
       {n?.busy ? <span className="spinner" /> : <Icon name="note" size={12} />}
       <span className="px-lbl">Summary</span>
       {decided > 0 && <span className="px-summary-n">{decided} decision{decided === 1 ? '' : 's'}</span>}
-      {behind > 0 && !n?.busy && <span className="px-line-dot" />}
     </button>
-  );
-}
-
-export function NoteBar({ branchId }: { branchId: string }) {
-  useTick();
-  const { rootId, note: n, behind } = useThreadNote(branchId);
-  if (!n || (!n.markdown && !n.busy)) return null;
-  const status = n.busy
-    ? 'Updating with the latest steps…'
-    : behind
-      ? `${behind} new step${behind === 1 ? '' : 's'} not in the notes yet`
-      : n.error
-        ? `Last update failed`
-        : `Up to date · ${n.steps} step${n.steps === 1 ? '' : 's'} · ${timeAgo(n.updatedAt)}`;
-  return (
-    <div className={`tnote-bar ${behind && !n.busy ? 'behind' : ''}`}>
-      <button className="tnote-bar-main" onClick={() => openThreadNote(rootId)}>
-        <span className="tnote-bar-icon">{n.busy ? <span className="spinner" /> : <Icon name="note" size={14} />}</span>
-        <span className="tnote-bar-text">
-          <b className="ellipsis">{n.markdown ? n.title : 'Writing thread notes…'}</b>
-          <span className="faint">{status}</span>
-        </span>
-      </button>
-      {!n.busy && (behind > 0 || n.error) ? (
-        <button className="btn sm" onClick={() => sync(rootId, 'sync')} title="Fold the latest steps into the notes">
-          <Icon name="refresh" size={12} /> Sync
-        </button>
-      ) : (
-        <Icon name="chevronRight" size={14} />
-      )}
-    </div>
   );
 }
 

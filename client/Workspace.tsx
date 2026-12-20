@@ -545,9 +545,6 @@ export function ViewTools({ view, onView, changesOn, onChanges, onSplit, canSpli
           <button className="dock-btn" onClick={onSplit} disabled={!canSplit} title="Split: show another agent beside this one" aria-label="Split">
             <Icon name="split" size={13} />
           </button>
-          <button className={`dock-btn ${changesOn ? 'on' : ''}`} onClick={onChanges} disabled={!canSplit} title="Changes: what the focused agent changed (])" aria-label="Changes">
-            <Icon name="changes" size={13} />
-          </button>
           <button className={`dock-btn ${todoOn ? 'on' : ''}`} onClick={onTodo} title={`To-do: one list for all your projects${todoCount ? ` (${todoCount} open)` : ''}`} aria-label="To-do">
             <Icon name="list" size={13} />
             {todoCount > 0 && <span className="dock-n">{todoCount}</span>}
@@ -750,15 +747,9 @@ export function Dock({
       <DockStates onPick={onPick} />
       <span className="spacer" />
       {extra}
-      <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} title={`Terminal (Ctrl+\`)${busy ? `\nRunning: ${busy}` : ''}`}>
-        <Icon name="terminal" size={13} /> Terminal
+      <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} aria-label="Terminal" title={`Terminal (Ctrl+\`)${busy ? `\nRunning: ${busy}` : ''}`}>
+        <Icon name="terminal" size={13} />
         {busy && <i className="term-dot" aria-label="Running" />}
-      </button>
-      <button className="dock-btn dock-keys" onClick={onKeys} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-        <kbd>?</kbd>
-      </button>
-      <button className="dock-btn dock-keys" onClick={onSearch} title="Commands and search">
-        <kbd>⌘K</kbd>
       </button>
     </footer>
   );

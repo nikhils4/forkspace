@@ -29,7 +29,7 @@ export function prLabel(pr: PrInfo, last?: TurnNode): { label: string; kind: str
   if (pr.state === 'CLOSED') return is('Closed');
   if (pr.chase?.need) return is(pr.chase.push ? 'Push it' : 'Needs you', 'warn');
   if (st === 'failing') return is(pr.conflicts && !pr.checks?.failing ? 'Conflicts' : `${pr.checks?.failing} failing`, 'bad');
-  if (st === 'feedback') return is(talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked');
+  if (st === 'feedback') return is(talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'talk');
   if (st === 'checking') return is('Checks running', 'run');
   if (st === 'ready') return is('Ready to merge', 'ok');
   if (st === 'review' && !pr.draft) return is(pr.unread ? 'Check GitHub' : 'Waiting for approval');

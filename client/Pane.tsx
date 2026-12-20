@@ -2,7 +2,7 @@ import { RepeatLine, repeatThread, setUpRepeat } from './Repeats.tsx';
 import { SummaryChip } from './ThreadNotes.tsx';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addPlan, planItems } from './Todos.tsx';
-import { TeamCard, TeamTabChip } from './Team.tsx';
+import { TeamCard, TeamModePop, TeamTabChip } from './Team.tsx';
 import type { Attachment, Branch, CanvasNode as AnyNode, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
@@ -20,7 +20,6 @@ import { ReviewLine } from './ReviewLine.tsx';
 import { fromReview } from '../shared/review.ts';
 import { PrNeed, fromGitHub, prNeeds, type PrHere } from './PrBar.tsx';
 import { StepError } from './StepError.tsx';
-import { ThreadExplainButton } from './Explain.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { getSnapshot, request, send, toast, useSelect, useStore } from './store.ts';
@@ -28,7 +27,7 @@ import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
 import { PaneAsk } from './SideAsk.tsx';
-import { StatusIcon, statusKind, tipFrom } from './Workspace.tsx';
+import { statusKind, tipFrom } from './Workspace.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
 // thing it said or did as one line with its result under it, edits as red and green lines, and
@@ -375,7 +374,7 @@ function SaveButton({ step, text }: { step: TurnNode; text: string }) {
       aria-label={saved ? 'Saved' : 'Save to review later'}
     >
       <Icon name="bookmark" size={12} fill={saved ? 'currentColor' : 'none'} />
-      {saved ? (saved.review === 'todo' ? 'Saved' : 'Reviewed') : 'Save'}
+      <span className="tx-save-lbl">{saved ? (saved.review === 'todo' ? 'Saved' : 'Reviewed') : 'Save'}</span>
     </button>
   );
 }
@@ -392,7 +391,7 @@ function PlanButton({ step, text }: { step: TurnNode; text: string }) {
       aria-label="Add to to-do"
     >
       <Icon name="listAdd" size={12} />
-      To-do
+      <span className="tx-save-lbl">To-do</span>
     </button>
   );
 }
@@ -642,6 +641,7 @@ export function AgentPane({
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [teamAt, setTeamAt] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
@@ -886,12 +886,16 @@ export function AgentPane({
     onOpenBeside(l.head);
   };
   const items: MenuItem[] = [
+    ...(!live && tip.sessionId ? [{ label: 'Adversarial review', icon: 'swords' as const, onClick: () => (onFocus(tip.id), composerInsert(CHALLENGE, box.current)) }] : []),
+    ...(board && branches[tip.branchId] && !(branches[tip.branchId]!.team || branches[tip.branchId]!.teamNext) ? [{ label: 'Team mode…', icon: 'agents' as const, onClick: () => menu && setTeamAt({ x: menu.x - 300, y: menu.y }) }] : []),
+    'sep',
     { label: root.memo || memoOpen ? 'Edit the note' : 'Add a note', icon: 'note', onClick: () => (setMemoOpen(true), setTimeout(editMemo, 30)) },
     { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, rootId) },
     ...(board
       ? [
           'sep' as const,
-          ...(board.subagents ?? []).map((a) => ({
+          // The adversary already has its own line at the top: Adversarial review.
+          ...(board.subagents ?? []).filter((a) => a.name !== 'adversary').map((a) => ({
             label: `Ask ${a.name}…`,
             icon: (a.name === 'adversary' ? 'swords' : 'agents') as 'swords' | 'agents',
             onClick: () => {
@@ -950,21 +954,27 @@ export function AgentPane({
               {alsoNames.length > 0 && <span className="px-crumb-also ellipsis" title={`Also works in ${alsoNames.join(', ')}`}>+ {alsoNames.join(', ')}</span>}
             </span>
           )}
-          {diff && (
-            <button className="px-diff" onClick={() => dispatchEvent(new CustomEvent('forkspace:changes'))} title="See what changed (])">
-              {diff.ins > 0 && <span className="add">+{diff.ins}</span>}
-              {diff.del > 0 && <span className="del">−{diff.del}</span>}
-            </button>
-          )}
-          {board && branches[tip.branchId] && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
+          {board && branches[tip.branchId] && (branches[tip.branchId]!.team || branches[tip.branchId]!.teamNext) && <TeamTabChip board={board} branch={branches[tip.branchId]!} />}
+          {board && teamAt && branches[tip.branchId] && <TeamModePop board={board} branch={branches[tip.branchId]!} at={teamAt} onClose={() => setTeamAt(null)} onSettings={() => dispatchEvent(new CustomEvent('forkspace:board-settings', { detail: board.id }))} />}
           <SummaryChip branchId={root.branchId} />
           <span className="spacer" />
-          {prs && !prs.shown && prs.list.length > 0 && (
-            <button className="px-prs" onClick={() => prs.open()} title="Show its pull requests beside this chat, each with its own chat">
-              <Icon name="branch" size={11} />
-              {prCount || prs.list.length} <span className="px-lbl">{prCount ? `pull request${prCount === 1 ? '' : 's'}` : 'merged'}</span>
-              {prs.list.some(prNeeds) && <span className="px-line-dot" title="Needs you" />}
-            </button>
+          {/* What it changed: the lines, then its pull requests. One chip, two doors. */}
+          {(diff || (prs && !prs.shown && prs.list.length > 0)) && (
+            <span className="px-work">
+              {diff && (
+                <button className="px-diff" onClick={() => dispatchEvent(new CustomEvent('forkspace:changes'))} title="See what changed (])">
+                  {diff.ins > 0 && <span className="add">+{diff.ins}</span>}
+                  {diff.del > 0 && <span className="del">−{diff.del}</span>}
+                </button>
+              )}
+              {prs && !prs.shown && prs.list.length > 0 && (
+                <button className="px-prs" onClick={() => prs.open()} title="Show its pull requests beside this chat, each with its own chat">
+                  <Icon name="branch" size={11} />
+                  {prCount || prs.list.length} <span className="px-lbl">{prCount ? `PR${prCount === 1 ? '' : 's'}` : 'merged'}</span>
+                  {prs.list.some(prNeeds) && <span className="px-line-dot" title="Needs you" />}
+                </button>
+              )}
+            </span>
           )}
           {held && (
             <button className="px-held" onClick={onUnhold} title="This pane is held here while other work runs beside it. Click to follow the latest again.">
@@ -987,17 +997,12 @@ export function AgentPane({
               {savedHere.some((n) => n.review === 'todo') && <span className="px-saved-dot" />}
             </button>
           )}
-          <ThreadExplainButton nodeId={tip.id} version={`${tip.id}:${tip.status}:${tip.events.length}`} />
-          {!live && tip.sessionId && (
-            <button className="px-review" onClick={() => (onFocus(tip.id), composerInsert(CHALLENGE, box.current))} title="Adversarial review: a second agent tries to break this work and reports what it finds. Fills in the message; you send it.">
-              <Icon name="swords" size={12} />
-              <span className="px-lbl">Adversarial review</span>
-            </button>
-          )}
           {row && !live && <KeepButton row={row} tip={tip} onKeep={setKeeping} />}
-          <span className={`px-state k-${kind}`} title={live ? (live.status === 'waiting' ? 'Needs you' : 'Working') : undefined}>
-            {live ? live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" /> : <StatusIcon kind={kind} size={12} />}
-          </span>
+          {live && (
+            <span className={`px-state k-${kind}`} title={live.status === 'waiting' ? 'Needs you' : 'Working'}>
+              {live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" />}
+            </span>
+          )}
           <button
             className="px-btn"
             onClick={(e) => {

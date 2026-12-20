@@ -2662,3 +2662,8 @@
   font-size: 11.5px;
   color: var(--text-3);
 }
+
+/* Room for the widest Run state ("Run again?") and Copy, so neither sits on the command. */
+.code-wrap:has(.code-run) pre {
+  padding-right: 142px;
+}
