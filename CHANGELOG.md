@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.189.2
+
+- **Settings → Appearance.** The Look and sound tab is now Appearance, one word like the others. Theme, font, size, spacing and sounds are all still there
+
 ## 0.189.1
 
 - **Cloud setup, step by step.** Settings → Cloud walks you through five steps: copy your SSH key, create a server (Hetzner or Hostinger, with what to pick), set it up, open it and sign in to Claude, then pair your phone. Each step ticks off when it's done
