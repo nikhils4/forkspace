@@ -3,6 +3,16 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.188.0
+
+- **A calmer chat header.** It shows the title, Summary and Commit. Changed lines and pull requests share one chip. Adversarial review and Team mode moved into the ⋯ menu, and Explain is gone from the Mac because Summary covers it
+- **To-do text uses the full width.** A row's priority and delete buttons fade in over its end on hover, so the text no longer stops short
+- **Quieter sidebar.** Pull request tags are a dot and grey words, and only comments and failures stay filled. Two or more merged ones fold into one line you can open. When all your active agents are in one project, rows skip its name and mark
+- **Reply buttons stay off the text.** To-do and Save on a reply are small icons beside it. The pinned ask at the top is one line
+- **A shorter status bar.** The theme, shortcuts, ⌘K and Changes buttons are gone. Themes live in Settings, shortcuts and search in ⌘K, and Changes in the chat's header
+- **Run never covers a command.** Code blocks leave room for every Run state
+- **The empty screen shows the welcome again** when there's no project yet
+
 ## 0.187.0
 
 - **Needs you explains each comment.** For every comment on a pull request it shows what the reviewer said, the fix, and what the agent plans to do once you say yes, each in plain words. When nothing should change, the fix says so and gives the reply to post. Same on the phones
