@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.187.0
+
+- **Needs you explains each comment.** For every comment on a pull request it shows what the reviewer said, the fix, and what the agent plans to do once you say yes, each in plain words. When nothing should change, the fix says so and gives the reply to post. Same on the phones
+- **Bigger icons at the bottom of the sidebar.** History, Journal, Notes, Repeats and Settings are icon buttons now, with the name on hover
+- **The Summary chip has a slow colour ring** round its edge, so it's easy to spot. It stays still if your Mac is set to reduce motion
+
 ## 0.186.0
 
 - **A cleaner sidebar.** The top bar is gone, and the open tab now blends into the window with a soft curve. **New agent** sits at the top of the sidebar. Agents in Active never hide by themselves: only you close one or put it away
