@@ -50,6 +50,7 @@ import { ensureHome } from './home.ts';
 import { carryOn, carryOnAll, tryAgain } from './carryon.ts';
 import { cancelLogin, logIn, loginCode } from './login.ts';
 import { apiKeyState, clearApiKey, loadApiKey, setApiKey } from './apikey.ts';
+import { clearInbox, inboxState, inboxStep, setInbox, startInbox } from './inbox.ts';
 
 // A saved API key is in place before any agent starts.
 loadApiKey();
@@ -418,6 +419,7 @@ startSweeps();
 setActivityHook((node, final) => {
   if (!final) return;
   repeatEnded(node);
+  inboxStep(node, 'finished');
   prAfterStep(node);
   // The chat's summary, at the top of the chat: this step folded in.
   noteAfterStep(node);
@@ -432,6 +434,7 @@ setTerminalPrHook(prFromTerminal);
 // The Mac app hears every finish: it chimes, and shows a banner unless you're in its window.
 // Browsers see a step finish or ask by themselves; what they can't see there is sent as a notice.
 setNotifier((node, kind) => {
+  if (kind === 'waiting') inboxStep(node, 'waiting');
   if (node.repeat) {
     if (kind === 'finished') repeatEnded(node);
     if (kind === 'finished' && isQuiet(node)) return;
@@ -937,6 +940,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'apiKey':
       return msg.action === 'set' ? setApiKey(String(msg.key ?? '')) : msg.action === 'clear' ? clearApiKey() : apiKeyState();
+    case 'taskInbox':
+      return msg.action === 'set' ? setInbox(String(msg.url ?? ''), String(msg.token ?? '')) : msg.action === 'clear' ? clearInbox() : inboxState();
     case 'logIn':
       return logIn();
     case 'loginCode':
@@ -1345,6 +1350,7 @@ server.once('listening', () => {
     await recoverCheckpoints().catch(() => {});
     await carryOnAll().catch((err) => console.error('[forkspace] carry on', err));
     startRepeats();
+    startInbox();
     startTaskGroups();
     void noteAgents();
   }, 3000);

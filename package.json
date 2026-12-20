@@ -30,6 +30,7 @@
     "check:phone": "node scripts/check-phone.ts",
     "check:terminal": "node scripts/check-terminal.ts",
     "check:tour": "node scripts/check-tour.ts",
+    "check:inbox": "node scripts/check-inbox.ts",
     "prepublishOnly": "npm run build",
     "release": "node scripts/release.mjs",
     "mac-app": "node scripts/mac-app.mjs"

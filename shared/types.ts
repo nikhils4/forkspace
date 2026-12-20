@@ -919,6 +919,23 @@ export interface State {
   todos?: Todo[];
   /** Tasks that run by themselves. */
   repeats?: Repeat[];
+  /** To-dos handed over from a task inbox, each with the thread doing it. */
+  inboxJobs?: InboxJob[];
+}
+
+/** A to-do from a task inbox (an outside to-do app) and the thread doing it here. */
+export interface InboxJob {
+  /** The inbox's id for it. */
+  id: string;
+  title: string;
+  boardId: string;
+  /** The thread's first step. */
+  rootId?: string;
+  /** What the inbox was last told. */
+  status: 'working' | 'needs_you' | 'done' | 'failed';
+  /** The inbox's answeredAt of the last reply passed on, so each reply goes once. */
+  seenAnswerAt?: string;
+  at: number;
 }
 
 /** Is Learn mode on for this project? The main switch first, then the project's own. */
@@ -950,6 +967,8 @@ export type ClientMsg =
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
   | { type: 'apiKey'; reqId: string; action: 'status' | 'set' | 'clear'; key?: string }
+  /** The task inbox: an outside to-do app whose to-dos agents here pick up. */
+  | { type: 'taskInbox'; reqId: string; action: 'status' | 'set' | 'clear'; url?: string; token?: string }
   | { type: 'cloud'; reqId: string; action: 'status' | 'setup' | 'open' | 'forget' | 'key' | 'makeKey'; host?: string }
   | { type: 'logIn'; reqId: string }
   | { type: 'loginCode'; reqId: string; code: string }
