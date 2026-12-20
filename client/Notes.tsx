@@ -185,6 +185,9 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
   }, [note.text]);
   // Where the cursor goes when editing starts: the spot you double-clicked, or the line at the top of the view.
   const view = useRef<HTMLDivElement>(null);
+  // The note keeps its height when you switch to editing, so it doesn't jump short.
+  const box = useRef<HTMLDivElement>(null);
+  const [keepH, setKeepH] = useState<number>();
   const caret = useRef<{ at: number; y: number } | null>(null);
   const startEdit = (target?: Node | null, clientY?: number) => {
     const v = view.current;
@@ -194,6 +197,7 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
       const top = target ? clientY ?? r.top : (t instanceof Element ? t.getBoundingClientRect().top : r.top);
       caret.current = { at: caretFor(text, t, v), y: top - r.top };
     }
+    setKeepH(box.current?.offsetHeight);
     setEditing(true);
   };
   useEffect(() => {
@@ -241,7 +245,7 @@ function NoteEditor({ note, onClose, boardName }: { note: NoteNode; onClose: () 
 
   return (
     <div className="note-editor-bg" onClick={onClose}>
-      <div className="note-editor" style={{ ['--paper' as any]: note.color }} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="note-editor" style={{ ['--paper' as any]: note.color, minHeight: editing && keepH ? keepH : undefined }} onClick={(e) => e.stopPropagation()}>
         <header className="note-editor-head">
           <div className="note-editor-src">
             {note.from ? (
