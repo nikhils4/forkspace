@@ -630,7 +630,7 @@ struct ToolRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if item.open != true, item.name == "Bash", let c = item.what, !c.isEmpty { RunButton(cmd: Shell.clean(c)) }
+            if item.open != true, item.name == "Bash", let c = item.cmd ?? item.what, !c.isEmpty, !c.hasSuffix("\n…") { RunButton(cmd: Shell.clean(c)) }
             }
             if !open, item.err == true, let why = Self.lastLine(item.out) {
                 Text(why).font(.fsMono(.caption2)).foregroundStyle(Color.fsDel.opacity(0.9)).lineLimit(2).padding(.leading, 26)

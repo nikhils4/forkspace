@@ -899,6 +899,11 @@ function unpushed(pr: PrInfo, head: TurnNode | undefined) {
 /** The steps from `id` on that changed files. */
 const worked = (head: TurnNode | undefined, id: string) => (since(head, id) ?? []).filter((n, i, l) => (n.status === 'done' || l[i - 1]?.carried) && n.diffStat?.files);
 
+const RELOOK_MS = 2 * 60_000;
+const relooked = new Map<string, number>();
+/** You said you pushed it: the next read looks again at once. */
+export const relookNow = (url?: string) => (url ? relooked.delete(url) : relooked.clear());
+
 /** The commit on GitHub moved since a fix. Is the fix in it? If not, it still waits to be pushed, on the newer commit. */
 async function followPushes(branch: Branch) {
   const board = getBoard(branch.boardId);
@@ -907,8 +912,11 @@ async function followPushes(branch: Branch) {
     if (!board || !line?.worktree || pr.error || pr.state !== 'OPEN' || !pr.sha) continue;
     const head = tipOf(line);
     if (!head || isRunning(head.id)) continue;
+    // Said to wait for a push: look again now and then, in case a look before saw GitHub behind.
+    const again = !!pr.chase?.push && Date.now() - (relooked.get(pr.url) ?? 0) > RELOOK_MS;
+    if (again) relooked.set(pr.url, Date.now());
     for (const f of [pr.chase?.fix, pr.chase?.ask]) {
-      if (!f?.sha || f.sha === pr.sha || f.pushed === head.id) continue;
+      if (!f?.sha || f.pushed === head.id || (f.sha === pr.sha && !again)) continue;
       const steps = worked(head, f.nodeId);
       if (!steps.length) continue;
       // Can't tell now (offline): the next read looks again.

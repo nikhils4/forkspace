@@ -269,6 +269,7 @@ object Demo {
     }
 
     private var runStart = 0L
+    private var cleared = false
 
     private val diff = """
 diff --git a/tests/login.test.ts b/tests/login.test.ts
@@ -400,15 +401,25 @@ deleted file mode 100644
                 }
                 done("Removed.")
             }
-            "run" -> { runStart = System.currentTimeMillis(); done("Running on your Mac.", json(mapOf("term" to "t1", "base" to 0))) }
+            "run" -> { runStart = System.currentTimeMillis(); cleared = false; done("Running on your Mac.", json(mapOf("term" to "t1", "base" to 0))) }
             "peek" -> {
                 val t = (System.currentTimeMillis() - runStart) / 1000.0
-                val lines = listOf("you@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "you@mac forkspace % ")
-                val n = minOf(lines.size, 1 + (t * 4).toInt().coerceAtLeast(0))
-                val fin = n == lines.size
-                val peek = RunPeek(busy = !fin, running = if (fin) null else "node", finished = if (fin) 1 else 0, lastExit = if (fin) 0 else null, out = lines.take(n).joinToString("\n"))
+                val lines = listOf("> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s")
+                val n = if (runStart == 0L) 0 else minOf(lines.size, 1 + (t * 4).toInt().coerceIn(0, 1000))
+                val fin = runStart == 0L || n == lines.size
+                val earlier = TermBlock("npm run lint", "src/login.ts\n  14:7  error  'user' is assigned a value but never used  no-unused-vars\n\n✖ 1 problem (1 error, 0 warnings)", 1)
+                val now = TermBlock("npm test", lines.take(n).joinToString("\n"), if (fin) 0 else null)
+                val blocks = if (cleared) emptyList() else if (runStart == 0L) listOf(earlier) else listOf(earlier, now)
+                val peek = RunPeek(busy = !fin, running = if (fin) null else "node", finished = if (fin) 2 else 1, lastExit = if (fin) 0 else 1, out = lines.take(n).joinToString("\n"), blocks = blocks, before = "")
                 done("", Wire.encodeToJsonElement(RunPeek.serializer(), peek))
             }
+            "terms" -> {
+                val list = listOf(TermItem("t1", "This agent", mine = true, busy = if (System.currentTimeMillis() - runStart < 2500) true else null), TermItem("t2", "Fix the pricing page", lastExit = 1), TermItem("t3", "zsh 1", running = "vite"))
+                done("", Wire.encodeToJsonElement(ListSerializer(TermItem.serializer()), list))
+            }
+            "termClear" -> { cleared = true; done("Cleared.") }
+            "termRestart" -> { cleared = true; done("Restarted.", json(mapOf("term" to ((body["term"] as? String) ?: "t1"), "base" to 0))) }
+            "termInput" -> done("Sent.")
             "interrupt" -> { runStart = 0; done("Stopped.") }
             "again" -> done("Trying again.")
             "models" -> done("", Wire.encodeToJsonElement(ListSerializer(ModelChoice.serializer()), listOf(ModelChoice("opus", "Opus"), ModelChoice("sonnet", "Sonnet"), ModelChoice("haiku", "Haiku"))))

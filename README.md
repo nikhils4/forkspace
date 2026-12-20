@@ -215,6 +215,8 @@ A tab is named after the command it's running or the one that failed, with a dot
 
 Each command is its own block: a line above every prompt, and a bar beside each command that pulses while it runs, turns green when it works, and red with its exit code when it fails. This comes from a small hook added after your own zsh or bash startup files; set `FORKSPACE_SHELL_INTEGRATION=0` to turn it off.
 
+**From your phone**, ⋯ → **Terminal** opens the agent's terminal on your Mac. The name at the top switches to any other terminal in the project: another agent's, or one you opened on the Mac. Each command shows as its own card with Ran or Failed, and long output shows its last 40 lines until you ask for all. Type a command at the bottom; while something runs, what you type answers it, and Stop is beside it. ⋯ has Clear, Restart and Copy all. Closing it loses nothing. It needs Settings → Phone → **Run commands from your phone**.
+
 On Linux the terminal needs build tools for `node-pty`. Everything else works without it.
 
 ## Safety

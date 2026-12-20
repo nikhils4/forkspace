@@ -235,6 +235,12 @@ let prHook: (branchId: string, tail: string) => void = () => {};
 /** Hears terminal output that may name a pull request (github.ts links it). */
 export const setTerminalPrHook = (fn: typeof prHook) => (prHook = fn);
 
+/** A terminal's state without its output. */
+export const termInfo = (id: string) => {
+  const t = terms.get(id);
+  return t ? info(t) : null;
+};
+
 export const listTerminals = (boardId: string) => [...terms.values()].filter((t) => t.boardId === boardId).map(info);
 
 export function attachTerminal(id: string) {
@@ -311,11 +317,9 @@ export function runInTerminal(id: string, cmd: string, rootId: string, ident?: s
   return e;
 }
 
-/** The end of a terminal's output as plain text (colours and cursor moves taken out), and its state. */
-export function peekTerminal(id: string, max = 8000) {
-  const t = terms.get(id);
-  if (!t) return null;
-  const plain = t.buffer
+/** Terminal output as plain text: colours, cursor moves and the shell's marks taken out. */
+function plain(s: string) {
+  return s
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
     .replace(/\x1b[()][A-Za-z0-9]|\x1b[=>78]/g, '')
@@ -324,7 +328,82 @@ export function peekTerminal(id: string, max = 8000) {
     .map((l) => (l.includes('\r') ? l.slice(l.lastIndexOf('\r', l.length - 2) + 1).replace(/\r$/, '') : l))
     .join('\n')
     .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
-  return { ...info(t), out: plain.slice(-max) };
+}
+
+/** The end of a terminal's output as plain text (colours and cursor moves taken out), and its state. */
+export function peekTerminal(id: string, max = 8000) {
+  const t = terms.get(id);
+  if (!t) return null;
+  return { ...info(t), out: plain(t.buffer).slice(-max) };
+}
+
+/** One command and what it printed, read from the shell's marks. exit is missing while it runs. */
+export type TermBlock = { cmd: string; out: string; exit?: number };
+const MARK = /\x1b\](?:133;([ACD])(?:;(-?\d+))?|633;E;([A-Za-z0-9+/=]*))(?:\x07|\x1b\\)/g;
+
+/**
+ * A terminal's recent commands, each with its own output and exit code, oldest first, so a phone can
+ * show them one by one. `before` is output that isn't inside a command (or all of it, in a shell without
+ * the marks). Each output keeps its last `each` characters.
+ */
+export function termBlocks(buffer: string, keep = 20, each = 4000): { blocks: TermBlock[]; before: string } {
+  const blocks: TermBlock[] = [];
+  let before = '';
+  let said: string | undefined;
+  let promptAt = -1;
+  let open: { cmd: string; from: number } | undefined;
+  let last = 0;
+  const clipOut = (s: string) => {
+    const out = plain(s).replace(/^\n+|\s+$/g, '');
+    return out.length > each ? `…${out.slice(-each)}` : out;
+  };
+  for (const m of buffer.matchAll(MARK)) {
+    const at = m.index!;
+    if (m[3] !== undefined) said = Buffer.from(m[3], 'base64').toString('utf8').trim().slice(0, 2000);
+    else if (m[1] === 'A') {
+      if (!open && !blocks.length) before += buffer.slice(last, at);
+      promptAt = at + m[0].length;
+    } else if (m[1] === 'C') {
+      // bash doesn't say the command: the prompt line it was typed on is the next best thing.
+      const typed = promptAt >= 0 ? plain(buffer.slice(promptAt, at)).trim().split('\n').pop()!.trim() : '';
+      open = { cmd: said || typed || 'command', from: at + m[0].length };
+      said = undefined;
+      promptAt = -1;
+    } else if (m[1] === 'D') {
+      // Its start is gone (cleared, or the kept output rolled past it): what's left still counts as its output.
+      blocks.push({ cmd: open?.cmd ?? (said || '…'), out: clipOut(buffer.slice(open?.from ?? last, at)), exit: Number(m[2] ?? 0) || 0 });
+      open = undefined;
+    }
+    last = at + m[0].length;
+  }
+  if (open) blocks.push({ cmd: open.cmd, out: clipOut(buffer.slice(open.from)) });
+  else if (!blocks.length && promptAt < 0) before += buffer.slice(last);
+  return { blocks: blocks.slice(-keep), before: clipOut(before) };
+}
+
+/** A terminal's state with its commands as blocks, for the phone. */
+export function readTerminal(id: string) {
+  const t = terms.get(id);
+  if (!t) return null;
+  return { ...info(t), ...termBlocks(t.buffer) };
+}
+
+/** Clear what it shows: here, and on the Mac's screen too when the shell is at its prompt. */
+export function wipeTerminal(id: string) {
+  const t = terms.get(id);
+  if (!t) return;
+  t.buffer = '';
+  if (t.exited === undefined && !t.busy && !t.running) t.pty.write('\x0c');
+}
+
+/** A fresh shell in the same place, with the same tag, in place of this one. */
+export function restartTerminal(id: string): TerminalInfo {
+  const t = terms.get(id);
+  if (!t) throw new Error('That terminal is gone.');
+  // Closed first, so a restart at the limit of open terminals still works.
+  const { boardId, cwd, branchId, tag } = t;
+  closeTerminal(id);
+  return openTerminal(boardId, fs.existsSync(cwd) ? cwd : os.homedir(), branchId, 100, 30, tag);
 }
 
 /** A board was deleted: its terminals go with it. */

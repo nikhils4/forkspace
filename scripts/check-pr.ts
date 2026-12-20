@@ -12,7 +12,7 @@ process.env.FORKSPACE_HOME = path.join(tmp, 'home');
 const { boilPr, prKey, readPr } = await import('../server/github.ts');
 const { onPrRead, prSettled } = await import('../server/team.ts');
 const { layPatch } = await import('../server/git.ts');
-const { workIn } = await import('../server/prline.ts');
+const { onGitHub, workIn } = await import('../server/prline.ts');
 const { state } = await import('../server/store.ts');
 const { cleanMarkup, prLabel } = await import('../shared/pr.ts');
 const { prStage } = await import('../shared/stage.ts');
@@ -141,6 +141,34 @@ const squashed = other('1\nB\n3\n4\n\n6\n7\nFIX\n');
 sh('checkout', '-q', b);
 sh('stash', 'pop', '-q');
 assert.equal(await workIn(repo, squashed, fix), true);
+
+// Just after a push, GitHub's pull/1/head can still be the commit before. The commit GitHub reported counts.
+{
+  const hub = path.join(tmp, 'github.com', 'o', 'r.git');
+  fs.mkdirSync(hub, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', hub]);
+  execFileSync('git', ['config', 'uploadpack.allowReachableSHA1InWant', 'true'], { cwd: hub });
+  const dir = path.join(tmp, 'line');
+  execFileSync('git', ['clone', '-q', hub, dir], { stdio: 'ignore' });
+  const g = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'old\n');
+  g('add', '-A'); g('commit', '-qm', 'old');
+  const old = g('rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'fixed\n');
+  g('add', '-A'); g('commit', '-qm', 'fix');
+  const pushed = g('rev-parse', 'HEAD');
+  g('push', '-q', 'origin', 'HEAD:refs/heads/b', `${old}:refs/pull/1/head`);
+  const board = { repoRoot: dir } as any;
+  const line = { worktree: dir } as any;
+  const steps = [{ baseCommit: old, commit: pushed }] as any;
+  assert.equal(await onGitHub(board, line, { url, number: 1, sha: pushed } as any, steps), true, 'pushed, though pull/1/head lags');
+  // GitHub reports a commit nobody here has: can't tell yet, so the next read looks again.
+  await assert.rejects(onGitHub(board, line, { url, number: 1, sha: SHA('9') } as any, steps), /caught up/);
+  g('push', '-q', '-f', 'origin', `${pushed}:refs/pull/1/head`);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'more\n');
+  g('add', '-A'); g('commit', '-qm', 'more');
+  assert.equal(await onGitHub(board, line, { url, number: 1, sha: pushed } as any, [{ baseCommit: pushed, commit: g('rev-parse', 'HEAD') }] as any), false, 'new work not pushed');
+}
 
 for (const link of process.argv.slice(2)) {
   const p = await readPr(link, process.cwd());

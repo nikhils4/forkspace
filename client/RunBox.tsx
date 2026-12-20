@@ -26,13 +26,16 @@ export const RunScope = createContext('');
 export const useTaskRun = () => useContext(ShellCtx)?.run ?? null;
 
 const SHELL_LANGS = new Set(['', 'sh', 'bash', 'zsh', 'shell', 'console', 'terminal', 'fish']);
-/** Shell code blocks only. A block with no language counts when it reads like one short command. */
+/** How a shell command starts: a known tool, a path, maybe after sudo or VAR=value. Same rule on the phones. */
+const STARTS = /^\$?\s*(sudo\s+)?([A-Z_][A-Z0-9_]*=\S*\s+)*(\.{0,2}\/|~\/|(npm|npx|yarn|pnpm|bun|bunx|node|deno|tsx|git|gh|cd|ls|pwd|make|cmake|cargo|rustup|go|python3?|pip3?|uv|poetry|pipenv|conda|docker|docker-compose|podman|kubectl|helm|terraform|curl|wget|brew|tsc|vite|vitest|jest|playwright|eslint|prettier|pytest|bundle|rails|ruby|gem|rake|php|composer|swift|xcodebuild|xcrun|pod|flutter|dart|expo|eas|java|mvn|gradle|dotnet|open|code|cat|echo|printf|grep|rg|find|sed|awk|head|tail|touch|mkdir|rm|cp|mv|ln|chmod|chown|tar|unzip|zip|jq|kill|pkill|lsof|ps|env|which|export|source|unset|alias|ssh|scp|rsync|psql|mysql|sqlite3|redis-cli|mongosh|fly|flyctl|vercel|netlify|heroku|aws|gcloud|az|supabase|firebase|prisma|wrangler|turbo|nx|corepack|nvm|claude|ollama|launchctl|defaults)(\s|$))/;
+/** Shell code blocks only. A block with no language counts when it reads like a command (up to 12 lines, # comments skipped). */
 export function runnable(code: string, lang: string) {
   const l = lang.trim().toLowerCase();
   if (!SHELL_LANGS.has(l)) return false;
   if (l) return true;
   const lines = code.trim().split('\n');
-  return lines.length <= 3 && /^\$?\s*(npm|npx|yarn|pnpm|bun|node|git|cd|ls|make|cargo|go|python3?|pip|uv|docker|curl|brew|deno|tsc|vite|pytest|bundle|rails|swift|xcodebuild|open|cat|mkdir|rm|cp|mv|chmod|export|source|\.\/)\b/.test(lines[0]);
+  const first = lines.find((x) => x.trim() && !/^\s*#/.test(x));
+  return lines.length <= 12 && !!first && STARTS.test(first);
 }
 /** Drop prompt marks ("$ npm test") and trailing output-only lines from a pasted session. */
 export const clean = (cmd: string) => {

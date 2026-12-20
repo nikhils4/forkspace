@@ -674,8 +674,8 @@ fun ToolRow(item: Item, modifier: Modifier = Modifier) {
                 if (item.open == true) Spinner()
                 if (hasMore) Icon(sym(if (open) "chevron.up" else "chevron.down"), null, Modifier.size(12.dp), tint = C.dim.copy(alpha = 0.7f))
             }
-            val c = item.what
-            if (item.open != true && item.name == "Bash" && !c.isNullOrEmpty()) RunButton(Shell.clean(c))
+            val c = item.cmd ?: item.what
+            if (item.open != true && item.name == "Bash" && !c.isNullOrEmpty() && !c.endsWith("\n…")) RunButton(Shell.clean(c))
         }
         if (!open && item.err == true) {
             lastLine(item.out)?.let { why ->

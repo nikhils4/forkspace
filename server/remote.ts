@@ -22,7 +22,7 @@ import { fitDiff, trimItems } from './phonefit.ts';
 import { answer, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, HOME, state } from './store.ts';
 import { editsFrom, todoKey, type TodoEdits } from './todomerge.ts';
-import { peekTerminal, writeTerminal } from './terminal.ts';
+import { listTerminals, peekTerminal, readTerminal, restartTerminal, termInfo, wipeTerminal, writeTerminal } from './terminal.ts';
 
 // The phone link. Forkspace never opens a port for it: it dials out to a relay, and the relay only
 // passes sealed messages between this Mac and the phones you paired. Each phone shares a key with
@@ -367,7 +367,7 @@ function tell(peer: string, body: Record<string, unknown>) {
 }
 
 /** Commands that only look: asking twice is harmless, and answers can be big. */
-const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot', 'history'];
+const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot', 'history', 'peek', 'terms'];
 /** Commands running now: a second copy of one waits for the first one's answer. */
 const inFlight = new Set<string>();
 const answerTo = new Map<string, string>();
@@ -515,6 +515,9 @@ const PHONE_DID: Record<string, string> = {
   rename: 'renamed',
   memo: 'changed the note on',
   run: 'ran a command in',
+  termRestart: 'restarted a terminal in',
+  termInput: 'typed into a terminal in',
+  termClear: 'cleared a terminal in',
   branch: 'branched',
   challenge: 'started a review of',
   save: 'saved a note from',
@@ -948,6 +951,8 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
                     ? String(i.text ?? '')
                     : '';
   const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full || e.name === NOTE_TOOL ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
+  // A long command arrives cut short, and Run would send the cut copy: the whole one comes with it.
+  if (e.name === 'Bash' && full && what.length > 2000 && what.length <= 8000) item.cmd = what;
   // A live note: the phone shows it as a coloured callout (older apps show a plain tool row).
   if (e.name === NOTE_TOOL) {
     item.nk = ['why', 'concept', 'decision', 'look'].includes(i.kind) ? i.kind : 'why';
@@ -1207,6 +1212,20 @@ const attachList = (v: unknown) => (Array.isArray(v) ? v.slice(0, 10) : []);
 
 type Out = { note?: string; data?: unknown } | void;
 
+/** A terminal the phone may use: any of the agent's project's. Phones before 0.185 don't say the agent: only agents' own run terminals. */
+function phoneTerm(id: unknown, root: TurnNode | undefined) {
+  const t = typeof id === 'string' ? termInfo(id) : null;
+  if (!t) return null;
+  return (root ? t.boardId === root.boardId : t.tag?.startsWith('run:')) ? t : null;
+}
+
+/** What the phone calls a terminal: whose it is, or the Mac's own tab name. */
+function termLabel(t: { tag?: string; title: string }, root: TurnNode) {
+  if (t.tag === `run:${root.id}`) return 'This agent';
+  const other = t.tag?.startsWith('run:') ? getTurn(t.tag.slice(4)) : undefined;
+  return other ? oneLine(other.title || other.prompt, 40) : t.title;
+}
+
 /** The longest message a phone can send. Longer is refused, never cut. */
 const TEXT_MAX = 100_000;
 
@@ -1457,21 +1476,86 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!cmd.trim()) throw new Error('Type a command.');
       if (cmd.length > 8000) throw new Error('That command is too long.');
       const root = needRoot();
+      // In a terminal picked on the phone (0.185): any of this project's that is still open.
+      if (m.term != null) {
+        const t = phoneTerm(m.term, root);
+        if (!t || t.exited !== undefined) throw new Error('That terminal has closed. Pick another or restart it.');
+        // Something runs there: never type a new command into it. An agent's own shell gets one beside it, like the desktop's Run.
+        if (t.busy || t.running) {
+          if (!t.tag?.startsWith('run:')) throw new Error(`${t.running ?? 'Something'} is running in that terminal. Stop it first, or pick another.`);
+          const owner = getTurn(t.tag.slice(4));
+          const rootFor = owner && !owner.parentId ? owner : root;
+          const n = (await desk?.({ type: 'runTask', nodeId: rootFor.id, branchId: headOf(rootFor, rootFor.id === root.id ? line : undefined).branchId, cmd })) as { id: string; finished?: number } | undefined;
+          return { note: 'Running on your Mac, beside what was running.', data: { term: n?.id, base: n?.finished ?? 0 } };
+        }
+        await desk?.({ type: 'runIn', id: t.id, cmd, rootId: t.tag?.startsWith('run:') && getTurn(t.tag.slice(4)) ? t.tag.slice(4) : root.id });
+        return { note: 'Running on your Mac.', data: { term: t.id, base: t.finished ?? 0 } };
+      }
       const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: headOf(root, line).branchId, cmd })) as { id: string; finished?: number } | undefined;
       return { note: 'Running on your Mac.', data: { term: t?.id, base: t?.finished ?? 0 } };
     }
+    case 'terms': {
+      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
+      const r = needRoot();
+      const mine = `run:${r.id}`;
+      const list = listTerminals(r.boardId).map((t) => ({
+        id: t.id,
+        label: termLabel(t, r),
+        mine: t.tag === mine || undefined,
+        busy: t.busy || undefined,
+        running: t.running ?? undefined,
+        exited: t.exited ?? undefined,
+        lastExit: t.lastExit ?? undefined,
+        cmd: cfg.showCode !== false ? t.cmd : undefined,
+        at: t.createdAt,
+      }));
+      list.sort((a, b) => Number(!!b.mine) - Number(!!a.mine) || Number(a.exited !== undefined) - Number(b.exited !== undefined) || b.at - a.at);
+      return { data: list };
+    }
     case 'peek': {
       if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
-      const t = peekTerminal(String(m.term));
-      if (!t || !t.tag?.startsWith('run:')) return { data: { gone: true } };
+      const t = phoneTerm(m.term, root && !root.parentId ? root : undefined);
+      if (!t) return { data: { gone: true } };
       const full = cfg.showCode !== false;
-      return { data: { busy: !!t.busy, running: t.running ?? null, exited: t.exited ?? null, finished: t.finished ?? 0, lastExit: t.lastExit ?? null, out: full ? t.out : '' } };
+      const p = peekTerminal(t.id)!;
+      const data: Record<string, unknown> = { busy: !!t.busy, running: t.running ?? null, exited: t.exited ?? null, finished: t.finished ?? 0, lastExit: t.lastExit ?? null };
+      // Phones from 0.185 read it command by command, and only that. Show code off: no commands, no output.
+      if (m.blocks) {
+        const b = readTerminal(t.id)!;
+        data.blocks = full ? b.blocks : [];
+        data.before = full ? b.before : '';
+      } else data.out = full ? p.out : '';
+      return { data };
     }
-    case 'interrupt':
+    case 'interrupt': {
       if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
-      if (!peekTerminal(String(m.term))?.tag?.startsWith('run:')) return { note: 'That terminal is gone.' };
-      writeTerminal(String(m.term), '\x03');
+      const t = phoneTerm(m.term, root && !root.parentId ? root : undefined);
+      if (!t || t.exited !== undefined) return { note: 'That terminal is gone.' };
+      writeTerminal(t.id, '\x03');
       return { note: 'Stopped.' };
+    }
+    case 'termInput': {
+      // An answer to the program running there (a y/n question, a password prompt is better typed on the Mac).
+      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
+      const t = phoneTerm(m.term, needRoot());
+      if (!t || t.exited !== undefined) throw new Error('That terminal has closed.');
+      const say = String(m.text ?? '');
+      if (say.length > 2000) throw new Error('That is too long.');
+      writeTerminal(t.id, `${say.replace(/\r?\n/g, '\r')}\r`);
+      return { note: 'Sent.' };
+    }
+    case 'termClear':
+    case 'termRestart': {
+      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
+      const t = phoneTerm(m.term, needRoot());
+      if (!t) throw new Error('That terminal is gone.');
+      if (m.op === 'termClear') {
+        wipeTerminal(t.id);
+        return { note: 'Cleared.' };
+      }
+      const next = restartTerminal(t.id);
+      return { note: 'Restarted.', data: { term: next.id, base: 0 } };
+    }
     case 'unqueue':
     case 'sendQueued': {
       const tip = headOf(needRoot(), line);

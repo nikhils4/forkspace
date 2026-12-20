@@ -391,7 +391,7 @@ private fun AgentPage(id: String) {
                         if (all.any { it.agent == id }) sheet = AgentSheet.repeats else repeating = RepeatTarget(agent = id, prompt = d?.steps?.lastOrNull()?.prompt ?: "")
                     })
                 }
-                if (link.allowRun == true) add(MenuItem("Run a command on the Mac", "terminal") { running = RunTarget(cmd = "") })
+                if (link.allowRun == true) add(MenuItem("Terminal", "terminal") { running = RunTarget(cmd = "") })
             })
         }
         sections.add(buildList<MenuItem> {

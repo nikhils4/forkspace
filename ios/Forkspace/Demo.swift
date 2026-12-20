@@ -251,6 +251,7 @@ enum Demo {
     }
 
     static var runStart = Date()
+    static var cleared = false
 
     static func act(_ body: [String: Any], link: Link) -> Reply {
         let op = body["op"] as? String ?? ""
@@ -372,14 +373,28 @@ enum Demo {
             return done("Removed.")
         case "run":
             runStart = Date()
+            cleared = false
             return done("Running on your Mac.", data: try? JSONSerialization.data(withJSONObject: ["term": "t1", "base": 0]))
         case "peek":
             let t = Date().timeIntervalSince(runStart)
-            let lines = ["you@mac forkspace % npm test", "", "> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s", "", "you@mac forkspace % "]
+            let lines = ["> forkspace@0.126.0 test", "> vitest run", "", " ✓ tests/login.test.ts (5)", " ✓ tests/pricing.test.ts (12)", " ✓ tests/remote.test.ts (31)", "", " Test Files  3 passed (3)", "      Tests  48 passed (48)", "   Duration  2.41s"]
             let n = min(lines.count, 1 + Int(t * 4))
             let doneRun = n == lines.count
-            let peek = RunPeek(busy: !doneRun, running: doneRun ? nil : "node", finished: doneRun ? 1 : 0, lastExit: doneRun ? 0 : nil, out: lines.prefix(n).joined(separator: "\n"))
+            let earlier = TermBlock(cmd: "npm run lint", out: "src/login.ts\n  14:7  error  'user' is assigned a value but never used  no-unused-vars\n\n✖ 1 problem (1 error, 0 warnings)", exit: 1)
+            let now = TermBlock(cmd: "npm test", out: lines.prefix(n).joined(separator: "\n"), exit: doneRun ? 0 : nil)
+            let peek = RunPeek(busy: !doneRun, running: doneRun ? nil : "node", finished: doneRun ? 2 : 1, lastExit: doneRun ? 0 : 1, out: lines.prefix(n).joined(separator: "\n"), blocks: cleared ? [] : runStart == .distantPast ? [earlier] : [earlier, now], before: "")
             return done("", data: try? JSONEncoder().encode(peek))
+        case "terms":
+            let list = [TermItem(id: "t1", label: "This agent", mine: true, busy: Date().timeIntervalSince(runStart) < 2.5 ? true : nil), TermItem(id: "t2", label: "Fix the pricing page", lastExit: 1), TermItem(id: "t3", label: "zsh 1", running: "vite")]
+            return done("", data: try? JSONEncoder().encode(list))
+        case "termClear":
+            cleared = true
+            return done("Cleared.")
+        case "termRestart":
+            cleared = true
+            return done("Restarted.", data: try? JSONSerialization.data(withJSONObject: ["term": body["term"] as? String ?? "t1", "base": 0]))
+        case "termInput":
+            return done("Sent.")
         case "interrupt":
             runStart = .distantPast
             return done("Stopped.")

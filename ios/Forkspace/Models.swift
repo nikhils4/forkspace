@@ -190,6 +190,8 @@ struct Item: Codable, Hashable {
     var text: String?
     var name: String?
     var what: String?
+    /// The whole command, when `what` was cut short (Forkspace 0.185).
+    var cmd: String?
     var err: Bool?
     var open: Bool?
     var out: String?
@@ -480,6 +482,25 @@ struct RunPeek: Codable, Hashable {
     var finished: Int?
     var lastExit: Int?
     var out: String?
+    /// Command by command, from a Mac on 0.185.
+    var blocks: [TermBlock]?
+    var before: String?
+}
+
+/// One command in a terminal and what it printed. No exit code while it runs.
+struct TermBlock: Codable, Hashable { let cmd: String; let out: String; var exit: Int? }
+
+/// A terminal of the agent's project on the Mac: its own, another agent's, or one opened on the Mac.
+struct TermItem: Codable, Hashable, Identifiable {
+    let id: String
+    let label: String
+    var mine: Bool?
+    var busy: Bool?
+    var running: String?
+    var exited: Int?
+    var lastExit: Int?
+    var cmd: String?
+    var at: Double?
 }
 
 struct ModelChoice: Codable, Hashable, Identifiable {

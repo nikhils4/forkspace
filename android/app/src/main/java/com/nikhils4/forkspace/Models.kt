@@ -238,6 +238,8 @@ data class Item(
     val text: String? = null,
     val name: String? = null,
     val what: String? = null,
+    /** The whole command, when `what` was cut short (Forkspace 0.185). */
+    val cmd: String? = null,
     val err: Boolean? = null,
     val open: Boolean? = null,
     val out: String? = null,
@@ -564,6 +566,27 @@ data class RunPeek(
     val finished: Int? = null,
     val lastExit: Int? = null,
     val out: String? = null,
+    /** Command by command, from a Mac on 0.185. */
+    val blocks: List<TermBlock>? = null,
+    val before: String? = null,
+)
+
+/** One command in a terminal and what it printed. No exit code while it runs. */
+@Serializable
+data class TermBlock(val cmd: String, val out: String, val exit: Int? = null)
+
+/** A terminal of the agent's project on the Mac: its own, another agent's, or one opened on the Mac. */
+@Serializable
+data class TermItem(
+    val id: String,
+    val label: String,
+    val mine: Boolean? = null,
+    val busy: Boolean? = null,
+    val running: String? = null,
+    val exited: Int? = null,
+    val lastExit: Int? = null,
+    val cmd: String? = null,
+    val at: Double? = null,
 )
 
 @Serializable

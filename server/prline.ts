@@ -89,7 +89,14 @@ export async function onGitHub(board: Board, line: Branch, pr: PrInfo, steps: Tu
   const remote = board.repoRoot && (await remotes(board.repoRoot)).get(baseRepo(pr));
   if (!dir || !board.repoRoot || !remote) throw new Error('There is no copy to compare.');
   await fetchPr(board.repoRoot, remote, pr);
-  const there = (await git(dir, 'rev-parse', REF(pr.number))).trim();
+  let there = (await git(dir, 'rev-parse', REF(pr.number))).trim();
+  // Just after a push, GitHub's pull/N/head can still point at the commit before. Comparing with that
+  // says "not pushed" and nothing looks again, so fetch the commit GitHub reported, or wait for the next read.
+  if (pr.sha && there !== pr.sha) {
+    await run('git', ['fetch', '-q', '--no-tags', remote, pr.sha], { cwd: board.repoRoot, timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes' } }).catch(() => {});
+    if (!(await git(dir, 'cat-file', '-e', `${pr.sha}^{commit}`).then(() => true, () => false))) throw new Error('GitHub has not caught up yet.');
+    there = pr.sha;
+  }
   return workIn(dir, there, steps);
 }
 

@@ -28,7 +28,7 @@ import { explain, learnCard } from './explain.ts';
 import { tour } from './tour.ts';
 import { makeBoard, setAppEmit } from './apptools.ts';
 import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsStale, saveFlow, zoomItem } from './codemap.ts';
-import { fixPr, onPrRead, prSettled, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
+import { fixPr, onPrRead, prSettled, relookNow, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
@@ -1043,6 +1043,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'linkPr':
       return (await linkPr(msg.branchId, msg.url, typeof msg.drop === 'string' ? msg.drop : undefined, true)) ?? null;
     case 'refreshPr':
+      relookNow(typeof msg.url === 'string' ? msg.url : undefined);
       return (await refreshPr(msg.branchId, typeof msg.url === 'string' ? msg.url : undefined)) ?? null;
     case 'setTitle': {
       const t = getTurn(msg.nodeId);

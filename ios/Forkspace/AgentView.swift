@@ -361,7 +361,7 @@ struct AgentView: View {
                         } label: { Label("Repeat on a schedule", systemImage: "clock") }
                     }
                     if link.allowRun == true {
-                        Button { running = RunTarget(cmd: "") } label: { Label("Run a command on the Mac", systemImage: "terminal") }
+                        Button { running = RunTarget(cmd: "") } label: { Label("Terminal", systemImage: "terminal") }
                     }
                 }
             }

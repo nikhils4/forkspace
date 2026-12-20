@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.185.0
+
+- **The phone's terminal is a real terminal now.** ⋯ → Terminal opens the agent's terminal on your Mac as it is, so closing it loses nothing. Switch at the top to any terminal in the project, another agent's or one opened on the Mac, and run there without going to another thread. Each command is its own card with Ran or Failed and its output, wrapped to fit. Clear, Restart and Copy all are in ⋯. While something runs, what you type answers it, with Stop beside it. A Running button in the chat opens it
+- **Run shows on longer commands.** A command block with no language now gets Run for up to 12 lines, after `sudo` or `NAME=value`, and for many more tools (gh, fly, vercel, aws, kubectl, psql and others). A long command an agent ran is sent whole, so Run never runs a cut copy
+- **"I pushed it" goes away once you have.** Right after a push, GitHub can briefly report the old commit, and Forkspace took that as not pushed and stopped looking. It now checks the commit GitHub reports, looks again every couple of minutes while it waits, and at once when you press I pushed it
+
 ## 0.184.0
 
 - **Every change gets an adversarial review, in every mode.** After each step that changes code, Forkspace has its review hunt for what the agent missed, without anyone asking. What must be fixed goes straight back to the same agent, and the review reads it again after, up to 3 rounds. What's still left after that shows under the step with Fix these and Review again, and the thread says Needs you. Skip stops one that's running. On for every project; turn it off in the project's settings under Review every change. Team mode keeps its own adversary

@@ -1068,14 +1068,33 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         act(mapOf("op" to "asideAnswer", "step" to step, "item" to id, "requestId" to requestId, "decision" to decision))
     fun dropAside(step: String, id: String) = act(mapOf("op" to "dropAside", "step" to step, "item" to id))
 
-    /** Run a command in the agent's own terminal on the Mac (the desktop's Run button).
+    /** Run a command on the Mac: in the agent's own terminal, or in `term`, one of its project's (Mac 0.185).
      *  `started` gets the terminal and how many commands had finished there before this one. */
-    fun run(agent: String, cmd: String, started: (String?, Int) -> Unit) {
-        act(mapOf("op" to "run", "agent" to agent, "cmd" to cmd), quiet = true) { r -> started(if (r.ok) r.str("term") else null, r.int("base") ?: 0) }
+    fun run(agent: String, cmd: String, term: String? = null, started: (String?, Int) -> Unit) {
+        val b = mutableMapOf<String, Any?>("op" to "run", "agent" to agent, "cmd" to cmd)
+        if (term != null) b["term"] = term
+        act(b, quiet = true) { r -> started(if (r.ok) r.str("term") else null, r.int("base") ?: 0) }
     }
-    /** What that terminal shows now. */
-    fun peek(term: String, then: (RunPeek?) -> Unit) = ask(mapOf("op" to "peek", "term" to term)) { r -> then(if (r.ok) r.decode(RunPeek.serializer()) else null) }
-    fun interrupt(term: String) = act(mapOf("op" to "interrupt", "term" to term))
+    /** What that terminal shows now, command by command when the Mac can. */
+    fun peek(term: String, agent: String? = null, then: (RunPeek?) -> Unit) {
+        val b = mutableMapOf<String, Any?>("op" to "peek", "term" to term)
+        if (agent != null) { b["agent"] = agent; b["blocks"] = true }
+        ask(b) { r -> then(if (r.ok) r.decode(RunPeek.serializer()) else null) }
+    }
+    fun interrupt(term: String, agent: String? = null) {
+        val b = mutableMapOf<String, Any?>("op" to "interrupt", "term" to term)
+        if (agent != null) b["agent"] = agent
+        act(b)
+    }
+    /** The terminals of this agent's project. null from a Mac before 0.185. */
+    fun terms(agent: String, then: (List<TermItem>?) -> Unit) =
+        ask(mapOf("op" to "terms", "agent" to agent)) { r -> then(if (r.ok) r.decode(kotlinx.serialization.builtins.ListSerializer(TermItem.serializer())) else null) }
+    fun clearTerm(term: String, agent: String) = act(mapOf("op" to "termClear", "term" to term, "agent" to agent), quiet = true)
+    /** A fresh shell in its place. `then` gets the new terminal. */
+    fun restartTerm(term: String, agent: String, then: (String?) -> Unit) =
+        act(mapOf("op" to "termRestart", "term" to term, "agent" to agent)) { r -> then(if (r.ok) r.str("term") else null) }
+    /** An answer to the program running there. */
+    fun termInput(term: String, agent: String, text: String) = act(mapOf("op" to "termInput", "term" to term, "agent" to agent, "text" to text), quiet = true)
 
     fun diff(agent: String, step: String?, then: (Result<String>) -> Unit) = changes(agent, step) { r -> then(r.map { it.diff }) }
 

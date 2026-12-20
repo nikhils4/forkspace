@@ -11,6 +11,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * Swift code (sym("hand.raised.fill")), so the two apps stay easy to compare line by line.
  */
 fun sym(name: String): ImageVector = when (name) {
+    "eraser" -> Icons.Rounded.CleaningServices
+    "return" -> Icons.AutoMirrored.Rounded.KeyboardReturn
+    "doc.on.clipboard" -> Icons.Rounded.ContentPaste
+    "ellipsis.circle" -> Icons.Rounded.MoreHoriz
+    "arrow.counterclockwise" -> Icons.Rounded.Replay
     "antenna.radiowaves.left.and.right" -> Icons.Rounded.WifiTethering
     "arrow.clockwise" -> Icons.Rounded.Refresh
     "arrow.down" -> Icons.Rounded.ArrowDownward

@@ -1113,19 +1113,39 @@ final class Link {
     }
     func dropAside(step: String, id: String) { act(["op": "dropAside", "step": step, "item": id]) }
 
-    /// Run a command in the agent's own terminal on the Mac (the desktop's Run button).
+    /// Run a command on the Mac: in the agent's own terminal, or in `term`, one of its project's (Mac 0.185).
     /// `started` gets the terminal and how many commands had finished there before this one.
-    func run(_ agent: String, cmd: String, started: @escaping (String?, Int) -> Void) {
-        act(["op": "run", "agent": agent, "cmd": cmd], quiet: true) { r in
+    func run(_ agent: String, cmd: String, term: String? = nil, started: @escaping (String?, Int) -> Void) {
+        var b: [String: Any] = ["op": "run", "agent": agent, "cmd": cmd]
+        if let term { b["term"] = term }
+        act(b, quiet: true) { r in
             let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             started(r.ok ? (o?["term"] as? String) : nil, o?["base"] as? Int ?? 0)
         }
     }
-    /// What that terminal shows now.
-    func peek(_ term: String, then: @escaping (RunPeek?) -> Void) {
-        ask(["op": "peek", "term": term]) { r in then(r.ok ? r.decode(RunPeek.self) : nil) }
+    /// What that terminal shows now, command by command when the Mac can.
+    func peek(_ term: String, agent: String? = nil, then: @escaping (RunPeek?) -> Void) {
+        var b: [String: Any] = ["op": "peek", "term": term]
+        if let agent { b["agent"] = agent; b["blocks"] = true }
+        ask(b) { r in then(r.ok ? r.decode(RunPeek.self) : nil) }
     }
-    func interrupt(_ term: String) { act(["op": "interrupt", "term": term]) }
+    func interrupt(_ term: String, agent: String? = nil) {
+        var b: [String: Any] = ["op": "interrupt", "term": term]
+        if let agent { b["agent"] = agent }
+        act(b)
+    }
+    /// The terminals of this agent's project. nil from a Mac before 0.185.
+    func terms(_ agent: String, then: @escaping ([TermItem]?) -> Void) {
+        ask(["op": "terms", "agent": agent]) { r in then(r.ok ? r.decode([TermItem].self) : nil) }
+    }
+    func clearTerm(_ term: String, agent: String) { act(["op": "termClear", "term": term, "agent": agent], quiet: true) }
+    /// A fresh shell in its place. `then` gets the new terminal.
+    func restartTerm(_ term: String, agent: String, then: @escaping (String?) -> Void) {
+        act(["op": "termRestart", "term": term, "agent": agent]) { r in
+            let o = r.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            then(r.ok ? (o?["term"] as? String) : nil)
+        }
+    }
 
     func diff(_ agent: String, step: String?, then: @escaping (Result<String, LinkError>) -> Void) {
         changes(agent, step: step) { r in then(r.map(\.diff)) }
