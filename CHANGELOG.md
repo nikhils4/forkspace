@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.189.0
+
+- **Cloud mode.** Run Forkspace on your own small Linux server, so agents keep working with your Mac closed. Settings → Cloud sets up any Ubuntu server you can reach over SSH: it locks the server to SSH keys only, runs Forkspace in a locked down container, and opens it through an SSH tunnel. Nothing is open to the internet but SSH. The guide and costs are in `cloud/README.md`
+- **Sign in with an API key.** Settings → General → Claude sign-in takes an Anthropic API key, checks it, and keeps it readable only by you. A logged out agent offers Use an API key instead
+- **Clearer colours.** Faint text and borders are lifted in every theme until they're easy to read. Your messages have a tint and an edge
+- **States on the sidebar.** A bar on an agent's row shows amber when it needs you, red when it failed and green when it's ready, with one soft flash when that changes
+- **A calmer chat.** Three or more reads and searches in a row fold into one line you can open. Edits and commands stay in view. Headings in replies step down clearly
+- **The working line says what's happening**, like Working: editing cart.js
+- **A short guide on first run**, in three steps
+- **N starts a new agent** when you're not typing
+
 ## 0.188.0
 
 - **A calmer chat header.** It shows the title, Summary and Commit. Changed lines and pull requests share one chip. Adversarial review and Team mode moved into the ⋯ menu, and Explain is gone from the Mac because Summary covers it
