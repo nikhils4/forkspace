@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.189.1
+
+- **Cloud setup, step by step.** Settings → Cloud walks you through five steps: copy your SSH key, create a server (Hetzner or Hostinger, with what to pick), set it up, open it and sign in to Claude, then pair your phone. Each step ticks off when it's done
+- **Notes keep their height when you edit.** Double-click, Edit or E no longer shrinks a long note to a short box
+
 ## 0.189.0
 
 - **Cloud mode.** Run Forkspace on your own small Linux server, so agents keep working with your Mac closed. Settings → Cloud sets up any Ubuntu server you can reach over SSH: it locks the server to SSH keys only, runs Forkspace in a locked down container, and opens it through an SSH tunnel. Nothing is open to the internet but SSH. The guide and costs are in `cloud/README.md`
