@@ -405,7 +405,7 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'connections', label: 'Connections' },
   { value: 'phone', label: 'Phone' },
   { value: 'cloud', label: 'Cloud' },
-  { value: 'look', label: 'Look and sound' },
+  { value: 'look', label: 'Appearance' },
   { value: 'updates', label: 'Updates' },
   { value: 'help', label: 'Help' },
 ];

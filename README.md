@@ -267,7 +267,7 @@ Commits and pull requests stay yours: agents add no "Co-Authored-By: Claude" lin
 
 ## Make it yours
 
-**Settings → Look and sound** sets theme, accent, font, size, spacing and the two sounds.
+**Settings → Appearance** sets theme, accent, font, size, spacing and the two sounds.
 
 For anything else, edit `~/.forkspace/custom.css`. It loads after Forkspace's own styles and applies the moment you save. Or ask any agent: "make Forkspace warmer, with a wider sidebar". It knows where the file is.
 

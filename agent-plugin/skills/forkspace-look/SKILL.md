@@ -69,4 +69,4 @@ Example: a wider sidebar and warmer colours.
 
 ## What this file can't change
 
-Sounds, accent, font, size and spacing also have switches in Settings → Look and sound. Those are saved per browser, so you can't set them from here; point the person to them when that's simpler. `custom.css` can't change what Forkspace does, only how it looks.
+Sounds, accent, font, size and spacing also have switches in Settings → Appearance. Those are saved per browser, so you can't set them from here; point the person to them when that's simpler. `custom.css` can't change what Forkspace does, only how it looks.
