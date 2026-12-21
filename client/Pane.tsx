@@ -676,6 +676,7 @@ export function AgentPane({
   composer,
   card,
   prs,
+  win,
 }: {
   rootId: string;
   /** Hold this pane on one branch (it was split off to work in parallel). */
@@ -703,6 +704,8 @@ export function AgentPane({
   card?: PrHere;
   /** The agent's pull requests: whether their cards are on screen, and how to open them. */
   prs?: { shown: boolean; list: PrHere[]; open: (url?: string) => void };
+  /** Open this chat in a window of its own over the page (`on`: it is in that window now), and back. */
+  win?: { on: boolean; toggle: () => void };
 }) {
   const { nodes, branches, boards, home } = useStore();
   const ready = useReady();
@@ -1078,6 +1081,11 @@ export function AgentPane({
             <span className={`px-state k-${kind}`} title={live.status === 'waiting' ? 'Needs you' : 'Working'}>
               {live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" />}
             </span>
+          )}
+          {win && (
+            <button className="px-btn" onClick={win.toggle} title={win.on ? 'Back to the page. The chat goes on (Esc)' : 'Open this chat in its own window'} aria-label={win.on ? 'Close the window' : 'Open in its own window'}>
+              <Icon name={win.on ? 'shrink' : 'expand'} size={12} />
+            </button>
           )}
           <button
             className="px-btn"

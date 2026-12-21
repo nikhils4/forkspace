@@ -7,9 +7,8 @@ import { prLabel, type PrHere } from './PrBar.tsx';
 /** Anything opened from the window takes Esc first. */
 const ON_TOP = '.ctx, .aside-pop, .sa-side, .sheet-bg, .chm-back, .mode-pop';
 
-export function PrWindow({ prs, url, onPick, onClose, children }: { prs: PrHere[]; url: string; onPick: (at: PrHere) => void; onClose: () => void; children: ReactNode }) {
-  const at = prs.find((p) => p.pr.url === url)!;
-  // Esc closes the window and nothing else: it never stops the agent you're reading.
+/** Esc closes the window and nothing else: it never stops the agent you're reading. */
+function useEscCloses(onClose: () => void) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector(ON_TOP)) return;
@@ -23,6 +22,11 @@ export function PrWindow({ prs, url, onPick, onClose, children }: { prs: PrHere[
     addEventListener('keydown', k, true);
     return () => removeEventListener('keydown', k, true);
   }, [onClose]);
+}
+
+export function PrWindow({ prs, url, onPick, onClose, children }: { prs: PrHere[]; url: string; onPick: (at: PrHere) => void; onClose: () => void; children: ReactNode }) {
+  const at = prs.find((p) => p.pr.url === url)!;
+  useEscCloses(onClose);
   const st = prLabel(at.pr, at.line);
   return (
     <div className="prw-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -59,6 +63,18 @@ export function PrWindow({ prs, url, onPick, onClose, children }: { prs: PrHere[
         <div className="prw-body" key={url}>
           {children}
         </div>
+      </section>
+    </div>
+  );
+}
+
+/** The main chat, large, over the workspace. Its own header has the name and the button back. */
+export function ThreadWindow({ name, onClose, children }: { name: string; onClose: () => void; children: ReactNode }) {
+  useEscCloses(onClose);
+  return (
+    <div className="prw-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="prw prw-thread" role="dialog" aria-modal="true" aria-label={name}>
+        <div className="prw-body">{children}</div>
       </section>
     </div>
   );

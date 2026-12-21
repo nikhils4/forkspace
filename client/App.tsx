@@ -27,9 +27,9 @@ import { KeySheet } from './Keys.tsx';
 import { ThemeStudio } from './ThemeStudio.tsx';
 import { AgentPane, type Pick } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
-import { prsOf, threadsOf } from './status.ts';
+import { prsOf, taskName, threadsOf } from './status.ts';
 import { prsHere, showPr, usePrPick, type PrHere } from './PrBar.tsx';
-import { PrWindow } from './PrWindow.tsx';
+import { PrWindow, ThreadWindow } from './PrWindow.tsx';
 import { PrChat, PrColumn } from './PrColumn.tsx';
 import { ImportSessions } from './Import.tsx';
 import { JournalPage } from './Journal.tsx';
@@ -218,6 +218,8 @@ function Shell() {
   // With several agents on screen there is room for one agent's pull requests: the one you picked last.
   const [prRoot, setPrRoot] = useState<string | null>(null);
   const [prWin, setPrWin] = useState<{ root: string; url: string } | null>(null);
+  // One chat pane in a window of its own, over everything else.
+  const [paneWin, setPaneWin] = useState<{ board: string; pane: string } | null>(null);
   /** Show a step where it belongs: a pull request's own chat in its card, anything else in the main chat. */
   const showCard = useCallback(
     (t: TurnNode) => {
@@ -793,6 +795,8 @@ function Shell() {
   const unpinPane = (i: number) => {
     if (!board || !panes[i]) return;
     setPanesBy((x) => ({ ...x, [board.id]: panes.map((e, j) => (j === i ? paneRoot(e) : e)) }));
+    // A chat in its own window follows its pane's new name, so it stays open.
+    setPaneWin((w) => (w && w.board === board.id && w.pane === panes[i] ? { ...w, pane: paneRoot(panes[i]!) } : w));
   };
   const addBeside = (newId: string, fromIdx: number) => {
     const place = (node: TurnNode) => {
@@ -903,11 +907,40 @@ function Shell() {
   const prWinList = prWin && board && store.nodes[prWin.root]?.boardId === board.id ? prsOfRoot(prWin.root) : [];
   const prWinAt = prWinList.find((p) => p.pr.url === prWin?.url);
   const openPrWindow = (root: string, at: PrHere) => {
+    setPaneWin(null);
     setPrWin({ root, url: at.pr.url });
     showPr(root, at.pr.url);
     if (at.line) setOpenId(at.line.id);
   };
   const closePrWindow = useCallback(() => setPrWin(null), []);
+  const winIdx = paneWin && board && paneWin.board === board.id && page === 'board' && desk === 'stacks' ? panes.indexOf(paneWin.pane) : -1;
+  const closePaneWindow = useCallback(() => setPaneWin(null), []);
+  /** A chat pane on the page, or (`inWin`) the same chat in its window, where opening anything beside it first closes the window. */
+  const chatPane = (id: string, i: number, inWin: boolean) => {
+    const out = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => (inWin && setPaneWin(null), f(...a));
+    return (
+      <AgentPane
+        key={`${inWin ? 'win' : i}:${paneRoot(id)}`}
+        rootId={paneRoot(id)}
+        pinBranch={id.includes('@') ? id.split('@')[1] : undefined}
+        holdAt={id.includes('!') ? id.split('!')[1] : undefined}
+        pick={pick}
+        onUnhold={() => unpinPane(i)}
+        onSendBeside={out((parentId: string, prompt: string, holdAt: string) => void sendBeside(i, parentId, prompt, holdAt))}
+        onOpenBeside={out((stepId: string) => addBeside(stepId, i))}
+        focused={inWin || (i === focusIdx && winIdx < 0 && !prWinAt && !(cardOn && prCol === paneRoot(id)))}
+        canClose={!inWin && panes.length > 1}
+        solo={!inWin && panes.length === 1 && !prCol}
+        onFocus={(tipId) => (showPr(paneRoot(id)), setFocusBy((x) => ({ ...x, [board!.id]: i })), setOpenId(tipId))}
+        prs={{ shown: prCol === paneRoot(id), list: prLists.get(paneRoot(id)) ?? [], open: out((url?: string) => openPr(paneRoot(id), url)) }}
+        win={{ on: inWin, toggle: () => setPaneWin(inWin ? null : { board: board!.id, pane: id }) }}
+        onClose={() => closePane(i)}
+        onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork)}
+        onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
+        composer={paneComposer(i)}
+      />
+    );
+  };
   const prChat = (root: string, i: number, inWin: boolean) => (at: PrHere, line: TurnNode, on: boolean) => {
     const branchOff = (id: string) => (setPrWin(null), openBranch(root, id));
     return (
@@ -919,7 +952,7 @@ function Shell() {
         onUnhold={() => {}}
         onSendBeside={() => {}}
         onOpenBeside={branchOff}
-        focused={inWin || (on && i === focusIdx && !prWinAt)}
+        focused={inWin || (on && i === focusIdx && !prWinAt && winIdx < 0)}
         canClose={false}
         onFocus={() => {}}
         onClose={() => {}}
@@ -1050,25 +1083,13 @@ function Shell() {
               <div className="px-wrap">
               <div className={`px-grid ${prCol ? 'with-prs' : ''}`} style={{ gridTemplateColumns: columns(colKey, cols) }}>
                 {panes.flatMap((id, i) => [
-                  <AgentPane
-                    key={`${i}:${paneRoot(id)}`}
-                    rootId={paneRoot(id)}
-                    pinBranch={id.includes('@') ? id.split('@')[1] : undefined}
-                    holdAt={id.includes('!') ? id.split('!')[1] : undefined}
-                    pick={pick}
-                    onUnhold={() => unpinPane(i)}
-                    onSendBeside={(parentId, prompt, holdAt) => void sendBeside(i, parentId, prompt, holdAt)}
-                    onOpenBeside={(stepId) => addBeside(stepId, i)}
-                    focused={i === focusIdx && !prWinAt && !(cardOn && prCol === paneRoot(id))}
-                    canClose={panes.length > 1}
-                    solo={panes.length === 1 && !prCol}
-                    onFocus={(tipId) => (showPr(paneRoot(id)), setFocusBy((x) => ({ ...x, [board.id]: i })), setOpenId(tipId))}
-                    prs={{ shown: prCol === paneRoot(id), list: prLists.get(paneRoot(id)) ?? [], open: (url) => openPr(paneRoot(id), url) }}
-                    onClose={() => closePane(i)}
-                    onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork)}
-                    onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
-                    composer={paneComposer(i)}
-                  />,
+                  i === winIdx ? (
+                    <section key={`${i}:away`} className="px">
+                      <p className="pc-away">Open in its own window.</p>
+                    </section>
+                  ) : (
+                    chatPane(id, i, false)
+                  ),
                   // Two panes can show the same agent: its pull requests go next to the first.
                   ...(prCol === paneRoot(id) && panes.findIndex((e) => paneRoot(e) === prCol) === i ? [cards(prCol, i)] : []),
                 ])}
@@ -1100,6 +1121,11 @@ function Shell() {
         <PrWindow prs={prWinList} url={prWin.url} onPick={(at) => openPrWindow(prWin.root, at)} onClose={closePrWindow}>
           <PrChat at={prWinAt} on chat={prChat(prWin.root, focusIdx, true)} talk={prTalk} />
         </PrWindow>
+      )}
+      {winIdx >= 0 && reading && (
+        <ThreadWindow name={taskName(store.nodes[paneRoot(panes[winIdx]!)] as TurnNode)} onClose={closePaneWindow}>
+          {chatPane(panes[winIdx]!, winIdx, true)}
+        </ThreadWindow>
       )}
       {changes && board && reading && (
         <ChangesModal
