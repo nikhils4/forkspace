@@ -913,11 +913,35 @@ function Shell() {
     if (at.line) setOpenId(at.line.id);
   };
   const closePrWindow = useCallback(() => setPrWin(null), []);
-  const winIdx = paneWin && board && paneWin.board === board.id && page === 'board' && desk === 'stacks' ? panes.indexOf(paneWin.pane) : -1;
-  const closePaneWindow = useCallback(() => setPaneWin(null), []);
+  const winIdx = paneWin && board && paneWin.board === board.id && page === 'board' && desk === 'stacks' && reading ? panes.indexOf(paneWin.pane) : -1;
+  // Whatever hides the window (another project, page or view, another agent in its pane) also closes it,
+  // so it never pops back up later.
+  useEffect(() => {
+    if (paneWin && winIdx < 0) setPaneWin(null);
+  }, [paneWin, winIdx]);
+  /** The branch picked in the window's chat, so the pane on the page opens on it again. */
+  const winTip = useRef<string | null>(null);
+  // The chat mounts afresh in its new place. It opens on the branch you were reading, handed to that
+  // one pane only and only as it mounts (then dropped).
+  const [carry, setCarry] = useState<{ pane: string; inWin: boolean; tip: string | null } | null>(null);
+  useEffect(() => {
+    if (carry) setCarry(null);
+  }, [carry]);
+  const openPaneWindow = (id: string, tip: string | null) => {
+    setCarry({ pane: id, inWin: true, tip });
+    winTip.current = tip;
+    setPaneWin({ board: board!.id, pane: id });
+  };
+  const closePaneWindow = (tip = winTip.current) => {
+    if (winIdx >= 0) {
+      setCarry({ pane: panes[winIdx]!, inWin: false, tip });
+      setFocusBy((x) => ({ ...x, [board!.id]: winIdx }));
+    }
+    setPaneWin(null);
+  };
   /** A chat pane on the page, or (`inWin`) the same chat in its window, where opening anything beside it first closes the window. */
   const chatPane = (id: string, i: number, inWin: boolean) => {
-    const out = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => (inWin && setPaneWin(null), f(...a));
+    const out = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => (inWin && closePaneWindow(), f(...a));
     return (
       <AgentPane
         key={`${inWin ? 'win' : i}:${paneRoot(id)}`}
@@ -933,7 +957,8 @@ function Shell() {
         solo={!inWin && panes.length === 1 && !prCol}
         onFocus={(tipId) => (showPr(paneRoot(id)), setFocusBy((x) => ({ ...x, [board!.id]: i })), setOpenId(tipId))}
         prs={{ shown: prCol === paneRoot(id), list: prLists.get(paneRoot(id)) ?? [], open: out((url?: string) => openPr(paneRoot(id), url)) }}
-        win={{ on: inWin, toggle: () => setPaneWin(inWin ? null : { board: board!.id, pane: id }) }}
+        win={{ on: inWin, toggle: (tip) => (inWin ? closePaneWindow(tip) : openPaneWindow(id, tip)), tip: inWin ? (t) => (winTip.current = t) : undefined }}
+        startTip={carry && carry.pane === id && carry.inWin === inWin ? carry.tip : undefined}
         onClose={() => closePane(i)}
         onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork)}
         onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true)}
@@ -1122,8 +1147,8 @@ function Shell() {
           <PrChat at={prWinAt} on chat={prChat(prWin.root, focusIdx, true)} talk={prTalk} />
         </PrWindow>
       )}
-      {winIdx >= 0 && reading && (
-        <ThreadWindow name={taskName(store.nodes[paneRoot(panes[winIdx]!)] as TurnNode)} onClose={closePaneWindow}>
+      {winIdx >= 0 && (
+        <ThreadWindow name={taskName(store.nodes[paneRoot(panes[winIdx]!)] as TurnNode)} onClose={() => closePaneWindow()}>
           {chatPane(panes[winIdx]!, winIdx, true)}
         </ThreadWindow>
       )}

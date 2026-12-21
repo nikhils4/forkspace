@@ -677,6 +677,7 @@ export function AgentPane({
   card,
   prs,
   win,
+  startTip,
 }: {
   rootId: string;
   /** Hold this pane on one branch (it was split off to work in parallel). */
@@ -704,14 +705,17 @@ export function AgentPane({
   card?: PrHere;
   /** The agent's pull requests: whether their cards are on screen, and how to open them. */
   prs?: { shown: boolean; list: PrHere[]; open: (url?: string) => void };
-  /** Open this chat in a window of its own over the page (`on`: it is in that window now), and back. */
-  win?: { on: boolean; toggle: () => void };
+  /** Open this chat in a window of its own over the page (`on`: it is in that window now), and back.
+   *  `toggle` and `tip` pass on the branch you picked here, so the chat opens on it in the other place. */
+  win?: { on: boolean; toggle: (tipId: string | null) => void; tip?: (tipId: string | null) => void };
+  /** Open on this branch (it was on screen where this chat just was), not the newest. */
+  startTip?: string | null;
 }) {
   const { nodes, branches, boards, home } = useStore();
   const ready = useReady();
   const root = nodes[rootId] as TurnNode | undefined;
   // Which branch this pane follows: the newest, until you pick another.
-  const [tipId, setTipId] = useState<string | null>(null);
+  const [tipId, setTipId] = useState<string | null>(startTip ?? null);
   const pinnedTip = pinBranch ? turnsOfBranch(nodes, pinBranch).filter((t) => pathTo(nodes, t.id)[0]?.id === rootId).slice(-1)[0] : undefined;
   const held = holdAt && nodes[holdAt] && pathTo(nodes, holdAt)[0]?.id === rootId ? (nodes[holdAt] as TurnNode) : undefined;
   const picked = tipId && nodes[tipId] && pathTo(nodes, tipId)[0]?.id === rootId ? tipId : null;
@@ -724,7 +728,17 @@ export function AgentPane({
   const [teamAt, setTeamAt] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
-  useEffect(() => (setTipId(null), setBranchFrom(null), setKeeping(null)), [rootId]);
+  // Another agent in this pane starts fresh. A pane that just mounted starts on the branch it was handed.
+  const mounted = useRef(false);
+  useEffect(() => {
+    setTipId(mounted.current ? null : (startTip ?? null));
+    mounted.current = true;
+    setBranchFrom(null);
+    setKeeping(null);
+  }, [rootId]);
+  useEffect(() => {
+    win?.tip?.(tipId);
+  }, [tipId]);
   const lastPick = useRef(0);
   // Opened from outside: that very branch. (A pull request's chat opens in its card instead.)
   useLayoutEffect(() => {
@@ -1083,7 +1097,7 @@ export function AgentPane({
             </span>
           )}
           {win && (
-            <button className="px-btn" onClick={win.toggle} title={win.on ? 'Back to the page. The chat goes on (Esc)' : 'Open this chat in its own window'} aria-label={win.on ? 'Close the window' : 'Open in its own window'}>
+            <button className="px-btn" onClick={() => win.toggle(tipId)} title={win.on ? 'Back to the page. The chat goes on (Esc)' : 'Open this chat in its own window'} aria-label={win.on ? 'Close the window' : 'Open in its own window'}>
               <Icon name={win.on ? 'shrink' : 'expand'} size={12} />
             </button>
           )}

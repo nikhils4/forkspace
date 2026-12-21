@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.191.1
+
+- **The main chat in its own window.** The ⤢ button in a chat's header opens it large over the page, like a pull request's chat. Esc, a click outside or the shrink button puts it back, and the agent keeps going
+
 ## 0.191.0
 
 - **Task inbox.** Let a to-do app hand you to-dos to do (Orbit is one). Settings → General → Task inbox takes the inbox's address and token; Forkspace checks it every 30 seconds. Each to-do becomes one agent, in the project whose folder it names (else Home), three at a time. Agents draft and research only: anything that sends, pays, pushes or deletes waits for your yes, asked and answered in the to-do app. What they're doing, what they need and what they did go back there. Taking a to-do back stops its agent. The inbox's JSON is described at the top of `server/inbox.ts`
