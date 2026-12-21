@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.193.1
+
+- **Double-click a message box to open its chat large.** The main chat or a pull request's chat opens in its own window. Double-clicking words you typed still selects them
+- **Needs you fits in short chats.** In a small pull request card its comments scroll, and its title, its buttons and the reply box stay on screen
+- **Opening a Ready agent keeps the sidebar still.** It stays under Ready while you're in it, and moves to Earlier once you go elsewhere
+
 ## 0.193.0
 
 - **The summary reads like a PRD.** Summary in a chat's header now says, in words anyone can follow: in short, the problem, what changes for people using it, every decision and why, how it ended, what was learned and what's still open, then the technical details for engineers. Fable writes it when you open it (Opus if Fable can't), once when you mark a chat done, and after each step once you keep it in Concepts. Nothing else runs in the background
