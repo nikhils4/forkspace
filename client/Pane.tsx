@@ -623,6 +623,28 @@ export type Pick = { id: string; line: boolean; seq: number };
 
 /** A double-click on a message box that should open its chat large: an empty box, or the bare frame
  * around it. Never on words you'd be selecting (typed text, a queued message) or on its buttons. */
+/** An agent's chat as the chat shows it, read only, following the newest line: for Constellation's cards. */
+export function ChatLog({ tipId, cwd, steps = 2 }: { tipId: string; cwd?: string; steps?: number }) {
+  const nodes = useSelect((s) => s.nodes);
+  const path = pathTo(nodes, tipId).filter((t) => !t.forPr).slice(-steps);
+  const acts = useRef<StepActs>({ branchHere: () => {}, redo: () => {}, go: () => {} });
+  const box = useRef<HTMLDivElement>(null);
+  // Always at the newest line, like the chat while you follow it.
+  useEffect(() => {
+    const el = box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  });
+  return (
+    <div className="px sky-px" ref={box} inert>
+      <div className="px-doc">
+        {path.map((t) => (
+          <StepBlock key={t.id} node={t} cwd={cwd} others={[]} acts={acts} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function opensBig(e: React.MouseEvent) {
   const el = e.target as HTMLElement;
   if (el instanceof HTMLTextAreaElement) return !!el.closest('.composer-box') && !el.value.trim();

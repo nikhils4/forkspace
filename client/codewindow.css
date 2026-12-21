@@ -1,9 +1,9 @@
 /* ---- an edit in the chat: a line in words, then a small code window ---- */
-.cw {
+.cwin {
   margin: 10px 0 14px;
   min-width: 0;
 }
-.cw-say {
+.cwin-say {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -11,18 +11,18 @@
   font-size: 13.5px;
   color: var(--text-2);
 }
-.cw-say b {
+.cwin-say b {
   font-weight: 600;
   color: var(--text);
 }
-.cw-say code {
+.cwin-say code {
   padding: 1px 6px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent);
   font: 500 12.5px var(--mono);
 }
-.cw-ico {
+.cwin-ico {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -32,15 +32,15 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
 }
-.cw.new .cw-ico {
+.cwin.new .cwin-ico {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
   color: var(--ok);
 }
-.cw.err .cw-ico {
+.cwin.err .cwin-ico {
   background: color-mix(in srgb, var(--err) 14%, transparent);
   color: var(--err);
 }
-.cw-win {
+.cwin-win {
   --cw-bg: color-mix(in srgb, var(--bg-2) 70%, var(--surface));
   position: relative;
   min-width: 0;
@@ -50,10 +50,10 @@
   overflow: hidden;
   box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 3%, transparent), 0 10px 28px -22px rgba(0, 0, 0, 0.5);
 }
-.cw.run .cw-win {
+.cwin.run .cwin-win {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
-.cw.run .cw-win::after {
+.cwin.run .cwin-win::after {
   content: '';
   position: absolute;
   left: 0;
@@ -73,10 +73,10 @@
     background-position: 150% 0;
   }
 }
-.cw.err .cw-win {
+.cwin.err .cwin-win {
   border-color: color-mix(in srgb, var(--err) 40%, var(--border));
 }
-.cw-bar {
+.cwin-bar {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -87,28 +87,28 @@
   font-size: 12px;
   color: var(--text-2);
 }
-.cw-dots {
+.cwin-dots {
   flex: none;
   display: flex;
   gap: 5px;
 }
-.cw-dots i {
+.cwin-dots i {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--text-3) 35%, transparent);
 }
-.cw-path {
+.cwin-path {
   flex: 1;
   min-width: 0;
   font: 500 12px var(--mono);
   color: var(--text);
 }
-.cw-dir {
+.cwin-dir {
   color: var(--text-3);
   font-weight: 400;
 }
-.cw-tag {
+.cwin-tag {
   flex: none;
   padding: 1px 7px;
   border-radius: 999px;
@@ -117,24 +117,24 @@
   font-size: 10.5px;
   font-weight: 600;
 }
-.cw-lang {
+.cwin-lang {
   flex: none;
   font-size: 11px;
   color: var(--text-3);
 }
-.cw-n {
+.cwin-n {
   flex: none;
   display: flex;
   gap: 6px;
   font: 500 11.5px var(--mono);
 }
-.cw-n .add {
+.cwin-n .add {
   color: var(--add, var(--ok));
 }
-.cw-n .del {
+.cwin-n .del {
   color: var(--del, var(--err));
 }
-.cw-open {
+.cwin-open {
   flex: none;
   height: 24px;
   padding: 0 10px;
@@ -145,11 +145,11 @@
   font-size: 11.5px;
   color: var(--text-2);
 }
-.cw-open:hover {
+.cwin-open:hover {
   color: var(--text);
   border-color: var(--text-3);
 }
-.cw-code {
+.cwin-code {
   margin: 0;
   padding: 8px 0;
   max-height: none;
@@ -161,46 +161,46 @@
   border: 0;
   border-radius: 0;
 }
-.cw-l {
+.cwin-l {
   display: flex;
   min-width: max-content;
   padding-right: 14px;
 }
-.cw-k {
+.cwin-k {
   flex: none;
   width: 28px;
   text-align: center;
   color: var(--text-3);
   user-select: none;
 }
-.cw-t {
+.cwin-t {
   white-space: pre;
 }
-.cw-l.add {
+.cwin-l.add {
   background: color-mix(in srgb, var(--add, var(--ok)) 13%, transparent);
 }
-.cw-l.add .cw-k {
+.cwin-l.add .cwin-k {
   color: var(--add, var(--ok));
   box-shadow: inset 2px 0 0 var(--add, var(--ok));
 }
-.cw-l.del {
+.cwin-l.del {
   background: color-mix(in srgb, var(--del, var(--err)) 12%, transparent);
 }
-.cw-l.del .cw-k {
+.cwin-l.del .cwin-k {
   color: var(--del, var(--err));
   box-shadow: inset 2px 0 0 var(--del, var(--err));
 }
-.cw-l.del .cw-t {
+.cwin-l.del .cwin-t {
   opacity: 0.8;
 }
-.cw-gap {
+.cwin-gap {
   margin: 4px 0;
   padding: 2px 0 2px 28px;
   font-size: 11px;
   color: var(--text-3);
   background: color-mix(in srgb, var(--text) 3%, transparent);
 }
-.cw-more {
+.cwin-more {
   display: block;
   width: 100%;
   height: 30px;
@@ -211,11 +211,11 @@
   font-size: 12px;
   color: var(--text-2);
 }
-.cw-more:hover {
+.cwin-more:hover {
   background: color-mix(in srgb, var(--text) 4%, transparent);
   color: var(--text);
 }
-.cw-fail {
+.cwin-fail {
   padding: 8px 14px;
   border-top: 1px solid var(--border);
   font-size: 12px;
@@ -244,11 +244,11 @@
 .cwx-p {
   color: var(--syn-punct);
 }
-:root[data-theme='terminal'] :is(.cw-win, .cw-ico, .cw-open, .cw-say code) {
+:root[data-theme='terminal'] :is(.cwin-win, .cwin-ico, .cwin-open, .cwin-say code) {
   border-radius: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cw.run .cw-win::after {
+  .cwin.run .cwin-win::after {
     animation: none;
   }
 }

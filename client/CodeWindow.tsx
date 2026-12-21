@@ -141,58 +141,58 @@ export function CodeWindow({ e, cwd, branchId, live, children }: { e: Tool; cwd?
   const shown = all ? rows : rows.slice(0, SHOW);
   const firstNew = rows.find((r): r is { k: '+'; t: string } => 'k' in r && r.k === '+' && r.t.trim().length > 3)?.t.trim();
   return (
-    <div className={`cw ${pending ? (live ? 'run' : 'stop') : failed ? 'err' : 'ok'} ${ed.isNew ? 'new' : ''}`} data-tool={e.id}>
-      <div className="cw-say">
-        <span className="cw-ico">{pending && live ? <span className="tx-spin" /> : <Icon name={ed.isNew ? 'filePlus' : 'pencil'} size={12} />}</span>
+    <div className={`cwin ${pending ? (live ? 'run' : 'stop') : failed ? 'err' : 'ok'} ${ed.isNew ? 'new' : ''}`} data-tool={e.id}>
+      <div className="cwin-say">
+        <span className="cwin-ico">{pending && live ? <span className="tx-spin" /> : <Icon name={ed.isNew ? 'filePlus' : 'pencil'} size={12} />}</span>
         <span>
           {pending && live ? (title.verb === 'Created' ? 'Creating' : 'Editing') : failed ? `Couldn't change` : title.verb} {title.what && !failed ? <code>{title.what}</code> : null}
           {title.what && !failed ? ' in ' : ' '}
           <b>{title.file}</b>
         </span>
       </div>
-      <div className="cw-win">
-        <div className="cw-bar">
-          <span className="cw-dots" aria-hidden>
+      <div className="cwin-win">
+        <div className="cwin-bar">
+          <span className="cwin-dots" aria-hidden>
             <i />
             <i />
             <i />
           </span>
-          <span className="cw-path ellipsis" title={ed.path}>
-            <span className="cw-dir">{dir(path)}</span>
+          <span className="cwin-path ellipsis" title={ed.path}>
+            <span className="cwin-dir">{dir(path)}</span>
             {base(path)}
           </span>
-          {ed.isNew && <span className="cw-tag">new file</span>}
-          {LANG[lang] && <span className="cw-lang">{LANG[lang]}</span>}
-          <span className="cw-n">
+          {ed.isNew && <span className="cwin-tag">new file</span>}
+          {LANG[lang] && <span className="cwin-lang">{LANG[lang]}</span>}
+          <span className="cwin-n">
             {add > 0 && <span className="add">+{add}</span>}
             {del > 0 && <span className="del">−{del}</span>}
           </span>
           {branchId && !failed && (
-            <button className="cw-open" onClick={() => setOpen(true)} title="Open the whole file at this change">
+            <button className="cwin-open" onClick={() => setOpen(true)} title="Open the whole file at this change">
               Open
             </button>
           )}
         </div>
-        <pre className="cw-code">
+        <pre className="cwin-code">
           {shown.map((r, i) =>
             'gap' in r ? (
-              <div key={i} className="cw-gap">
+              <div key={i} className="cwin-gap">
                 {r.gap < 0 ? 'next change' : `⋯ ${r.gap} unchanged line${r.gap === 1 ? '' : 's'}`}
               </div>
             ) : (
-              <div key={i} className={`cw-l ${r.k === '+' ? 'add' : r.k === '-' ? 'del' : ''}`}>
-                <span className="cw-k">{r.k === ' ' ? '' : r.k === '-' ? '−' : '+'}</span>
-                <span className="cw-t">{paint(r.t, lang)}</span>
+              <div key={i} className={`cwin-l ${r.k === '+' ? 'add' : r.k === '-' ? 'del' : ''}`}>
+                <span className="cwin-k">{r.k === ' ' ? '' : r.k === '-' ? '−' : '+'}</span>
+                <span className="cwin-t">{paint(r.t, lang)}</span>
               </div>
             ),
           )}
         </pre>
         {rows.length > SHOW && (
-          <button className="cw-more" onClick={() => setAll(!all)}>
+          <button className="cwin-more" onClick={() => setAll(!all)}>
             {all ? 'Show less' : `Show all ${rows.length} lines`}
           </button>
         )}
-        {failed && e.result && <div className="cw-fail">{e.result.split('\n')[0].slice(0, 300)}</div>}
+        {failed && e.result && <div className="cwin-fail">{e.result.split('\n')[0].slice(0, 300)}</div>}
       </div>
       {children}
       {open && branchId && createPortal(<CodeSheet src={{ branchId, cwd }} file={path} find={firstNew} onClose={() => setOpen(false)} />, document.body)}

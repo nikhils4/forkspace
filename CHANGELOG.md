@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.194.1
+
+- **Settings → Cloud and Connections look right again.** 0.194.0 broke their layout; the steps of the Cloud walkthrough open normally again
+- **Constellation cards run each agent's chat, live.** Every card shows its agent's chat as you'd see it in the chat itself, following the newest line: what it said, the code it changed, the question it's asking. Titles show in full. Cards come in more uneven sizes, and lean toward the pointer
+- **What you asked stands out.** Your messages sit on a tinted block with an accent edge in every theme, in the main chat, a branch, a pull request's chat and Constellation's cards
+
 ## 0.194.0
 
 - **Constellation.** Every open agent at once, as cards across the whole screen over a moving field of dots, with a moon going round for each agent. A card's size and edge say where it stands: one that needs you is big, with an amber edge that breathes and the question it's asking; one at work has light running round its edge and a short log of what it just did; a failed one is red, a finished one green. A card flares when its state changes. Click one and its chat opens in a window on top (a pull request that waits on you opens that one). Close the window and you're back in Constellation. Open it from the sidebar or press O; Esc leaves

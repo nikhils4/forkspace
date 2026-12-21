@@ -1,5 +1,5 @@
 /* ---- Constellation: every agent at once, over a moving field of dots ---- */
-.cn {
+.sky {
   position: fixed;
   inset: 0;
   z-index: 44;
@@ -8,23 +8,23 @@
   background:
     radial-gradient(120% 80% at 50% 60%, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 70%);
   color: var(--text);
-  animation: cn-in 0.35s var(--ease, ease) both;
+  animation: sky-in 0.35s var(--ease, ease) both;
   overflow: hidden;
 }
-@keyframes cn-in {
+@keyframes sky-in {
   from {
     opacity: 0;
     transform: scale(1.02);
   }
 }
-.cn-sky {
+.sky-sky {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
-.cn::after {
+.sky::after {
   /* a soft vignette so the cards stay the brightest thing */
   content: '';
   position: absolute;
@@ -32,7 +32,7 @@
   pointer-events: none;
   background: radial-gradient(90% 70% at 50% 55%, transparent 40%, color-mix(in srgb, var(--bg) 75%, transparent) 100%);
 }
-.cn-head {
+.sky-head {
   position: relative;
   z-index: 2;
   flex: none;
@@ -42,14 +42,14 @@
   height: 64px;
   padding: 0 24px 0 28px;
 }
-.cn-brand {
+.sky-brand {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 15px;
   letter-spacing: -0.01em;
 }
-.cn-logo {
+.sky-logo {
   position: relative;
   width: 22px;
   height: 22px;
@@ -57,14 +57,14 @@
   border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
   animation: go-round 6s linear infinite;
 }
-.cn-logo::before {
+.sky-logo::before {
   content: '';
   position: absolute;
   inset: 7px;
   border-radius: 50%;
   background: var(--accent);
 }
-.cn-logo i {
+.sky-logo i {
   position: absolute;
   top: -3.5px;
   left: 50%;
@@ -75,13 +75,13 @@
   background: var(--warn);
   box-shadow: 0 0 8px var(--warn);
 }
-.cn-sum {
+.sky-sum {
   flex: 1;
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
-.cn-chip {
+.sky-chip {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -95,27 +95,27 @@
   font-size: 12.5px;
   color: var(--text-2);
 }
-.cn-chip i {
+.sky-chip i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--text-3);
 }
-.cn-chip.k-needs {
+.sky-chip.k-needs {
   color: var(--text);
   border-color: color-mix(in srgb, var(--warn) 50%, var(--border));
 }
-.cn-chip.k-needs i {
+.sky-chip.k-needs i {
   background: var(--warn);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 25%, transparent);
 }
-.cn-chip.k-working i {
+.sky-chip.k-working i {
   background: var(--accent);
 }
-.cn-chip.k-ready i {
+.sky-chip.k-ready i {
   background: var(--ok);
 }
-.cn-exit {
+.sky-exit {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -131,11 +131,11 @@
   color: var(--text);
   transition: background 0.15s, border-color 0.15s;
 }
-.cn-exit:hover {
+.sky-exit:hover {
   background: var(--surface-2);
   border-color: var(--text-3);
 }
-.cn-exit kbd {
+.sky-exit kbd {
   padding: 1px 6px;
   border-radius: 6px;
   background: var(--surface-3, var(--surface-2));
@@ -144,7 +144,7 @@
 }
 
 /* The cards: a dense grid that fills the screen, every card a different size by where it stands. */
-.cn-grid {
+.sky-grid {
   position: relative;
   z-index: 1;
   flex: 1;
@@ -158,32 +158,12 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.cn-grid.few {
+.sky-grid.few {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   padding: 4vh 8vw 8vh;
   gap: 24px;
 }
-.cn-card.s-xl {
-  grid-column: span 2;
-  grid-row: span 2;
-}
-.cn-card.s-wide {
-  grid-column: span 2;
-}
-.cn-card.s-tall {
-  grid-row: span 2;
-}
-.cn-grid.few .cn-card {
-  grid-column: span 1;
-  grid-row: span 1;
-}
-@media (max-width: 720px) {
-  .cn-card.s-xl,
-  .cn-card.s-wide {
-    grid-column: span 1;
-  }
-}
-.cn-card {
+.sky-card {
   --edge: var(--border-2);
   --glow: transparent;
   position: relative;
@@ -209,10 +189,10 @@
   transition: border-color 0.4s, box-shadow 0.4s, background 0.2s;
 }
 /* Each card drifts on its own, slowly, so the whole sky breathes. */
-.cn-card > .cn-in {
-  animation: cn-drift var(--drift, 9s) ease-in-out var(--delay, 0s) infinite;
+.sky-card > .sky-in {
+  animation: sky-drift var(--drift, 9s) ease-in-out var(--delay, 0s) infinite;
 }
-@keyframes cn-drift {
+@keyframes sky-drift {
   0%,
   100% {
     transform: translate(0, 0) rotate(0deg);
@@ -224,16 +204,16 @@
     transform: translate(-2px, 2px) rotate(calc(var(--tilt, 0deg) * -1));
   }
 }
-.cn-card:hover {
+.sky-card:hover {
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   --edge: color-mix(in srgb, var(--text) 30%, var(--border-2));
 }
-.cn-card:focus-visible {
+.sky-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 /* A light that follows the pointer across the card. */
-.cn-shine {
+.sky-shine {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -241,10 +221,10 @@
   background: radial-gradient(400px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--text) 7%, transparent), transparent 60%);
   transition: opacity 0.25s;
 }
-.cn-card:hover .cn-shine {
+.sky-card:hover .sky-shine {
   opacity: 1;
 }
-.cn-in {
+.sky-in {
   position: relative;
   z-index: 1;
   flex: 1;
@@ -254,7 +234,7 @@
   gap: 8px;
   padding: 16px 18px 14px;
 }
-.cn-top {
+.sky-top {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -262,11 +242,11 @@
   font-size: 11.5px;
   color: var(--text-3);
 }
-.cn-proj {
+.sky-proj {
   flex: 1;
   min-width: 0;
 }
-.cn-state {
+.sky-state {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -279,46 +259,46 @@
   font-weight: 600;
   color: var(--text-2);
 }
-.cn-state.st-needs {
+.sky-state.st-needs {
   background: color-mix(in srgb, var(--warn) 18%, transparent);
   color: var(--warn);
 }
-.cn-state.st-failed {
+.sky-state.st-failed {
   background: color-mix(in srgb, var(--err) 16%, transparent);
   color: var(--err);
 }
-.cn-state.st-working {
+.sky-state.st-working {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
 }
-.cn-state.st-ready,
-.cn-state.st-checks {
+.sky-state.st-ready,
+.sky-state.st-checks {
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--ok);
 }
-.cn-ping {
+.sky-ping {
   position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: currentColor;
 }
-.cn-ping::after {
+.sky-ping::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 50%;
   background: currentColor;
-  animation: cn-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: sky-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
-@keyframes cn-ping {
+@keyframes sky-ping {
   75%,
   100% {
     transform: scale(2.6);
     opacity: 0;
   }
 }
-.cn-title {
+.sky-title {
   font-size: 16px;
   font-weight: 620;
   line-height: 1.3;
@@ -328,15 +308,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.cn-card.s-xl .cn-title {
-  font-size: 22px;
-  letter-spacing: -0.02em;
-  -webkit-line-clamp: 3;
-}
-.cn-card.s-tall .cn-title {
-  -webkit-line-clamp: 4;
-}
-.cn-now {
+.sky-now {
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-2);
@@ -344,14 +316,9 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  animation: cn-now-in 0.4s var(--ease, ease) both;
+  animation: sky-now-in 0.4s var(--ease, ease) both;
 }
-.cn-card.s-xl .cn-now,
-.cn-card.s-tall .cn-now {
-  -webkit-line-clamp: 5;
-  font-size: 14px;
-}
-@keyframes cn-now-in {
+@keyframes sky-now-in {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -359,7 +326,7 @@
   }
 }
 /* What it's doing right now, with a light passing over the words. */
-.cn-now.live {
+.sky-now.live {
   font-family: var(--mono);
   font-size: 12px;
   color: transparent;
@@ -367,10 +334,10 @@
   -webkit-background-clip: text;
   background-clip: text;
   animation:
-    cn-now-in 0.4s var(--ease, ease) both,
-    cn-scan 2.8s linear infinite;
+    sky-now-in 0.4s var(--ease, ease) both,
+    sky-scan 2.8s linear infinite;
 }
-@keyframes cn-scan {
+@keyframes sky-scan {
   from {
     background-position: 100% 0;
   }
@@ -378,7 +345,7 @@
     background-position: 0 0;
   }
 }
-.cn-foot {
+.sky-foot {
   margin-top: auto;
   display: flex;
   align-items: center;
@@ -388,28 +355,28 @@
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
-.cn-foot > span {
+.sky-foot > span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.cn-foot i {
+.sky-foot i {
   font-style: normal;
 }
-.cn-diff .add {
+.sky-diff .add {
   color: var(--add, var(--ok));
 }
-.cn-diff .del {
+.sky-diff .del {
   color: var(--del, var(--err));
 }
-.cn-prs {
+.sky-prs {
   gap: 4px !important;
 }
-.cn-prs .pr-dot {
+.sky-prs .pr-dot {
   width: 7px;
   height: 7px;
 }
-.cn-go {
+.sky-go {
   position: relative;
   z-index: 1;
   align-self: flex-start;
@@ -422,21 +389,21 @@
   font-weight: 650;
   transition: transform 0.15s;
 }
-.cn-card.st-failed .cn-go {
+.sky-card.st-failed .sky-go {
   background: var(--err);
   color: #fff;
 }
-.cn-card:hover .cn-go {
+.sky-card:hover .sky-go {
   transform: translateX(3px);
 }
 
 /* Where it stands, on its edge. */
-.cn-card.st-needs {
+.sky-card.st-needs {
   --edge: color-mix(in srgb, var(--warn) 75%, transparent);
   --glow: color-mix(in srgb, var(--warn) 45%, transparent);
-  animation: cn-breathe 2.4s ease-in-out infinite;
+  animation: sky-breathe 2.4s ease-in-out infinite;
 }
-@keyframes cn-breathe {
+@keyframes sky-breathe {
   50% {
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--warn) 60%, transparent),
@@ -444,20 +411,20 @@
       0 24px 50px -30px rgba(0, 0, 0, 0.6);
   }
 }
-.cn-card.st-failed {
+.sky-card.st-failed {
   --edge: color-mix(in srgb, var(--err) 70%, transparent);
   --glow: color-mix(in srgb, var(--err) 35%, transparent);
 }
-.cn-card.st-ready,
-.cn-card.st-checks {
+.sky-card.st-ready,
+.sky-card.st-checks {
   --edge: color-mix(in srgb, var(--ok) 55%, transparent);
   --glow: color-mix(in srgb, var(--ok) 22%, transparent);
 }
-.cn-card.st-idle {
+.sky-card.st-idle {
   opacity: 0.78;
 }
 /* At work: light running round the edge. */
-.cn-ring {
+.sky-ring {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -468,7 +435,7 @@
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   overflow: hidden;
 }
-.cn-ring::before {
+.sky-ring::before {
   content: '';
   position: absolute;
   left: 50%;
@@ -479,20 +446,20 @@
   background: conic-gradient(transparent 0 60%, color-mix(in srgb, var(--accent) 90%, transparent) 88%, transparent 100%);
   animation: go-round 3.6s linear infinite;
 }
-.cn-card.st-working {
+.sky-card.st-working {
   --glow: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 /* Its state just changed: one bright flare. */
-.cn-card.flare::after {
+.sky-card.flare::after {
   content: '';
   position: absolute;
   inset: -2px;
   border-radius: 20px;
   pointer-events: none;
   box-shadow: 0 0 0 2px var(--edge), 0 0 80px 10px var(--glow);
-  animation: cn-flare 2.2s ease-out both;
+  animation: sky-flare 2.2s ease-out both;
 }
-@keyframes cn-flare {
+@keyframes sky-flare {
   0% {
     opacity: 1;
   }
@@ -500,7 +467,7 @@
     opacity: 0;
   }
 }
-.cn-empty {
+.sky-empty {
   position: relative;
   z-index: 1;
   margin: auto;
@@ -514,36 +481,36 @@
   backdrop-filter: blur(12px);
   color: var(--text-3);
 }
-.cn-empty b {
+.sky-empty b {
   font-size: 16px;
   color: var(--text);
 }
 /* A chat opened from here sits over the sky. */
-body:has(.cn) .prw-back {
+body:has(.sky) .prw-back {
   background: color-mix(in srgb, var(--bg) 35%, transparent);
 }
-:root[data-theme='terminal'] :is(.cn-card, .cn-ring, .cn-chip, .cn-exit, .cn-state, .cn-go, .cn-empty) {
+:root[data-theme='terminal'] :is(.sky-card, .sky-ring, .sky-chip, .sky-exit, .sky-state, .sky-go, .sky-empty) {
   border-radius: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cn,
-  .cn-logo,
-  .cn-card > .cn-in,
-  .cn-card.st-needs,
-  .cn-ring::before,
-  .cn-ping::after,
-  .cn-now,
-  .cn-now.live,
-  .cn-card.flare::after {
+  .sky,
+  .sky-logo,
+  .sky-card > .sky-in,
+  .sky-card.st-needs,
+  .sky-ring::before,
+  .sky-ping::after,
+  .sky-now,
+  .sky-now.live,
+  .sky-card.flare::after {
     animation: none;
   }
-  .cn-now.live {
+  .sky-now.live {
     color: var(--text-2);
     background: none;
   }
 }
 /* What it did last: a small log, the newest at the bottom, older lines fading. */
-.cn-trail {
+.sky-trail {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -557,37 +524,149 @@ body:has(.cn) .prw-back {
   color: var(--text-2);
   min-width: 0;
 }
-.cn-tr {
+.sky-tr {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   opacity: calc(1 - var(--k, 0) * 0.16);
-  animation: cn-now-in 0.35s var(--ease, ease) both;
+  animation: sky-now-in 0.35s var(--ease, ease) both;
 }
-.cn-tr i {
+.sky-tr i {
   flex: none;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--text-3);
 }
-.cn-tr.say {
+.sky-tr.say {
   font-family: var(--font, inherit);
   color: var(--text);
 }
-.cn-tr.say i {
+.sky-tr.say i {
   background: var(--accent);
 }
-.cn-tr.open {
+.sky-tr.open {
   color: var(--accent);
 }
-.cn-tr.open i {
+.sky-tr.open i {
   background: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
   animation: pr-breathe 1.4s ease-in-out infinite;
 }
-.cn-card.st-needs .cn-now {
+.sky-card.st-needs .sky-now {
   color: var(--text);
   font-weight: 520;
+}
+
+/* ---- v2: every card runs its agent's chat, live; uneven sizes; a tilt toward the pointer ---- */
+.sky-grid {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-auto-rows: 56px;
+  gap: 16px;
+  perspective: 1400px;
+}
+.sky-grid.few {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-rows: 64px;
+}
+@media (max-width: 760px) {
+  .sky-card {
+    grid-column: span 1 !important;
+  }
+}
+.sky-card > .sky-in {
+  animation: sky-drift2 var(--drift, 9s) ease-in-out var(--delay, 0s) infinite;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.25s var(--ease, ease);
+}
+@keyframes sky-drift2 {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  33% {
+    translate: 2px -4px;
+    rotate: var(--tilt, 0deg);
+  }
+  66% {
+    translate: -2px 2px;
+    rotate: calc(var(--tilt, 0deg) * -1);
+  }
+}
+.sky-card:hover {
+  z-index: 2;
+}
+.sky-in {
+  gap: 10px;
+  padding: 16px 16px 12px;
+}
+.sky-title {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  font-size: 16.5px;
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.sky-card.big .sky-title {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+/* The chat itself, smaller, always at its newest line. Older lines fade out at the top. */
+.sky-log {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  margin: 0 -16px;
+  border-top: 1px solid var(--border);
+  -webkit-mask: linear-gradient(to bottom, transparent 0, #000 26px);
+  mask: linear-gradient(to bottom, transparent 0, #000 26px);
+}
+.ws .sky-px,
+.sky-px {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+.sky-px .px-doc {
+  zoom: 0.78;
+  max-width: none;
+  margin: 0;
+  padding: 22px 20px 14px;
+}
+.sky-px .tx-say-acts,
+.sky-px .cwin-open,
+.sky-px .tx-run,
+.sky-px .px-earlier {
+  display: none;
+}
+.sky-foot {
+  margin-top: 0;
+  padding-top: 2px;
+}
+.sky-go {
+  margin: 0 0 0 auto;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.sky-card.st-idle .sky-log {
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-card > .sky-in {
+    animation: none;
+    transform: none;
+  }
 }

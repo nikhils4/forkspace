@@ -7,7 +7,7 @@ import { ProjectMark, boardHue } from './marks.tsx';
 import { prLabel, prNeeds } from './PrBar.tsx';
 import { STATE_LABEL, prsIn, useAgentRows, type AgentRow, type AgentState } from './Sidebar.tsx';
 import { useStore } from './store.ts';
-import { currentActivity } from './tree.ts';
+import { ChatLog } from './Pane.tsx';
 import { useTick } from './ui.tsx';
 import { tipFrom } from './Workspace.tsx';
 
@@ -19,8 +19,6 @@ import { tipFrom } from './Workspace.tsx';
 /** Anything open on top takes Esc first. */
 const ON_TOP = '.prw-back, .sheet-bg, .note-sheet-bg, .chm-back, .ctx, .palette-bg, .pal-bg';
 
-type Size = 'xl' | 'wide' | 'tall' | 'sm';
-
 /** A number from 0 to 1 that stays the same for an id, so a card keeps its shape and its drift. */
 const seed = (id: string, salt = 0) => {
   let h = 2166136261 ^ salt;
@@ -28,43 +26,19 @@ const seed = (id: string, salt = 0) => {
   return ((h >>> 0) % 10000) / 10000;
 };
 
-const sizeOf = (t: AgentRow, few: boolean): Size => {
-  if (t.state === 'needs' || t.state === 'failed') return 'xl';
-  if (t.state === 'working') return few ? 'xl' : seed(t.root.id) < 0.5 ? 'wide' : 'tall';
-  if (t.state === 'ready' || t.state === 'checks') return few ? 'wide' : seed(t.root.id, 7) < 0.6 ? 'wide' : 'sm';
-  return few ? 'wide' : 'sm';
+/** A card's size in grid cells (columns, rows of 56px), uneven on purpose: what needs you is the
+ * biggest, work in progress comes in a few shapes picked by its id, quiet ones are small. */
+const SHAPES = {
+  needs: [{ c: 2, r: 8 }, { c: 3, r: 7 }],
+  working: [{ c: 2, r: 7 }, { c: 1, r: 8 }, { c: 2, r: 6 }, { c: 1, r: 7 }, { c: 3, r: 6 }],
+  ready: [{ c: 1, r: 6 }, { c: 2, r: 5 }],
+  idle: [{ c: 1, r: 5 }],
 };
-
-/** A tool call in a few words: "Edit Cart.tsx", "Bash npm test". */
-const base = (p: string) => p.split('/').pop() || p;
-const toolWords = (name: string, input: unknown) => {
-  const i = (input ?? {}) as Record<string, unknown>;
-  const s = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
-  const arg = s(i.file_path) ? base(s(i.file_path)) : s(i.notebook_path) ? base(s(i.notebook_path)) : s(i.command) || s(i.pattern) || s(i.url) || s(i.query) || s(i.description) || s(i.prompt);
-  const short = name.replace(/^mcp__[^_]+__/, '').replace(/_/g, ' ');
-  return arg ? `${short} ${arg.slice(0, 80)}` : short;
-};
-/** The last few things an agent did, oldest first: tools it ran and what it said. */
-function trailOf(tip: TurnNode, n: number): { text: string; tool: boolean; open: boolean }[] {
-  const out: { text: string; tool: boolean; open: boolean }[] = [];
-  for (let i = tip.events.length - 1; i >= 0 && out.length < n; i--) {
-    const e = tip.events[i];
-    if (e.t === 'tool') out.push({ text: toolWords(e.name, e.input), tool: true, open: e.result == null });
-    else if (e.t === 'text' && e.text.trim()) out.push({ text: e.text.replace(/[#*`_>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140), tool: false, open: false });
-  }
-  return out.reverse();
-}
-/** What it's asking you, in a line. */
-const askLine = (tip: TurnNode) => {
-  const p = tip.pending;
-  if (!p) return '';
-  return `Allow ${p.toolName.replace(/^mcp__[^_]+__/, '')}? ${toolWords('', p.input).trim()}`.trim();
-};
-
-/** What it's doing this moment: the call it's in, in words, or what it said last. */
-const nowDoing = (tip: TurnNode) => {
-  const e = tip.events[tip.events.length - 1];
-  return e?.t === 'tool' && e.result == null ? `${toolWords(e.name, e.input)}…` : currentActivity(tip);
+const spanOf = (t: AgentRow, few: boolean) => {
+  const list = t.state === 'needs' || t.state === 'failed' ? SHAPES.needs : t.state === 'working' ? SHAPES.working : t.state === 'ready' || t.state === 'checks' ? SHAPES.ready : SHAPES.idle;
+  const pick = list[Math.floor(seed(t.root.id) * list.length)];
+  const s = few ? { c: Math.max(pick.c, 2), r: Math.max(pick.r, 8) } : pick;
+  return { ...s, big: s.c * s.r >= 12 };
 };
 
 const since = (at: number) => {
@@ -118,107 +92,95 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
   };
 
   return createPortal(
-    <div className="cn" role="dialog" aria-modal="true" aria-label="Constellation: every agent at once">
+    <div className="sky" role="dialog" aria-modal="true" aria-label="Constellation: every agent at once">
       <Sky moons={moons} />
-      <header className="cn-head">
-        <div className="cn-brand">
-          <span className="cn-logo" aria-hidden>
+      <header className="sky-head">
+        <div className="sky-brand">
+          <span className="sky-logo" aria-hidden>
             <i />
           </span>
           <b>Constellation</b>
         </div>
-        <div className="cn-sum">
+        <div className="sky-sum">
           {needs > 0 && (
-            <span className="cn-chip k-needs">
+            <span className="sky-chip k-needs">
               <i /> {needs} {needs === 1 ? 'needs' : 'need'} you
             </span>
           )}
           {working > 0 && (
-            <span className="cn-chip k-working">
+            <span className="sky-chip k-working">
               <i /> {working} working
             </span>
           )}
           {ready > 0 && (
-            <span className="cn-chip k-ready">
+            <span className="sky-chip k-ready">
               <i /> {ready} ready
             </span>
           )}
-          {!needs && !working && !ready && <span className="cn-chip">All quiet</span>}
+          {!needs && !working && !ready && <span className="sky-chip">All quiet</span>}
         </div>
-        <button className="cn-exit" onClick={onExit} title="Back to the workspace (Esc)">
+        <button className="sky-exit" onClick={onExit} title="Back to the workspace (Esc)">
           Leave <kbd>Esc</kbd>
         </button>
       </header>
       {shown.length ? (
-        <div className={`cn-grid ${few ? 'few' : ''}`}>
+        <div className={`sky-grid ${few ? 'few' : ''}`}>
           <AnimatePresence>
             {shown.map((t, i) => {
               const board = boards.find((b) => b.id === t.root.boardId);
               const tip = tipFrom(nodes, t.root.id);
-              const size = sizeOf(t, few);
+              const box = spanOf(t, few);
               const prs = prsIn(t).filter((p) => p.pr.state === 'OPEN' || p.pr.state === 'MERGED');
-              const waiting = t.prWaits ? prs.find((p) => prNeeds(p)) : undefined;
               const own = branches[t.root.branchId]?.changes;
               const steps = t.branches.reduce((n, b) => n + b.steps, 0);
               const live = t.state === 'working';
-              const line =
-                waiting
-                  ? `PR #${waiting.pr.number}: ${waiting.pr.chase?.need?.replace(/`/g, '') || 'its chat is waiting for you'}`
-                  : t.state === 'needs'
-                    ? askLine(tip) || t.now || 'Waiting for you'
-                    : t.state === 'failed'
-                      ? (tip.error ?? 'It stopped with an error').split('\n')[0]
-                      : live
-                        ? nowDoing(tip)
-                        : t.now || 'Finished';
               const hue = board ? boardHue(boards, board.id) : 0;
-              const room = size === 'xl' ? (few ? 6 : 5) : size === 'tall' ? 6 : size === 'wide' && live ? 2 : 0;
-              const trail = room && (live || t.state === 'needs' || t.state === 'failed') ? trailOf(tip, room + 1).slice(0, room) : [];
               const d = seed(t.root.id, 3);
               return (
-                <motion.button
+                <motion.div
                   key={t.root.id}
                   layout
-                  className={`cn-card s-${size} st-${t.state} ${flare[t.root.id] && Date.now() - flare[t.root.id] < 2400 ? 'flare' : ''}`}
-                  style={{ '--hue': hue, '--drift': `${7 + d * 6}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.6}deg` } as CSSProperties}
-                  initial={{ opacity: 0, scale: 0.6, rotate: (d - 0.5) * 30, y: 40 }}
-                  animate={{ opacity: 1, scale: 1, rotate: 0, y: 0, transition: { type: 'spring', stiffness: 220, damping: 22, delay: Math.min(i, 12) * 0.045 } }}
+                  role="button"
+                  tabIndex={0}
+                  className={`sky-card st-${t.state} ${box.big ? 'big' : ''} ${flare[t.root.id] && Date.now() - flare[t.root.id] < 2400 ? 'flare' : ''}`}
+                  style={{ gridColumn: `span ${box.c}`, gridRow: `span ${box.r}`, '--hue': hue, '--drift': `${8 + d * 7}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.4}deg` } as CSSProperties}
+                  initial={{ opacity: 0, scale: 0.55, rotate: (d - 0.5) * 40, y: 60 }}
+                  animate={{ opacity: 1, scale: 1, rotate: 0, y: 0, transition: { type: 'spring', stiffness: 200, damping: 22, delay: Math.min(i, 12) * 0.05 } }}
                   exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.2 } }}
                   onClick={() => open(t)}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(t))}
                   onMouseMove={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
-                    e.currentTarget.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`);
-                    e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
+                    const x = (e.clientX - r.left) / r.width;
+                    const y = (e.clientY - r.top) / r.height;
+                    e.currentTarget.style.setProperty('--mx', `${x * 100}%`);
+                    e.currentTarget.style.setProperty('--my', `${y * 100}%`);
+                    e.currentTarget.style.setProperty('--ry', `${(x - 0.5) * 5}deg`);
+                    e.currentTarget.style.setProperty('--rx', `${(0.5 - y) * 5}deg`);
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.setProperty('--ry', '0deg');
+                    e.currentTarget.style.setProperty('--rx', '0deg');
                   }}
                   title={`${t.title}\nClick to open its chat`}
                 >
-                  {live && <span className="cn-ring" aria-hidden />}
-                  <span className="cn-shine" aria-hidden />
-                  <span className="cn-in">
-                    <span className="cn-top">
+                  {live && <span className="sky-ring" aria-hidden />}
+                  <span className="sky-shine" aria-hidden />
+                  <span className="sky-in">
+                    <span className="sky-top">
                       {board && <ProjectMark board={board} size={16} />}
-                      <span className="cn-proj ellipsis">{board?.home ? 'Home' : board?.name}</span>
-                      <span className={`cn-state st-${t.state}`}>
-                        {(t.state === 'needs' || t.state === 'failed') && <i className="cn-ping" />}
+                      <span className="sky-proj ellipsis">{board?.home ? 'Home' : board?.name}</span>
+                      <span className={`sky-state st-${t.state}`}>
+                        {(t.state === 'needs' || t.state === 'failed') && <i className="sky-ping" />}
                         {live && <span className="tx-spin" />}
                         {t.prWaits ? 'PR needs you' : STATE_LABEL[t.state]}
                       </span>
                     </span>
-                    <span className="cn-title">{t.title}</span>
-                    <span className={`cn-now ${live ? 'live' : ''}`} key={line}>
-                      {line}
+                    <span className="sky-title">{t.title}</span>
+                    <span className="sky-log">
+                      <ChatLog tipId={tip.id} cwd={branches[tip.branchId]?.cwd} steps={box.big ? 2 : 1} />
                     </span>
-                    {trail.length > 0 && (
-                      <span className="cn-trail" aria-label="What it did last">
-                        {trail.map((x, j) => (
-                          <span key={j} className={`cn-tr ${x.tool ? 'tool' : 'say'} ${x.open && j === trail.length - 1 ? 'open' : ''}`} style={{ '--k': trail.length - 1 - j } as CSSProperties}>
-                            <i />
-                            <span className="ellipsis">{x.text}</span>
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                    <span className="cn-foot">
+                    <span className="sky-foot">
                       <span title={live ? 'Working for' : 'Last activity'}>
                         <Icon name="clock" size={11} /> {live ? since(tip.createdAt) : `${since(t.at)} ago`}
                       </span>
@@ -228,31 +190,29 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                         </span>
                       )}
                       {!!own && own.files > 0 && (
-                        <span className="cn-diff">
+                        <span className="sky-diff">
                           <i className="add">+{own.insertions}</i> <i className="del">−{own.deletions}</i>
                         </span>
                       )}
                       {prs.length > 0 && (
-                        <span className="cn-prs">
+                        <span className="sky-prs">
                           {prs.slice(0, 4).map((p) => {
                             const s = prLabel(p.pr, p.line);
-                            return (
-                              <i key={p.pr.url} className={`pr-dot k-${s.kind || 'plain'} ${s.working ? 'busy' : ''}`} title={`#${p.pr.number} ${s.label}`} />
-                            );
+                            return <i key={p.pr.url} className={`pr-dot k-${s.kind || 'plain'} ${s.working ? 'busy' : ''}`} title={`#${p.pr.number} ${s.label}`} />;
                           })}
                           PR{prs.length === 1 ? '' : 's'}
                         </span>
                       )}
+                      {(t.state === 'needs' || t.state === 'failed') && <span className="sky-go">{t.prWaits ? 'Answer the PR' : t.state === 'failed' ? 'Look' : 'Answer'} →</span>}
                     </span>
                   </span>
-                  {(t.state === 'needs' || t.state === 'failed') && <span className="cn-go">{t.state === 'failed' ? 'Look' : 'Answer'} →</span>}
-                </motion.button>
+                </motion.div>
               );
             })}
           </AnimatePresence>
         </div>
       ) : (
-        <div className="cn-empty">
+        <div className="sky-empty">
           <b>No agents out right now</b>
           <span>Start one and it takes its place here.</span>
         </div>
@@ -383,5 +343,5 @@ function Sky({ moons }: { moons: { id: string; state: AgentState }[] }) {
       ro.disconnect();
     };
   }, []);
-  return <canvas ref={ref} className="cn-sky" aria-hidden />;
+  return <canvas ref={ref} className="sky-sky" aria-hidden />;
 }

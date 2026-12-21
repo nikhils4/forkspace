@@ -871,3 +871,20 @@
 :root[data-theme='terminal'] .sb-slot .tx-spin.sb-badge {
   display: none;
 }
+
+/* What you asked: on a tinted block of its own in every theme, so it never blends with the agent's
+   words. Built from the theme's accent, so it reads on light, dark and coloured themes alike. */
+.tx-you,
+.tx-you-mid {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent),
+    inset 3px 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
+  font-weight: 560;
+}
+.tx-you-mid {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  font-weight: 500;
+}
