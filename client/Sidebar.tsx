@@ -307,6 +307,14 @@ export function Sidebar({
   const working = [...(homeB ? [homeB] : []), ...projects].flatMap((b) => ordered(b.id).filter(underWay));
   // The moment an agent becomes ready, needs you or fails, its row flashes once.
   const seenState = useRef(new Map<string, string>());
+  // Opening a Ready agent marks it seen, which would drop it to Earlier under your cursor. It keeps its
+  // place while it's the one you're in, and moves once you go elsewhere. seenState still holds what the
+  // last paint showed, so the state it had when you clicked is known here.
+  const stay = useRef<{ id: string; ready: boolean } | null>(null);
+  const inAgent = page === 'board' ? currentRootId : null;
+  if (stay.current?.id !== inAgent) stay.current = inAgent ? { id: inAgent, ready: seenState.current.get(inAgent) === 'ready' } : null;
+  // Only its group holds still; its dot and the end of its line already say it's been seen.
+  const groupOf = (t: AgentRow): AgentState => ((t.state === 'idle' || t.state === 'checks') && stay.current?.ready && stay.current.id === t.root.id ? 'ready' : t.state);
   const [flashing, setFlashing] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     const now: string[] = [];
@@ -314,6 +322,8 @@ export function Sidebar({
       const was = seenState.current.get(t.root.id);
       if (was && was !== t.state && (t.state === 'ready' || t.state === 'needs' || t.state === 'failed')) now.push(t.root.id);
       seenState.current.set(t.root.id, t.state);
+      // The agent you're in turned Ready while you were there: it holds its place too.
+      if (t.state === 'ready' && stay.current?.id === t.root.id) stay.current.ready = true;
     }
     if (!now.length) return;
     setFlashing((x) => new Set([...x, ...now]));
@@ -627,7 +637,7 @@ export function Sidebar({
 
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
-            {byState(working).map((g) => (
+            {byState(working, groupOf).map((g) => (
               <div className={`sb-group g-${g.key}`} key={g.key}>
                 <div className="sb-sec">
                   <span>{g.name}</span>
@@ -725,12 +735,12 @@ function fact(t: AgentRow): string {
 }
 
 /** Active agents, by what they need from you. */
-function byState(rows: AgentRow[]) {
+function byState(rows: AgentRow[], groupOf: (t: AgentRow) => AgentState) {
   const groups = [
-    { key: 'needs', name: 'Needs you', rows: rows.filter((t) => t.state === 'needs' || t.state === 'failed') },
-    { key: 'working', name: 'Working', rows: rows.filter((t) => t.state === 'working' || t.state === 'checks') },
-    { key: 'ready', name: 'Ready', rows: rows.filter((t) => t.state === 'ready') },
-    { key: 'idle', name: 'Earlier', rows: rows.filter((t) => t.state === 'idle') },
+    { key: 'needs', name: 'Needs you', rows: rows.filter((t) => groupOf(t) === 'needs' || groupOf(t) === 'failed') },
+    { key: 'working', name: 'Working', rows: rows.filter((t) => groupOf(t) === 'working' || groupOf(t) === 'checks') },
+    { key: 'ready', name: 'Ready', rows: rows.filter((t) => groupOf(t) === 'ready') },
+    { key: 'idle', name: 'Earlier', rows: rows.filter((t) => groupOf(t) === 'idle') },
   ];
   return groups.filter((g) => g.rows.length);
 }

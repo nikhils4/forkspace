@@ -988,6 +988,7 @@ function Shell() {
         onAsk={(nodeId, p, fork, atts) => void submit(p, atts ?? [], nodeId, !!fork).then((id) => fork && typeof id === 'string' && branchOff(id))}
         onRedo={(t) => void submit(t.prompt, t.attachments ?? [], t.parentId ?? null, true).then((id) => typeof id === 'string' && branchOff(id))}
         composer={paneComposer(i)}
+        onBig={inWin ? undefined : () => (setFocusBy((x) => ({ ...x, [board!.id]: i })), openPrWindow(root, at))}
       />
     );
   };

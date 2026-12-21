@@ -5584,6 +5584,47 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-size: 11.5px;
   color: var(--text-3);
 }
+/* In a short chat (a pull request's card, a small window) the question can be taller than the room
+   left. The reply box and the card's buttons always stay on screen: only the list of comments shrinks
+   and scrolls. */
+.px-input {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.px-input:has(> .pn:not(.fold)) {
+  max-height: 85%;
+}
+.px-input > * {
+  flex: none;
+}
+.px-input > .pn:not(.fold) {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.px-input > .pn > * {
+  flex: none;
+}
+.px-input > .pn > .pn-pts {
+  flex: 0 1 auto;
+  min-height: 48px;
+}
+/* When even that isn't enough and the card scrolls, its title and its buttons stay put. */
+.px-input > .pn:not(.fold) > :is(.pn-h, .pn-go) {
+  position: sticky;
+  z-index: 1;
+  background: inherit;
+}
+.px-input > .pn:not(.fold) > .pn-h {
+  top: -8px;
+}
+.px-input > .pn:not(.fold) > .pn-go {
+  bottom: -10px;
+  padding-bottom: 2px;
+}
 .pn-yes {
   height: 26px;
   padding: 0 11px;

@@ -658,6 +658,14 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
 
 export type Pick = { id: string; line: boolean; seq: number };
 
+/** A double-click on a message box that should open its chat large: an empty box, or the bare frame
+ * around it. Never on words you'd be selecting (typed text, a queued message) or on its buttons. */
+export function opensBig(e: React.MouseEvent) {
+  const el = e.target as HTMLElement;
+  if (el instanceof HTMLTextAreaElement) return !!el.closest('.composer-box') && !el.value.trim();
+  return el.matches('.composer-box, .composer-row');
+}
+
 export function AgentPane({
   rootId,
   pinBranch,
@@ -677,6 +685,7 @@ export function AgentPane({
   card,
   prs,
   win,
+  onBig,
   startTip,
 }: {
   rootId: string;
@@ -708,6 +717,8 @@ export function AgentPane({
   /** Open this chat in a window of its own over the page (`on`: it is in that window now), and back.
    *  `toggle` and `tip` pass on the branch you picked here, so the chat opens on it in the other place. */
   win?: { on: boolean; toggle: (tipId: string | null) => void; tip?: (tipId: string | null) => void };
+  /** A chat with no window toggle of its own (a pull request's): double-clicking its message box opens it large. */
+  onBig?: () => void;
   /** Open on this branch (it was on screen where this chat just was), not the newest. */
   startTip?: string | null;
 }) {
@@ -1199,7 +1210,11 @@ export function AgentPane({
           </div>
           <PaneAsk scroller={scroller} steps={path} onBranch={(nodeId, p, atts) => onAsk(nodeId, p, true, atts)} />
         </div>
-        <div className="px-input" onKeyDownCapture={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}>
+        <div
+          className="px-input"
+          onKeyDownCapture={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}
+          onDoubleClick={(e) => opensBig(e) && (win ? !win.on && win.toggle(tipId) : onBig?.())}
+        >
           {away && (
             <button className="px-latest" onClick={() => ((follow.current = true), scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight), setAway(false))}>
               <Icon name="chevronDown" size={12} /> Latest

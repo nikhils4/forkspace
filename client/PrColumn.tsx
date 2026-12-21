@@ -3,6 +3,7 @@ import type { TurnNode } from '../shared/types.ts';
 import { MERGED_SHOWN, PrStart, prLabel, prNeeds, usePrPick, type PrHere } from './PrBar.tsx';
 import { Icon } from './icons.tsx';
 import { Grip } from './Grip.tsx';
+import { opensBig } from './Pane.tsx';
 import { useStore } from './store.ts';
 
 // Right of the main chat: one card for each of its pull requests, joined to it by a line. Each card is
@@ -12,7 +13,7 @@ import { useStore } from './store.ts';
 const OPEN_AT_FIRST = 2;
 
 /** Its own chat, or, before it has one, where it stands and a box that starts it. */
-export const PrChat = ({ at, on, chat, talk }: { at: PrHere; on: boolean; chat: (at: PrHere, line: TurnNode, on: boolean) => ReactNode; talk: (at: PrHere) => ReactNode }) =>
+export const PrChat = ({ at, on, chat, talk, onBig }: { at: PrHere; on: boolean; chat: (at: PrHere, line: TurnNode, on: boolean) => ReactNode; talk: (at: PrHere) => ReactNode; onBig?: () => void }) =>
   at.line ? (
     chat(at, at.line, on)
   ) : at.pr.state !== 'OPEN' ? (
@@ -22,7 +23,9 @@ export const PrChat = ({ at, on, chat, talk }: { at: PrHere; on: boolean; chat: 
       <div className="pc-new-in">
         <PrStart at={at} />
       </div>
-      <div className="px-input">{talk(at)}</div>
+      <div className="px-input" onDoubleClick={(e) => onBig && opensBig(e) && onBig()}>
+        {talk(at)}
+      </div>
     </div>
   );
 
@@ -131,7 +134,7 @@ export function PrColumn({
                 (away ? (
                   <p className="pc-away">Open in its own window.</p>
                 ) : (
-                  <PrChat at={at} on={on} chat={chat} talk={talk} />
+                  <PrChat at={at} on={on} chat={chat} talk={talk} onBig={() => onWindow(at)} />
                 ))}
               {shown && i < now.length - 1 && (
                 <Grip
