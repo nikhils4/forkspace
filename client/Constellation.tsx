@@ -29,8 +29,8 @@ const seed = (id: string, salt = 0) => {
 /** A card's size in grid cells (columns, rows of 56px), uneven on purpose: what needs you is the
  * biggest, work in progress comes in a few shapes picked by its id, quiet ones are small. */
 const SHAPES = {
-  needs: [{ c: 2, r: 8 }, { c: 3, r: 7 }],
-  working: [{ c: 2, r: 7 }, { c: 1, r: 8 }, { c: 2, r: 6 }, { c: 1, r: 7 }, { c: 3, r: 6 }],
+  needs: [{ c: 2, r: 8 }, { c: 2, r: 9 }],
+  working: [{ c: 2, r: 7 }, { c: 1, r: 8 }, { c: 2, r: 6 }, { c: 2, r: 8 }, { c: 1, r: 9 }],
   ready: [{ c: 1, r: 6 }, { c: 2, r: 5 }],
   idle: [{ c: 1, r: 5 }],
 };

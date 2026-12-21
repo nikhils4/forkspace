@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.194.2
+
+- **Wider Constellation cards.** The narrowest card is now about a third wider, so its chat reads easily. On a laptop four fit across, and an agent that needs you gets two of those columns
+
 ## 0.194.1
 
 - **Settings → Cloud and Connections look right again.** 0.194.0 broke their layout; the steps of the Cloud walkthrough open normally again
