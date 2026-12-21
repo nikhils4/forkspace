@@ -676,3 +676,165 @@
 .pc .composer-row::before {
   display: none;
 }
+
+/* ---------- Pull requests on a sidebar row ---------- */
+/* The marker: the branch mark and how many, in the colour of the one that needs you most. */
+.sb-prmark {
+  --tag: var(--text-3);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 6px 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--tag) 80%, var(--text));
+  background: color-mix(in srgb, var(--tag) 14%, transparent);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.sb-prmark:hover,
+.sb-prmark.open {
+  background: color-mix(in srgb, var(--tag) 26%, transparent);
+}
+.sb-prmark.k-bad { --tag: var(--st-failed); }
+.sb-prmark.k-warn,
+.sb-prmark.k-talk { --tag: var(--st-needs); }
+.sb-prmark.k-fix,
+.sb-prmark.k-run { --tag: var(--st-checks); }
+.sb-prmark.k-ok { --tag: var(--st-ready); }
+.sb-prmark.k-done { --tag: var(--st-merged); }
+
+/* The list under the row: plain lines, indented to the title, no tree lines. */
+.sb-prlist {
+  margin: 1px 0 4px;
+}
+.sb-prlist .sb-kid {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px 0 32px;
+  border: 0;
+  border-radius: var(--home-radius);
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.sb-prlist .sb-kid:hover,
+.sb-prlist .sb-kid.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.sb-prlist .sb-pr-n {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.sb-prlist .sb-kid-t {
+  flex: 1;
+  min-width: 0;
+}
+.sb-prlist .sb-pr {
+  height: 17px;
+  font-size: 10.5px;
+}
+.sb-prlist .sb-kid::before,
+.sb-prlist .sb-kid::after {
+  display: none;
+}
+
+/* ---------- Motion: things arrive, they don't appear ---------- */
+@keyframes home-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes home-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* Drawers on the right: pull requests, the to-do list, what a step changed. */
+.pc-col,
+.tp-side,
+.cp {
+  animation: home-drawer-in 0.32s var(--ease) both;
+}
+/* Today: each part rises in turn. */
+.today-in > * {
+  animation: home-rise 0.4s var(--ease) both;
+}
+.today-in > :nth-child(2) { animation-delay: 0.03s; }
+.today-in > :nth-child(3) { animation-delay: 0.06s; }
+.today-in > :nth-child(4) { animation-delay: 0.09s; }
+.today-in > :nth-child(5) { animation-delay: 0.12s; }
+.today-in > :nth-child(6) { animation-delay: 0.15s; }
+.rd-new-inner {
+  animation: home-rise 0.36s var(--ease) both;
+}
+/* A chat you open fades in rather than snapping. */
+.px-doc {
+  animation: home-fade 0.24s ease both;
+}
+/* Hover and press, everywhere in the new layout, ease instead of jumping. */
+.td-item,
+.today-new,
+.td-go,
+.sb-link,
+.sb-agent,
+.sb-board,
+.pc-head,
+.px-prs,
+.px-diff {
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.2s ease, transform 0.16s ease;
+}
+.today-new:hover {
+  transform: translateY(-1px);
+}
+.td-go:active,
+.today-new:active,
+.sb-prmark:active {
+  transform: scale(0.97);
+}
+.px .px-input .composer-box,
+.rd-new-inner .composer-box {
+  transition: box-shadow 0.2s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-col,
+  .tp-side,
+  .cp,
+  .today-in > *,
+  .rd-new-inner,
+  .px-doc {
+    animation: none;
+  }
+  .today-new:hover {
+    transform: none;
+  }
+}
+/* A row with pull requests keeps the hover buttons' room at its end, so the marker is never under them. */
+.sb-agent:has(.sb-prmark) .sb-tail-st {
+  min-width: 46px;
+  justify-content: flex-end;
+}
+.sb-agent:has(.sb-prmark) .sb-tail-acts {
+  padding-left: 4px;
+  background: var(--row-bg);
+}

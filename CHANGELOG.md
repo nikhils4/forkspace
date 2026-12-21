@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.190.1
+
+- **Pull requests in the sidebar again.** An agent with pull requests has a small branch mark after its name, with how many, in the colour of the one that needs you most. Click it and they fold open under the agent, each with its number, title and state. Click one to open its chat
+- **Softer motion.** The pull requests, the to-do list and a step's changes slide in instead of snapping open. Today and the new agent page rise in, and buttons ease on hover and press. Reduce motion turns it off
+
 ## 0.190.0
 
 - **Today.** Forkspace opens on a page that says what needs you, what's ready to keep and what's still working, with a box to start the next agent

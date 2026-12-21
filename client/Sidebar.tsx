@@ -12,10 +12,11 @@ import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import { isActive } from '../shared/stage.ts';
-import type { TurnEvent } from '../shared/types.ts';
+import type { PrInfo, TurnEvent } from '../shared/types.ts';
 import { openRepeats, repeatThread } from './Repeats.tsx';
 import { boardHue, ProjectMark } from './marks.tsx';
 import { Collapse, useFlip } from './motion.tsx';
+import { prLabel, usePrPick } from './PrBar.tsx';
 
 // The left rail, in two parts. Active: every agent you're working on, from all your projects, with
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
@@ -315,6 +316,23 @@ export function Sidebar({
     const tm = setTimeout(() => setFlashing((x) => new Set([...x].filter((id) => !now.includes(id)))), 1500);
     return () => clearTimeout(tm);
   }, [working.map((t) => `${t.root.id}:${t.state}`).join(',')]);
+  // Agents whose pull requests are listed under them. Folded until you click the marker.
+  const [prOpen, setPrOpen] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('forkspace:sb-prs') || '[]'));
+    } catch {
+      return new Set();
+    }
+  });
+  const togglePrs = (id: string) =>
+    setPrOpen((x) => {
+      const n = new Set(x);
+      if (!n.delete(id)) n.add(id);
+      try {
+        localStorage.setItem('forkspace:sb-prs', JSON.stringify([...n]));
+      } catch {}
+      return n;
+    });
   const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
   useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());
   const openHome = () =>
@@ -411,6 +429,9 @@ export function Sidebar({
               const on = page === 'board' && t.root.id === currentRootId;
               const up = underWay(t);
               const own = boards.find((b) => b.id === t.root.boardId);
+              const prs = prsIn(t).sort((a, b) => a.pr.number - b.pr.number);
+              const kinds = prs.map((p) => prLabel(p.pr, p.line).kind);
+              const prWorst = ['bad', 'warn', 'talk', 'fix', 'run', 'ok'].find((k) => kinds.includes(k)) ?? (kinds.every((k) => k === 'done') ? 'done' : '');
               return (
                 <div
                   key={t.root.id}
@@ -450,6 +471,22 @@ export function Sidebar({
                 >
                   <span className="sb-slot">{t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className={`sb-dot st-${t.state}`} />}</span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
+                  {prs.length > 0 && (
+                    <span
+                      className={`sb-prmark k-${prWorst} ${prOpen.has(t.root.id) ? 'open' : ''}`}
+                      role="button"
+                      tabIndex={-1}
+                      aria-expanded={prOpen.has(t.root.id)}
+                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? 'fold them' : 'list them here'}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePrs(t.root.id);
+                      }}
+                    >
+                      <Icon name="branch" size={11} />
+                      {prs.length}
+                    </span>
+                  )}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
                   {isPinned(t) ? <Icon name="pin" size={11} /> : <span className={`sb-fact st-${t.state}`}>{fact(t)}</span>}
@@ -474,6 +511,25 @@ export function Sidebar({
                   </span>
                   </span>
                 </button>
+                <Collapse open={prs.length > 0 && prOpen.has(t.root.id)} className="sb-prlist">
+                  {prs.map(({ pr, line }) => (
+                    <PrRow
+                      key={pr.url}
+                      rootId={t.root.id}
+                      pr={pr}
+                      line={line}
+                      here={on}
+                      onOpen={() => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url)}
+                      onMenu={(e) =>
+                        at(e, [
+                          { label: 'Open its chat', icon: 'chevronRight', onClick: () => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url) },
+                          { label: 'Open in its own window', icon: 'expand', onClick: () => onPickPrWindow(tipFrom(nodes, t.root.id), t.root.id, pr.url) },
+                          { label: 'Open on GitHub', icon: 'external', hint: '⌘-click', onClick: () => void window.open(pr.url, '_blank', 'noopener') },
+                        ])
+                      }
+                    />
+                  ))}
+                </Collapse>
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -608,6 +664,28 @@ export function Sidebar({
 }
 
 /** The one short fact on an agent's row. The project is in the header and the row's tooltip. */
+/** A pull request under its agent: its number, what it is, and where it stands. Lit while its row on the right is the one you're in. */
+function PrRow({ rootId, pr, line, here, onOpen, onMenu }: { rootId: string; pr: PrInfo; line?: TurnNode; here: boolean; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
+  const st = prLabel(pr, line);
+  const need = pr.chase?.need;
+  const on = usePrPick(rootId)?.url === pr.url && here;
+  return (
+    <button
+      className={`sb-kid ${on ? 'on' : ''} k-${st.kind} ${st.working ? 'busy' : ''}`}
+      onContextMenu={onMenu}
+      onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(pr.url, '_blank', 'noopener') : onOpen())}
+      title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open its chat beside the main one. Right-click for its own window. ⌘-click for GitHub`}
+    >
+      <span className="sb-pr-n">#{pr.number}</span>
+      <span className="sb-kid-t ellipsis">{pr.title ?? 'Pull request'}</span>
+      <span className={`sb-pr ${st.kind}`}>
+        {st.working && <span className="tx-spin sb-st" />}
+        {st.label}
+      </span>
+    </button>
+  );
+}
+
 function fact(t: AgentRow): string {
   const pr = prsIn(t).find((p) => p.pr.state === 'OPEN')?.pr;
   switch (t.state) {
@@ -616,13 +694,11 @@ function fact(t: AgentRow): string {
     case 'failed':
       return 'failed';
     case 'checks':
-      return pr ? `#${pr.number} checks` : 'checks';
+      return 'checks';
     case 'ready':
-      return pr ? `PR #${pr.number}` : 'ready';
-    case 'working':
-      return age(t.at);
+      return pr ? 'PR open' : 'ready';
     default:
-      return pr ? `#${pr.number}` : age(t.at);
+      return age(t.at);
   }
 }
 

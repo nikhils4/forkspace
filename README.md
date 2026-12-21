@@ -146,7 +146,7 @@ Forkspace watches each pull request, and its row on the right shows where it sta
 
 It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
-In the sidebar, an agent with an open pull request shows its number at the end of its line. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
+In the sidebar, an agent with pull requests has a small branch mark after its name with how many, in the colour of the one that needs you most. Click it to list them under the agent, each with its number, title and state; click one to open its chat on the right. An agent stays in the sidebar and the tabs until you close it, in either place. A merged pull request or a commit never puts it away.
 
 ## Questions first, then live notes
 
