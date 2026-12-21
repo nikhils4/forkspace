@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.192.0
+
+- **Your cloud Forkspace in the Mac app.** Open cloud Forkspace now shows it in the app's own window instead of a browser tab, with the app's chimes and notifications. Cloud agents chime and notify too, marked Cloud, even while you're looking at this Mac's work. Go back with Back to this Mac in the sidebar or View → Back to This Mac. If the tunnel drops, the window comes back to this Mac by itself. Press Update in Settings → Cloud so the server has the sidebar's way back too
+- **Your cloud server in the sidebar.** Once it's set up, a Cloud line above the pages at the bottom of the sidebar says which server and opens it in one click
+
 ## 0.191.1
 
 - **The main chat in its own window.** The ⤢ button in a chat's header opens it large over the page, like a pull request's chat. Esc, a click outside or the shrink button puts it back, and the agent keeps going

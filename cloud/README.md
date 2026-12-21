@@ -40,7 +40,7 @@ How each piece connects:
 | Getting Forkspace, Building it | server | The release from GitHub (or your checkout), built into an image there. A few minutes the first time |
 | Starting it | server | A read-only container, as a normal user, with no extra Linux powers, listening only inside the server |
 | Ready | your computer | The address is kept in `~/.forkspace/cloud.json` |
-| Open cloud Forkspace | your computer | An SSH tunnel from a free port on your computer to Forkspace inside the server. Its own access key is read over SSH each time, never stored on your computer |
+| Open cloud Forkspace | your computer | An SSH tunnel from a free port on your computer to Forkspace inside the server. Its own access key is read over SSH each time, never stored on your computer. In the Mac app it opens in the app's window, which chimes and notifies for cloud agents too; View → Back to This Mac returns. In a browser it opens in a new tab. Once set up, the Cloud line at the bottom of the sidebar opens it too |
 | Sign in to Claude | cloud Forkspace | Settings → General → Claude sign-in → Add a key. Or, when an agent stops with "Claude Code is logged out", log in there or press Use an API key instead |
 | Pair your phone | cloud Forkspace | Settings → Phone, like a Mac. The phone goes through the relay, sealed end to end |
 

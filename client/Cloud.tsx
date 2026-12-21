@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiKeySection } from './ApiKey.tsx';
 import { Icon } from './icons.tsx';
+import { macVersion, toMac } from './native.ts';
 import { request, toast } from './store.ts';
 
 // Settings → Cloud: your own Forkspace on a small Linux server, set up from here over SSH.
@@ -40,6 +41,64 @@ const forgetSteps = () => {
   } catch {}
 };
 
+/** Inside the Mac app the window itself switches to the cloud; in a browser it opens in a new tab. */
+const switchesHere = macVersion >= 3;
+
+/** Open the tunnel and show the cloud Forkspace. */
+export async function openCloud() {
+  const { url } = await ask<{ url: string }>('open');
+  if (switchesHere) toMac({ type: 'cloud', url });
+  else window.open(url, '_blank', 'noopener');
+}
+
+/** From the cloud Forkspace in the Mac app, back to this Mac's. */
+export const backToMac = () => toMac({ type: 'local' });
+
+/** Whether there's a cloud Forkspace to show: this Mac's server once it's set up, or this is the cloud one. */
+export function useCloud() {
+  const [st, setSt] = useState<Pick<CloudState, 'inCloud' | 'host' | 'ready'> | null>(null);
+  useEffect(() => {
+    const load = () => void ask<CloudState>('status').then(setSt, () => {});
+    load();
+    // Set up or forgotten in Settings meanwhile.
+    addEventListener('forkspace:cloud', load);
+    return () => removeEventListener('forkspace:cloud', load);
+  }, []);
+  return st;
+}
+
+/** The sidebar's line: your cloud server, one click away. */
+export function CloudChip() {
+  const st = useCloud();
+  const [opening, setOpening] = useState(false);
+  if (st?.inCloud)
+    return switchesHere ? (
+      <button className="sb-cloud" onClick={backToMac} title="This window shows your cloud Forkspace. Click to go back to this Mac's">
+        <Icon name="globe" size={13} />
+        <span className="ellipsis">Cloud</span>
+        <span className="sb-cloud-go">Back to this Mac</span>
+      </button>
+    ) : null;
+  if (!st?.ready || !st.host) return null;
+  const go = async () => {
+    setOpening(true);
+    try {
+      await openCloud();
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <button className="sb-cloud" onClick={() => void go()} disabled={opening} title={`Your cloud Forkspace on ${st.host}. ${switchesHere ? 'Opens in this window' : 'Opens in a new tab'}, through SSH`}>
+      {opening ? <span className="spinner" /> : <Icon name="globe" size={13} />}
+      <span className="ellipsis">Cloud · {st.host.replace(/^[^@]*@/, '')}</span>
+      <span className="sb-cloud-go">Open</span>
+    </button>
+  );
+}
+
 export function CloudSection() {
   const [st, setSt] = useState<CloudState | null>(null);
   const [host, setHost] = useState('');
@@ -54,6 +113,8 @@ export function CloudSection() {
     void load();
     void ask<{ key?: string }>('key').then((k) => setKey(k.key ?? null), () => setKey(null));
   }, []);
+  // Ready or not: the sidebar's line follows.
+  useEffect(() => void dispatchEvent(new Event('forkspace:cloud')), [st?.ready, st?.host]);
   // While it sets up, follow along.
   useEffect(() => {
     if (!st?.busy) return;
@@ -70,6 +131,11 @@ export function CloudSection() {
             <Icon name="globe" size={16} /> Cloud
           </h3>
           <p className="faint">This is your cloud Forkspace. Set up and update it from Settings → Cloud on your Mac.</p>
+          {switchesHere && (
+            <button className="btn sm" onClick={backToMac}>
+              <Icon name="chevronLeft" size={12} /> Back to this Mac
+            </button>
+          )}
         </section>
         <ApiKeySection />
       </>
@@ -88,8 +154,7 @@ export function CloudSection() {
   const open = async () => {
     setOpening(true);
     try {
-      const { url } = await ask<{ url: string }>('open');
-      window.open(url, '_blank', 'noopener');
+      await openCloud();
       setOpened(true);
       remember('opened');
       void load();
@@ -99,7 +164,7 @@ export function CloudSection() {
       setOpening(false);
     }
   };
-  const forget = () => ask<CloudState>('forget').then((s) => (setSt(s), setHost(''), setMade(false), setOpened(false), forgetSteps()));
+  const forget = () => ask<CloudState>('forget').then((s) => (setSt(s), setHost(''), setMade(false), setOpened(false), forgetSteps(), toMac({ type: 'cloudGone' }), dispatchEvent(new Event('forkspace:cloud'))));
   const version = st.mine;
   const old = st.ready && version && st.version !== version;
 
@@ -191,7 +256,7 @@ export function CloudSection() {
         </>)}
         {step(3, "Open it and sign in to Claude", <>
           <p>
-            It opens in a new tab, through SSH. There, go to Settings → General → <b>Claude sign-in</b> and add an Anthropic API key from{' '}
+            It opens {switchesHere ? 'in this window' : 'in a new tab'}, through SSH. There, go to Settings → General → <b>Claude sign-in</b> and add an Anthropic API key from{' '}
             <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
               console.anthropic.com
             </a>

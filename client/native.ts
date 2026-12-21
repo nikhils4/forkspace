@@ -12,8 +12,8 @@ export function toMac(m: { type: string; [k: string]: unknown }) {
   } catch {}
 }
 
-/** The Mac app's version (0 in a browser). 2 and up can print. */
-const macVersion = Number((typeof navigator !== 'undefined' && navigator.userAgent.match(/ForkspaceMac\/(\d+)/)?.[1]) || 0);
+/** The Mac app's version (0 in a browser). 2 and up can print. 3 and up show your cloud Forkspace in their window. */
+export const macVersion = Number((typeof navigator !== 'undefined' && navigator.userAgent.match(/ForkspaceMac\/(\d+)/)?.[1]) || 0);
 
 /** Print the page with its print styles. The Mac app's web view ignores window.print, so it prints natively.
  *  Returns false when this Mac app is too old to print. */

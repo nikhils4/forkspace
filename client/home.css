@@ -838,3 +838,34 @@
   padding-left: 4px;
   background: var(--row-bg);
 }
+
+/* Your cloud Forkspace, just above the pages: where it is, and one click to open it (or come back). */
+.sb-cloud {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 -4px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--home-radius);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.sb-cloud:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sb-cloud > .ellipsis {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.sb-cloud-go {
+  flex: none;
+  font-size: 11px;
+  color: var(--accent);
+}

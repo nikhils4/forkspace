@@ -17,6 +17,7 @@ import { openRepeats, repeatThread } from './Repeats.tsx';
 import { boardHue, ProjectMark } from './marks.tsx';
 import { Collapse, useFlip } from './motion.tsx';
 import { prLabel, usePrPick } from './PrBar.tsx';
+import { CloudChip } from './Cloud.tsx';
 
 // The left rail, in two parts. Active: every agent you're working on, from all your projects, with
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
@@ -633,6 +634,7 @@ export function Sidebar({
         )}
       </div>
 
+      <CloudChip />
       <nav className="sb-foot">
         <button className="sb-link" title="History" aria-label="History" onClick={(e) => {
             // The list opens beside the rail, its bottom near the link.

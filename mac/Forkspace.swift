@@ -57,14 +57,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   var lastChime = Date.distantPast
   var starting = false
   var waitingSince: Date?
+  /// Your cloud Forkspace, through the SSH tunnel on this Mac. Known once you open it from the page.
+  var cloud: URL?
+  var cloudEvents: Task<Void, Never>?
+  /// Which one the window shows: this Mac's Forkspace or the cloud one.
+  var onCloud = false
+  /// A notification you clicked from the other side: opened once that side has loaded.
+  var pendingOpen: (url: String, cloud: Bool)?
 
   func applicationDidFinishLaunching(_ note: Notification) {
     buildMenu()
     let config = WKWebViewConfiguration()
     config.mediaTypesRequiringUserActionForPlayback = []
     config.preferences.isElementFullscreenEnabled = true
-    // 2: understands "print".
-    config.applicationNameForUserAgent = "ForkspaceMac/2"
+    // 2: understands "print". 3: can show your cloud Forkspace in this window ("cloud", "local").
+    config.applicationNameForUserAgent = "ForkspaceMac/3"
     config.userContentController.add(self, name: "forkspace")
     web = WKWebView(frame: .zero, configuration: config)
     web.navigationDelegate = self
@@ -96,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     if offerMove() { return }
     load()
-    listen()
+    _ = listen(base, side: "local")
   }
 
   /// The downloaded app, opened from the disk image or Downloads: offer to move it to Applications,
@@ -141,7 +148,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     return false
   }
 
-  func load() { web.load(URLRequest(url: base)) }
+  func load() {
+    onCloud = false
+    web.load(URLRequest(url: base))
+  }
+  func loadCloud() {
+    guard let cloud else { return load() }
+    onCloud = true
+    web.load(URLRequest(url: cloud))
+  }
+  /// The tunnel to the cloud closed (or you forgot the server): forget its address, so nothing else
+  /// on that port is ever taken for it, and come back to this Mac if the window was showing it.
+  func cloudLost(_ from: URL? = nil) {
+    if let from, origin(from) != origin(cloud) { return }
+    cloudEvents?.cancel()
+    cloudEvents = nil
+    cloud = nil
+    if pendingOpen?.cloud == true { pendingOpen = nil }
+    guard onCloud else { return }
+    onCloud = false
+    web.loadHTMLString("""
+      <meta name="color-scheme" content="light dark"><body style="font:15px -apple-system,system-ui;display:grid;place-items:center;height:90vh;margin:0;color:#888">Can't reach your cloud Forkspace. Back to this Mac…</body>
+      """, baseURL: nil)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+      if self?.onCloud == false { self?.load() }
+    }
+  }
+  @objc func backToMac() {
+    show()
+    if onCloud { load() }
+  }
 
   // ---- window ----
   func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -199,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     ])
     add("View", [
       item("Reload", #selector(reload), "r"),
+      item("Back to This Mac", #selector(backToMac), ""),
       .separator(),
       item("Actual Size", #selector(zoomReset), "0"),
       item("Zoom In", #selector(zoomIn), "="),
@@ -218,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     NSApp.windowsMenu = main.items.last?.submenu
   }
   @objc func reload() {
-    if sameOrigin(web.url) { web.reload() } else { load() }
+    if sameOrigin(web.url) { web.reload() } else if onCloud { loadCloud() } else { load() }
   }
   @objc func zoomIn() { web.pageZoom = min(3, web.pageZoom + 0.1) }
   @objc func zoomOut() { web.pageZoom = max(0.5, web.pageZoom - 0.1) }
@@ -233,13 +270,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
     guard let m = message.body as? [String: Any], let type = m["type"] as? String else { return }
     let d = UserDefaults.standard
+    let o = message.frameInfo.securityOrigin
+    // Only this Mac's own page may change your tones or send the window to the cloud.
+    let fromMac = from(o, base)
     switch type {
-    case "sounds":
+    case "cloud":
+      // The tunnel's address on this Mac, with the cloud Forkspace's own key.
+      guard fromMac, let s = m["url"] as? String, let u = URL(string: s), u.scheme == "http", ["localhost", "127.0.0.1"].contains(u.host ?? "") else { return }
+      if origin(u) != origin(cloud) {
+        cloudEvents?.cancel()
+        cloudEvents = listen(u, side: "cloud")
+      }
+      cloud = u
+      loadCloud()
+    case "local":
+      if onCloud { load() }
+    case "cloudGone" where fromMac:
+      cloudLost()
+    case "ready":
+      // The page listens now: open the task from a notification clicked on the other side.
+      // Only from the page of the task's own side: the page being left can still say it while the new one loads.
+      if let p = pendingOpen, p.cloud == onCloud, let side = p.cloud ? cloud : base, from(o, side) {
+        pendingOpen = nil
+        openInPage(p.url)
+      }
+    case "sounds" where fromMac:
       d.set(m["enabled"] as? Bool ?? true, forKey: "soundOn")
       for k in ["done", "needs"] {
         if let s = m[k] as? String, let data = Data(base64Encoded: s) { d.set(data, forKey: "sound.\(k)") } else { d.removeObject(forKey: "sound.\(k)") }
       }
-    case "badge":
+    case "badge" where fromMac:
       let n = m["n"] as? Int ?? 0
       NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil
     case "preview":
@@ -269,34 +329,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   // ---- chime + notifications, straight from the server ----
-  func listen() {
-    let url = base.appendingPathComponent("api/mac-events")
-    Task.detached {
+  /// Chimes from one Forkspace: this Mac's, always, and the cloud's once you've opened it.
+  func listen(_ from: URL, side: String) -> Task<Void, Never> {
+    var parts = URLComponents(url: from, resolvingAgainstBaseURL: false)!
+    parts.path = "/api/mac-events"
+    parts.query = nil
+    let url = parts.url!
+    return Task.detached {
       var req = URLRequest(url: url)
       req.timeoutInterval = 120
-      while true {
+      while !Task.isCancelled {
         do {
           let (bytes, resp) = try await URLSession.shared.bytes(for: req)
           if (resp as? HTTPURLResponse)?.statusCode == 200 {
             for try await line in bytes.lines where line.hasPrefix("data: ") {
               guard let json = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8)) as? [String: Any] else { continue }
-              await MainActor.run { self.attention(json) }
+              await MainActor.run { self.attention(json, side: side) }
             }
           }
         } catch {}
+        // The cloud's stream only ends when its tunnel does: stop listening, and leave it if it's on screen.
+        if side == "cloud" {
+          if !Task.isCancelled { await MainActor.run { self.cloudLost(from) } }
+          return
+        }
         try? await Task.sleep(nanoseconds: 2_000_000_000)
       }
     }
   }
 
-  func attention(_ e: [String: Any]) {
+  func attention(_ e: [String: Any], side: String) {
     let kind = e["kind"] as? String ?? "done"
     chime(kind == "needs" ? "needs" : "done")
-    if looking { return }
+    // The page on screen shows it already. The other side's news still gets its banner.
+    if looking && (side == "cloud") == onCloud { return }
     let c = UNMutableNotificationContent()
     c.title = e["title"] as? String ?? "Forkspace"
     c.body = e["body"] as? String ?? ""
-    c.userInfo = ["url": e["url"] as? String ?? "/"]
+    c.title = side == "cloud" ? "\(c.title) · Cloud" : c.title
+    c.userInfo = ["url": e["url"] as? String ?? "/", "side": side]
     let id = e["id"] as? String ?? UUID().uuidString
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
   }
@@ -319,16 +390,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
   nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
     let url = r.notification.request.content.userInfo["url"] as? String ?? "/"
+    let cloudSide = r.notification.request.content.userInfo["side"] as? String == "cloud"
     Task { @MainActor in
       self.show()
-      let arg = (try? String(data: JSONSerialization.data(withJSONObject: url, options: .fragmentsAllowed), encoding: .utf8)) ?? "\"/\""
-      _ = try? await self.web.evaluateJavaScript("window.postMessage({type:'open',url:\(arg)},'*')")
+      // From the side the window isn't showing: switch to it, then open the task once it has loaded.
+      if cloudSide && self.cloud == nil {
+        // The cloud isn't open now, so its task can't be shown here.
+        let a = NSAlert()
+        a.messageText = "Open your cloud Forkspace first"
+        a.informativeText = "This came from your cloud Forkspace. Open it from Cloud at the bottom of the sidebar, then find the task there."
+        a.runModal()
+      } else if cloudSide != self.onCloud {
+        self.pendingOpen = (url, cloudSide)
+        if cloudSide { self.loadCloud() } else { self.load() }
+      } else {
+        self.openInPage(url)
+      }
       done()
     }
   }
 
   // ---- links and navigation ----
-  func sameOrigin(_ u: URL?) -> Bool { u?.host == base.host && (u?.port ?? 80) == (base.port ?? 80) && u?.scheme == base.scheme }
+  /// A page's origin as WebKit reports it (port 0 for the scheme's default) is this address's.
+  func from(_ o: WKSecurityOrigin, _ u: URL) -> Bool {
+    let port = { (scheme: String?) in scheme == "https" ? 443 : 80 }
+    return o.protocol == u.scheme && o.host == u.host && (o.port == 0 ? port(o.protocol) : o.port) == (u.port ?? port(u.scheme))
+  }
+  func origin(_ u: URL?) -> String? { u.flatMap { u in u.host.map { "\(u.scheme ?? "")://\($0):\(u.port ?? 80)" } } }
+  /// This Mac's Forkspace, or the cloud one through its tunnel.
+  func sameOrigin(_ u: URL?) -> Bool { origin(u) != nil && (origin(u) == origin(base) || origin(u) == origin(cloud)) }
+  func openInPage(_ url: String) {
+    let arg = (try? String(data: JSONSerialization.data(withJSONObject: url, options: .fragmentsAllowed), encoding: .utf8)) ?? "\"/\""
+    web.evaluateJavaScript("window.postMessage({type:'open',url:\(arg)},'*')")
+  }
 
   func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
     guard let u = a.request.url else { return decisionHandler(.cancel) }
@@ -354,6 +448,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError error: Error) {
     let code = (error as NSError).code
     if code == NSURLErrorCancelled { return }
+    // The tunnel closed (this Mac slept, or Forkspace restarted): back to this Mac. Open the cloud again from there.
+    // A file handed over as a download (WebKit's 102) isn't a failure.
+    if onCloud {
+      if !((error as NSError).domain == "WebKitErrorDomain" && code == 102) { cloudLost() }
+      return
+    }
     startServer()
     if waitingSince == nil { waitingSince = Date() }
     let waited = Date().timeIntervalSince(waitingSince!)
@@ -369,8 +469,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
   func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
     if sameOrigin(w.url) { waitingSince = nil }
+    // A page from before "ready": give it a few seconds to start listening, then open the task anyway.
+    if let p = pendingOpen, p.cloud == onCloud, sameOrigin(w.url) {
+      // Kept after sending: if the page wasn't listening yet, its own "ready" still delivers it.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+        guard let self, let q = self.pendingOpen, q.url == p.url, q.cloud == self.onCloud else { return }
+        self.openInPage(q.url)
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+        if let q = self?.pendingOpen, q.url == p.url { self?.pendingOpen = nil }
+      }
+    }
   }
-  func webViewWebContentProcessDidTerminate(_ w: WKWebView) { load() }
+  func webViewWebContentProcessDidTerminate(_ w: WKWebView) { onCloud ? loadCloud() : load() }
 
   func startServer() {
     if starting { return }

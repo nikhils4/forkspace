@@ -406,6 +406,10 @@ function Shell() {
     if (inMacApp) addEventListener('message', onMsg);
     return () => removeEventListener('message', onMsg);
   }, [openUrl]);
+  // Listening now (the effect above ran first): the app can hand over a task from a notification it held while this page loaded.
+  useEffect(() => {
+    if (inMacApp) toMac({ type: 'ready' });
+  }, []);
 
   // The diff on an agent's header opens what it changed.
   useEffect(() => {
