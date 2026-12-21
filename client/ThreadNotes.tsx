@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Branch, TurnNode } from '../shared/types.ts';
+import type { Branch, Diagram, NoteStats, TurnNode } from '../shared/types.ts';
+import { NOTE_SHAPE } from '../shared/types.ts';
+import { DiagramCard, type CodeSource } from './Diagram.tsx';
 import { Icon } from './icons.tsx';
 import { CodeRefCtx } from './Markdown.tsx';
 import { Md } from './nodes.tsx';
@@ -8,9 +10,9 @@ import { request, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 import { isTurn } from './tree.ts';
 
-// Thread notes: one summary per thread, written like a PRD (the problem, what changes for people,
-// decisions, how it ended, learnings, then technical details), brought up to date when you open it.
-// Code in it links to the file.
+// Thread notes: one summary per thread, of its big ideas, written like a PRD (the problem, what changes
+// for people, key decisions, how it ended, learnings, then technical details with diagrams and the work
+// in numbers), brought up to date when you open it. Code in it, and boxes in its diagrams, link to the file.
 // When a thread is deleted, its note (if one was written) moves to Concepts.
 
 type Open = { branchId: string } | { conceptId: string } | null;
@@ -60,7 +62,7 @@ export function useThreadNote(branchId: string) {
     if (root) walk(root.id);
     const branch = branches[rootId];
     const note = branch?.note;
-    const behind = !note || (note.markdown && note.shape !== 3) ? done.length : note.stepIds ? done.filter((id) => !note.stepIds!.includes(id)).length : Math.max(0, done.length - note.steps);
+    const behind = !note || (note.markdown && note.shape !== NOTE_SHAPE) ? done.length : note.stepIds ? done.filter((id) => !note.stepIds!.includes(id)).length : Math.max(0, done.length - note.steps);
     return { rootId, branch, note, behind, total: done.length };
   }, [nodes, branches, branchId]);
 }
@@ -105,7 +107,7 @@ export function SummaryChip({ branchId }: { branchId: string }) {
   useTick();
   const { rootId, note: n, behind, total } = useThreadNote(branchId);
   if (!total && !n?.markdown) return null;
-  const decided = n?.markdown ? linesUnder(n.markdown, 'Decisions') : 0;
+  const decided = n?.markdown ? linesUnder(n.markdown, 'Key decisions') || linesUnder(n.markdown, 'Decisions') : 0;
   const status = n?.busy ? 'Catching up with the latest step…' : !n?.markdown ? 'Not written yet. Click to write it.' : behind ? `${behind} new step${behind === 1 ? '' : 's'} not in it yet. Opening it catches up.` : `Up to date · ${timeAgo(n.updatedAt)}`;
   return (
     <button className={`px-summary ${behind && !n?.busy ? 'behind' : ''}`} onClick={() => openThreadNote(rootId)} title={`What happened in this chat, what was decided and why, in plain words. ${status}`}>
@@ -257,7 +259,7 @@ export function NoteSheet() {
                         )}
                       </div>
                     )}
-                    <Md text={rest.slice(h1.length)} />
+                    <NoteBody text={rest.slice(h1.length)} diagrams={note?.diagrams ?? doc?.diagrams ?? []} stats={note?.stats ?? doc?.stats} src={branch ? { branchId: branch.id, cwd: branch.cwd } : undefined} />
                   </>
                 );
               })()}
@@ -271,5 +273,140 @@ export function NoteSheet() {
       </article>
     </div>,
     document.body,
+  );
+}
+
+const fmtTime = (ms: number) => {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return '<1m';
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h}h ${m % 60 ? `${m % 60}m` : ''}`.trim();
+  return `${Math.round(h / 24)}d`;
+};
+const fmtN = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+
+/** The work in numbers: totals, and one bar per step, lines added above the line and removed below. */
+function WorkInNumbers({ stats }: { stats: NoteStats }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const steps = stats.steps;
+  const top = Math.max(1, ...steps.map((s) => s.added));
+  const bottom = Math.max(1, ...steps.map((s) => s.removed));
+  // The baseline sits where added and removed share the height fairly, never squashing either side flat.
+  const split = Math.min(0.78, Math.max(0.5, top / (top + bottom)));
+  const W = 100;
+  const H = 120;
+  const base = H * split;
+  const gap = steps.length > 30 ? 0.3 : 0.8;
+  const bw = W / Math.max(steps.length, 6);
+  const h = hover != null ? steps[hover] : undefined;
+  return (
+    <section className="nn">
+      <div className="nn-figs">
+        <div>
+          <b>{steps.length}</b>
+          <span>{steps.length === 1 ? 'step' : 'steps'}</span>
+        </div>
+        <div>
+          <b>{stats.files}</b>
+          <span>{stats.files === 1 ? 'file' : 'files'}</span>
+        </div>
+        <div>
+          <b>
+            <i className="add">+{fmtN(stats.added)}</i> <i className="del">−{fmtN(stats.removed)}</i>
+          </b>
+          <span>lines</span>
+        </div>
+        <div>
+          <b>{fmtTime(stats.workMs)}</b>
+          <span>agent time{stats.spanMs > stats.workMs * 1.5 ? ` over ${fmtTime(stats.spanMs)}` : ''}</span>
+        </div>
+      </div>
+      {steps.length > 1 && (stats.added > 0 || stats.removed > 0) && (
+        <div className="nn-chart" onMouseLeave={() => setHover(null)}>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-label="Lines changed in each step">
+            <line x1="0" x2={W} y1={base} y2={base} className="nn-base" />
+            {steps.map((s, i) => {
+              const x = i * bw + gap / 2;
+              const up = (s.added / top) * (base - 4);
+              const dn = (s.removed / bottom) * (H - base - 4);
+              return (
+                <g key={s.id} className={`${hover === i ? 'on' : ''} ${s.failed ? 'failed' : ''}`} onMouseEnter={() => setHover(i)}>
+                  <rect x={i * bw} y={0} width={bw} height={H} className="nn-hit" />
+                  {s.added > 0 && <rect x={x} y={base - Math.max(up, 1)} width={Math.max(bw - gap, 0.4)} height={Math.max(up, 1)} rx={0.6} className="nn-add" />}
+                  {s.removed > 0 && <rect x={x} y={base} width={Math.max(bw - gap, 0.4)} height={Math.max(dn, 1)} rx={0.6} className="nn-del" />}
+                  {!s.added && !s.removed && <rect x={x} y={base - 0.6} width={Math.max(bw - gap, 0.4)} height={1.2} className="nn-none" />}
+                </g>
+              );
+            })}
+          </svg>
+          <div className="nn-cap">
+            {h ? (
+              <>
+                <span className="ellipsis">
+                  Step {hover! + 1}: {h.label}
+                </span>
+                <span className="nn-cap-n">
+                  {h.failed ? 'failed · ' : ''}
+                  {h.files} {h.files === 1 ? 'file' : 'files'} · <i className="add">+{h.added}</i> <i className="del">−{h.removed}</i>
+                </span>
+              </>
+            ) : (
+              <span>Lines changed in each step. Rest on a bar for its step</span>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const MARKER = /^\[\[diagram (\d+)\]\]$/;
+
+/** The summary's text, with its diagrams drawn where it placed them and the numbers at the top of the technical part. */
+function NoteBody({ text, diagrams, stats, src }: { text: string; diagrams: Diagram[]; stats?: NoteStats; src?: CodeSource }) {
+  const parts = useMemo(() => {
+    const out: ({ md: string } | { d: Diagram } | { stats: true })[] = [];
+    let buf: string[] = [];
+    const flush = () => {
+      if (buf.join('').trim()) out.push({ md: buf.join('\n') });
+      buf = [];
+    };
+    let statsPlaced = false;
+    for (const line of text.split('\n')) {
+      const m = line.trim().match(MARKER);
+      if (m) {
+        const d = diagrams[Number(m[1]) - 1];
+        if (d) {
+          flush();
+          out.push({ d });
+        }
+        continue;
+      }
+      buf.push(line);
+      if (!statsPlaced && /^##\s+Technical details\s*$/i.test(line.trim())) {
+        flush();
+        if (stats?.steps.length) out.push({ stats: true });
+        statsPlaced = true;
+      }
+    }
+    flush();
+    if (!statsPlaced && stats?.steps.length) out.push({ stats: true });
+    return out;
+  }, [text, diagrams, stats]);
+  return (
+    <>
+      {parts.map((p, i) =>
+        'md' in p ? (
+          <Md key={i} text={p.md} />
+        ) : 'd' in p ? (
+          <div key={i} className="ns-dg">
+            <DiagramCard d={p.d} src={src} />
+          </div>
+        ) : (
+          stats && <WorkInNumbers key={i} stats={stats} />
+        ),
+      )}
+    </>
   );
 }

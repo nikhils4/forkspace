@@ -1,0 +1,593 @@
+/* ---- Constellation: every agent at once, over a moving field of dots ---- */
+.cn {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(120% 80% at 50% 60%, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 70%);
+  color: var(--text);
+  animation: cn-in 0.35s var(--ease, ease) both;
+  overflow: hidden;
+}
+@keyframes cn-in {
+  from {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+.cn-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cn::after {
+  /* a soft vignette so the cards stay the brightest thing */
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(90% 70% at 50% 55%, transparent 40%, color-mix(in srgb, var(--bg) 75%, transparent) 100%);
+}
+.cn-head {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 64px;
+  padding: 0 24px 0 28px;
+}
+.cn-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.cn-logo {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: go-round 6s linear infinite;
+}
+.cn-logo::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cn-logo i {
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 8px var(--warn);
+}
+.cn-sum {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.cn-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.cn-chip.k-needs {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--border));
+}
+.cn-chip.k-needs i {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 25%, transparent);
+}
+.cn-chip.k-working i {
+  background: var(--accent);
+}
+.cn-chip.k-ready i {
+  background: var(--ok);
+}
+.cn-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  transition: background 0.15s, border-color 0.15s;
+}
+.cn-exit:hover {
+  background: var(--surface-2);
+  border-color: var(--text-3);
+}
+.cn-exit kbd {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-3, var(--surface-2));
+  font: 500 10.5px var(--mono);
+  color: var(--text-3);
+}
+
+/* The cards: a dense grid that fills the screen, every card a different size by where it stands. */
+.cn-grid {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  grid-auto-flow: row dense;
+  gap: 18px;
+  padding: 8px 28px 28px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cn-grid.few {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  padding: 4vh 8vw 8vh;
+  gap: 24px;
+}
+.cn-card.s-xl {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+.cn-card.s-wide {
+  grid-column: span 2;
+}
+.cn-card.s-tall {
+  grid-row: span 2;
+}
+.cn-grid.few .cn-card {
+  grid-column: span 1;
+  grid-row: span 1;
+}
+@media (max-width: 720px) {
+  .cn-card.s-xl,
+  .cn-card.s-wide {
+    grid-column: span 1;
+  }
+}
+.cn-card {
+  --edge: var(--border-2);
+  --glow: transparent;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--glow) 40%, transparent),
+    0 0 36px -6px var(--glow),
+    0 24px 50px -30px rgba(0, 0, 0, 0.6);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.4s, box-shadow 0.4s, background 0.2s;
+}
+/* Each card drifts on its own, slowly, so the whole sky breathes. */
+.cn-card > .cn-in {
+  animation: cn-drift var(--drift, 9s) ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes cn-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate(2px, -4px) rotate(var(--tilt, 0deg));
+  }
+  66% {
+    transform: translate(-2px, 2px) rotate(calc(var(--tilt, 0deg) * -1));
+  }
+}
+.cn-card:hover {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  --edge: color-mix(in srgb, var(--text) 30%, var(--border-2));
+}
+.cn-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+/* A light that follows the pointer across the card. */
+.cn-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(400px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--text) 7%, transparent), transparent 60%);
+  transition: opacity 0.25s;
+}
+.cn-card:hover .cn-shine {
+  opacity: 1;
+}
+.cn-in {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px 14px;
+}
+.cn-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.cn-proj {
+  flex: 1;
+  min-width: 0;
+}
+.cn-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cn-state.st-needs {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn);
+}
+.cn-state.st-failed {
+  background: color-mix(in srgb, var(--err) 16%, transparent);
+  color: var(--err);
+}
+.cn-state.st-working {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.cn-state.st-ready,
+.cn-state.st-checks {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+}
+.cn-ping {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cn-ping::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  animation: cn-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes cn-ping {
+  75%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+.cn-title {
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cn-card.s-xl .cn-title {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  -webkit-line-clamp: 3;
+}
+.cn-card.s-tall .cn-title {
+  -webkit-line-clamp: 4;
+}
+.cn-now {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  animation: cn-now-in 0.4s var(--ease, ease) both;
+}
+.cn-card.s-xl .cn-now,
+.cn-card.s-tall .cn-now {
+  -webkit-line-clamp: 5;
+  font-size: 14px;
+}
+@keyframes cn-now-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(2px);
+  }
+}
+/* What it's doing right now, with a light passing over the words. */
+.cn-now.live {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: transparent;
+  background: linear-gradient(90deg, var(--text-2) 0%, var(--text-2) 40%, var(--accent) 50%, var(--text-2) 60%, var(--text-2) 100%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation:
+    cn-now-in 0.4s var(--ease, ease) both,
+    cn-scan 2.8s linear infinite;
+}
+@keyframes cn-scan {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.cn-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cn-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cn-foot i {
+  font-style: normal;
+}
+.cn-diff .add {
+  color: var(--add, var(--ok));
+}
+.cn-diff .del {
+  color: var(--del, var(--err));
+}
+.cn-prs {
+  gap: 4px !important;
+}
+.cn-prs .pr-dot {
+  width: 7px;
+  height: 7px;
+}
+.cn-go {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  margin: 0 18px 16px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #1b1300;
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: transform 0.15s;
+}
+.cn-card.st-failed .cn-go {
+  background: var(--err);
+  color: #fff;
+}
+.cn-card:hover .cn-go {
+  transform: translateX(3px);
+}
+
+/* Where it stands, on its edge. */
+.cn-card.st-needs {
+  --edge: color-mix(in srgb, var(--warn) 75%, transparent);
+  --glow: color-mix(in srgb, var(--warn) 45%, transparent);
+  animation: cn-breathe 2.4s ease-in-out infinite;
+}
+@keyframes cn-breathe {
+  50% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--warn) 60%, transparent),
+      0 0 60px 0 color-mix(in srgb, var(--warn) 40%, transparent),
+      0 24px 50px -30px rgba(0, 0, 0, 0.6);
+  }
+}
+.cn-card.st-failed {
+  --edge: color-mix(in srgb, var(--err) 70%, transparent);
+  --glow: color-mix(in srgb, var(--err) 35%, transparent);
+}
+.cn-card.st-ready,
+.cn-card.st-checks {
+  --edge: color-mix(in srgb, var(--ok) 55%, transparent);
+  --glow: color-mix(in srgb, var(--ok) 22%, transparent);
+}
+.cn-card.st-idle {
+  opacity: 0.78;
+}
+/* At work: light running round the edge. */
+.cn-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 18px;
+  padding: 1.5px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  overflow: hidden;
+}
+.cn-ring::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(160%, 900px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(transparent 0 60%, color-mix(in srgb, var(--accent) 90%, transparent) 88%, transparent 100%);
+  animation: go-round 3.6s linear infinite;
+}
+.cn-card.st-working {
+  --glow: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+/* Its state just changed: one bright flare. */
+.cn-card.flare::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 20px;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--edge), 0 0 80px 10px var(--glow);
+  animation: cn-flare 2.2s ease-out both;
+}
+@keyframes cn-flare {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.cn-empty {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 32px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--text-3);
+}
+.cn-empty b {
+  font-size: 16px;
+  color: var(--text);
+}
+/* A chat opened from here sits over the sky. */
+body:has(.cn) .prw-back {
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
+}
+:root[data-theme='terminal'] :is(.cn-card, .cn-ring, .cn-chip, .cn-exit, .cn-state, .cn-go, .cn-empty) {
+  border-radius: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn,
+  .cn-logo,
+  .cn-card > .cn-in,
+  .cn-card.st-needs,
+  .cn-ring::before,
+  .cn-ping::after,
+  .cn-now,
+  .cn-now.live,
+  .cn-card.flare::after {
+    animation: none;
+  }
+  .cn-now.live {
+    color: var(--text-2);
+    background: none;
+  }
+}
+/* What it did last: a small log, the newest at the bottom, older lines fading. */
+.cn-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-2) 70%, transparent);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+  min-width: 0;
+}
+.cn-tr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  opacity: calc(1 - var(--k, 0) * 0.16);
+  animation: cn-now-in 0.35s var(--ease, ease) both;
+}
+.cn-tr i {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.cn-tr.say {
+  font-family: var(--font, inherit);
+  color: var(--text);
+}
+.cn-tr.say i {
+  background: var(--accent);
+}
+.cn-tr.open {
+  color: var(--accent);
+}
+.cn-tr.open i {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  animation: pr-breathe 1.4s ease-in-out infinite;
+}
+.cn-card.st-needs .cn-now {
+  color: var(--text);
+  font-weight: 520;
+}

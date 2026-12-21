@@ -866,3 +866,21 @@
 .sb-pr.talk {
   --tag: var(--text-2);
 }
+/* Constellation: its count of agents at work breathes in the accent. */
+.sb-sky .sb-slot svg {
+  color: var(--accent);
+}
+.sb-sky-n {
+  margin-left: auto;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

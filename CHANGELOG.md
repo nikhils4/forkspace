@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.194.0
+
+- **Constellation.** Every open agent at once, as cards across the whole screen over a moving field of dots, with a moon going round for each agent. A card's size and edge say where it stands: one that needs you is big, with an amber edge that breathes and the question it's asking; one at work has light running round its edge and a short log of what it just did; a failed one is red, a finished one green. A card flares when its state changes. Click one and its chat opens in a window on top (a pull request that waits on you opens that one). Close the window and you're back in Constellation. Open it from the sidebar or press O; Esc leaves
+- **Edits show as code windows in the chat.** Each file change says what it did in words, like "Replaced `applyDiscount` in totals.ts" or "Created giftcards.ts", then shows the change in a small window with its path, +/− lines and coloured code. Open shows the whole file at that spot
+- **Pull requests: a list, then one chat.** The panel right of the chat lists the agent's pull requests, one row each with where it stands, the ones that need you first. Pick one and its chat fills the space under the list, with one reply box. No more stacks of open cards, each with its own box
+- **The summary is about the big ideas.** Small changes and small decisions stay out; anything people will notice, any risk, limit or cost, and anything you still have to do stays in. Decisions are now Key decisions
+- **Diagrams and numbers in the summary.** Technical details start with the work in numbers (steps, files, lines in and out, agent time) and a chart of the lines each step changed. Up to three diagrams show how it's built (a flow, a sequence, states or the data), each where it belongs, with links to the code. Summaries written before this are rewritten in the new shape when you next open them
+
 ## 0.193.1
 
 - **Double-click a message box to open its chat large.** The main chat or a pull request's chat opens in its own window. Double-clicking words you typed still selects them

@@ -526,7 +526,7 @@ function relPath(cwd: string | undefined, p: string) {
   return p.replace(/^\.\//, '');
 }
 
-function CodeSheet({ src, file, symbol, find, onClose }: { src: CodeSource; file: string; symbol?: string; find?: string; onClose: () => void }) {
+export function CodeSheet({ src, file, symbol, find, onClose }: { src: CodeSource; file: string; symbol?: string; find?: string; onClose: () => void }) {
   const path = relPath(src.cwd, file);
   const [res, setRes] = useState<FileResult | null>(null);
   const [err, setErr] = useState('');

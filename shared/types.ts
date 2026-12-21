@@ -459,6 +459,22 @@ export interface PrPoint {
 }
 
 /** A thread's note, rewritten by Claude after each step. */
+/** The shape the chat summary is written in now. 4: big ideas only, with diagrams and the work in numbers. */
+export const NOTE_SHAPE = 4;
+
+/** A chat's work in numbers: each finished step's size, and the totals. */
+export interface NoteStats {
+  steps: { id: string; label: string; at: number; added: number; removed: number; files: number; failed?: boolean }[];
+  /** Files touched across the whole chat, counted once each. */
+  files: number;
+  added: number;
+  removed: number;
+  /** From the first step starting to the last one finishing. */
+  spanMs: number;
+  /** Time agents spent working, summed over steps. */
+  workMs: number;
+}
+
 export interface ThreadNote {
   title: string;
   /** Markdown, with code referenced as `path:line`. */
@@ -468,8 +484,12 @@ export interface ThreadNote {
   steps: number;
   /** Exactly which steps (across every branch of the thread) are in the note, so it can say how far behind it is. */
   stepIds?: string[];
-  /** 3: the PRD-style summary (The problem, What changes, Decisions, How it ended…). Older notes are rewritten into it when opened. */
+  /** NOTE_SHAPE: the current summary (the big picture, with diagrams and numbers). Older notes are rewritten into it when opened. */
   shape?: number;
+  /** Technical pictures of the work, placed in the markdown by a line "[[diagram N]]" (1-based). */
+  diagrams?: Diagram[];
+  /** The work in numbers, counted from git, not written by the model. */
+  stats?: NoteStats;
   /** Being rewritten right now. */
   busy?: boolean;
   error?: string;
@@ -484,6 +504,8 @@ export interface ConceptDoc {
   branchId: string;
   title: string;
   markdown: string;
+  diagrams?: Diagram[];
+  stats?: NoteStats;
   steps: number;
   createdAt: number;
   at: number;

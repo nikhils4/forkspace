@@ -102,6 +102,7 @@ export function Sidebar({
   onHistory,
   onSettings,
   onCollapse,
+  onSky,
 }: {
   board: Board | null;
   currentRootId: string | null;
@@ -125,6 +126,8 @@ export function Sidebar({
   onHistory: () => void;
   onSettings: () => void;
   onCollapse: () => void;
+  /** Constellation: every agent at once. */
+  onSky: () => void;
 }) {
   useTick();
   const { nodes, boards } = useStore();
@@ -625,6 +628,13 @@ export function Sidebar({
           </span>
           <span className="sb-name ellipsis">Today</span>
           {working.some((t) => t.state === 'needs' || t.state === 'failed') && <span className="sb-fact st-needs">{working.filter((t) => t.state === 'needs' || t.state === 'failed').length}</span>}
+        </button>
+        <button className="sb-board sb-today sb-sky" onClick={onSky} title="Constellation: every agent at once, live, as cards across the screen (O)">
+          <span className="sb-slot">
+            <Icon name="orbit" size={13} />
+          </span>
+          <span className="sb-name ellipsis">Constellation</span>
+          {working.some((t) => t.state === 'working') && <span className="sb-sky-n">{working.filter((t) => t.state === 'working').length}</span>}
         </button>
         {homeB ? (
           project(homeB)

@@ -24,13 +24,14 @@ import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from '
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
 import { getSnapshot, request, send, toast, useSelect, useStore } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
+import { CodeWindow } from './CodeWindow.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
-// thing it said or did as one line with its result under it, edits as red and green lines, and
+// thing it said or did as one line with its result under it, edits as code windows that say what changed, and
 // how long it worked. A one-line header above, the prompt below. Panes sit side by side.
 
 // Review only writes the instruction into the box. You edit it, add what to focus on, and send it yourself.
@@ -93,44 +94,6 @@ function outcome(e: Tool): string {
       return ls.length > 1 ? `${last.slice(0, 120)}  (+${(e.lines?.full ?? ls.length) - 1} lines)` : last.slice(0, 140);
     }
   }
-}
-
-/** Edits as a terminal shows them: removed lines red, added lines green. Long ones fold. */
-function InlineDiff({ e }: { e: Tool }) {
-  const [all, setAll] = useState(false);
-  const ed = editsOf(e);
-  if (!ed) return null;
-  // Lines both sides share at the start and end are context, not changes; keep two of each.
-  const rows: { k: '-' | '+' | ' '; t: string }[] = [];
-  for (const p of ed.pairs) {
-    const a = p.before ? lines(p.before) : [];
-    const b = p.after ? lines(p.after) : [];
-    let head = 0;
-    while (head < a.length && head < b.length && a[head] === b[head]) head++;
-    let tail = 0;
-    while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-    for (const l of a.slice(Math.max(0, head - 2), head)) rows.push({ k: ' ', t: l });
-    for (const l of a.slice(head, a.length - tail)) rows.push({ k: '-', t: l });
-    for (const l of b.slice(head, b.length - tail)) rows.push({ k: '+', t: l });
-    for (const l of a.slice(a.length - tail, a.length - tail + 2)) rows.push({ k: ' ', t: l });
-  }
-  const MAX = 14;
-  const shown = all ? rows : rows.slice(0, MAX);
-  return (
-    <div className="tx-diff">
-      {shown.map((r, i) => (
-        <div key={i} className={`tx-dl ${r.k === '-' ? 'del' : r.k === '+' ? 'add' : 'same'}`}>
-          <span className="tx-dk">{r.k}</span>
-          <span>{r.t || ' '}</span>
-        </div>
-      ))}
-      {rows.length > MAX && (
-        <button className="tx-more" onClick={() => setAll(!all)}>
-          {all ? 'Show less' : `… ${rows.length - MAX} more lines`}
-        </button>
-      )}
-    </div>
-  );
 }
 
 /** A call that started a sub-agent (Claude Code's Task or Agent tool). */
@@ -258,6 +221,8 @@ const ToolRow = memo(ToolRowNow, (a, b) => a.e === b.e && a.cwd === b.cwd && a.l
 function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; step?: TurnNode }) {
   const [open, setOpen] = useState(false);
   if (isSubagent(e)) return <SubagentBlock e={e} cwd={cwd} live={live} step={step} />;
+  // A file it changed or wrote: a code window with what it did in words.
+  if (editsOf(e)) return <CodeWindow e={e} cwd={cwd} branchId={step?.branchId} live={live} />;
   const arg = toolSummary(e.name, e.input);
   const shortArg = cwd ? arg.split(cwd + '/').join('').split(cwd).join('.') : arg;
   const pending = e.result == null;
@@ -280,13 +245,11 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
           <span className={e.isError ? 'err' : ''}>{res}</span>
         </div>
       )}
-      {!open && editsOf(e) && <InlineDiff e={e} />}
       {open && (
         <div className="tx-out">
-          {editsOf(e) ? <InlineDiff e={e} /> : null}
           {cmd && <pre>{cmd}</pre>}
-          {!editsOf(e) && !cmd && <pre>{JSON.stringify(e.input, null, 2)}</pre>}
-          {e.result != null && !editsOf(e) && <pre className={e.isError ? 'err' : ''}>{e.result}</pre>}
+          {!cmd && <pre>{JSON.stringify(e.input, null, 2)}</pre>}
+          {e.result != null && <pre className={e.isError ? 'err' : ''}>{e.result}</pre>}
         </div>
       )}
     </div>

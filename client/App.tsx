@@ -19,6 +19,7 @@ import { useAgents } from './Inbox.tsx';
 import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, ViewTools, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Today } from './Today.tsx';
+import { Constellation } from './Constellation.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
@@ -220,6 +221,10 @@ function Shell() {
   const [prWin, setPrWin] = useState<{ root: string; url: string } | null>(null);
   // One chat pane in a window of its own, over everything else.
   const [paneWin, setPaneWin] = useState<{ board: string; pane: string } | null>(null);
+  /** Constellation: every agent at once, over everything. A card opens its chat in a window on top. */
+  const [sky, setSky] = useState(false);
+  /** An agent opened from Constellation: its chat goes into a window once its pane is there. */
+  const [skyOpen, setSkyOpen] = useState<{ root: string; pr?: string } | null>(null);
   /** Show a step where it belongs: a pull request's own chat in its card, anything else in the main chat. */
   const showCard = useCallback(
     (t: TurnNode) => {
@@ -458,6 +463,11 @@ function Shell() {
         if (e.key === 'r') wantFork(null);
         composerFocus.current?.focus();
       }
+      // O: Constellation, every agent at once.
+      if (e.key === 'o') {
+        e.preventDefault();
+        return setSky((v) => !v);
+      }
       // N: a new agent in this project.
       if (e.key === 'n' && board) {
         e.preventDefault();
@@ -625,6 +635,7 @@ function Shell() {
     paletteItems.push({ id: 't-studio', group: 'Themes', label: 'Themes…', hint: 'try every theme live', icon: 'spark', run: () => setSheet('themes') });
     for (const x of THEMES) paletteItems.push({ id: `t-${x.id}`, group: 'Themes', label: `Theme: ${x.label}`, hint: x.note, icon: x.dark ? 'moon' : 'sun', run: () => setTheme(x.id) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
+    paletteItems.push({ id: 'a-sky', group: 'Actions', label: 'Constellation: every agent at once', hint: 'O', icon: 'agents', run: () => setSky(true) });
     paletteItems.push({ id: 'a-journal', group: 'Actions', label: 'Journal: what you learned while coding', icon: 'cap', run: () => setPage('journal') });
     for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Projects', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => setBoardId(b.id) });
     // Every agent, by the name the sidebar shows, this project's first. Found by its messages too.
@@ -943,6 +954,20 @@ function Shell() {
     }
     setPaneWin(null);
   };
+  // Opened from Constellation: once the agent's pane is on the page, its chat (or the pull request
+  // that waits on you) opens in a window over the sky.
+  useEffect(() => {
+    if (!skyOpen || !board || store.nodes[skyOpen.root]?.boardId !== board.id || page !== 'board' || desk !== 'stacks') return;
+    const at = skyOpen.pr ? prsOfRoot(skyOpen.root).find((p) => p.pr.url === skyOpen.pr) : undefined;
+    if (at) {
+      setSkyOpen(null);
+      return openPrWindow(skyOpen.root, at);
+    }
+    const pane = panes.find((e) => paneRoot(e) === skyOpen.root);
+    if (!pane) return;
+    setSkyOpen(null);
+    openPaneWindow(pane, null);
+  }, [skyOpen, board?.id, page, desk, panes.join()]);
   /** A chat pane on the page, or (`inWin`) the same chat in its window, where opening anything beside it first closes the window. */
   const chatPane = (id: string, i: number, inWin: boolean) => {
     const out = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => (inWin && closePaneWindow(), f(...a));
@@ -1058,6 +1083,7 @@ function Shell() {
           onHistory={() => setPage('board')}
           onSettings={() => setSheet('devices')}
           onCollapse={() => setRailOpen(false)}
+          onSky={() => setSky(true)}
         />
       )}
       <div className="ws-col">
@@ -1151,6 +1177,16 @@ function Shell() {
         <PrWindow prs={prWinList} url={prWin.url} onPick={(at) => openPrWindow(prWin.root, at)} onClose={closePrWindow}>
           <PrChat at={prWinAt} on chat={prChat(prWin.root, focusIdx, true)} talk={prTalk} />
         </PrWindow>
+      )}
+      {sky && (
+        <Constellation
+          onExit={() => setSky(false)}
+          onOpen={(tip, pr) => {
+            const root = rootOf(store.nodes, tip.id)?.id ?? tip.id;
+            openTip(tip);
+            setSkyOpen({ root, pr });
+          }}
+        />
       )}
       {winIdx >= 0 && (
         <ThreadWindow name={taskName(store.nodes[paneRoot(panes[winIdx]!)] as TurnNode)} onClose={() => closePaneWindow()}>

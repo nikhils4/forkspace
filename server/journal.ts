@@ -172,6 +172,53 @@ const ref = {
   symbol: z.string().max(120).optional().describe('Function, component, class or type name in that file, exactly as written in the code'),
 };
 
+/** A diagram's fields, as the diagram tool takes them. The chat summary draws with the same shape. */
+export const DIAGRAM_SHAPE = {
+  kind: z.enum(['flow', 'model', 'files', 'request', 'sequence', 'states']),
+  title: z.string().min(1).max(100).describe('What this shows, in a few words, e.g. "Saving an order"'),
+  remember: z.string().min(1).max(220).describe('The one sentence they should still know next month: the idea, in everyday words, e.g. "Stock is held before payment, so two people can never buy the last one."'),
+  how: z
+    .array(z.object({ text: z.string().min(1).max(320), ...ref }))
+    .min(2)
+    .max(6)
+    .describe('Under the hood, in the order it happens: what each part really does, with the real names and values. Not a repeat of the labels in the picture.'),
+  breaks: z.string().max(400).optional().describe('What would break this, or the trap for the next person who changes it. Concrete.'),
+  check: z.object({ q: z.string().max(240), a: z.string().max(400) }).optional().describe('A question they can only answer if they followed: "what happens if...", never "what is the name of..."'),
+  why: z.string().min(1).max(600).describe('Why it is built this way, in one or two plain sentences'),
+  instead: z.string().max(400).optional().describe('The real alternative you did not take, and why not'),
+  steps: z.array(z.object({ label: z.string().max(120), ...ref, mark: MARK, note: z.string().max(200).optional(), via: z.string().max(120).optional(), else: z.object({ when: z.string().max(120), then: z.string().max(160) }).optional().describe('The way out when it stops here: when, and what happens then') })).max(12).optional(),
+  entities: z
+    .array(
+      z.object({
+        name: z.string().max(80),
+        ...ref,
+        mark: MARK,
+        note: z.string().max(200).optional(),
+        fields: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(24),
+        links: z.array(z.object({ to: z.string().max(80), label: z.string().max(80).optional() })).max(8).optional(),
+      }),
+    )
+    .max(8)
+    .optional(),
+  files: z.array(z.object({ path: z.string().max(300), layer: z.enum(['screen', 'api', 'logic', 'data', 'shared', 'config', 'test']), mark: MARK, role: z.string().max(140).optional() })).max(14).optional(),
+  links: z.array(z.object({ from: z.string().max(300), to: z.string().max(300), label: z.string().max(80).optional() })).max(20).optional(),
+  request: z
+    .object({
+      method: z.string().max(10),
+      path: z.string().max(200),
+      ...ref,
+      auth: z.string().max(200).optional().describe('How the caller proves who it is, if at all'),
+      headers: z.array(z.object({ name: z.string().max(80), value: z.string().max(200).optional(), side: z.enum(['request', 'response']), why: z.string().max(200).optional() })).max(14).optional(),
+      body: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(20).optional(),
+      responses: z.array(z.object({ status: z.number().int(), when: z.string().max(160), shape: z.string().max(300).optional() })).max(8).optional(),
+    })
+    .optional(),
+  actors: z.array(z.string().max(40)).max(6).optional(),
+  messages: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), label: z.string().max(140), note: z.string().max(160).optional() })).max(16).optional(),
+  states: z.array(z.object({ name: z.string().max(60), ...ref, mark: MARK, note: z.string().max(160).optional() })).max(10).optional(),
+  moves: z.array(z.object({ from: z.string().max(60), to: z.string().max(60), when: z.string().max(140), mark: MARK })).max(18).optional(),
+};
+
 /** What's missing for a diagram of this kind to draw, or '' if it can. */
 export function diagramProblem(d: Diagram): string {
   switch (d.kind) {
@@ -216,6 +263,31 @@ function wrongRefs(d: Diagram, cwd: string): string[] {
   return [...bad];
 }
 
+/** A diagram written without looking at the code (the chat summary): links to files or names that
+ * aren't there are taken off, so the picture stays but never points at code that doesn't exist. */
+export function unlinkWrongRefs(d: Diagram, cwd: string): Diagram {
+  const ok = (file?: string, symbol?: string) => {
+    if (!file) return true;
+    try {
+      const abs = path.resolve(cwd, file);
+      if (fs.statSync(abs).size > 2_000_000) return true;
+      const name = symbol?.replace(/[(<].*$/s, '').split(/[.#:\s/]+/).filter(Boolean).pop();
+      return !name || !/^[\w$]+$/.test(name) || fs.readFileSync(abs, 'utf8').includes(name);
+    } catch {
+      return false;
+    }
+  };
+  const fix = <T extends { file?: string; symbol?: string; mark?: string }>(r: T): T => (r.mark === 'new' || r.mark === 'removed' || ok(r.file, r.symbol) ? r : { ...r, file: undefined, symbol: undefined });
+  return {
+    ...d,
+    steps: d.steps?.map(fix),
+    entities: d.entities?.map(fix),
+    states: d.states?.map(fix),
+    how: d.how?.map(fix),
+    request: d.request && fix(d.request),
+  };
+}
+
 /** The diagram tool for an agent working on step `me`. */
 export function diagramTool(me: TurnNode) {
   return tool(
@@ -228,51 +300,7 @@ export function diagramTool(me: TurnNode) {
 - sequence: who talks to whom over time (actors + messages), for handshakes, webhooks, background jobs, sockets.
 - states: what something can be (an order, a job, a screen) and what moves it from one to the next (states + moves).
 Mark what this work adds or changes (mark: new/changed/removed). Always say why it is built this way; add instead when there was a real alternative. Keep it small: at most about 8 boxes. Name real files and symbols so the person can click through to the code.`,
-    {
-      kind: z.enum(['flow', 'model', 'files', 'request', 'sequence', 'states']),
-      title: z.string().min(1).max(100).describe('What this shows, in a few words, e.g. "Saving an order"'),
-      remember: z.string().min(1).max(220).describe('The one sentence they should still know next month: the idea, in everyday words, e.g. "Stock is held before payment, so two people can never buy the last one."'),
-      how: z
-        .array(z.object({ text: z.string().min(1).max(320), ...ref }))
-        .min(2)
-        .max(6)
-        .describe('Under the hood, in the order it happens: what each part really does, with the real names and values. Not a repeat of the labels in the picture.'),
-      breaks: z.string().max(400).optional().describe('What would break this, or the trap for the next person who changes it. Concrete.'),
-      check: z.object({ q: z.string().max(240), a: z.string().max(400) }).optional().describe('A question they can only answer if they followed: "what happens if...", never "what is the name of..."'),
-      why: z.string().min(1).max(600).describe('Why it is built this way, in one or two plain sentences'),
-      instead: z.string().max(400).optional().describe('The real alternative you did not take, and why not'),
-      steps: z.array(z.object({ label: z.string().max(120), ...ref, mark: MARK, note: z.string().max(200).optional(), via: z.string().max(120).optional(), else: z.object({ when: z.string().max(120), then: z.string().max(160) }).optional().describe('The way out when it stops here: when, and what happens then') })).max(12).optional(),
-      entities: z
-        .array(
-          z.object({
-            name: z.string().max(80),
-            ...ref,
-            mark: MARK,
-            note: z.string().max(200).optional(),
-            fields: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(24),
-            links: z.array(z.object({ to: z.string().max(80), label: z.string().max(80).optional() })).max(8).optional(),
-          }),
-        )
-        .max(8)
-        .optional(),
-      files: z.array(z.object({ path: z.string().max(300), layer: z.enum(['screen', 'api', 'logic', 'data', 'shared', 'config', 'test']), mark: MARK, role: z.string().max(140).optional() })).max(14).optional(),
-      links: z.array(z.object({ from: z.string().max(300), to: z.string().max(300), label: z.string().max(80).optional() })).max(20).optional(),
-      request: z
-        .object({
-          method: z.string().max(10),
-          path: z.string().max(200),
-          ...ref,
-          auth: z.string().max(200).optional().describe('How the caller proves who it is, if at all'),
-          headers: z.array(z.object({ name: z.string().max(80), value: z.string().max(200).optional(), side: z.enum(['request', 'response']), why: z.string().max(200).optional() })).max(14).optional(),
-          body: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(20).optional(),
-          responses: z.array(z.object({ status: z.number().int(), when: z.string().max(160), shape: z.string().max(300).optional() })).max(8).optional(),
-        })
-        .optional(),
-      actors: z.array(z.string().max(40)).max(6).optional(),
-      messages: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), label: z.string().max(140), note: z.string().max(160).optional() })).max(16).optional(),
-      states: z.array(z.object({ name: z.string().max(60), ...ref, mark: MARK, note: z.string().max(160).optional() })).max(10).optional(),
-      moves: z.array(z.object({ from: z.string().max(60), to: z.string().max(60), when: z.string().max(140), mark: MARK })).max(18).optional(),
-    },
+    DIAGRAM_SHAPE,
     async (a) => {
       const d = a as Diagram;
       const problem = diagramProblem(d);

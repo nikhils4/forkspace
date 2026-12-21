@@ -16,6 +16,8 @@ import './sidebar.css';
 import './themes.css';
 import './polish.css';
 import './home.css';
+import './constellation.css';
+import './codewindow.css';
 import { keepBalanced } from './contrast.ts';
 
 applyTheme();
