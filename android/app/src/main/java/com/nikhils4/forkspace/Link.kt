@@ -247,11 +247,11 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                     val text = inbox.receive() ?: throw LinkError("Couldn't reach the relay. Check your connection and try again.")
                     val obj = runCatching { Wire.parseToJsonElement(text) as JsonObject }.getOrNull() ?: continue
                     if (obj.s("t") == "mac") {
-                        if (obj.b("on") != true) throw LinkError("Your Mac isn't connected to the relay. Check Settings → Phone on the Mac.")
+                        if (obj.b("on") != true) throw LinkError("${Machine.Your} isn't connected to the relay. Check Settings → Phone on the ${Machine.noun}.")
                         if (!sent) { ws.send(env); sent = true }
                         continue
                     }
-                    obj.s("err")?.let { throw LinkError(if (it == "pair-expired") "That code expired. Show a new one on your Mac." else "Pairing failed. Show a new code on your Mac.") }
+                    obj.s("err")?.let { throw LinkError(if (it == "pair-expired") "That code expired. Show a new one on ${Machine.your}." else "Pairing failed. Show a new code on ${Machine.your}.") }
                     val n = obj.s("n"); val c = obj.s("c")
                     if (n != null && c != null) {
                         val body = runCatching { Wire.parseToJsonElement(Crypto.open(keys.inn, n, c).decodeToString()) as JsonObject }.getOrNull() ?: continue
@@ -263,7 +263,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                     }
                 }
                 @Suppress("UNREACHABLE_CODE") null
-            } ?: throw LinkError("Your Mac didn't answer. Is Forkspace running?")
+            } ?: throw LinkError("${Machine.Your} didn't answer. Is Forkspace running?")
             ui {
                 if (!Vault.save(ctx, done)) toast = "Paired, but this phone couldn't save it. You'll need to pair again next time."
                 pairing = done
@@ -327,7 +327,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         asOf = null
         historyMore = 0
         historyWant = 60
-        dropWeb("Lost your Mac.")
+        dropWeb("Lost ${Machine.your}.")
         keys = null
         loaded = false
         toldUnknown = false
@@ -373,7 +373,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         status = Status.offline
         stale = true
         detailStale = true
-        dropWeb("Lost the link to your Mac. Tap Reload.")
+        dropWeb("Lost the link to ${Machine.your}. Tap Reload.")
         if (!wantOnline) return
         val wait = min(30.0, 2.0.pow(retry)) * Random.nextDouble(0.7, 1.3)
         retry += 1
@@ -425,7 +425,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private fun handle(m: Opened) {
         val obj = m.envelope
         if (obj.s("t") == "mac") {
-            if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else { status = Status.macAway; stale = true; detailStale = true; dropWeb("Your Mac went away. Tap Reload when it's back.") }
+            if (obj.b("on") == true) { status = Status.online; retry = 0; hello() } else { status = Status.macAway; stale = true; detailStale = true; dropWeb("${Machine.Your} went away. Tap Reload when it's back.") }
             return
         }
         obj.s("err")?.let { err ->
@@ -433,7 +433,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             if (err == "unknown-device" && !toldUnknown) {
                 toldUnknown = true
                 toastError = true
-                toast = "Your Mac doesn't know this phone. If you removed it there, remove it here in Settings and pair again."
+                toast = "${Machine.Your} doesn't know this phone. If you removed it there, remove it here in Settings and pair again."
             }
             return
         }
@@ -479,7 +479,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             "webPart" -> webPart(body)
             "reload" -> hello()
             "removed" -> {
-                toast = "${macName.ifBlank { "Your Mac" }} removed this phone. Pair again."
+                toast = "${macName.ifBlank { "${Machine.Your}" }} removed this phone. Pair again."
                 pairing?.let { Vault.remove(ctx, it.room) }
                 forgetDisk()
                 pairing = null
@@ -554,6 +554,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             detailStale = true
         }
         can = s.can.orEmpty().toSet()
+        if (!demo) Machine.cloud = "cloud" in can
         historyMore = s.historyMore ?: 0
         asOf = kept ?: System.currentTimeMillis()
         stale = kept != null
@@ -591,7 +592,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         val h = mutableMapOf<String, Any?>("op" to "hello", "history" to historyWant, "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone))
         pushToken?.let { h["fcm"] = it }
         slow = false
-        send(h) { r -> (r.snapshot ?: r.decode(Snapshot.serializer()))?.let { apply(it) } ?: run { toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." } }
+        send(h) { r -> (r.snapshot ?: r.decode(Snapshot.serializer()))?.let { apply(it) } ?: run { toast = "${Machine.Your}'s answer couldn't be read. Update Forkspace on the ${Machine.noun}." } }
         main.postDelayed({ if (stale && status == Status.online) slow = true }, 8000)
         watching?.let { watchNow(it) }
         // Anything still unconfirmed from before goes again, with the same id.
@@ -672,7 +673,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         outbox.removeAll(old)
         for (o in old) {
             if (o.lasts) handBack(o, null)
-            else o.done?.invoke(Reply(false, null, if (o.tried) "Your Mac never confirmed that. Check it there." else "Your Mac was away too long, so that wasn't sent.", null))
+            else o.done?.invoke(Reply(false, null, if (o.tried) "${Machine.Your} never confirmed that. Check it there." else "${Machine.Your} was away too long, so that wasn't sent.", null))
         }
         saveOutbox()
     }
@@ -705,7 +706,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         if (demo) { item.done?.invoke(Demo.act(old.body, this)); return }
         outbox.add(item)
         saveOutbox()
-        if (status != Status.online) toast = "Sends when your Mac is back."
+        if (status != Status.online) toast = "Sends when ${Machine.your} is back."
         transmit(item.id, item.body)
     }
 
@@ -795,7 +796,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             then?.invoke(r)
             return
         }
-        if (status != Status.online) toast = "Sends when your Mac is back."
+        if (status != Status.online) toast = "Sends when ${Machine.your} is back."
         send(body) { r ->
             if (!r.ok) Haptics.error(ctx)
             if (!quiet || !r.ok) { toastError = !r.ok; toast = if (r.ok) (r.note ?: "Done.") else (r.error ?: "That didn't work.") }
@@ -863,7 +864,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         more += 10
         watchNow(agent) { d ->
             // A Mac before 0.132 ignores "more": say so instead of a button that does nothing.
-            if (d.steps.size <= before && (d.earlier ?: 0) > 0) toast = "Update Forkspace on your Mac to see earlier steps here."
+            if (d.steps.size <= before && (d.earlier ?: 0) > 0) toast = "Update Forkspace on ${Machine.your} to see earlier steps here."
         }
     }
 
@@ -877,8 +878,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             val d = if (r.ok) r.page ?: (r.data ?: r.raw)?.let { Detail.parse(it) } else null
             when {
                 d != null -> { show(d); then?.invoke(d) }
-                r.ok -> toast = "Couldn't read this agent. Update Forkspace on your phone or your Mac."
-                !r.ok && r.error?.contains("gone from your Mac") == true -> { lost = agent; detail = null }
+                r.ok -> toast = "Couldn't read this agent. Update Forkspace on your phone or ${Machine.your}."
+                !r.ok && r.error?.contains("gone from your") == true -> { lost = agent; detail = null }
                 !r.ok -> toast = r.error
             }
         }
@@ -920,7 +921,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         if (demo) { done(Demo.shot(id), null); return }
         send(mapOf("op" to "shot", "agent" to agent, "shot" to id)) { r ->
             val bytes = r.str("data")?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() }
-            done(bytes, if (bytes != null) null else (r.error ?: "Open it on your Mac."))
+            done(bytes, if (bytes != null) null else (r.error ?: "Open it on ${Machine.your}."))
         }
     }
     /** Where screenshots are kept between launches. */
@@ -937,7 +938,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     /** A guided tour of what this agent changed, one stop at a time. */
     fun tour(agent: String, step: String? = null, fresh: Boolean = false, done: (Tour?, String?) -> Unit) {
         if (demo) { main.postDelayed({ done(Demo.tour(), null) }, 600); return }
-        if ("tour" !in can) { done(null, "Update Forkspace on your Mac to get a tour."); return }
+        if ("tour" !in can) { done(null, "Update Forkspace on ${Machine.your} to get a tour."); return }
         val b = mutableMapOf<String, Any?>("op" to "tour", "agent" to agent, "fresh" to fresh)
         step?.let { b["step"] = it }
         send(b) { r -> done(r.decode(Tour.serializer()), if (r.ok) null else (r.error ?: "Couldn't write the tour.")) }
@@ -1176,7 +1177,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private fun webNext() {
         while (webOpen.size < 6 && webLine.isNotEmpty()) {
             val (id, body, done) = webLine.removeFirst()
-            if (status != Status.online) { done(null, "Your Mac isn't reachable right now."); continue }
+            if (status != Status.online) { done(null, "${Machine.Your} isn't reachable right now."); continue }
             webOpen[id] = WebWaiting(done)
             transmit(id, body)
             webQuiet(id)
@@ -1191,7 +1192,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
             if (idle < 89_000) return@postDelayed webQuiet(id, 90_000 - idle)
             webOpen.remove(id)
             transmit(UUID.randomUUID().toString().uppercase(), mapOf("op" to "webCancel", "re" to id))
-            w.done(null, "Your Mac took too long to answer.")
+            w.done(null, "${Machine.Your} took too long to answer.")
             webNext()
         }, after)
     }
@@ -1201,7 +1202,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         val d = o["data"] as? JsonObject
         if (o.b("ok") != true || d == null) {
             webOpen.remove(re)
-            w.done(null, o.s("error") ?: "Your Mac couldn't open that.")
+            w.done(null, o.s("error") ?: "${Machine.Your} couldn't open that.")
             webNext()
             return
         }

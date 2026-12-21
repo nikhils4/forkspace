@@ -193,7 +193,7 @@ final class Link {
             }
             guard case let .string(text) = msg, let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
             if obj["t"] as? String == "mac" {
-                guard obj["on"] as? Bool == true else { throw LinkError.text("Your Mac isn't connected to the relay. Check Settings → Phone on the Mac.") }
+                guard obj["on"] as? Bool == true else { throw LinkError.text("\(Machine.Your) isn't connected to the relay. Check Settings → Phone on the \(Machine.noun).") }
                 if !sent {
                     try await ws.send(.string(String(data: try JSONSerialization.data(withJSONObject: env), encoding: .utf8)!))
                     sent = true
@@ -201,7 +201,7 @@ final class Link {
                 continue
             }
             if let err = obj["err"] as? String {
-                throw LinkError.text(err == "pair-expired" ? "That code expired. Show a new one on your Mac." : "Pairing failed. Show a new code on your Mac.")
+                throw LinkError.text(err == "pair-expired" ? "That code expired. Show a new one on \(Machine.your)." : "Pairing failed. Show a new code on \(Machine.your).")
             }
             if let n = obj["n"] as? String, let c = obj["c"] as? String, let body = try? Crypto.open(keys.inn, n: n, c: c),
                let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any], o["op"] as? String == "paired" {
@@ -216,7 +216,7 @@ final class Link {
                 return
             }
         }
-        throw LinkError.text("Your Mac didn't answer. Is Forkspace running?")
+        throw LinkError.text("\(Machine.Your) didn't answer. Is Forkspace running?")
     }
 
     /// Returns false when the Mac couldn't be told (offline): it still lists this phone until removed there.
@@ -250,7 +250,7 @@ final class Link {
         if CommandLine.arguments.contains("-unsent") {
             unsent = [
                 Unsent(id: "u1", op: "send", agent: "a4", project: nil, branch: nil, text: "Use two cards in a row on tablets", files: [], at: Date().addingTimeInterval(-90_000), tried: false, error: nil),
-                Unsent(id: "u2", op: "new", agent: nil, project: "p1", branch: nil, text: "Add a dark mode switch to settings", files: [], at: Date(), tried: true, error: "That project is gone from your Mac."),
+                Unsent(id: "u2", op: "new", agent: nil, project: "p1", branch: nil, text: "Add a dark mode switch to settings", files: [], at: Date(), tried: true, error: "That project is gone from \(Machine.your)."),
             ]
         }
         #endif
@@ -273,7 +273,7 @@ final class Link {
         asOf = nil
         historyMore = 0
         historyWant = 60
-        dropWeb("Lost your Mac.")
+        dropWeb("Lost \(Machine.your).")
         keys = nil
         loaded = false
         toldUnknown = false
@@ -309,7 +309,7 @@ final class Link {
         status = .offline
         stale = true
         detailStale = true
-        dropWeb("Lost the link to your Mac. Tap Reload.")
+        dropWeb("Lost the link to \(Machine.your). Tap Reload.")
         guard wantOnline else { return }
         let wait = min(30.0, pow(2.0, Double(retry))) * Double.random(in: 0.7...1.3)
         retry += 1
@@ -407,7 +407,7 @@ final class Link {
                 status = .macAway
                 stale = true
                 detailStale = true
-                dropWeb("Your Mac went away. Tap Reload when it's back.")
+                dropWeb("\(Machine.Your) went away. Tap Reload when it's back.")
             }
             return
         }
@@ -416,7 +416,7 @@ final class Link {
             if err == "unknown-device", !toldUnknown {
                 toldUnknown = true
                 toastError = true
-                toast = "Your Mac doesn't know this phone. If you removed it there, remove it here in Settings and pair again."
+                toast = "\(Machine.Your) doesn't know this phone. If you removed it there, remove it here in Settings and pair again."
             }
             return
         }
@@ -461,7 +461,7 @@ final class Link {
         case "reload":
             hello()
         case "removed":
-            toast = "\(macName.isEmpty ? "This Mac" : macName) removed this phone. Pair again."
+            toast = "\(macName.isEmpty ? "This \(Machine.noun)" : macName) removed this phone. Pair again."
             if let r = pairing?.room { Keychain.remove(r) }
             forgetDisk()
             pairing = nil
@@ -549,6 +549,7 @@ final class Link {
             detailStale = true
         }
         can = Set(s.can ?? [])
+        if !demo { Machine.cloud = can.contains("cloud") }
         historyMore = s.historyMore ?? 0
         asOf = kept ?? Date()
         stale = kept != nil
@@ -609,7 +610,7 @@ final class Link {
         }
         slow = false
         send(h) { [weak self] r in
-            if let s = r.snapshot ?? r.decode(Snapshot.self) { self?.apply(s) } else { self?.toast = "Your Mac's answer couldn't be read. Update Forkspace on the Mac." }
+            if let s = r.snapshot ?? r.decode(Snapshot.self) { self?.apply(s) } else { self?.toast = "\(Machine.Your)'s answer couldn't be read. Update Forkspace on the \(Machine.noun)." }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
             guard let self, self.stale, self.status == .online else { return }
@@ -713,7 +714,7 @@ final class Link {
         outbox.removeAll { o in old.contains { $0.id == o.id } }
         for o in old {
             if o.lasts { handBack(o, error: nil) }
-            else { o.done?(Reply(ok: false, note: nil, error: o.tried ? "Your Mac never confirmed that. Check it there." : "Your Mac was away too long, so that wasn't sent.", data: nil)) }
+            else { o.done?(Reply(ok: false, note: nil, error: o.tried ? "\(Machine.Your) never confirmed that. Check it there." : "\(Machine.Your) was away too long, so that wasn't sent.", data: nil)) }
         }
         saveOutbox()
     }
@@ -751,7 +752,7 @@ final class Link {
         }
         outbox.append(item)
         saveOutbox()
-        if status != .online { toast = "Sends when your Mac is back." }
+        if status != .online { toast = "Sends when \(Machine.your) is back." }
         transmit(item.id, item.body)
     }
 
@@ -856,7 +857,7 @@ final class Link {
             then?(r)
             return
         }
-        if status != .online { toast = "Sends when your Mac is back." }
+        if status != .online { toast = "Sends when \(Machine.your) is back." }
         send(body) { [weak self] r in
             if !r.ok { UINotificationFeedbackGenerator().notificationOccurred(.error) }
             if !quiet || !r.ok { self?.toastError = !r.ok; self?.toast = r.ok ? (r.note ?? "Done.") : (r.error ?? "That didn't work.") }
@@ -927,7 +928,7 @@ final class Link {
         more += 10
         watchNow(agent) { [weak self] d in
             // A Mac before 0.132 ignores "more": say so instead of a button that does nothing.
-            if d.steps.count <= before, (d.earlier ?? 0) > 0 { self?.toast = "Update Forkspace on your Mac to see earlier steps here." }
+            if d.steps.count <= before, (d.earlier ?? 0) > 0 { self?.toast = "Update Forkspace on \(Machine.your) to see earlier steps here." }
         }
     }
 
@@ -940,9 +941,9 @@ final class Link {
             // You moved to another chat of it meanwhile: that one's answer is on its way.
             if line != self.onBranch { return }
             if let d = r.page ?? r.decode(Detail.self) { self.show(d); then?(d) }
-            else if !r.ok, r.error?.contains("gone from your Mac") == true { self.lost = agent; self.detail = nil }
+            else if !r.ok, r.error?.contains("gone from your") == true { self.lost = agent; self.detail = nil }
             else if !r.ok { self.toast = r.error }
-            else { self.toast = "Couldn't read this agent. Update Forkspace on your phone or your Mac." }
+            else { self.toast = "Couldn't read this agent. Update Forkspace on your phone or \(Machine.your)." }
         }
     }
 
@@ -1002,7 +1003,7 @@ final class Link {
     /// A guided tour of what this agent changed, one stop at a time.
     func tour(_ agent: String, step: String? = nil, fresh: Bool = false, done: @escaping (Tour?, String?) -> Void) {
         if demo { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { done(Demo.tour(), nil) }; return }
-        guard can.contains("tour") else { done(nil, "Update Forkspace on your Mac to get a tour."); return }
+        guard can.contains("tour") else { done(nil, "Update Forkspace on \(Machine.your) to get a tour."); return }
         var b: [String: Any] = ["op": "tour", "agent": agent, "fresh": fresh]
         if let step { b["step"] = step }
         send(b) { r in done(r.decode(Tour.self), r.ok ? nil : (r.error ?? "Couldn't write the tour.")) }
@@ -1232,7 +1233,7 @@ final class Link {
     private func webNext() {
         while webOpen.count < 6, !webLine.isEmpty {
             let next = webLine.removeFirst()
-            guard status == .online else { next.done(nil, "Your Mac isn't reachable right now."); continue }
+            guard status == .online else { next.done(nil, "\(Machine.Your) isn't reachable right now."); continue }
             webOpen[next.id] = WebWaiting(done: next.done)
             transmit(next.id, next.body)
             webQuiet(next.id)
@@ -1247,7 +1248,7 @@ final class Link {
             if idle < 89 { return self.webQuiet(id, after: 90 - idle) }
             self.webOpen[id] = nil
             self.transmit(UUID().uuidString, ["op": "webCancel", "re": id])
-            w.done(nil, "Your Mac took too long to answer.")
+            w.done(nil, "\(Machine.Your) took too long to answer.")
             self.webNext()
         }
     }
@@ -1256,7 +1257,7 @@ final class Link {
         guard let re = o["re"] as? String, var w = webOpen[re] else { return }
         guard o["ok"] as? Bool == true, let d = o["data"] as? [String: Any] else {
             webOpen[re] = nil
-            w.done(nil, o["error"] as? String ?? "Your Mac couldn't open that.")
+            w.done(nil, o["error"] as? String ?? "\(Machine.Your) couldn't open that.")
             webNext()
             return
         }

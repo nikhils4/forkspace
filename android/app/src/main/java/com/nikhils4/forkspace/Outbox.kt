@@ -94,7 +94,7 @@ data class Unsent(
         "project" -> "Change to your to-dos or settings"
         "branch" -> "New branch"
         "pr", "askPr" -> "Pull request"
-        "save" -> "Note for your Mac"
+        "save" -> "Note for ${Machine.your}"
         "memo" -> "Your note"
         "rename" -> "New name"
         "keep" -> "Keep the work"

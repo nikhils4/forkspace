@@ -233,7 +233,7 @@ struct AskSheet: View {
                             .buttonStyle(.bordered)
                         Button("Allow") {
                             Task {
-                                guard await confirmOwner("Allow \(p.tool) on your Mac") else { return }
+                                guard await confirmOwner("Allow \(p.tool) on \(Machine.your)") else { return }
                                 link.answerAside(step: target.step, id: a.id, requestId: p.requestId, decision: "allow")
                             }
                         }

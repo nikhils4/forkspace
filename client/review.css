@@ -32,7 +32,8 @@
   height: 22px;
   padding: 0 9px;
 }
-.rv-clean svg {
+.rv-clean svg,
+.rv-settled svg {
   color: var(--ok);
 }
 .rv-checking svg {

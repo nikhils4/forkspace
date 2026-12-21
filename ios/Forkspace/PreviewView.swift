@@ -29,7 +29,7 @@ struct PreviewSheet: View {
                     ContentUnavailableView {
                         Label("Can't open this app", systemImage: "iphone.slash")
                     } description: {
-                        Text("Turn on Settings → Phone → Open your apps on your phone on your Mac, and set the project's app address.")
+                        Text("Turn on Settings → Phone → Open your apps on your phone on \(Machine.your), and set the project's app address.")
                     }
                 } else {
                     PreviewWeb(box: box, link: link, project: project)
@@ -60,7 +60,7 @@ struct PreviewSheet: View {
                     .font(.fs(.caption).monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Label("Through your Mac, sealed", systemImage: "lock.fill")
+                Label("Through \(Machine.your), sealed", systemImage: "lock.fill")
                     .font(.fs(.caption2))
                     .foregroundStyle(Color.fsDim)
             }
@@ -235,7 +235,7 @@ final class PreviewScheme: NSObject, WKURLSchemeHandler {
         let id = link.web(project: project, method: method, path: path, headers: headers, body: body) { [weak self] answer, error in
             guard let self, self.live.removeValue(forKey: key) != nil else { return }
             guard let answer else {
-                return self.reply(task, url: url, status: 502, headers: ["content-type": "text/html; charset=utf-8"], body: Self.problem(error ?? "Couldn't reach your Mac."))
+                return self.reply(task, url: url, status: 502, headers: ["content-type": "text/html; charset=utf-8"], body: Self.problem(error ?? "Couldn't reach \(Machine.your)."))
             }
             // Web views don't follow a redirect from here: a page goes there itself, a fetch is followed for it.
             if (300...399).contains(answer.status), answer.headers["location"] != nil, hops >= 5 {

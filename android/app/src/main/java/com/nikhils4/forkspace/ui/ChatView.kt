@@ -387,7 +387,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     )
                 }
             }
-            step.hidden?.takeIf { it > 0 }?.let { n -> QuietLine("$n earlier tool call${if (n == 1) "" else "s"} left out. They're on your Mac.") }
+            step.hidden?.takeIf { it > 0 }?.let { n -> QuietLine("$n earlier tool call${if (n == 1) "" else "s"} left out. They're on ${Machine.your}.") }
             CompositionLocalProvider(LocalSelectionActions provides actions, LocalAgentId provides agent) {
                 for (p in parts) when (p) {
                     is Part.One -> ItemView(p.item)
@@ -854,12 +854,12 @@ private fun LoggedOut() {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(sym("exclamationmark.triangle.fill"), null, Modifier.padding(top = 1.dp).size(14.dp), tint = C.del)
-            Text("Claude Code is logged out on your Mac.", style = words, color = C.del)
+            Text("Claude Code is logged out on ${Machine.your}.", style = words, color = C.del)
         }
         Text(
             if (!asked) "Log in and this agent starts again where it stopped."
-            else if (url == null) "Finish logging in in your Mac's browser. The agent starts again by itself."
-            else "Not at your Mac? Log in here, then paste the code the page gives you. The agent starts again by itself.",
+            else if (url == null) "Finish logging in in ${Machine.your}'s browser. The agent starts again by itself."
+            else "Not at ${Machine.your}? Log in here, then paste the code the page gives you. The agent starts again by itself.",
             style = fs(Fs.footnote), color = C.dim,
         )
         if (!asked) {

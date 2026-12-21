@@ -9,6 +9,14 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+# Trim what this image never runs: Claude Code's musl copy (this is glibc Linux, and the SDK picks the
+# glibc one first), node-pty's Mac and Windows binaries (it's built from source here), and the build's
+# own leftovers. About 400 MB.
+RUN rm -rf node_modules/@anthropic-ai/claude-agent-sdk-linux-*-musl \
+      node_modules/node-pty/prebuilds node_modules/node-pty/deps node_modules/node-pty/third_party \
+      node_modules/node-pty/build/Release/obj.target node_modules/node-pty/build/Release/.deps \
+      ios android mac site dist-mac docs \
+    && find node_modules -name '*.map' -delete
 
 FROM node:22-trixie-slim
 # What agents work with: git and gh, Python and build tools, a browser for screenshots,

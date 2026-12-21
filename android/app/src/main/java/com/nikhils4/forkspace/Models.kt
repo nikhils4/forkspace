@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
@@ -718,3 +719,12 @@ fun JsonElement.objOrNull(): JsonObject? = runCatching { jsonObject }.getOrNull(
 
 /** Forkspace 0.147 keeps one to-do list for all projects, so every project carries the same one. An older Mac has a list per project. */
 val List<Project>.sharedTodos: Boolean get() = map { p -> (p.todos ?: emptyList()).joinToString(",") { it.id } }.toSet().size <= 1
+
+/** What the phone calls the machine it's paired with: a Mac, or a server for a cloud copy.
+ * The machine says which in its snapshot ("cloud" in can). */
+object Machine {
+    var cloud by mutableStateOf(false)
+    val noun: String get() = if (cloud) "server" else "Mac"
+    val your: String get() = "your $noun"
+    @get:JvmName("getYourCap") val Your: String get() = "Your $noun"
+}

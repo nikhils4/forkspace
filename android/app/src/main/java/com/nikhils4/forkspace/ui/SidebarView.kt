@@ -179,7 +179,7 @@ fun SidebarHome() {
                 if (q.isEmpty() && groups.isEmpty() && link.loaded && starting.isEmpty() && unsent.isEmpty()) item("none", "none") {
                     Column(Modifier.animateItem().fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Nothing running", style = fs(Fs.headline), color = C.text)
-                        Text("Tell an agent what to do and it starts on your Mac.", style = fs(Fs.subheadline), color = C.dim, textAlign = TextAlign.Center)
+                        Text("Tell an agent what to do and it starts on ${Machine.your}.", style = fs(Fs.subheadline), color = C.dim, textAlign = TextAlign.Center)
                     }
                 }
                 for (g in groups) {
@@ -207,7 +207,7 @@ fun SidebarHome() {
                     if (only == null && (link.loaded || link.projects.isNotEmpty() || link.demo)) {
                         item("h:projects", "header") { GroupHeader("Projects", null, Modifier.animateItem()) }
                         if (link.projects.isEmpty() && link.loaded) item("noprojects", "note") {
-                            Box(Modifier.animateItem().groupRow(true, true)) { Text("No projects. Add one in Forkspace on your Mac.", style = fs(Fs.footnote), color = C.dim, modifier = Modifier.fillMaxWidth().padding(14.dp)) }
+                            Box(Modifier.animateItem().groupRow(true, true)) { Text("No projects. Add one in Forkspace on ${Machine.your}.", style = fs(Fs.footnote), color = C.dim, modifier = Modifier.fillMaxWidth().padding(14.dp)) }
                         }
                         projectRows(link.projects, router)
                     }
@@ -364,7 +364,7 @@ private fun StartingRow(m: Sending.Msg, first: Boolean, last: Boolean) {
         Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) { Spinner(11.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(m.text.ifEmpty { "New agent" }, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (Sending.online(link)) "Starting…" else "Starts when your Mac is back", style = fs(Fs.caption), color = C.dim)
+            Text(if (Sending.online(link)) "Starting…" else "Starts when ${Machine.your} is back", style = fs(Fs.caption), color = C.dim)
         }
     }
 }
@@ -421,7 +421,7 @@ private fun ConfirmRow(what: String?, title: String, done: () -> Unit, discard: 
     Confirm(
         show = what != null,
         title = if (what == "done") "It's still working. Mark it done?" else "Discard “$title”?",
-        message = if (what == "done") "It stops where it is." else "Its work is thrown away. It waits in History until you delete it on your Mac.",
+        message = if (what == "done") "It stops where it is." else "Its work is thrown away. It waits in History until you delete it on ${Machine.your}.",
         buttons = listOf(if (what == "done") DialogButton("Stop and mark done", action = done) else DialogButton("Discard", destructive = true, action = discard)),
         onDismiss = onDismiss,
     )
@@ -434,7 +434,7 @@ fun StatusNotes() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectionBar()
         if (link.status == Link.Status.online && link.proto < 2) {
-            Note("arrow.down.circle.fill", "Update Forkspace on your Mac (Settings, Updates) to see history, projects, plans, changes and team mode here.", C.amber)
+            Note("arrow.down.circle.fill", "Update Forkspace on ${Machine.your} (Settings, Updates) to see history, projects, plans, changes and team mode here.", C.amber)
         }
         if ((link.status == Link.Status.offline || link.status == Link.Status.macAway) && !link.loaded && !link.demo) {
             // Nothing to show yet: say what to check, and offer another go, instead of an empty list.
@@ -446,7 +446,7 @@ fun StatusNotes() {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Waiting for ${link.macName}", style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = C.text)
-                Text("Your agents show here once it answers. On the Mac, check Forkspace is open and Settings, Phone, Phone link is on.", style = fs(Fs.footnote), color = C.secondary)
+                Text("Your agents show here once it answers. On the ${Machine.noun}, check Forkspace is open and Settings, Phone, Phone link is on.", style = fs(Fs.footnote), color = C.secondary)
                 OutlinedButton(
                     onClick = { link.connect() },
                     shape = CircleShape,
@@ -737,7 +737,7 @@ fun HistoryView() {
     Confirm(
         show = f != null,
         title = "Delete “${f?.title ?: ""}” for good?",
-        message = "Its steps and its copy of the code are removed from your Mac. This can't be undone.",
+        message = "Its steps and its copy of the code are removed from ${Machine.your}. This can't be undone.",
         buttons = listOf(DialogButton("Delete for good", destructive = true) { f?.let { link.forget(it.id) }; forgetting = null }),
         onDismiss = { forgetting = null },
     )
@@ -791,7 +791,7 @@ fun AllTodosView() {
             }
         }
         if (project.isEmpty()) {
-            if (link.loaded || link.demo) EmptyNote("checklist", "No projects yet", "Add one in Forkspace on your Mac.")
+            if (link.loaded || link.demo) EmptyNote("checklist", "No projects yet", "Add one in Forkspace on ${Machine.your}.")
             Spacer(Modifier.weight(1f))
         } else {
             TodosView(project, editing)

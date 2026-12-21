@@ -204,7 +204,7 @@ fun ChangesPage(agent: String, step: String?) {
             if (!link.showCode) {
                 Row(Modifier.card(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(sym("lock.fill"), null, Modifier.size(15.dp).padding(top = 1.dp), tint = C.dim)
-                    Text("Code stays on your Mac. Turn on Show code on your phone in Forkspace on the Mac, under Settings, Phone.", style = fs(Fs.footnote), color = C.dim)
+                    Text("Code stays on ${Machine.your}. Turn on Show code on your phone in Forkspace on the ${Machine.noun}, under Settings, Phone.", style = fs(Fs.footnote), color = C.dim)
                 }
             }
             Summary(files, unlisted, step, steps)
@@ -239,7 +239,7 @@ fun ChangesPage(agent: String, step: String?) {
                         listOfNotNull(
                             if (cut > 0) "$cut big file${if (cut == 1) " shows" else "s show"} only the start here." else null,
                             if (unlisted > 0) "$unlisted more files aren't listed." else null,
-                        ).joinToString(" ") + " See the rest on your Mac.",
+                        ).joinToString(" ") + " See the rest on ${Machine.your}.",
                         style = fs(Fs.footnote), color = C.dim,
                     )
                 }
@@ -422,7 +422,7 @@ fun FileDiffPage(diff: DiffSet, index: Int) {
 
             val body: LazyListScope.() -> Unit = {
                 if (file.binary) item { Box(pinned) { EmptyNote("doc.zipper", "Binary file", "It can't be shown as text.") } }
-                else if (file.lines.isEmpty()) item { Box(pinned) { EmptyNote("doc", if (file.cut) "Too big for the phone" else if (file.status == "renamed") "Only renamed" else "No line changes", if (file.cut) "See it on your Mac." else null) } }
+                else if (file.lines.isEmpty()) item { Box(pinned) { EmptyNote("doc", if (file.cut) "Too big for the phone" else if (file.status == "renamed") "Only renamed" else "No line changes", if (file.cut) "See it on ${Machine.your}." else null) } }
                 else {
                     item { Spacer(Modifier.height(8.dp)) }
                     if (file.folder.isNotEmpty() || file.oldPath != null) item {
@@ -450,7 +450,7 @@ fun FileDiffPage(diff: DiffSet, index: Int) {
                         }
                     }
                     item { Spacer(Modifier.height(8.dp)) }
-                    if (file.cut) item { Box(pinned.padding(vertical = 8.dp)) { QuietLine("Only the start of this file. See the rest on your Mac.") } }
+                    if (file.cut) item { Box(pinned.padding(vertical = 8.dp)) { QuietLine("Only the start of this file. See the rest on ${Machine.your}.") } }
                 }
                 if (diff.files.size > 1) item { Box(pinned) { Pager(diff, index, ::go) } }
             }

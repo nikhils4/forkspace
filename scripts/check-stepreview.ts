@@ -62,18 +62,18 @@ assert.equal(lineStage(turns, { ...branch, review: { stage: 'found', nodeId: 's'
 assert.equal(lineStage(turns, { ...branch, headNodeId: 'later', review: { stage: 'found', nodeId: 's', rounds: 3, at: 1, found: ['x'] } }), 'idle');
 ok('reviewing reads as working; left for you reads as Needs you, until you move on');
 
-// A fix step that changed nothing: what's left is the person's to decide, and the line says why.
+// A fix step that changed nothing: the agent says they're already handled. Its reply says why, the
+// findings stay readable, and nothing asks you to fix them again.
 const fix = step({ id: 'f', parentId: 's', fromReview: 2, diffStat: { files: 0, insertions: 0, deletions: 0 } });
 state.nodes.push(step(), fix);
 branch.headNodeId = 'f';
 branch.review = { stage: 'fixing', nodeId: 's', rounds: 1, at: 1, found: ['Empty code throws'] };
 await reviewStep(fix);
-assert.equal(branch.review.stage, 'found');
+assert.equal(branch.review.stage, 'settled');
 assert.equal(branch.review.nodeId, 'f');
 assert.deepEqual(branch.review.found, ['Empty code throws']);
-assert.match(branch.review.note, /changed nothing/);
-assert.equal(lineStage([fix], branch), 'needs');
-ok('a fix step that changed nothing leaves the findings for you, with why');
+assert.notEqual(lineStage([fix], branch), 'needs');
+ok('a fix step that changed nothing settles the review, without asking you again');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nAll ${n} passed`);

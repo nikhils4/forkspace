@@ -323,7 +323,7 @@ struct StepView: View, Equatable {
                 .foregroundStyle(Color.fsDim)
                 .padding(.top, 4)
             }
-            if let n = step.hidden, n > 0 { QuietLine(text: "\(n) earlier tool call\(n == 1 ? "" : "s") left out. They're on your Mac.") }
+            if let n = step.hidden, n > 0 { QuietLine(text: "\(n) earlier tool call\(n == 1 ? "" : "s") left out. They're on \(Machine.your).") }
             ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
                 switch p {
                 case let .item(it): ItemView(item: it)
@@ -841,9 +841,9 @@ private struct LoggedOut: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Claude Code is logged out on your Mac.", systemImage: "exclamationmark.triangle.fill")
+            Label("Claude Code is logged out on \(Machine.your).", systemImage: "exclamationmark.triangle.fill")
                 .font(.fs(.footnote).weight(.semibold)).foregroundStyle(Color.fsDel)
-            Text(!asked ? "Log in and this agent starts again where it stopped." : url == nil ? "Finish logging in in your Mac's browser. The agent starts again by itself." : "Not at your Mac? Log in here, then paste the code the page gives you. The agent starts again by itself.")
+            Text(!asked ? "Log in and this agent starts again where it stopped." : url == nil ? "Finish logging in in \(Machine.your)'s browser. The agent starts again by itself." : "Not at \(Machine.your)? Log in here, then paste the code the page gives you. The agent starts again by itself.")
                 .font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             if !asked {
                 Button { start() } label: { Text(busy ? "Opening…" : "Log in").modifier(Pill()) }.buttonStyle(.plain).disabled(busy)

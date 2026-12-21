@@ -3,6 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.190.0
+
+- **Today.** Forkspace opens on a page that says what needs you, what's ready to keep and what's still working, with a box to start the next agent
+- **A calmer sidebar.** One line per agent, grouped as Needs you, Working, Ready and Earlier. A dot shows its state and the end of the line says why or how long ago
+- **The chat reads like a document.** Centred, with your messages as bold lines, quiet tool lines, and a raised reply box. The header is quieter, with one solid Commit
+- **One drawer at a time.** Pull requests open when you ask, as plain rows instead of boxes, and share the right side with the to-do list. Opening a second chat beside the first puts them away
+- **Reviews know when they're done.** When the agent reads what the review found and changes nothing (it's already fixed, say), the review settles and stops asking you. A review on an older step goes quiet. No more cost on review lines or in Team mode
+- **Phones say server for a cloud copy.** Paired with Forkspace in the cloud, the iPhone and Android apps say your server, not your Mac
+- **A smaller cloud image.** About 600 MB less to build and store
+- **No more group naming.** The small background call that named sidebar groups is off, since the sidebar groups by state now
+
 ## 0.189.2
 
 - **Settings → Appearance.** The Look and sound tab is now Appearance, one word like the others. Theme, font, size, spacing and sounds are all still there

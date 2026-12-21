@@ -169,7 +169,7 @@ fun PairView(offer: PairOffer?, setOffer: (PairOffer?) -> Unit, locked: Boolean 
     Confirm(
         show = ask != null && !locked && !busy,
         title = "Pair with ${ask?.macName ?: "Mac"}?",
-        message = "A link asked to pair this phone through ${ask?.relayHost ?: ""}. Only pair if you just made this code on your own Mac.",
+        message = "A link asked to pair this phone through ${ask?.relayHost ?: ""}. Only pair if you just made this code yourself, in your own Forkspace.",
         buttons = listOf(DialogButton("Pair") { ask?.let { go(it) } }),
         onDismiss = { asking = null },
     )

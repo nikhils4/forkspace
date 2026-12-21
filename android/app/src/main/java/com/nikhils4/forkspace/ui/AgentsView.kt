@@ -58,7 +58,7 @@ fun QuickAnswer(agent: Agent, ask: Ask) {
             }
             QuickButton("Allow", prominent = true, color = C.add, enabled = on) {
                 scope.launch {
-                    if (!confirmOwner(ctx, "Allow ${ask.tool} on your Mac")) return@launch
+                    if (!confirmOwner(ctx, "Allow ${ask.tool} on ${Machine.your}")) return@launch
                     link.answer(agent.id, ask.step, ask.requestId, "allow")
                 }
             }

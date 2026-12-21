@@ -41,7 +41,6 @@ import { addServer, cancelSignIn, connections, forget, removeServer, sessionActi
 const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) => b.id === boardId)?.cwd) || (state.boards.find((b) => !b.home)?.cwd ?? state.boards[0]?.cwd);
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { autoMerge } from './automerge.ts';
-import { startTaskGroups } from './taskgroups.ts';
 import { reviewAction, reviewStep } from './stepreview.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
@@ -1345,7 +1344,7 @@ server.once('listening', () => {
     await recoverCheckpoints().catch(() => {});
     await carryOnAll().catch((err) => console.error('[forkspace] carry on', err));
     startRepeats();
-    startTaskGroups();
+    // Task groups (taskgroups.ts) are off since 0.190: the sidebar groups by state, so naming them would only spend.
     void noteAgents();
   }, 3000);
 });

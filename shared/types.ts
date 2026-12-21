@@ -351,8 +351,10 @@ export interface PrItem {
 /** Forkspace's own adversarial review of a thread's change, after a step that changed code. */
 export interface StepReview {
   /** checking: reading it now. clean: nothing to fix. fixing: sent back to the agent. found: problems left
-   * for you (after the rounds ran out, or you moved on). failed: couldn't finish. skipped: you skipped it. */
-  stage: 'checking' | 'clean' | 'fixing' | 'found' | 'failed' | 'skipped';
+   * for you (after the rounds ran out, or you moved on). settled: the agent read what it found and changed
+   * nothing, its reply says why (often: already fixed), so nothing waits on you. failed: couldn't finish.
+   * skipped: you skipped it. */
+  stage: 'checking' | 'clean' | 'fixing' | 'found' | 'settled' | 'failed' | 'skipped';
   /** The step it read. */
   nodeId: string;
   /** Fix rounds sent back in a row. */

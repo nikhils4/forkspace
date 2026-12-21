@@ -1,5 +1,18 @@
 import Foundation
 
+/// What the phone calls the machine it's paired with: a Mac, or a server for a cloud copy.
+/// The machine says which in its snapshot ("cloud" in can).
+enum Machine {
+    private static let key = "fs.machine.cloud"
+    static var cloud: Bool {
+        get { UserDefaults.standard.bool(forKey: key) }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+    static var noun: String { cloud ? "server" : "Mac" }
+    static var your: String { "your \(noun)" }
+    static var Your: String { "Your \(noun)" }
+}
+
 // What the Mac sends. Everything past the ids is optional: an older Mac sends less, and the app
 // shows what it has. Lists decode item by item, so one odd item is skipped, not the whole list.
 

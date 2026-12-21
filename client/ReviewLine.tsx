@@ -20,48 +20,55 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
   };
   const found = rv.found ?? [];
   const minor = rv.minor ?? [];
-  const cost = rv.costUsd ? ` · $${rv.costUsd.toFixed(2)}` : '';
-  const list = (rv.stage === 'found' || open) && (found.length > 0 || minor.length > 0);
+  // Newer steps came after this one: what it asked for is history now, not a to-do.
+  const later = branch.headNodeId !== rv.nodeId;
+  const stage = later && (rv.stage === 'found' || rv.stage === 'failed' || rv.stage === 'skipped') ? 'past' : rv.stage;
+  const things = found.length === 1 ? 'one thing' : `${found.length} things`;
+  const list = (stage === 'found' || open) && (found.length > 0 || minor.length > 0);
   return (
-    <div className={`rv-line rv-${rv.stage}`} aria-live="polite">
+    <div className={`rv-line rv-${stage}`} aria-live="polite">
       <div className="rv-head">
-        <Icon name={rv.stage === 'clean' ? 'check' : rv.stage === 'checking' ? 'search' : 'shield'} size={12} />
-        {rv.stage === 'checking' ? (
+        <Icon name={stage === 'clean' || stage === 'settled' ? 'check' : stage === 'checking' ? 'search' : 'shield'} size={12} />
+        {stage === 'past' ? (
+          <span>{found.length ? `The review found ${things} here. Later steps came after it.` : 'Reviewed. Later steps came after it.'}</span>
+        ) : stage === 'settled' ? (
+          <span>The agent checked what the review found and changed nothing. Its reply says why.</span>
+        ) : stage === 'checking' ? (
           <span>
             Reviewing the change for what it missed… ({since(rv.at)})
           </span>
-        ) : rv.stage === 'clean' ? (
-          <span>Reviewed: nothing to fix{minor.length ? `, ${minor.length} minor` : ''}{cost}</span>
-        ) : rv.stage === 'fixing' ? (
+        ) : stage === 'clean' ? (
+          <span>Reviewed: nothing to fix{minor.length ? `, ${minor.length} minor` : ''}</span>
+        ) : stage === 'fixing' ? (
           <span>
-            The review found {found.length === 1 ? 'one thing' : `${found.length} things`}. Sent back to fix{rv.rounds ? ` (round ${rv.rounds + 1} of 3)` : ''}{cost}
+            The review found {things}. Sent back to fix{rv.rounds ? ` (round ${rv.rounds + 1} of 3)` : ''}
           </span>
-        ) : rv.stage === 'found' ? (
+        ) : stage === 'found' ? (
           <span>
-            <b>The review found {found.length === 1 ? 'one thing' : `${found.length} things`} to fix.</b> {rv.note}
+            <b>The review found {things} to fix.</b> {rv.note}
           </span>
-        ) : rv.stage === 'skipped' ? (
+        ) : stage === 'skipped' ? (
           <span>Review skipped</span>
         ) : (
           <span>{rv.note ?? 'The review couldn’t finish.'}</span>
         )}
         <span className="rv-acts">
-          {rv.stage === 'checking' && (
+          {stage === 'checking' && (
             <button className="pn-link" disabled={busy} onClick={() => act('skip')} title="Stop this review. The agent's work stays as it is">
               Skip
             </button>
           )}
-          {(rv.stage === 'clean' || rv.stage === 'fixing') && (found.length > 0 || minor.length > 0) && (
+          {(stage === 'clean' || stage === 'fixing' || stage === 'settled' || stage === 'past') && (found.length > 0 || minor.length > 0) && (
             <button className="pn-link" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? 'Hide' : 'What it found'}
             </button>
           )}
-          {rv.stage === 'found' && found.length > 0 && (
+          {stage === 'found' && found.length > 0 && (
             <button className="pn-yes" disabled={busy} onClick={() => act('fix')}>
               Fix these
             </button>
           )}
-          {(rv.stage === 'failed' || rv.stage === 'skipped' || rv.stage === 'found') && (
+          {(stage === 'failed' || stage === 'skipped' || stage === 'found') && (
             <button className="pn-link" disabled={busy} onClick={() => act('again')}>
               Review again
             </button>

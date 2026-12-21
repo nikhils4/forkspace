@@ -1014,11 +1014,10 @@ export function AgentPane({
         <header className="px-head">
           {/* Alone, the tab above already says its name: this line says where it works instead. */}
           {!solo && <ClaudeMark size={14} />}
-          {!solo && (
-            <b className="px-title" title={taskName(root)}>
-              {taskName(root)}
-            </b>
-          )}
+          <b className="px-title" title={taskName(root)}>
+            {taskName(root)}
+          </b>
+          {board && !board.home && !solo && <span className="px-proj">{board.name}</span>}
           {board && solo && (
             <span className="px-crumb" title={`${folder}${cwd && cwd !== board.cwd ? `\nThis agent works in ${cwd}` : ''}`}>
               <span className="px-crumb-dir ellipsis">{folder.split('/').filter(Boolean).pop()}</span>

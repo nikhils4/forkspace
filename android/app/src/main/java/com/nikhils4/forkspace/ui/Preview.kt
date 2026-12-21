@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.Machine
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -79,7 +80,7 @@ fun PreviewSheet(project: String, onDismiss: () -> Unit) {
                 Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Can't open this app", style = fs(Fs.title3), color = C.text)
                     Text(
-                        "Turn on Settings → Phone → Open your apps on your phone on your Mac, and set the project's app address.",
+                        "Turn on Settings → Phone → Open your apps on your phone on ${Machine.your}, and set the project's app address.",
                         style = fs(Fs.body), color = C.dim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -106,7 +107,7 @@ fun PreviewSheet(project: String, onDismiss: () -> Unit) {
                     Text("${info.app}${if (path == "/") "" else path}", style = fsMono(Fs.caption), color = C.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(sym("lock.fill"), null, tint = C.dim, modifier = Modifier.size(11.dp))
-                        Text("Through your Mac, sealed", style = fs(Fs.caption2), color = C.dim)
+                        Text("Through ${Machine.your}, sealed", style = fs(Fs.caption2), color = C.dim)
                     }
                 }
                 RoundIcon("arrow.clockwise", "Reload", { bridge.reload(view) })
@@ -209,14 +210,14 @@ class PreviewBridge(private val link: Link, private val project: String, start: 
             if (body == null) return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", emptyMap(), "The request lost its body on the way. Try again.".toByteArray().inputStream())
         } else if (req.method != "GET" && req.method != "HEAD") {
             // Android hides this request's body (a form the page script couldn't take over): never send it empty.
-            return problem("Your phone couldn't send this form's contents. Try it on your Mac.")
+            return problem("Your phone couldn't send this form's contents. Try it on ${Machine.your}.")
         }
         var method = req.method
         var path = pathOf(req.url.toString())
         repeat(6) { hop ->
-            val got = ask(method, path, headers, body) ?: return problem("Couldn't reach your Mac.")
+            val got = ask(method, path, headers, body) ?: return problem("Couldn't reach ${Machine.your}.")
             val (a, err) = got
-            if (a == null) return problem(err ?: "Couldn't reach your Mac.")
+            if (a == null) return problem(err ?: "Couldn't reach ${Machine.your}.")
             // A web view doesn't follow a redirect from here: a page goes there itself, a fetch is followed for it.
             val to = a.headers["location"]
             if (a.status in 300..399 && to != null && hop >= 5) return problem("Too many redirects.")
@@ -247,7 +248,7 @@ class PreviewBridge(private val link: Link, private val project: String, start: 
         // The link gives up by itself when the Mac goes quiet; this only guards against never hearing back.
         val ok = done.await(10, TimeUnit.MINUTES)
         open.remove(id)
-        if (!ok) { link.cancelWeb(id); return null to "Your Mac took too long to answer." }
+        if (!ok) { link.cancelWeb(id); return null to "${Machine.Your} took too long to answer." }
         return out ?: (null to "Closed.")
     }
 

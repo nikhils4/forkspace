@@ -76,7 +76,7 @@ class Tray {
     fun add(data: ByteArray, name: String, thumb: ImageBitmap?, link: Link) {
         val item = Item(name = name, thumb = thumb)
         if (data.size > limit) {
-            items.add(item.copy(error = "Too big for the phone. Send it from your Mac."))
+            items.add(item.copy(error = "Too big for the phone. Send it from ${Machine.your}."))
             return
         }
         items.add(item)
@@ -89,7 +89,7 @@ class Tray {
     }
 
     /** A file too big to even read here. */
-    internal fun tooBig(name: String) { items.add(Item(name = name, error = "Too big for the phone. Send it from your Mac.")) }
+    internal fun tooBig(name: String) { items.add(Item(name = name, error = "Too big for the phone. Send it from ${Machine.your}.")) }
 
     /** A photo, made small enough to send: at most 2000 px on its long side, JPEG, under the limit. */
     fun addPhoto(image: Bitmap, link: Link) {

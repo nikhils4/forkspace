@@ -94,7 +94,7 @@ fun ExplainSheet(agent: String, target: ExplainTarget, onDismiss: () -> Unit) {
             } else {
                 Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = C.dim, strokeWidth = 2.dp)
-                    Text(if (link.status == Link.Status.online || link.demo) "Reading the work. This takes a few seconds." else "Waits for your Mac. It starts when it's back.", style = fs(Fs.footnote), color = C.dim, textAlign = TextAlign.Center)
+                    Text(if (link.status == Link.Status.online || link.demo) "Reading the work. This takes a few seconds." else "Waits for ${Machine.your}. It starts when it's back.", style = fs(Fs.footnote), color = C.dim, textAlign = TextAlign.Center)
                 }
             }
         }

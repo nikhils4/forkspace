@@ -254,7 +254,7 @@ private fun Turn(a: SideQ, target: AskTarget, scope: kotlinx.coroutines.Coroutin
                     Button(
                         onClick = {
                             scope.launch {
-                                if (!confirmOwner(ctx, "Allow ${p.tool} on your Mac")) return@launch
+                                if (!confirmOwner(ctx, "Allow ${p.tool} on ${Machine.your}")) return@launch
                                 link.answerAside(target.step, a.id, p.requestId, "allow")
                             }
                         },

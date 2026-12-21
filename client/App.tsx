@@ -18,6 +18,7 @@ import { Icon } from './icons.tsx';
 import { useAgents } from './Inbox.tsx';
 import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, ViewTools, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
+import { Today } from './Today.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
@@ -120,7 +121,7 @@ function Shell() {
     return () => (removeEventListener('forkspace:repeats', list), removeEventListener('forkspace:repeat', one));
   }, []);
   // Desktop: the main area shows a board, or the Concepts page.
-  const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work' | 'journal'>('board');
+  const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work' | 'journal' | 'today'>('today');
   const filedCount = Object.values(store.nodes).filter((n) => n.kind === 'note' && n.filed).length;
   const [termOpen, setTermOpen] = useState(false);
   // A card's "Terminal here": show the panel and open a terminal in that card's folder.
@@ -188,8 +189,8 @@ function Shell() {
   const [sideOpen] = useState(false);
   const [changes, setChanges] = useState<{ file?: string; tour?: boolean } | null>(null);
   // Your to-do list, at the bottom of the right column. Open unless you hid it.
-  const [todoOpen, setTodoOpen] = useState(() => ls.get('forkspace:todo-panel') !== 'closed');
-  useEffect(() => ls.set('forkspace:todo-panel', todoOpen ? 'open' : 'closed'), [todoOpen]);
+  const [todoOpen, setTodoOpen] = useState(() => ls.get('forkspace:todo-drawer') === 'open');
+  useEffect(() => ls.set('forkspace:todo-drawer', todoOpen ? 'open' : 'closed'), [todoOpen]);
   // Something was added to the list (a plan from a reply): show it.
   useEffect(() => {
     const on = () => setTodoOpen(true);
@@ -852,9 +853,20 @@ function Shell() {
     const list = prLists.get(root) ?? [];
     if (!list.length) return false;
     if (panes.length > 1) return (prRoot && prLists.has(prRoot) ? prRoot === root : true) && prSide[root] === true;
-    return prSide[root] ?? list.some((p) => p.pr.state === 'OPEN' && (p.line || p.pr.chase?.need || p.pr.items?.length));
+    return prSide[root] === true;
   };
   const prCol = [...prLists.keys()].find(wantsPrs);
+  // Two chats side by side leave no room for a drawer between them: opening the second puts it away.
+  const paneCount = panes.length;
+  useEffect(() => {
+    if (paneCount > 1) setPrSide((x) => (Object.values(x).some(Boolean) ? {} : x));
+  }, [paneCount]);
+  // One drawer on the right at a time: pull requests, or the to-do list.
+  const todoShown = todoOpen && !prCol;
+  const toggleTodo = () => {
+    if (!todoShown && prCol) setPrSide((x) => ({ ...x, [prCol]: false }));
+    setTodoOpen(!todoShown);
+  };
   // Chats side by side, each arrangement with its own widths: "2" is two chats, "2p1" the same with pull requests after the first.
   const prAt = prCol ? panes.findIndex((e) => paneRoot(e) === prCol) : -1;
   const cols = panes.length + (prCol ? 1 : 0);
@@ -947,7 +959,7 @@ function Shell() {
   // ---------------- desktop ----------------
   // Like a browser: tabs on top, the page in the middle, the terminal under it, a status bar below.
   const pageTitle = { concepts: 'Work', work: 'Work', notes: 'Notes', journal: 'Journal' } as const;
-  const togglePage = (p: 'work' | 'notes' | 'concepts' | 'journal') => setPage(page === p ? 'board' : p);
+  const togglePage = (p: 'work' | 'notes' | 'concepts' | 'journal' | 'today') => setPage(p === 'today' ? 'today' : page === p ? 'board' : p);
   return (
     <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
       <AgentPeek />
@@ -998,16 +1010,17 @@ function Shell() {
           onSearch={() => setPalette(true)}
           changesOn={!!changes}
           onChanges={() => setChanges(changes ? null : {})}
-          todoOn={todoOpen}
+          todoOn={todoShown}
           todoCount={openTodos(board?.todos).length}
-          onTodo={() => setTodoOpen(!todoOpen)}
+          onTodo={toggleTodo}
           onSplit={split}
           canSplit={!!reading}
         />
       )}
       <main className="main ws-main">
         <ConnectionBanner />
-        {page !== 'board' && (
+        {page === 'today' && board && <Today onPick={(t) => openTip(t)} onNew={() => newThread()} todoCount={openTodos(board?.todos).length} />}
+        {page !== 'board' && page !== 'today' && (
           <div className="concepts-page page-enter">
             <header className="ws-page-head">
               <h1>{pageTitle[page]}</h1>
@@ -1032,7 +1045,7 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${(reading && sideOpen) || todoOpen ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoOpen) ? 'solo' : ''}`} style={{ '--room': `${room}px` } as CSSProperties}>
+          <div className={`tp-panes ${(reading && sideOpen) || todoShown ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoShown) ? 'solo' : ''}`} style={{ '--room': `${room}px` } as CSSProperties}>
             {reading && panes.length ? (
               <div className="px-wrap">
               <div className={`px-grid ${prCol ? 'with-prs' : ''}`} style={{ gridTemplateColumns: columns(colKey, cols) }}>
@@ -1065,16 +1078,16 @@ function Shell() {
             ) : (
               <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />
             )}
-            {((reading && sideOpen) || todoOpen) && (
+            {((reading && sideOpen) || todoShown) && (
               <div className={`tp-side ${reading && sideOpen ? '' : 'only-todo'}`}>
                 {reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
-                {todoOpen && <TodoPanel board={board} onClose={() => setTodoOpen(false)} />}
+                {todoShown && <TodoPanel board={board} onClose={() => setTodoOpen(false)} />}
               </div>
             )}
-            {((reading && sideOpen) || todoOpen) && <SizeGrip name="side" dir={-1} className="grip-side" label="Width of the side panel" of={(g) => g.parentElement?.querySelector(':scope > .tp-side')} min={260} max={(el) => el.parentElement!.clientWidth - room} />}
+            {((reading && sideOpen) || todoShown) && <SizeGrip name="side" dir={-1} className="grip-side" label="Width of the side panel" of={(g) => g.parentElement?.querySelector(':scope > .tp-side')} min={260} max={(el) => el.parentElement!.clientWidth - room} />}
           </div>
         )}
-        {!board && page === 'board' && <Welcome onNew={() => setSheet('new')} />}
+        {!board && (page === 'board' || page === 'today') && <Welcome onNew={() => setSheet('new')} />}
         {termOpen && board && (
           <Suspense fallback={null}>
             <TerminalPanel board={board} branchId={reading?.branchId ?? target?.branchId} openFor={termFor} onClose={() => setTermOpen(false)} docked />
@@ -1121,9 +1134,9 @@ function Shell() {
                 onView={pickTab}
                 changesOn={!!changes}
                 onChanges={() => setChanges(changes ? null : {})}
-                todoOn={todoOpen}
+                todoOn={todoShown}
                 todoCount={openTodos(board?.todos).length}
-                onTodo={() => setTodoOpen(!todoOpen)}
+                onTodo={toggleTodo}
                 onSplit={split}
                 canSplit={!!reading}
               />

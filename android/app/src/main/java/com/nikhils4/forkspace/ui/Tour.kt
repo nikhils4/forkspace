@@ -130,7 +130,7 @@ private fun Waiting(online: Boolean) {
     Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
         CircularProgressIndicator(Modifier.size(22.dp), color = C.dim, strokeWidth = 2.dp)
         Text(
-            if (online) "Reading the change and planning a tour. This takes about 20 seconds." else "Waits for your Mac. It starts when it's back.",
+            if (online) "Reading the change and planning a tour. This takes about 20 seconds." else "Waits for ${Machine.your}. It starts when it's back.",
             style = fs(Fs.footnote), color = C.dim, textAlign = TextAlign.Center,
         )
     }

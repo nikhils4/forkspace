@@ -51,9 +51,9 @@ struct AgentView: View {
     var body: some View {
         if link.lost == id {
             ContentUnavailableView {
-                Label("Gone from your Mac", systemImage: "questionmark.folder")
+                Label("Gone from \(Machine.your)", systemImage: "questionmark.folder")
             } description: {
-                Text("This agent was deleted on your Mac.")
+                Text("This agent was deleted on \(Machine.your).")
             } actions: {
                 Button("Back") { dismiss() }.buttonStyle(.bordered)
             }
@@ -165,7 +165,7 @@ struct AgentView: View {
             Button("Save") { if !macNote.trimmingCharacters(in: .whitespaces).isEmpty { link.save(agent: id, text: macNote) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It goes to Notes on your Mac, linked to this agent. The Mac reminds you when you're back.")
+            Text("It goes to Notes on \(Machine.your), linked to this agent. The Mac reminds you when you're back.")
         }
         .alert("Your note", isPresented: $noting) {
             TextField("Only you see this", text: $note)
@@ -189,7 +189,7 @@ struct AgentView: View {
         .confirmationDialog("Delete this task for good?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Delete for good", role: .destructive) { link.forget(id); dismiss() }
         } message: {
-            Text("Its steps and its copy of the code are removed from your Mac. This can't be undone.")
+            Text("Its steps and its copy of the code are removed from \(Machine.your). This can't be undone.")
         }
         .confirmationDialog("It's still working. Mark it done?", isPresented: $confirmDone, titleVisibility: .visible) {
             Button("Stop and mark done") { link.stop(id, all: true); link.markDone(id) }
@@ -204,7 +204,7 @@ struct AgentView: View {
         .confirmationDialog("Discard this agent?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { if anyBusy { link.stop(id, all: true) }; link.discard(id) }
         } message: {
-            Text("Its work is thrown away. It waits in History until you delete it on your Mac.")
+            Text("Its work is thrown away. It waits in History until you delete it on \(Machine.your).")
         }
     }
 
@@ -781,7 +781,7 @@ struct ApprovalCard: View {
             }
             .controlSize(.regular)
             .disabled(link.answering(pending.requestId) || (!link.demo && link.detailStale))
-            if link.answering(pending.requestId) { Text(link.status == .online ? "Sending your answer…" : "Your answer goes when your Mac is back.").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
+            if link.answering(pending.requestId) { Text(link.status == .online ? "Sending your answer…" : "Your answer goes when \(Machine.your) is back.").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
         }
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(StageStyle.amber.opacity(0.4)))
@@ -794,7 +794,7 @@ struct ApprovalCard: View {
 
     private func allow(_ decision: String) {
         Task {
-            guard await confirmOwner("Allow \(pending.tool) on your Mac") else { return }
+            guard await confirmOwner("Allow \(pending.tool) on \(Machine.your)") else { return }
             link.answer(agent, step: pending.step, requestId: pending.requestId, decision: decision)
         }
     }
@@ -845,7 +845,7 @@ struct QuestionCard: View {
                     .disabled(isLast ? !questions.allSatisfy(answered) : !answered(q))
             }
             .disabled(link.answering(pending.requestId) || (!link.demo && link.detailStale))
-            if link.answering(pending.requestId) { Text(link.status == .online ? "Sending your answer…" : "Your answer goes when your Mac is back.").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
+            if link.answering(pending.requestId) { Text(link.status == .online ? "Sending your answer…" : "Your answer goes when \(Machine.your) is back.").font(.fs(.caption)).foregroundStyle(Color.fsDim) }
         }
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.fsAccent.opacity(0.35)))

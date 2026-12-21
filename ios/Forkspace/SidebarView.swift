@@ -52,7 +52,7 @@ struct SidebarHome: View {
             if groups.isEmpty && link.loaded && query.isEmpty && starting.isEmpty {
                 VStack(spacing: 6) {
                     Text("Nothing running").font(.fs(.headline))
-                    Text("Tell an agent what to do and it starts on your Mac.").font(.fs(.subheadline)).foregroundStyle(Color.fsDim).multilineTextAlignment(.center)
+                    Text("Tell an agent what to do and it starts on \(Machine.your).").font(.fs(.subheadline)).foregroundStyle(Color.fsDim).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 40)
                 .clearRow()
@@ -112,7 +112,7 @@ struct SidebarHome: View {
                 else { Button("Discard", role: .destructive) { if a.state == "working" || a.state == "needs" { link.stop(a.id, all: true) }; link.discard(a.id) } }
             }
         } message: {
-            Text(confirming?.1 == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on your Mac.")
+            Text(confirming?.1 == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on \(Machine.your).")
         }
         .onChange(of: link.projects.map(\.id)) { _, ids in if let o = only, !ids.contains(o) { only = nil } }
         #if DEBUG
@@ -206,7 +206,7 @@ struct SidebarHome: View {
                 ProgressView().controlSize(.mini).frame(width: 16)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.text.isEmpty ? "New agent" : m.text).font(.fs(.subheadline).weight(.medium)).foregroundStyle(Color.fsText).lineLimit(1)
-                    Text(link.demo || link.status == .online ? "Starting…" : "Starts when your Mac is back").font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                    Text(link.demo || link.status == .online ? "Starting…" : "Starts when \(Machine.your) is back").font(.fs(.caption)).foregroundStyle(Color.fsDim)
                 }
                 Spacer(minLength: 0)
             }
@@ -219,7 +219,7 @@ struct SidebarHome: View {
         if link.loaded || !link.projects.isEmpty || link.demo {
             Section {
                 if link.projects.isEmpty && link.loaded {
-                    Text("No projects. Add one in Forkspace on your Mac.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                    Text("No projects. Add one in Forkspace on \(Machine.your).").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                 }
                 ForEach(link.projects) { projectRow($0) }
             } header: { plain("Projects") }
@@ -364,13 +364,13 @@ struct StatusNotes: View {
         VStack(spacing: 8) {
             ConnectionBar()
             if link.status == .online && link.proto < 2 {
-                note("arrow.down.circle.fill", "Update Forkspace on your Mac (Settings, Updates) to see history, projects, plans, changes and team mode here.", StageStyle.amber)
+                note("arrow.down.circle.fill", "Update Forkspace on \(Machine.your) (Settings, Updates) to see history, projects, plans, changes and team mode here.", StageStyle.amber)
             }
             if (link.status == .offline || link.status == .macAway) && !link.loaded && !link.demo {
                 // Nothing to show yet: say what to check, and offer another go, instead of an empty list.
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Waiting for \(link.macName)").font(.fs(.subheadline).weight(.semibold))
-                    Text("Your agents show here once it answers. On the Mac, check Forkspace is open and Settings, Phone, Phone link is on.")
+                    Text("Your agents show here once it answers. On the \(Machine.noun), check Forkspace is open and Settings, Phone, Phone link is on.")
                         .font(.fs(.footnote)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button { link.connect() } label: { Label("Try again", systemImage: "arrow.clockwise").font(.fs(.footnote).weight(.semibold)) }
                         .buttonStyle(.bordered).buttonBorderShape(.capsule)
@@ -573,7 +573,7 @@ struct SideAgentRow: View {
                 }
             }
         } message: {
-            Text(confirming == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on your Mac.")
+            Text(confirming == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on \(Machine.your).")
         }
     }
 
@@ -683,7 +683,7 @@ struct HistoryView: View {
         .confirmationDialog("Delete “\(forgetting?.title ?? "")” for good?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), titleVisibility: .visible) {
             Button("Delete for good", role: .destructive) { if let a = forgetting { link.forget(a.id) }; forgetting = nil }
         } message: {
-            Text("Its steps and its copy of the code are removed from your Mac. This can't be undone.")
+            Text("Its steps and its copy of the code are removed from \(Machine.your). This can't be undone.")
         }
         .fsBars()
     }
@@ -721,7 +721,7 @@ struct AllTodosView: View {
                 }
             }
             if project.isEmpty {
-                if link.loaded || link.demo { EmptyNote(icon: "checklist", title: "No projects yet", text: "Add one in Forkspace on your Mac.") }
+                if link.loaded || link.demo { EmptyNote(icon: "checklist", title: "No projects yet", text: "Add one in Forkspace on \(Machine.your).") }
                 Spacer()
             } else {
                 TodosView(project: project)

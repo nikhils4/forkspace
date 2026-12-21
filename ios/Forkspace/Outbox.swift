@@ -65,7 +65,7 @@ struct Unsent: Identifiable, Hashable {
         case "project": "Change to your to-dos or settings"
         case "branch": "New branch"
         case "pr", "askPr": "Pull request"
-        case "save": "Note for your Mac"
+        case "save": "Note for \(Machine.your)"
         case "memo": "Your note"
         case "rename": "New name"
         case "keep": "Keep the work"

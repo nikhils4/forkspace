@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.Machine
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.EnterTransition
@@ -325,7 +326,7 @@ fun ConnectionBar(modifier: Modifier = Modifier) {
         Link.Status.online -> if (link.stale && link.slow && link.loaded) Bar("hourglass", "${link.macName} is slow to answer. This is from ${Fmt.at(link.asOf)}.", C.amber, modifier = modifier)
         Link.Status.connecting -> if (!link.loaded || long) Bar("antenna.radiowaves.left.and.right", "Connecting to ${link.macName}…", C.secondary, spin = true, modifier = modifier)
         Link.Status.macAway -> Bar("moon.zzz.fill", "${link.macName} is away. Open Forkspace on it, or wake it.$pending", C.amber, modifier = modifier)
-        Link.Status.offline -> Bar("wifi.slash", "Offline. Your agents keep running on the Mac.$pending", C.secondary, retry = { link.retryNow() }, modifier = modifier)
+        Link.Status.offline -> Bar("wifi.slash", "Offline. Your agents keep running on the ${Machine.noun}.$pending", C.secondary, retry = { link.retryNow() }, modifier = modifier)
     }
 }
 

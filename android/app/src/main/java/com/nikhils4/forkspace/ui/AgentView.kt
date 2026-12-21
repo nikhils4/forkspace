@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.Machine
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.shrinkVertically
@@ -130,9 +131,9 @@ fun AgentView(id: String) {
             ) {
                 Icon(sym("questionmark.folder"), null, Modifier.size(44.dp), tint = C.secondary)
                 Spacer(Modifier.height(12.dp))
-                Text("Gone from your Mac", style = fs(Fs.title2).copy(fontWeight = FontWeight.Bold), color = C.text)
+                Text("Gone from ${Machine.your}", style = fs(Fs.title2).copy(fontWeight = FontWeight.Bold), color = C.text)
                 Spacer(Modifier.height(8.dp))
-                Text("This agent was deleted on your Mac.", style = fs(Fs.subheadline), color = C.secondary)
+                Text("This agent was deleted on ${Machine.your}.", style = fs(Fs.subheadline), color = C.secondary)
                 Spacer(Modifier.height(16.dp))
                 PageButton("Back", { router.back() })
             }
@@ -568,7 +569,7 @@ private fun AgentPage(id: String) {
     )
     FieldAlert(
         show = noteForMac, title = "Note for my Mac",
-        message = "It goes to Notes on your Mac, linked to this agent. The Mac reminds you when you're back.",
+        message = "It goes to Notes on ${Machine.your}, linked to this agent. The Mac reminds you when you're back.",
         placeholder = "Check this when I'm back", value = macNote, onValue = { macNote = it },
         actions = listOf(PageAlertAction("Save") { if (macNote.isNotBlank()) link.save(agent = id, text = macNote) }),
         onDismiss = { noteForMac = false },
@@ -595,7 +596,7 @@ private fun AgentPage(id: String) {
     )
     Confirm(
         show = confirmForget, title = "Delete this task for good?",
-        message = "Its steps and its copy of the code are removed from your Mac. This can't be undone.",
+        message = "Its steps and its copy of the code are removed from ${Machine.your}. This can't be undone.",
         buttons = listOf(DialogButton("Delete for good", destructive = true) { link.forget(id); router.back() }),
         onDismiss = { confirmForget = false },
     )
@@ -610,7 +611,7 @@ private fun AgentPage(id: String) {
         onDismiss = { confirmTeamOff = false },
     )
     Confirm(
-        show = confirmDiscard, title = "Discard this agent?", message = "Its work is thrown away. It waits in History until you delete it on your Mac.",
+        show = confirmDiscard, title = "Discard this agent?", message = "Its work is thrown away. It waits in History until you delete it on ${Machine.your}.",
         buttons = listOf(DialogButton("Discard", destructive = true) { if (anyBusy) link.stop(id, all = true); link.discard(id) }),
         onDismiss = { confirmDiscard = false },
     )
@@ -756,7 +757,7 @@ private fun canAnswer(link: Link, p: Pending) = !link.answering(p.requestId) && 
 
 @Composable
 private fun AnswerGoes(link: Link, p: Pending) {
-    if (link.answering(p.requestId)) Text(if (link.status == Link.Status.online) "Sending your answer…" else "Your answer goes when your Mac is back.", style = fs(Fs.caption), color = C.dim)
+    if (link.answering(p.requestId)) Text(if (link.status == Link.Status.online) "Sending your answer…" else "Your answer goes when ${Machine.your} is back.", style = fs(Fs.caption), color = C.dim)
 }
 
 @Composable
@@ -771,7 +772,7 @@ fun ApprovalCard(agent: String, pending: Pending) {
     fun decide(decision: String) = link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
     val scope = rememberCoroutineScope()
     fun allow(decision: String) = scope.launch {
-        if (confirmOwner(ctx, "Allow ${pending.tool} on your Mac")) link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
+        if (confirmOwner(ctx, "Allow ${pending.tool} on ${Machine.your}")) link.answer(agent, step = pending.step, requestId = pending.requestId, decision = decision)
     }
 
     Column(

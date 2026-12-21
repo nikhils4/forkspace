@@ -125,7 +125,7 @@ struct SentBubble: View {
         VStack(alignment: .trailing, spacing: 6) {
             if !text.isEmpty { YouBubble(text: text).opacity(0.75) }
             FileLine(files: files)
-            Text(sent ? "Sent" : link.demo || link.status == .online ? "Sending…" : "Sends when your Mac is back").font(.fs(.caption2)).foregroundStyle(Color.fsDim)
+            Text(sent ? "Sent" : link.demo || link.status == .online ? "Sending…" : "Sends when \(Machine.your) is back").font(.fs(.caption2)).foregroundStyle(Color.fsDim)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -145,7 +145,7 @@ extension Unsent {
     /// Why it's back with you.
     var reason: String {
         if let error { return error }
-        return tried ? "Your Mac never confirmed it, so it may have it already. Check before you send it again." : "It waited more than a day, so it wasn't sent."
+        return tried ? "\(Machine.Your) never confirmed it, so it may have it already. Check before you send it again." : "It waited more than a day, so it wasn't sent."
     }
 }
 
@@ -197,7 +197,7 @@ struct StartingView: View {
                     SentBubble(text: m.text, files: m.files, sent: m.sent)
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(link.demo || link.status == .online ? "Getting a copy of the code ready…" : "It starts when your Mac is back. You can leave this page.")
+                        Text(link.demo || link.status == .online ? "Getting a copy of the code ready…" : "It starts when \(Machine.your) is back. You can leave this page.")
                             .font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                     }
                 } else if let back {

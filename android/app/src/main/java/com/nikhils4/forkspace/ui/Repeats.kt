@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.Machine
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
@@ -106,7 +107,7 @@ fun RepeatForm(target: RepeatTarget, onDismiss: () -> Unit) {
             if (old == null && target.agent == null) ListSection(footer = "The first run starts a chat there. Later runs go on in it.") {
                 PickerRow("Project", link.projects.map { it.id to it.name }, project, last = true) { project = it }
             }
-            ListSection(header = "When", footer = if (daily) "Your Mac's time." else null) {
+            ListSection(header = "When", footer = if (daily) "${Machine.Your}'s time." else null) {
                 Segmented(listOf(true, false), daily, { if (it) "At a time" else "Every so often" }, { daily = it }, Modifier.padding(12.dp))
                 if (daily) {
                     val (h, m) = time.split(":").map { it.toIntOrNull() ?: 0 }
@@ -133,7 +134,7 @@ fun RepeatForm(target: RepeatTarget, onDismiss: () -> Unit) {
             ListSection(header = "When a run finishes", footer = "You always hear about it when a run needs you or fails.") {
                 Segmented(listOf(true, false), notify, { if (it) "Notify me" else "Don't notify me" }, { notify = it }, Modifier.padding(12.dp))
             }
-            ListSection(footer = "Off: each run starts clean, which costs less when runs are frequent.\n\nIt runs as long as Forkspace is running on your Mac and the Mac is awake. If a time is missed, it runs once when it's back.") {
+            ListSection(footer = "Off: each run starts clean, which costs less when runs are frequent.\n\nIt runs as long as Forkspace is running on ${Machine.your} and the ${Machine.noun} is awake. If a time is missed, it runs once when it's back.") {
                 OnOff("Remember this chat", remember_, last = true) { remember_ = it }
             }
         }
@@ -170,7 +171,7 @@ fun RepeatsList(agent: String? = null, prompt: String = "") {
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         if (list.isEmpty()) Text(
-            "Something you want done every morning, or every hour? Set it up once and your Mac does it by itself, with nothing open.",
+            "Something you want done every morning, or every hour? Set it up once and ${Machine.your} does it by itself, with nothing open.",
             style = fs(Fs.subheadline), color = C.dim, modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
         )
         for (t in list) ListSection {

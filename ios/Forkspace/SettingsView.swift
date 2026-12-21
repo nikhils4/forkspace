@@ -35,7 +35,7 @@ struct SettingsView: View {
                             Image(systemName: "clock").foregroundStyle(Color.fsAccent).frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Repeats")
-                                Text(r.isEmpty ? "Tasks your Mac runs by itself" : "\(r.filter(\.on).count) on").font(.fs(.caption)).foregroundStyle(Color.fsDim)
+                                Text(r.isEmpty ? "Tasks \(Machine.your) runs by itself" : "\(r.filter(\.on).count) on").font(.fs(.caption)).foregroundStyle(Color.fsDim)
                             }
                         }
                     }
@@ -66,7 +66,7 @@ struct SettingsView: View {
                 if let r = link.pairing?.relay, let host = URL(string: r)?.host() {
                     LabeledContent("Relay", value: host)
                 }
-                LabeledContent("Code on this phone", value: link.showCode ? "Shown" : "Stays on the Mac")
+                LabeledContent("Code on this phone", value: link.showCode ? "Shown" : "Stays on the \(Machine.noun)")
                 if link.status == .online || link.demo { MacUpdateRow() }
                 if !link.demo {
                     Button { adding = macs.newLink() } label: {
@@ -88,7 +88,7 @@ struct SettingsView: View {
             } header: {
                 Text("Notifications").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             } footer: {
-                Text("Sealed on your Mac and opened on this phone. Apple and the relay only see that something happened.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                Text("Sealed on \(Machine.your) and opened on this phone. Apple and the relay only see that something happened.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
             }
             .onChange(of: notifyNeeds) { _, _ in macs.refreshPrefs() }
             .onChange(of: notifyDone) { _, _ in macs.refreshPrefs() }
@@ -102,11 +102,11 @@ struct SettingsView: View {
             Section {
                 DisclosureGroup("How this is kept private") {
                     Text("""
-                    Your Mac runs every agent and keeps every file. This phone sends what you ask for and shows what your Mac reports.
+                    \(Machine.Your) runs every agent and keeps every file. This phone sends what you ask for and shows what \(Machine.your) reports.
 
-                    The phone and the Mac share a key made when you paired. Every message is sealed with it, so the relay that passes them along can't read or change them. The key never leaves this phone, not even in backups.
+                    The phone and the \(Machine.noun) share a key made when you paired. Every message is sealed with it, so the relay that passes them along can't read or change them. The key never leaves this phone, not even in backups.
 
-                    Remove this phone on your Mac (Settings, Phone) and it can't reach your Mac again. Turn off Show code on your phone there to keep code on the Mac.
+                    Remove this phone on \(Machine.your) (Settings, Phone) and it can't reach \(Machine.your) again. Turn off Show code on your phone there to keep code on the \(Machine.noun).
                     """)
                     .font(.fs(.footnote))
                     .foregroundStyle(.secondary)
@@ -134,23 +134,23 @@ struct SettingsView: View {
                 .overlay(alignment: .bottom) { Toast(text: Binding(get: { l.toast }, set: { l.toast = $0 }), error: l.toastError) }
                 .fsLook()
         }
-        .alert("Name this Mac", isPresented: $naming) {
+        .alert("Name this \(Machine.noun)", isPresented: $naming) {
             TextField(link.macOwnName.isEmpty ? "Name" : link.macOwnName, text: $newName)
             Button("Save") { link.nickname(newName) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Only on this phone. Leave it empty to use the Mac's own name.")
+            Text("Only on this phone. Leave it empty to use the \(Machine.noun)'s own name.")
         }
         .confirmationDialog("Unpair from \(link.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) {
                 // Unpairing shows the next Mac (or pairing), so the note goes there.
                 if !link.unpair() {
                     macs.active.toastError = true
-                    macs.active.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone."
+                    macs.active.toast = "\(Machine.Your) was away. Remove this phone there too, in Settings, Phone."
                 }
             }
         } message: {
-            Text(macs.many ? "Your other Macs stay paired. Your agents keep running on this one." : "Your agents keep running on the Mac. Pair again any time.")
+            Text(macs.many ? "Your other Macs stay paired. Your agents keep running on this one." : "Your agents keep running on the \(Machine.noun). Pair again any time.")
         }
     }
 
@@ -192,23 +192,23 @@ struct MacUpdateRow: View {
                 if let next {
                     Button { confirm = true } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Update your Mac to \(next.version)").fontWeight(.semibold)
+                            Text("Update \(Machine.your) to \(next.version)").fontWeight(.semibold)
                             if let n = next.notes?.first { Text(n.replacingOccurrences(of: "**", with: "")).font(.fs(.caption)).foregroundStyle(Color.fsDim).lineLimit(2) }
                         }
                     }
                 } else if info?.restartPending == true {
-                    Text("Newer code is on the Mac. Restart Forkspace there to finish.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                    Text("Newer code is on the \(Machine.noun). Restart Forkspace there to finish.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                 } else if info?.channel == "none" {
-                    Text("This Mac updates through npm, not from here.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+                    Text("This \(Machine.noun) updates through npm, not from here.").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                 } else if info != nil {
                     Button("Check for updates") { load(force: true) }.disabled(checking)
                 }
             }
             .task { load(force: false) }
-            .confirmationDialog("Update your Mac to \(next?.version ?? "")?", isPresented: $confirm, titleVisibility: .visible) {
+            .confirmationDialog("Update \(Machine.your) to \(next?.version ?? "")?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Update now") { link.applyMacUpdate() }
             } message: {
-                Text("Forkspace on your Mac restarts, and this phone reconnects in a minute. It won't update while an agent is working.")
+                Text("Forkspace on \(Machine.your) restarts, and this phone reconnects in a minute. It won't update while an agent is working.")
             }
         }
     }
@@ -217,7 +217,7 @@ struct MacUpdateRow: View {
         checking = true
         link.macUpdate(check: force) { u, err in
             checking = false
-            if let u { info = u; if force && (u.releases ?? []).isEmpty { link.toast = "Your Mac is up to date." } }
+            if let u { info = u; if force && (u.releases ?? []).isEmpty { link.toast = "\(Machine.Your) is up to date." } }
             // A Mac older than 0.131 can't answer this: leave the row out.
             else if err != nil && info == nil { gone = true }
         }

@@ -19,7 +19,7 @@ struct QuickAnswer: View {
                     .buttonStyle(.bordered)
                 Button {
                     Task {
-                        guard await confirmOwner("Allow \(ask.tool) on your Mac") else { return }
+                        guard await confirmOwner("Allow \(ask.tool) on \(Machine.your)") else { return }
                         link.answer(agent.id, step: ask.step, requestId: ask.requestId, decision: "allow")
                     }
                 } label: { Text("Allow").foregroundStyle(.white).frame(maxWidth: .infinity) }

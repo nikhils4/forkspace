@@ -50,7 +50,7 @@ struct TourSheet: View {
     private var waiting: some View {
         VStack(spacing: 12) {
             ProgressView()
-            Text(link.status == .online || link.demo ? "Reading the change and planning a tour. This takes about 20 seconds." : "Waits for your Mac. It starts when it's back.")
+            Text(link.status == .online || link.demo ? "Reading the change and planning a tour. This takes about 20 seconds." : "Waits for \(Machine.your). It starts when it's back.")
                 .font(.fs(.footnote)).foregroundStyle(Color.fsDim).multilineTextAlignment(.center)
         }
         .padding(32)

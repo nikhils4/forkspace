@@ -97,7 +97,7 @@ struct ChangesPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !link.showCode {
-                    Label("Code stays on your Mac. Turn on Show code on your phone in Forkspace on the Mac, under Settings, Phone.", systemImage: "lock.fill")
+                    Label("Code stays on \(Machine.your). Turn on Show code on your phone in Forkspace on the \(Machine.noun), under Settings, Phone.", systemImage: "lock.fill")
                         .font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                         .card(padding: 14)
                 }
@@ -134,7 +134,7 @@ struct ChangesPage: View {
                         list(files)
                         let cut = files.filter(\.cut).count
                         if cut > 0 || unlisted > 0 {
-                            Text([cut > 0 ? "\(cut) big file\(cut == 1 ? " shows" : "s show") only the start here." : nil, unlisted > 0 ? "\(unlisted) more files aren't listed." : nil].compactMap { $0 }.joined(separator: " ") + " See the rest on your Mac.")
+                            Text([cut > 0 ? "\(cut) big file\(cut == 1 ? " shows" : "s show") only the start here." : nil, unlisted > 0 ? "\(unlisted) more files aren't listed." : nil].compactMap { $0 }.joined(separator: " ") + " See the rest on \(Machine.your).")
                                 .font(.fs(.footnote)).foregroundStyle(Color.fsDim)
                         }
                     }
@@ -327,14 +327,14 @@ struct FileDiffPage: View {
                     if file.binary {
                         EmptyNote(icon: "doc.zipper", title: "Binary file", text: "It can't be shown as text.")
                     } else if file.lines.isEmpty {
-                        EmptyNote(icon: "doc", title: file.cut ? "Too big for the phone" : file.status == "renamed" ? "Only renamed" : "No line changes", text: file.cut ? "See it on your Mac." : nil)
+                        EmptyNote(icon: "doc", title: file.cut ? "Too big for the phone" : file.status == "renamed" ? "Only renamed" : "No line changes", text: file.cut ? "See it on \(Machine.your)." : nil)
                     } else if wrap {
                         lines.padding(.vertical, 8)
                     } else {
                         ScrollView(.horizontal, showsIndicators: true) { lines.padding(.vertical, 8) }
                     }
                 }
-                if file.cut, !file.lines.isEmpty { QuietLine(text: "Only the start of this file. See the rest on your Mac.").padding(.vertical, 8) }
+                if file.cut, !file.lines.isEmpty { QuietLine(text: "Only the start of this file. See the rest on \(Machine.your).").padding(.vertical, 8) }
                 if diff.files.count > 1 { pager(proxy) }
             }
         }

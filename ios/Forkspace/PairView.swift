@@ -87,7 +87,7 @@ struct PairView: View {
                 Button("Pair") { start(o) }
                 Button("Cancel", role: .cancel) {}
             } message: { o in
-                Text("A link asked to pair this phone through \(o.relayHost). Only pair if you just made this code on your own Mac.")
+                Text("A link asked to pair this phone through \(o.relayHost). Only pair if you just made this code yourself, in your own Forkspace.")
             }
             .toolbar {
                 if let cancel {

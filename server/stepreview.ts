@@ -69,10 +69,11 @@ export async function reviewStep(node: TurnNode, asked = false) {
   const board = getBoard(node.boardId);
   const branch = node.branchId ? getBranch(node.branchId) : undefined;
   if (!board || !branch) return;
-  // A fix step that changed nothing: the agent thinks what's left is wrong, and its reply says why. Yours to decide.
+  // A fix step that changed nothing: the agent read them and says they're already handled or wrong.
+  // Its reply says why. Nothing waits on you, and the card doesn't ask you to fix them again.
   if (node.fromReview && branch.review?.stage === 'fixing' && node.status === 'done' && branch.headNodeId === node.id && !willReview(node, board, branch)) {
-    set(branch, { stage: 'found', nodeId: node.id, rounds: node.fromReview, note: 'The agent changed nothing for these. Its reply says why.' });
-    return;
+    set(branch, { stage: 'settled', nodeId: node.id, rounds: node.fromReview, note: undefined });
+    return notifyNode(node, 'finished');
   }
   if (!willReview(node, board, branch, asked)) return;
   const cwd = branch.worktree ?? branch.cwd;

@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.Machine
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
@@ -94,7 +95,7 @@ object ShotStore {
     }
 
     private suspend fun fetch(link: Link, agent: String, id: String): Pair<Bitmap?, String?> {
-        val no = "Open it on your Mac."
+        val no = "Open it on ${Machine.your}."
         val f = file(link, id) ?: return null to no
         val onDisk = withContext(Dispatchers.IO) { if (f.exists()) BitmapFactory.decodeFile(f.path) else null }
         if (onDisk != null) { mem.put(id, onDisk); return onDisk to null }
@@ -119,7 +120,7 @@ private fun rememberShot(link: Link, agent: String, id: String): ShotState {
     val state by produceState<ShotState>(ShotStore.cached(id)?.let { ShotState.Ready(it.asImageBitmap()) } ?: ShotState.Loading, id) {
         if (value is ShotState.Ready) return@produceState
         val (bmp, err) = ShotStore.load(link, agent, id)
-        value = if (bmp != null) ShotState.Ready(bmp.asImageBitmap()) else ShotState.Failed(err ?: "Open it on your Mac.")
+        value = if (bmp != null) ShotState.Ready(bmp.asImageBitmap()) else ShotState.Failed(err ?: "Open it on ${Machine.your}.")
     }
     return state
 }

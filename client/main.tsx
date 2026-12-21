@@ -15,6 +15,7 @@ import './shell.css';
 import './sidebar.css';
 import './themes.css';
 import './polish.css';
+import './home.css';
 import { keepBalanced } from './contrast.ts';
 
 applyTheme();

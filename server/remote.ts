@@ -369,6 +369,8 @@ function tell(peer: string, body: Record<string, unknown>) {
 }
 
 /** Commands that only look: asking twice is harmless, and answers can be big. */
+/** What the phone calls this machine: a cloud copy runs on a server, not a Mac. */
+const MAC = process.env.FORKSPACE_IN_CONTAINER ? 'server' : 'Mac';
 const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot', 'history', 'peek', 'terms'];
 /** Commands running now: a second copy of one waits for the first one's answer. */
 const inFlight = new Set<string>();
@@ -609,12 +611,12 @@ function webDrain() {
 
 async function web(peer: string, p: Peer, m: any) {
   const fail = (error: string) => webSend(peer, { op: 'ack', re: m.id, ok: false, error });
-  if (cfg.allowPreview !== true) return fail('Opening your apps on your phone is off. Turn it on in Settings → Phone on the Mac.');
+  if (cfg.allowPreview !== true) return fail(`Opening your apps on your phone is off. Turn it on in Settings → Phone on the ${MAC}.`);
   const board = typeof m.project === 'string' ? getBoard(m.project) : undefined;
-  if (!board) return fail('That project is gone from your Mac.');
+  if (!board) return fail(`That project is gone from your ${MAC}.`);
   const target = previewTarget(board.previewUrl);
   if ('error' in target) return fail(target.error);
-  if ((webOpen.get(peer) ?? 0) >= WEB_AT_ONCE || webQueued > WEB_QUEUED_MAX) return fail('Your Mac is busy sending your app. Try again in a moment.');
+  if ((webOpen.get(peer) ?? 0) >= WEB_AT_ONCE || webQueued > WEB_QUEUED_MAX) return fail(`Your ${MAC} is busy sending your app. Try again in a moment.`);
   let body: Buffer | undefined;
   if (typeof m.body === 'string' && m.body) {
     body = Buffer.from(m.body, 'base64');
@@ -633,7 +635,7 @@ async function web(peer: string, p: Peer, m: any) {
     }, () => webStill(p.dev));
     if (abort.signal.aborted) return;
     if (!webStill(p.dev)) return fail('Opening your apps on your phone was turned off.');
-    if (webQueued + got.body.length > WEB_QUEUED_MAX) return fail('Your Mac is busy sending your app. Try again in a moment.');
+    if (webQueued + got.body.length > WEB_QUEUED_MAX) return fail(`Your ${MAC} is busy sending your app. Try again in a moment.`);
     const parts = Math.max(1, Math.ceil(got.body.length / WEB_PART));
     const part = (i: number) => got.body.subarray(i * WEB_PART, (i + 1) * WEB_PART);
     webSend(peer, { op: 'ack', re: m.id, ok: true, data: { status: got.status, headers: got.headers, parts, body: part(0).toString('base64') } }, part(0).length);
@@ -736,7 +738,7 @@ const oneLine = (s: string, max: number) => {
 const clipMiddle = (s: string, max: number) => {
   if (s.length <= max) return s;
   const head = Math.floor(max / 3);
-  return `${s.slice(0, head)}\n\n(${(s.length - max).toLocaleString('en-US')} characters left out here. Read it all on your Mac.)\n\n${s.slice(-(max - head))}`;
+  return `${s.slice(0, head)}\n\n(${(s.length - max).toLocaleString('en-US')} characters left out here. Read it all on your ${MAC}.)\n\n${s.slice(-(max - head))}`;
 };
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n…` : s);
 
@@ -824,7 +826,7 @@ function agentRow(root: TurnNode, kids = kidsIndex()) {
       : tip.status === 'error' && outOfUsage(tip.error)
         ? `${outOfUsage(tip.error)} is out of usage for now.`
         : tip.status === 'error' && loggedOut(tip.error)
-          ? 'Claude Code is logged out on your Mac.'
+          ? `Claude Code is logged out on your ${MAC}.`
         : oneLine(plain(said ? said.text : tip.prompt), 160),
     cost: Math.round(steps.reduce((c, s) => c + (s.costUsd ?? 0), 0) * 100) / 100,
     files: files || undefined,
@@ -919,7 +921,7 @@ function snapshot(count = HISTORY) {
     /** What this Mac speaks. The app tells you to update the Mac when it's older than the app expects. */
     proto: 2,
     /** What newer phones may ask of this Mac: a chat named in each command, to-do changes, and older history. */
-    can: ['line', 'todos', 'history', 'tour', 'login'],
+    can: ['line', 'todos', 'history', 'tour', 'login', ...(process.env.FORKSPACE_IN_CONTAINER ? ['cloud'] : [])],
     mac: macName(),
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
@@ -1035,8 +1037,8 @@ function fit(page: ReturnType<typeof buildDetail>) {
   const strip = (from: number, to: number) => {
     for (const s of page.steps.slice(from, to)) {
       for (const it of s.items) {
-        if (it.edit && !it.out) it.out = '(the change: open it on your Mac)';
-        else if (it.out) it.out = '(long output: open it on your Mac)';
+        if (it.edit && !it.out) it.out = `(the change: open it on your ${MAC})`;
+        else if (it.out) it.out = `(long output: open it on your ${MAC})`;
         delete it.edit;
       }
       const kept = s.items.filter((it) => it.k !== 'think');
@@ -1244,7 +1246,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
   if (text.length > TEXT_MAX) throw new Error(`That is too long to send from your phone (${TEXT_MAX.toLocaleString('en-US')} characters at most).`);
   const root = typeof m.agent === 'string' ? getTurn(m.agent) : undefined;
   const needRoot = () => {
-    if (!root || root.parentId) throw new Error('That agent is gone from your Mac.');
+    if (!root || root.parentId) throw new Error(`That agent is gone from your ${MAC}.`);
     return root;
   };
   // What the command is about: a waiting message or a side question. Not m.id, which is the message's
@@ -1258,7 +1260,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
   // waited for a connection still goes where you wrote it. Older phones: the chat open on them now.
   const named = typeof m.branch === 'string' && m.op !== 'watch' ? m.branch : undefined;
   const line = named ?? (root && p.watching === root.id ? p.branch : undefined);
-  if (named && root && !root.parentId && !stepsOf(root).some((s) => s.branchId === named)) throw new Error('That chat is gone from this agent on your Mac.');
+  if (named && root && !root.parentId && !stepsOf(root).some((s) => s.branchId === named)) throw new Error(`That chat is gone from this agent on your ${MAC}.`);
   switch (m.op) {
     case 'hello':
       if (dev) {
@@ -1313,7 +1315,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'shot': {
       // One screenshot from a step, phone-sized. Only shots of the agent being watched.
-      if (cfg.showCode === false) throw new Error('Screenshots stay on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      if (cfg.showCode === false) throw new Error(`Screenshots stay on your ${MAC}. Turn on "Show code on your phone" in Settings → Phone on the ${MAC}.`);
       const id = String(m.shot ?? ''); // m.id is the message's own id
       const r = needRoot();
       const owns = (list: TurnEvent[]): boolean => list.some((e) => e.t === 'tool' && (!!e.shots?.includes(id) || owns(e.sub ?? [])));
@@ -1325,7 +1327,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       // A new line from an earlier step. The original stays as it is.
       const r = needRoot();
       const picked = getTurn(String(m.step));
-      if (!picked || !stepsOf(r).some((s) => s.id === picked.id)) throw new Error('That step is gone from your Mac.');
+      if (!picked || !stepsOf(r).some((s) => s.id === picked.id)) throw new Error(`That step is gone from your ${MAC}.`);
       // Run this step again as a new branch: from the step before it, with its prompt unless you changed it.
       const from = m.redo ? (picked.parentId ? getTurn(picked.parentId) : undefined) : picked;
       if (!from) throw new Error("The first step can't run again here. Start a new agent with it instead.");
@@ -1342,7 +1344,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const r = needRoot();
       const scope = ['thread', 'changes', 'file'].includes(m.scope) ? m.scope : null;
       if (!scope) throw new Error('Unknown kind of explanation.');
-      if (scope !== 'thread' && cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      if (scope !== 'thread' && cfg.showCode === false) throw new Error(`Code stays on your ${MAC}. Turn on "Show code on your phone" in Settings → Phone on the ${MAC}.`);
       const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, line);
       if (!step || step.boardId !== r.boardId) throw new Error('Step not found.');
       return { data: await desk?.({ type: 'explain', nodeId: step.id, scope, file: typeof m.file === 'string' ? m.file : undefined, fresh: m.fresh === true }) };
@@ -1350,7 +1352,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     // "Walk me through it": the thread's change as a guided tour of its code.
     case 'tour': {
       const r = needRoot();
-      if (cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      if (cfg.showCode === false) throw new Error(`Code stays on your ${MAC}. Turn on "Show code on your phone" in Settings → Phone on the ${MAC}.`);
       const step = typeof m.step === 'string' ? getTurn(m.step) : headOf(r, line);
       if (!step || step.boardId !== r.boardId) throw new Error('Step not found.');
       return { data: await desk?.({ type: 'tour', nodeId: step.id, fresh: m.fresh === true }) };
@@ -1358,14 +1360,14 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'update': {
       if (m.action === 'apply') {
         await desk?.({ type: 'applyUpdate', setAside: false });
-        return { note: 'Updating your Mac. It reconnects in a minute.' };
+        return { note: `Updating your ${MAC}. It reconnects in a minute.` };
       }
       return { data: await desk?.({ type: 'updateInfo', force: m.action === 'check' }) };
     }
     case 'new': {
       if (!text && !attachList(m.attachments).length) throw new Error('Say what to do first.');
       const board = getBoard(String(m.project));
-      if (!board) throw new Error('That project is gone from your Mac.');
+      if (!board) throw new Error(`That project is gone from your ${MAC}.`);
       const low = state.nodes.filter((n) => n.boardId === board.id).reduce((y, n) => Math.max(y, n.position.y), 0);
       const made = (await desk?.({ type: 'send', boardId: board.id, parentId: null, prompt: text, position: { x: 0, y: low + 400 }, attachments: attachList(m.attachments), team: typeof m.team === 'boolean' ? m.team : undefined, also: alsoList(m.also, board.id) })) as { id?: string } | undefined;
       return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: made?.id } };
@@ -1386,7 +1388,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'answer': {
       const step = getTurn(String(m.step));
-      if (!step || step.pending?.requestId !== m.requestId) return { note: step?.status === 'waiting' || step?.status === 'running' ? 'Already answered on your Mac.' : 'It no longer waits for that.' };
+      if (!step || step.pending?.requestId !== m.requestId) return { note: step?.status === 'waiting' || step?.status === 'running' ? `Already answered on your ${MAC}.` : 'It no longer waits for that.' };
       const decision = ['allow', 'always', 'deny', 'skip', 'self'].includes(m.decision) ? m.decision : null;
       if (!decision) throw new Error('Unknown answer.');
       const answers = m.answers && typeof m.answers === 'object' ? Object.fromEntries(Object.entries(m.answers).map(([k, v]) => [String(k), String(v)])) : undefined;
@@ -1425,13 +1427,13 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       if (!body && step) body = step.events.filter((e) => e.t === 'text').map((e) => (e as { text: string }).text).join('').trim().slice(0, TEXT_MAX);
       if (!body) throw new Error('Nothing to save.');
       const board = getBoard(r?.boardId ?? String(m.project ?? '')) ?? state.boards.find((b) => !b.home) ?? state.boards[0];
-      if (!board) throw new Error('Add a project on your Mac first.');
+      if (!board) throw new Error(`Add a project on your ${MAC} first.`);
       const from = r ? { nodeId: (step ?? r).id, rootId: r.id, title: oneLine(r.title || r.prompt, 200) } : undefined;
       await desk?.({
         type: 'upsertNote',
         note: { kind: 'note', id: crypto.randomBytes(5).toString('hex'), boardId: board.id, text: body, color: '#fde68a', position: { x: 0, y: 0 }, createdAt: Date.now(), filed: true, review: 'todo', from, phone: dev?.name || 'your phone' },
       });
-      return { note: 'Saved to Notes on your Mac.' };
+      return { note: `Saved to Notes on your ${MAC}.` };
     }
     case 'rename':
       if (!text) throw new Error('Type a name.');
@@ -1481,7 +1483,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       await desk?.({ type: 'setTaskMemo', nodeId: needRoot().id, memo: text });
       return { note: 'Note saved.' };
     case 'run': {
-      if (cfg.allowRun === false) throw new Error('Running commands from your phone is off. Turn it on in Settings → Phone on the Mac.');
+      if (cfg.allowRun === false) throw new Error(`Running commands from your phone is off. Turn it on in Settings → Phone on the ${MAC}.`);
       const cmd = String(m.cmd ?? '').replace(/\s+$/, '');
       if (!cmd.trim()) throw new Error('Type a command.');
       if (cmd.length > 8000) throw new Error('That command is too long.');
@@ -1496,13 +1498,13 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
           const owner = getTurn(t.tag.slice(4));
           const rootFor = owner && !owner.parentId ? owner : root;
           const n = (await desk?.({ type: 'runTask', nodeId: rootFor.id, branchId: headOf(rootFor, rootFor.id === root.id ? line : undefined).branchId, cmd })) as { id: string; finished?: number } | undefined;
-          return { note: 'Running on your Mac, beside what was running.', data: { term: n?.id, base: n?.finished ?? 0 } };
+          return { note: `Running on your ${MAC}, beside what was running.`, data: { term: n?.id, base: n?.finished ?? 0 } };
         }
         await desk?.({ type: 'runIn', id: t.id, cmd, rootId: t.tag?.startsWith('run:') && getTurn(t.tag.slice(4)) ? t.tag.slice(4) : root.id });
-        return { note: 'Running on your Mac.', data: { term: t.id, base: t.finished ?? 0 } };
+        return { note: `Running on your ${MAC}.`, data: { term: t.id, base: t.finished ?? 0 } };
       }
       const t = (await desk?.({ type: 'runTask', nodeId: root.id, branchId: headOf(root, line).branchId, cmd })) as { id: string; finished?: number } | undefined;
-      return { note: 'Running on your Mac.', data: { term: t?.id, base: t?.finished ?? 0 } };
+      return { note: `Running on your ${MAC}.`, data: { term: t?.id, base: t?.finished ?? 0 } };
     }
     case 'terms': {
       if (cfg.allowRun === false) throw new Error('Running commands from your phone is off.');
@@ -1612,7 +1614,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return { note: m.action === 'fix' ? 'Fixing the PR.' : 'Checking the PR.' };
     }
     case 'diff': {
-      if (cfg.showCode === false) throw new Error('Code stays on your Mac. Turn on "Show code on your phone" in Settings → Phone on the Mac.');
+      if (cfg.showCode === false) throw new Error(`Code stays on your ${MAC}. Turn on "Show code on your phone" in Settings → Phone on the ${MAC}.`);
       const tip = headOf(needRoot(), line);
       const step = typeof m.step === 'string' ? getTurn(m.step) : tip;
       if (!step || step.boardId !== tip.boardId) throw new Error('Step not found.');
@@ -1621,7 +1623,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     }
     case 'project': {
       const board = getBoard(String(m.project));
-      if (!board) throw new Error('That project is gone from your Mac.');
+      if (!board) throw new Error(`That project is gone from your ${MAC}.`);
       const patch: Record<string, unknown> = Object.fromEntries(Object.entries(m.patch ?? {}).filter(([k]) => BOARD_PATCH.has(k)));
       // To-dos go in as changes, by id. A phone's list can be hours old, so it never replaces the Mac's.
       if (Array.isArray(patch.todos)) {
@@ -1650,7 +1652,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'aside': {
       // A side question about part of a step's answer: answered beside it, never added to the thread.
       const step = getTurn(String(m.step));
-      if (!step) throw new Error('That step is gone from your Mac.');
+      if (!step) throw new Error(`That step is gone from your ${MAC}.`);
       if (!text) throw new Error('Ask a question.');
       const a = (await desk?.({ type: 'askAside', nodeId: step.id, quote: String(m.quote ?? '').slice(0, 4000), question: text, root: typeof m.root === 'string' ? m.root : undefined })) as { id?: string } | undefined;
       return { note: 'Asked.', data: { id: a?.id } };
@@ -1673,7 +1675,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return;
     }
   }
-  throw new Error('This Mac does not know that yet. Update Forkspace on your Mac.');
+  throw new Error(`This ${MAC} does not know that yet. Update Forkspace on your ${MAC}.`);
 }
 
 // ---- keeping phones current ----

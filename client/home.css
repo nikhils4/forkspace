@@ -1,0 +1,678 @@
+/* The calm layout: one place to look, quiet chrome, soft surfaces instead of outlines.
+   Loaded last, so it sets the shape; themes still set every colour. */
+
+:root {
+  --home-radius: 8px;
+  --home-card: 14px;
+  --home-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --home-lift: 0 0 0 1px var(--border), 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+
+/* ---------- Sidebar ---------- */
+.sb {
+  --sb-row: 32px;
+  --sb-slot: 14px;
+  --sb-gap: 10px;
+  --sb-pad: 10px;
+  padding: 12px 10px 0;
+  border-right: 0;
+  font-size: 13.5px;
+  background: color-mix(in srgb, var(--bg-2) 82%, var(--bg));
+}
+.sb-head {
+  height: 36px;
+  padding-left: 8px;
+}
+.sb-head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sb-head .sb-icon {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.sb:hover .sb-head .sb-icon,
+.sb-head .sb-icon:focus-visible {
+  opacity: 1;
+}
+
+/* New agent: the one action, raised a little. */
+.sb-new {
+  height: 36px;
+  margin: 10px 0 6px;
+  border: 0;
+  border-radius: var(--home-radius);
+  background: var(--surface);
+  box-shadow: var(--home-shadow);
+  font-weight: 560;
+}
+.sb-new > svg {
+  color: var(--accent);
+}
+.sb-new:hover {
+  background: var(--surface-2);
+}
+.sb-new-in {
+  font-size: 11.5px;
+}
+
+/* Groups by what they need from you. */
+.sb-sec {
+  height: 24px;
+  margin: 18px 0 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-3);
+}
+.sb-group.g-needs > .sb-sec > span:first-child {
+  color: var(--st-needs);
+}
+
+/* One line per agent: a dot, the name, one fact. */
+.sb-agent-wrap,
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on) {
+  margin-right: 0;
+  padding-right: 0;
+  border-radius: var(--home-radius);
+  background-image: none;
+  box-shadow: none;
+}
+:root:not([data-theme='terminal']) .sb-tree {
+  margin-right: -4px;
+  padding-right: 4px;
+}
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on)::before,
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on)::after {
+  display: none;
+}
+:root:not([data-theme='terminal']) .sb-agent-wrap:has(> .sb-agent.on) {
+  --row-bg: var(--surface);
+  box-shadow: var(--home-shadow);
+}
+.sb-agent {
+  color: var(--text-2);
+}
+.sb-agent.on,
+.sb-agent-wrap:hover .sb-agent {
+  color: var(--text);
+}
+.sb-agent-t {
+  font-weight: 450;
+}
+.sb-agent.on .sb-agent-t {
+  font-weight: 560;
+}
+.sb-slot .sb-dot,
+.td-item > .sb-dot {
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  opacity: 1;
+  background: transparent;
+  border: 1.5px solid var(--text-3);
+}
+.sb-dot.st-needs {
+  background: var(--st-needs);
+  border-color: var(--st-needs);
+}
+.sb-dot.st-failed {
+  background: var(--st-failed);
+  border-color: var(--st-failed);
+}
+.sb-dot.st-ready {
+  background: var(--st-ready);
+  border-color: var(--st-ready);
+}
+.sb-dot.st-checks {
+  background: var(--st-checks);
+  border-color: var(--st-checks);
+}
+.sb-slot .sb-st {
+  width: 10px;
+  height: 10px;
+}
+.sb-fact {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sb-fact.st-needs {
+  color: var(--st-needs);
+}
+.sb-fact.st-failed {
+  color: var(--st-failed);
+}
+.sb-fact.st-ready {
+  color: var(--st-ready);
+}
+/* The group already says the state: no edge bars. */
+.sb-agent-wrap::before {
+  display: none;
+}
+
+/* Open a project: quiet, under the list. */
+.sb-pick {
+  margin-top: 16px;
+  border-style: solid;
+  border-color: transparent;
+  color: var(--text-3);
+}
+.sb-pick:hover {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Pages at the bottom: quiet icons, named on hover. */
+.sb-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 -4px;
+  padding: 8px 4px 10px;
+  border-top: 0;
+}
+.sb-link {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--home-radius);
+  color: var(--text-3);
+}
+.sb-link:hover,
+.sb-link.on {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sb-foot .sb-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
+/* ---------- Header ---------- */
+.px-head {
+  height: 52px;
+  padding: 0 22px;
+  gap: 12px;
+}
+.px-head > svg:first-child {
+  display: none;
+}
+.px-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.px-proj {
+  font-size: 13px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+/* Summary: a quiet word, not a ringed chip. */
+.px-head .px-summary {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+  color: var(--text-3);
+}
+.px-head .px-summary::before,
+.px-head .px-summary::after {
+  display: none;
+}
+.px-head .px-summary:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.px-work {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.px-diff,
+.px-prs {
+  border-radius: 999px;
+}
+.px-diff:hover,
+.px-prs:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- Chat: a document at reading width ---------- */
+.px-doc {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 34px 32px 48px;
+  font-family: var(--font);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+.tx-step + .tx-step {
+  margin-top: 30px;
+  padding-top: 30px;
+  border-top: 1px solid var(--border);
+}
+
+/* What you asked: a bold line, not a box. */
+.tx-you,
+.tx-you-mid {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+}
+.tx-you .tx-caret {
+  display: none;
+}
+.tx-you-mid {
+  padding-left: 12px;
+  box-shadow: inset 2px 0 0 var(--border-2);
+  font-weight: 500;
+}
+
+/* What it said: plain reading text. */
+.tx-md,
+.tx-md p,
+.tx-md li {
+  font-family: var(--font);
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+.tx-md .md-h {
+  font-family: var(--font);
+}
+.tx-md code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.tx-md pre,
+.tx-md pre code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.tx-md pre {
+  border-radius: 10px;
+}
+.tx-say .tx-bullet {
+  display: none;
+}
+.tx-say {
+  gap: 0;
+}
+
+/* What it did: quiet lines, no card. */
+.tx-tools,
+.tx-tools:has(.tx-tool.s-err),
+.tx-tools:has(.tx-tool.s-run) {
+  padding: 0;
+  gap: 6px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.tx-tool-line {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tx-tool-line b {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.tx-tool-line .tx-arg {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.tx-ico {
+  color: var(--text-3);
+}
+.tx-tool.s-err .tx-ico {
+  color: var(--err);
+}
+.tx-res {
+  font-size: 12.5px;
+}
+.tx-diff {
+  margin: 6px 0 4px;
+  padding: 6px 0;
+  border-radius: 10px;
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+.tx-out pre {
+  border-radius: 8px;
+}
+
+/* The clock line: small and quiet. */
+.tx-worked {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.tx-worked .tx-star {
+  display: none;
+}
+
+/* ---------- One composer, raised ---------- */
+.px .px-input {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 4px 32px 20px;
+  border-top: 0;
+  background: none;
+}
+.px .px-input .composer-box {
+  border: 0 !important;
+  border-radius: var(--home-card) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--home-lift) !important;
+  padding: 10px 10px 10px 16px !important;
+}
+.px .px-input .composer-box:focus-within {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent), 0 8px 28px rgba(0, 0, 0, 0.14) !important;
+}
+.px .px-input .composer-row::before {
+  display: none;
+}
+.px-input textarea {
+  font-family: var(--font);
+  font-size: 14.5px;
+}
+
+/* The one action in the header: solid, in the text colour. */
+.px-head .hk:not(.quiet) {
+  height: 30px;
+  border: 0;
+  border-radius: var(--home-radius);
+  background: var(--text);
+  box-shadow: none;
+}
+.px-head .hk:not(.quiet) button,
+.px-head .hk:not(.quiet) button .si {
+  color: var(--bg);
+}
+.px-head .hk:not(.quiet) .hk-more {
+  border-left-color: color-mix(in srgb, var(--bg) 25%, transparent);
+}
+.px-head .hk:not(.quiet) button:hover {
+  background: color-mix(in srgb, var(--bg) 14%, transparent);
+}
+.px-crumb {
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- Today ---------- */
+.today {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.today-in {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 64px 32px 48px;
+}
+.today h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.today-sub {
+  margin: 6px 0 30px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.today-card {
+  margin-bottom: 14px;
+  border-radius: var(--home-card);
+  background: var(--surface);
+  box-shadow: var(--home-shadow);
+  overflow: hidden;
+}
+.today-card h2 {
+  margin: 0;
+  padding: 14px 20px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.td-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.today-card h2 + .td-item {
+  border-top: 0;
+}
+.td-item:hover {
+  background: var(--surface-2);
+}
+.td-item > .sb-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+.td-w {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.td-w b {
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.td-w span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.td-go {
+  flex: none;
+  padding: 6px 13px;
+  border-radius: var(--home-radius);
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: inset 0 0 0 1px var(--border-2);
+  color: var(--text);
+}
+.td-go.p {
+  background: var(--accent);
+  color: var(--accent-fg, #fff);
+  box-shadow: none;
+}
+.today-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 22px 0 16px;
+}
+.today-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--home-shadow);
+}
+.today-stats b {
+  font-size: 24px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.today-stats span {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.today-new {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 26px;
+  padding: 18px 14px 18px 20px;
+  border: 0;
+  border-radius: var(--home-card);
+  background: var(--surface);
+  box-shadow: var(--home-lift);
+  font: inherit;
+  font-size: 15px;
+  color: var(--text-3);
+  text-align: left;
+  cursor: text;
+}
+.today-new > span:first-child {
+  flex: 1;
+}
+.today-new kbd {
+  font: 11px var(--font);
+  padding: 2px 6px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--border-2);
+  color: var(--text-3);
+}
+.today-send {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--home-radius);
+  background: var(--text);
+  color: var(--bg);
+}
+.today-new:hover {
+  color: var(--text-2);
+}
+.sb-today .sb-slot {
+  color: var(--accent);
+}
+.sb-today .sb-fact {
+  margin-left: auto;
+}
+
+
+/* ---------- New agent: the same voice as Today ---------- */
+.rd-new {
+  background: transparent;
+}
+.rd-new-inner {
+  width: min(760px, 100% - 64px);
+}
+.rd-new-inner h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.rd-new-inner p {
+  margin: 0 0 26px;
+  font-size: 15px;
+}
+.rd-new-inner .composer-box {
+  border: 0 !important;
+  border-radius: var(--home-card) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--home-lift) !important;
+  padding: 12px 12px 12px 18px !important;
+}
+.rd-new-inner .composer-box:focus-within {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent), 0 8px 28px rgba(0, 0, 0, 0.14) !important;
+}
+.rd-new-inner .composer-row::before {
+  display: none;
+}
+.rd-new-inner textarea {
+  font-family: var(--font);
+  font-size: 15px;
+}
+
+/* ---------- Pull requests drawer: rows, not boxes ---------- */
+.pc-col {
+  padding: 0;
+}
+.pc-top {
+  height: 40px;
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+.pc-list {
+  gap: 0;
+  padding: 0;
+}
+.pc-top::before,
+.pc::before,
+.pc::after {
+  display: none;
+}
+.pc {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+}
+.pc.on,
+.pc.warn:not(.on) {
+  border-color: var(--border);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.pc.warn:not(.on) {
+  box-shadow: inset 2px 0 0 var(--st-needs);
+}
+.pc-head {
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-radius: 0;
+}
+.pc.open > .pc-head {
+  border-bottom: 0;
+  border-radius: 0;
+}
+.pc.on > .pc-head {
+  background: transparent;
+}
+.pc-head:hover {
+  background: var(--surface-2);
+}
+.pc-glow {
+  inset: 0;
+  border-radius: 0;
+}
+.pc .composer-box {
+  border: 0 !important;
+  border-radius: var(--home-radius) !important;
+  background: var(--surface-2) !important;
+  box-shadow: none !important;
+}
+.pc .composer-row::before {
+  display: none;
+}

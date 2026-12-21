@@ -260,7 +260,7 @@ fun RunSheet(agent: String, target: RunTarget, onDismiss: () -> Unit) {
         val c = cmd.trim()
         if (!canType) return
         scope.launch {
-            if (!link.demo) { if (!confirmOwner(ctx, "Run a command on your Mac", always = true)) return@launch }
+            if (!link.demo) { if (!confirmOwner(ctx, "Run a command on ${Machine.your}", always = true)) return@launch }
             val t = term
             // Something runs there now: what you typed here is its answer. A command brought from the chat always runs as one.
             if (busy() && t != null && terms != null && !(sentCount == 0 && c == target.cmd.trim())) { link.termInput(t, agent, c); sentCount++; cmd = ""; return@launch }
@@ -347,7 +347,7 @@ fun RunSheet(agent: String, target: RunTarget, onDismiss: () -> Unit) {
                 val p = peek
                 val note = @Composable { s: String -> Text(s, style = fs(Fs.footnote), color = C.dim, modifier = Modifier.padding(4.dp)) }
                 if (term != null && !link.showCode) {
-                    note("It runs in the terminal on your Mac. Output stays there while \"Show code on your phone\" is off.")
+                    note("It runs in the terminal on ${Machine.your}. Output stays there while \"Show code on your phone\" is off.")
                 } else if (p != null && term != null) {
                     if (!p.before.isNullOrEmpty()) OutText(p.before, wrap, dim = true)
                     val blocks = p.blocks
@@ -356,7 +356,7 @@ fun RunSheet(agent: String, target: RunTarget, onDismiss: () -> Unit) {
                         if (blocks.isEmpty() && p.before.isNullOrEmpty()) note("Nothing here yet. Type a command below.")
                     } else if (!p.out.isNullOrEmpty()) OutText(p.out, wrap)
                 } else if (term == null) {
-                    note("Runs in this agent's own terminal on your Mac, in its folder. The Mac's terminal panel opens on it too.")
+                    note("Runs in this agent's own terminal on ${Machine.your}, in its folder. The Mac's terminal panel opens on it too.")
                 }
             }
             if (!follow) {

@@ -194,7 +194,7 @@ struct ConnectionBar: View {
                 if link.stale, link.slow, link.loaded { bar("hourglass", "\(link.macName) is slow to answer. This is from \(Fmt.at(link.asOf)).", StageStyle.amber) } else { Color.clear.frame(height: 0) }
             case .connecting: if link.loaded && !long { Color.clear.frame(height: 0) } else { bar("antenna.radiowaves.left.and.right", "Connecting to \(link.macName)…", .secondary, spin: true) }
             case .macAway: bar("moon.zzz.fill", "\(link.macName) is away. Open Forkspace on it, or wake it.\(pending)", StageStyle.amber)
-            case .offline: bar("wifi.slash", "Offline. Your agents keep running on the Mac.\(pending)", .secondary, retry: true)
+            case .offline: bar("wifi.slash", "Offline. Your agents keep running on the \(Machine.noun).\(pending)", .secondary, retry: true)
             }
         }
     }

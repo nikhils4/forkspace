@@ -189,7 +189,7 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (link.projects.isEmpty()) {
                 Text(
-                    if (link.loaded || link.demo) "No projects yet. Add one in Forkspace on your Mac." else "Your projects show once your Mac answers.",
+                    if (link.loaded || link.demo) "No projects yet. Add one in Forkspace on ${Machine.your}." else "Your projects show once ${Machine.your} answers.",
                     style = fs(Fs.caption), color = C.dim,
                 )
             }

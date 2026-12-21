@@ -1,5 +1,6 @@
 package com.nikhils4.forkspace.ui
 
+import com.nikhils4.forkspace.Machine
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -135,7 +136,7 @@ object Sending {
 
 /** Why it's back with you. */
 val Unsent.reason: String get() = error
-    ?: if (tried) "Your Mac never confirmed it, so it may have it already. Check before you send it again." else "It waited more than a day, so it wasn't sent."
+    ?: if (tried) "${Machine.Your} never confirmed it, so it may have it already. Check before you send it again." else "It waited more than a day, so it wasn't sent."
 
 /** One thing under the chat: on its way to it, or back because it didn't go. */
 class Tail(val key: String, val text: String, val files: List<Attachment>, val sent: Boolean = false, val back: Unsent? = null)
@@ -174,7 +175,7 @@ fun SentBubble(text: String, files: List<Attachment>, sent: Boolean, modifier: M
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (text.isNotEmpty()) Column(Modifier.alpha(0.75f)) { YouBubble(text) }
         FileLine(files)
-        Text(if (sent) "Sent" else if (Sending.online(link)) "Sending…" else "Sends when your Mac is back", style = fs(Fs.caption2), color = C.dim)
+        Text(if (sent) "Sent" else if (Sending.online(link)) "Sending…" else "Sends when ${Machine.your} is back", style = fs(Fs.caption2), color = C.dim)
     }
 }
 
@@ -224,7 +225,7 @@ fun StartingView(id: String) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spinner(16.dp)
                     Text(
-                        if (Sending.online(link)) "Getting a copy of the code ready…" else "It starts when your Mac is back. You can leave this page.",
+                        if (Sending.online(link)) "Getting a copy of the code ready…" else "It starts when ${Machine.your} is back. You can leave this page.",
                         style = fs(Fs.footnote), color = C.dim,
                     )
                 }

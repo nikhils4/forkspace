@@ -77,7 +77,7 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
     var naming by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     FieldAlert(
-        show = naming, title = "Name this Mac", message = "Only on this phone. Leave it empty to use the Mac's own name.",
+        show = naming, title = "Name this ${Machine.noun}", message = "Only on this phone. Leave it empty to use the ${Machine.noun}'s own name.",
         placeholder = link.macOwnName.ifBlank { "Name" }, value = newName, onValue = { newName = it },
         actions = listOf(PageAlertAction("Save") { link.nickname(newName) }),
         onDismiss = { naming = false },
@@ -127,7 +127,7 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
                         Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(sym("clock"), null, Modifier.size(20.dp), tint = C.accent) }
                         Column(Modifier.weight(1f).padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Repeats", style = fs(Fs.body), color = C.text)
-                            Text(if (r.isEmpty()) "Tasks your Mac runs by itself" else "${r.count { it.on }} on", style = fs(Fs.caption), color = C.dim)
+                            Text(if (r.isEmpty()) "Tasks ${Machine.your} runs by itself" else "${r.count { it.on }} on", style = fs(Fs.caption), color = C.dim)
                         }
                         Icon(sym("chevron.right"), null, Modifier.size(16.dp), tint = C.tertiary)
                     }
@@ -150,7 +150,7 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
                 }
                 val host = link.pairing?.relay?.let { runCatching { java.net.URI(it).host }.getOrNull() }
                 if (host != null) Labeled("Relay") { Value(host) }
-                Labeled("Code on this phone", last = !showUpdate && link.demo) { Value(if (link.showCode) "Shown" else "Stays on the Mac") }
+                Labeled("Code on this phone", last = !showUpdate && link.demo) { Value(if (link.showCode) "Shown" else "Stays on the ${Machine.noun}") }
                 if (showUpdate) MacUpdateRow(onGone = { updateGone = true }, last = link.demo)
                 if (!link.demo) ListRow(onClick = { macs.adding = macs.newLink() }, last = true) {
                     Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(sym("plus.circle"), null, Modifier.size(20.dp), tint = C.accent) }
@@ -160,7 +160,7 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
 
             ListSection(
                 header = "Notifications",
-                footer = if (com.nikhils4.forkspace.Push.available) "Sealed on your Mac and opened on this phone. Google and the relay only see that something happened." else null,
+                footer = if (com.nikhils4.forkspace.Push.available) "Sealed on ${Machine.your} and opened on this phone. Google and the relay only see that something happened." else null,
             ) {
                 if (com.nikhils4.forkspace.Push.available && !notifyOn && !link.demo) {
                     val asked = Prefs.bool("notifyAsked", false)
@@ -187,9 +187,9 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
                 if (privacyOpen) {
                     ListRow {
                         Text(
-                            "Your Mac runs every agent and keeps every file. This phone sends what you ask for and shows what your Mac reports.\n\n" +
-                                "The phone and the Mac share a key made when you paired. Every message is sealed with it, so the relay that passes them along can't read or change them. The key never leaves this phone, not even in backups.\n\n" +
-                                "Remove this phone on your Mac (Settings, Phone) and it can't reach your Mac again. Turn off Show code on your phone there to keep code on the Mac.",
+                            "${Machine.Your} runs every agent and keeps every file. This phone sends what you ask for and shows what ${Machine.your} reports.\n\n" +
+                                "The phone and the ${Machine.noun} share a key made when you paired. Every message is sealed with it, so the relay that passes them along can't read or change them. The key never leaves this phone, not even in backups.\n\n" +
+                                "Remove this phone on ${Machine.your} (Settings, Phone) and it can't reach ${Machine.your} again. Turn off Show code on your phone there to keep code on the ${Machine.noun}.",
                             style = fs(Fs.footnote), color = C.secondary,
                         )
                     }
@@ -210,10 +210,10 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
     Confirm(
         show = confirmUnpair,
         title = "Unpair from ${link.macName}?",
-        message = if (macs.many) "Your other Macs stay paired. Your agents keep running on this one." else "Your agents keep running on the Mac. Pair again any time.",
+        message = if (macs.many) "Your other Macs stay paired. Your agents keep running on this one." else "Your agents keep running on the ${Machine.noun}. Pair again any time.",
         buttons = listOf(DialogButton("Unpair", destructive = true) {
             // Unpairing shows the next Mac (or pairing), so the note goes there.
-            if (!link.unpair()) { macs.active.toastError = true; macs.active.toast = "Your Mac was away. Remove this phone there too, in Settings, Phone." }
+            if (!link.unpair()) { macs.active.toastError = true; macs.active.toast = "${Machine.Your} was away. Remove this phone there too, in Settings, Phone." }
         }),
         onDismiss = { confirmUnpair = false },
     )
@@ -257,7 +257,7 @@ fun MacUpdateRow(onGone: () -> Unit = {}, last: Boolean = true) {
         checking = true
         link.macUpdate(force) { u, err ->
             checking = false
-            if (u != null) { info = u; if (force && u.releases.isNullOrEmpty()) link.toast = "Your Mac is up to date." }
+            if (u != null) { info = u; if (force && u.releases.isNullOrEmpty()) link.toast = "${Machine.Your} is up to date." }
             // A Mac older than 0.131 can't answer this: leave the row out.
             else if (err != null && info == null) onGone()
         }
@@ -275,14 +275,14 @@ fun MacUpdateRow(onGone: () -> Unit = {}, last: Boolean = true) {
     if (next != null) {
         ListRow(onClick = { confirm = true }, last = last) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Update your Mac to ${next.version}", style = fs(Fs.body).copy(fontWeight = FontWeight.SemiBold), color = C.accent)
+                Text("Update ${Machine.your} to ${next.version}", style = fs(Fs.body).copy(fontWeight = FontWeight.SemiBold), color = C.accent)
                 next.notes?.firstOrNull()?.let { Text(it.replace("**", ""), style = fs(Fs.caption), color = C.dim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
     } else if (i?.restartPending == true) {
-        ListRow(last = true) { Text("Newer code is on the Mac. Restart Forkspace there to finish.", style = fs(Fs.footnote), color = C.dim) }
+        ListRow(last = true) { Text("Newer code is on the ${Machine.noun}. Restart Forkspace there to finish.", style = fs(Fs.footnote), color = C.dim) }
     } else if (i?.channel == "none") {
-        ListRow(last = true) { Text("This Mac updates through npm, not from here.", style = fs(Fs.footnote), color = C.dim) }
+        ListRow(last = true) { Text("This ${Machine.noun} updates through npm, not from here.", style = fs(Fs.footnote), color = C.dim) }
     } else if (i != null) {
         ListRow(onClick = if (checking) null else ({ load(force = true) }), last = true) {
             Text("Check for updates", style = fs(Fs.body), color = if (checking) C.dim else C.accent)
@@ -291,8 +291,8 @@ fun MacUpdateRow(onGone: () -> Unit = {}, last: Boolean = true) {
 
     Confirm(
         show = confirm,
-        title = "Update your Mac to ${next?.version ?: ""}?",
-        message = "Forkspace on your Mac restarts, and this phone reconnects in a minute. It won't update while an agent is working.",
+        title = "Update ${Machine.your} to ${next?.version ?: ""}?",
+        message = "Forkspace on ${Machine.your} restarts, and this phone reconnects in a minute. It won't update while an agent is working.",
         buttons = listOf(DialogButton("Update now") { link.applyMacUpdate() }),
         onDismiss = { confirm = false },
     )

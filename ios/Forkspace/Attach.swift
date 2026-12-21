@@ -28,7 +28,7 @@ import UniformTypeIdentifiers
     func add(_ data: Data, name: String, thumb: UIImage?, link: Link) {
         var item = Item(name: name, thumb: thumb)
         guard data.count <= Self.limit else {
-            item.error = "Too big for the phone. Send it from your Mac."
+            item.error = "Too big for the phone. Send it from \(Machine.your)."
             items.append(item)
             return
         }

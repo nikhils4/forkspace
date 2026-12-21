@@ -2,9 +2,8 @@ import { SizeGrip } from './Grip.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
-import { Icon, type IconName } from './icons.tsx';
+import { Icon } from './icons.tsx';
 import { seenAt, useReady } from './review.ts';
-import { prLabel, usePrPick } from './PrBar.tsx';
 import { prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
@@ -13,10 +12,10 @@ import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
 import { isActive } from '../shared/stage.ts';
-import type { PrInfo, TurnEvent } from '../shared/types.ts';
+import type { TurnEvent } from '../shared/types.ts';
 import { openRepeats, repeatThread } from './Repeats.tsx';
 import { boardHue, ProjectMark } from './marks.tsx';
-import { Collapse, motion, useFlip } from './motion.tsx';
+import { Collapse, useFlip } from './motion.tsx';
 
 // The left rail, in two parts. Active: every agent you're working on, from all your projects, with
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
@@ -36,7 +35,7 @@ const age = (at: number) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-type Page = 'board' | 'concepts' | 'notes' | 'work' | 'journal';
+type Page = 'board' | 'concepts' | 'notes' | 'work' | 'journal' | 'today';
 const OPEN_KEY = 'forkspace:sb-open';
 
 /** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
@@ -117,7 +116,7 @@ export function Sidebar({
   onSearch: () => void;
   /** ⌘P: the project picker. */
   onPickProject: () => void;
-  onPage: (p: 'work' | 'notes' | 'journal') => void;
+  onPage: (p: 'work' | 'notes' | 'journal' | 'today') => void;
   onHistory: () => void;
   onSettings: () => void;
   onCollapse: () => void;
@@ -301,8 +300,6 @@ export function Sidebar({
   const homeB = boards.find((b) => b.home);
   const projects = boards.filter((b) => !b.home);
   const working = [...(homeB ? [homeB] : []), ...projects].flatMap((b) => ordered(b.id).filter(underWay));
-  // All active agents in one project: its name and mark on every row say nothing.
-  const oneProject = new Set(working.map((t) => t.root.boardId)).size <= 1;
   // The moment an agent becomes ready, needs you or fails, its row flashes once.
   const seenState = useRef(new Map<string, string>());
   const [flashing, setFlashing] = useState<Set<string>>(() => new Set());
@@ -318,8 +315,6 @@ export function Sidebar({
     const tm = setTimeout(() => setFlashing((x) => new Set([...x].filter((id) => !now.includes(id)))), 1500);
     return () => clearTimeout(tm);
   }, [working.map((t) => `${t.root.id}:${t.state}`).join(',')]);
-  // Merged and closed pull requests fold into one line under their agent until you open it.
-  const [showEnded, setShowEnded] = useState<Set<string>>(() => new Set());
   const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
   useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());
   const openHome = () =>
@@ -416,26 +411,6 @@ export function Sidebar({
               const on = page === 'board' && t.root.id === currentRootId;
               const up = underWay(t);
               const own = boards.find((b) => b.id === t.root.boardId);
-              const prs = prsIn(t);
-              const open = prs.filter((p) => p.pr.state === 'OPEN');
-              const ended = prs.filter((p) => p.pr.state !== 'OPEN');
-              // Merged and closed ones stay under their agent, every one, until you close the agent.
-              const rowsOf = [...open, ...ended].sort((a, b) => a.pr.number - b.pr.number);
-              // Active: under the name. Idle: at the end of its one line.
-              const state =
-                t.state === 'idle' ? null : (
-                  <motion.span
-                    key={t.state}
-                    className={`sb-pill ${t.state}`}
-                    initial={settled.current ? { scale: 0.5, opacity: 0 } : false}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ type: 'spring', stiffness: 600, damping: 22 }}
-                    title={t.state === 'checks' ? 'The agent is done. GitHub checks are still running on its pull request.' : undefined}
-                  >
-                    {t.state === 'working' && <span className="tx-spin sb-st" />}
-                    {STATE_LABEL[t.state]}
-                  </motion.span>
-                );
               return (
                 <div
                   key={t.root.id}
@@ -471,12 +446,13 @@ export function Sidebar({
                   onDoubleClick={() => setRenaming(t.root.id)}
                   onContextMenu={(e) => at(e, agentMenu(t))}
                   data-peek={renaming === t.root.id ? undefined : t.root.id}
+                  title={`${t.title}\n${own?.name ?? ''} · ${STATE_LABEL[t.state]}`}
                 >
-                  <span className="sb-slot">{up && !oneProject ? mark(own) : !up && isPinned(t) ? <Icon name="pin" size={11} /> : <span className="sb-dot" />}</span>
+                  <span className="sb-slot">{t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className={`sb-dot st-${t.state}`} />}</span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
-                  {up ? isPinned(t) && <Icon name="pin" size={11} /> : state || <span className="sb-age">{age(t.at)}</span>}
+                  {isPinned(t) ? <Icon name="pin" size={11} /> : <span className={`sb-fact st-${t.state}`}>{fact(t)}</span>}
                   </span>
                   <span className="sb-tail-acts">
                   <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
@@ -498,44 +474,6 @@ export function Sidebar({
                   </span>
                   </span>
                 </button>
-                {up && (
-                  <div className="sb-meta" onClick={(e) => e.target === e.currentTarget && onPick(tipFrom(nodes, t.root.id))} onContextMenu={(e) => at(e, agentMenu(t))}>
-                    {state ? (
-                      <span onClick={() => onPick(tipFrom(nodes, t.root.id))}>{state}</span>
-                    ) : (
-                      <span className="sb-where" onClick={() => onPick(tipFrom(nodes, t.root.id))}>
-                        {oneProject ? age(t.at) : `${own?.name} · ${age(t.at)}`}
-                      </span>
-                    )}
-                  </div>
-                )}
-                {(ended.length > 1 && !showEnded.has(t.root.id) ? open.sort((a, b) => a.pr.number - b.pr.number) : rowsOf).map(({ pr, line }) => (
-                  <PrRow
-                    key={pr.url}
-                    rootId={t.root.id}
-                    pr={pr}
-                    line={line}
-                    here={on}
-                    onOpen={() => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url)}
-                    onMenu={(e) =>
-                      at(e, [
-                        { label: 'Open its chat', icon: 'chevronRight', onClick: () => onPickPr(tipFrom(nodes, t.root.id), t.root.id, pr.url) },
-                        { label: 'Open in its own window', icon: 'expand', onClick: () => onPickPrWindow(tipFrom(nodes, t.root.id), t.root.id, pr.url) },
-                        { label: 'Open on GitHub', icon: 'external', hint: '⌘-click', onClick: () => void window.open(pr.url, '_blank', 'noopener') },
-                      ])
-                    }
-                  />
-                ))}
-                {ended.length > 1 && (
-                  <button
-                    className="sb-kid sb-ended"
-                    onClick={() => setShowEnded((x) => { const n = new Set(x); if (!n.delete(t.root.id)) n.add(t.root.id); return n; })}
-                    title={showEnded.has(t.root.id) ? 'Fold the merged and closed ones' : ended.map((e) => `#${e.pr.number} ${e.pr.title ?? ''}`).join('\n')}
-                  >
-                    <span className="sb-elbow" aria-hidden />
-                    <span className="sb-kid-t ellipsis">{showEnded.has(t.root.id) ? 'Hide' : ended.length} {ended.every((e) => e.pr.state === 'MERGED') ? 'merged' : 'merged or closed'}</span>
-                  </button>
-                )}
                 {(subsOf.get(t.root.id) ?? []).map((e) => {
                   const k = String((e.input as any)?.subagent_type ?? '');
                   return (
@@ -595,6 +533,13 @@ export function Sidebar({
       </button>
 
       <div className="sb-tree" ref={agentsBox}>
+        <button className={`sb-board sb-today ${page === 'today' ? 'on' : ''}`} onClick={() => onPage('today')} title="What needs you, and what's ready">
+          <span className="sb-slot">
+            <Icon name="sun" size={13} />
+          </span>
+          <span className="sb-name ellipsis">Today</span>
+          {working.some((t) => t.state === 'needs' || t.state === 'failed') && <span className="sb-fact st-needs">{working.filter((t) => t.state === 'needs' || t.state === 'failed').length}</span>}
+        </button>
         {homeB ? (
           project(homeB)
         ) : (
@@ -606,23 +551,15 @@ export function Sidebar({
 
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
-            <div className="sb-sec" title="Agents you're working on. Each stays here until you close it or put it away from its menu. Put-away agents are in Open a project.">
-              <span>Active</span>
-              {!byTask(working)[0]?.name && <span className="sb-count-n">{working.length}</span>}
-            </div>
-            {byTask(working).map((g) =>
-              g.name ? (
-                <div className="sb-task" key={g.other ? 'task-other' : `task:${g.name}`}>
-                  <div className="sb-task-h" title={g.other ? 'Agents on work of their own' : `${g.rows.length} agents on ${g.name}. Forkspace groups agents by the work they're on.`}>
-                    <span className="ellipsis">{g.name}</span>
-                    <span className="sb-task-n">{g.rows.length}</span>
-                  </div>
-                  {g.rows.map(agentRow)}
+            {byState(working).map((g) => (
+              <div className={`sb-group g-${g.key}`} key={g.key}>
+                <div className="sb-sec">
+                  <span>{g.name}</span>
+                  <span className="sb-count-n">{g.rows.length}</span>
                 </div>
-              ) : (
-                g.rows.map(agentRow)
-              ),
-            )}
+                {g.rows.map(agentRow)}
+              </div>
+            ))}
           </div>
         )}
 
@@ -641,39 +578,63 @@ export function Sidebar({
       </div>
 
       <nav className="sb-foot">
-        {(
-          [
-            ['history', 'History', 0, 'clock'],
-            ['journal', 'Journal', 0, 'cap'],
-            ['notes', 'Notes', counts.notes, 'folder'],
-          ] as [string, string, number, IconName][]
-        ).map(([id, label, n, icon]) => (
-          <button key={id} className={`sb-link ${page === id ? 'on' : ''}`} title={label} aria-label={label} onClick={(e) => {
-              if (id !== 'history') return onPage(id as 'work' | 'notes' | 'journal');
-              // The list opens beside the rail, its bottom near the link.
-              const r = e.currentTarget.getBoundingClientRect();
-              const aside = e.currentTarget.closest('.sb')!.getBoundingClientRect();
-              dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, bottom: Math.max(8, innerHeight - r.bottom) } }));
-              onHistory();
-            }}>
-            <Icon name={icon} size={18} />
-            {n > 0 && (
-              <span className={`sb-count ${id === 'work' ? 'warn' : id === 'notes' ? 'accent' : ''}`} title={id === 'notes' ? `${n} saved to review` : undefined}>
-                {n}
-              </span>
-            )}
-          </button>
-        ))}
-        <button className="sb-link" onClick={openRepeats} title="Repeats" aria-label="Repeats">
-          <Icon name="refresh" size={18} />
+        <button className="sb-link" title="History" aria-label="History" onClick={(e) => {
+            // The list opens beside the rail, its bottom near the link.
+            const r = e.currentTarget.getBoundingClientRect();
+            const aside = e.currentTarget.closest('.sb')!.getBoundingClientRect();
+            dispatchEvent(new CustomEvent('forkspace:history', { detail: { x: aside.right + 8, bottom: Math.max(8, innerHeight - r.bottom) } }));
+            onHistory();
+          }}>
+          <Icon name="clock" size={17} />
         </button>
+        <button className={`sb-link ${page === 'notes' ? 'on' : ''}`} onClick={() => onPage('notes')} title={counts.notes ? `Notes: ${counts.notes} saved to review` : 'Notes'} aria-label="Notes">
+          <Icon name="folder" size={17} />
+          {counts.notes > 0 && <span className="sb-count accent">{counts.notes}</span>}
+        </button>
+        <button className={`sb-link ${page === 'journal' ? 'on' : ''}`} onClick={() => onPage('journal')} title="Journal" aria-label="Journal">
+          <Icon name="cap" size={17} />
+        </button>
+        <button className="sb-link" onClick={openRepeats} title="Repeats" aria-label="Repeats">
+          <Icon name="refresh" size={17} />
+        </button>
+        <span className="spacer" />
         <button className="sb-link" onClick={onSettings} title="Settings" aria-label="Settings">
-          <Icon name="settings" size={18} />
+          <Icon name="settings" size={17} />
         </button>
       </nav>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </aside>
   );
+}
+
+/** The one short fact on an agent's row. The project is in the header and the row's tooltip. */
+function fact(t: AgentRow): string {
+  const pr = prsIn(t).find((p) => p.pr.state === 'OPEN')?.pr;
+  switch (t.state) {
+    case 'needs':
+      return 'needs you';
+    case 'failed':
+      return 'failed';
+    case 'checks':
+      return pr ? `#${pr.number} checks` : 'checks';
+    case 'ready':
+      return pr ? `PR #${pr.number}` : 'ready';
+    case 'working':
+      return age(t.at);
+    default:
+      return pr ? `#${pr.number}` : age(t.at);
+  }
+}
+
+/** Active agents, by what they need from you. */
+function byState(rows: AgentRow[]) {
+  const groups = [
+    { key: 'needs', name: 'Needs you', rows: rows.filter((t) => t.state === 'needs' || t.state === 'failed') },
+    { key: 'working', name: 'Working', rows: rows.filter((t) => t.state === 'working' || t.state === 'checks') },
+    { key: 'ready', name: 'Ready', rows: rows.filter((t) => t.state === 'ready') },
+    { key: 'idle', name: 'Earlier', rows: rows.filter((t) => t.state === 'idle') },
+  ];
+  return groups.filter((g) => g.rows.length);
 }
 
 /** A running sub-agent's tool count and clock, ticking every second. */
@@ -687,35 +648,7 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   );
 }
 
-/** An agent's pull requests, open, merged or closed, each with the last step of its own chat, once it has one. */
-/** Active rows clustered by the work they're on, each group where its first agent was. Once there are
- * groups, agents on their own go last under Other, so none looks part of the group above it. */
-type TaskGroup = { name?: string; other?: boolean; rows: AgentRow[] };
-function byTask(rows: AgentRow[]): TaskGroup[] {
-  const out: TaskGroup[] = [];
-  const at = new Map<string, TaskGroup>();
-  const count = new Map<string, number>();
-  const alone: AgentRow[] = [];
-  for (const t of rows) if (t.root.task) count.set(t.root.task, (count.get(t.root.task) ?? 0) + 1);
-  for (const t of rows) {
-    const name = t.root.task && (count.get(t.root.task) ?? 0) > 1 ? t.root.task : undefined;
-    if (!name) {
-      alone.push(t);
-      continue;
-    }
-    const g = at.get(name);
-    if (g) g.rows.push(t);
-    else {
-      const ng = { name, rows: [t] };
-      at.set(name, ng);
-      out.push(ng);
-    }
-  }
-  if (!out.length) return [{ rows: alone }];
-  return alone.length ? [...out, { name: 'Other', other: true, rows: alone }] : out;
-}
-
-const prsIn = (t: AgentRow) =>
+export const prsIn = (t: AgentRow) =>
   t.branches.flatMap((b) =>
     prsOf(b.branch)
       .map((pr) => {
@@ -724,25 +657,3 @@ const prsIn = (t: AgentRow) =>
       }),
   );
 
-/** A pull request, branching off its agent: its number, what it is, and where it stands. Lit while its card is the one you're in. */
-function PrRow({ rootId, pr, line, here, onOpen, onMenu }: { rootId: string; pr: PrInfo; line?: TurnNode; here: boolean; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
-  const st = prLabel(pr, line);
-  const need = pr.chase?.need;
-  const on = usePrPick(rootId)?.url === pr.url && here;
-  return (
-    <button
-      className={`sb-kid ${on ? 'on' : ''} k-${st.kind} ${st.working ? 'busy' : ''}`}
-      onContextMenu={onMenu}
-      onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(pr.url, '_blank', 'noopener') : onOpen())}
-      title={`${pr.title ?? 'Pull request'} #${pr.number}${need ? `\n${need}` : ''}${pr.error ? `\nCouldn't read it: ${pr.error}` : ''}\nClick to open its chat beside the main one. Right-click for its own window. ⌘-click for GitHub`}
-    >
-      <span className="sb-elbow" aria-hidden />
-      <span className="sb-pr-n">#{pr.number}</span>
-      <span className="sb-kid-t ellipsis">{pr.title ?? 'Pull request'}</span>
-      <span className={`sb-pr ${st.kind}`}>
-        {st.working && <span className="tx-spin sb-st" />}
-        {st.label}
-      </span>
-    </button>
-  );
-}

@@ -74,7 +74,7 @@ struct RepeatForm: View {
                             ForEach(Array(Set(Self.gaps + [every])).sorted(), id: \.self) { Text(Self.gap($0)).tag($0) }
                         }
                     }
-                } header: { head("When") } footer: { if daily { foot("Your Mac's time.") } }
+                } header: { head("When") } footer: { if daily { foot("\(Machine.Your)'s time.") } }
 
                 Section {
                     Picker("When a run finishes", selection: $notify) { Text("Notify me").tag(Bool?.some(true)); Text("Don't notify me").tag(Bool?.some(false)) }.pickerStyle(.segmented)
@@ -83,7 +83,7 @@ struct RepeatForm: View {
                 Section {
                     Toggle("Remember this chat", isOn: $remember)
                 } footer: {
-                    foot("Off: each run starts clean, which costs less when runs are frequent.\n\nIt runs as long as Forkspace is running on your Mac and the Mac is awake. If a time is missed, it runs once when it's back.")
+                    foot("Off: each run starts clean, which costs less when runs are frequent.\n\nIt runs as long as Forkspace is running on \(Machine.your) and the \(Machine.noun) is awake. If a time is missed, it runs once when it's back.")
                 }
             }.fsRow() }
             .fsList()
@@ -150,7 +150,7 @@ struct RepeatsView: View {
     var body: some View {
         Form { Group {
             if list.isEmpty {
-                Section { Text("Something you want done every morning, or every hour? Set it up once and your Mac does it by itself, with nothing open.").font(.fs(.subheadline)).foregroundStyle(Color.fsDim) }
+                Section { Text("Something you want done every morning, or every hour? Set it up once and \(Machine.your) does it by itself, with nothing open.").font(.fs(.subheadline)).foregroundStyle(Color.fsDim) }
             }
             ForEach(list) { t in
                 Section {

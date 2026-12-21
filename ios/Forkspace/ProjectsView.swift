@@ -21,7 +21,7 @@ struct ProjectsView: View {
         List { Group {
             ConnectionBar().listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             if link.projects.isEmpty {
-                EmptyNote(icon: "folder", title: "No projects", text: "Add a project in Forkspace on your Mac.").listRowBackground(Color.clear)
+                EmptyNote(icon: "folder", title: "No projects", text: "Add a project in Forkspace on \(Machine.your).").listRowBackground(Color.clear)
             }
             ForEach(link.projects) { p in
                 let live = link.agents.filter { $0.project == p.id }

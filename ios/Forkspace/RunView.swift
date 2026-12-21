@@ -209,7 +209,7 @@ struct RunSheet: View {
         .foregroundStyle(Color.fsText)
         if let terms {
             Menu {
-                Section("Terminals on your Mac") {
+                Section("Terminals on \(Machine.your)") {
                     if !terms.contains(where: { $0.mine == true }) {
                         Button { pick(nil) } label: { Label("This agent", systemImage: term == nil ? "checkmark" : "terminal") }
                     }
@@ -262,7 +262,7 @@ struct RunSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if term != nil && !link.showCode {
-                        note("It runs in the terminal on your Mac. Output stays there while \"Show code on your phone\" is off.")
+                        note("It runs in the terminal on \(Machine.your). Output stays there while \"Show code on your phone\" is off.")
                     } else if let p = peek, term != nil {
                         if let b = p.before, !b.isEmpty { outText(b, dim: true).padding(.horizontal, 4) }
                         if let blocks = p.blocks {
@@ -272,7 +272,7 @@ struct RunSheet: View {
                             outText(out).padding(.horizontal, 4)
                         }
                     } else if term == nil {
-                        note("Runs in this agent's own terminal on your Mac, in its folder. The Mac's terminal panel opens on it too.")
+                        note("Runs in this agent's own terminal on \(Machine.your), in its folder. The Mac's terminal panel opens on it too.")
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
@@ -407,7 +407,7 @@ struct RunSheet: View {
         let c = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canType else { return }
         Task {
-            if !link.demo { guard await confirmOwner("Run a command on your Mac", always: true) else { return } }
+            if !link.demo { guard await confirmOwner("Run a command on \(Machine.your)", always: true) else { return } }
             // Something runs there now: what you typed here is its answer. A command brought from the chat always runs as one.
             if busy, let term, terms != nil, !(sentCount == 0 && c == target.cmd.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 link.act(["op": "termInput", "term": term, "agent": agent, "text": c], quiet: true)

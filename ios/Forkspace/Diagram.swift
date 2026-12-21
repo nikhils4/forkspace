@@ -614,7 +614,7 @@ private struct ShotThumb: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.fsLine))
                     .overlay {
                         if failed {
-                            Text("Open it on your Mac").font(.fs(.caption)).foregroundStyle(Color.fsDim).multilineTextAlignment(.center).padding(8)
+                            Text("Open it on \(Machine.your)").font(.fs(.caption)).foregroundStyle(Color.fsDim).multilineTextAlignment(.center).padding(8)
                         } else {
                             Image(systemName: "photo").font(.system(size: 16)).foregroundStyle(Color.fsDim.opacity(0.6))
                         }

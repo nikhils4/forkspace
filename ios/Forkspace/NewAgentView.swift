@@ -94,7 +94,7 @@ struct NewAgentView: View {
     private var bar: some View {
         VStack(alignment: .leading, spacing: 10) {
             if link.projects.isEmpty {
-                Text(link.loaded || link.demo ? "No projects yet. Add one in Forkspace on your Mac." : "Your projects show once your Mac answers.")
+                Text(link.loaded || link.demo ? "No projects yet. Add one in Forkspace on \(Machine.your)." : "Your projects show once \(Machine.your) answers.")
                     .font(.fs(.caption)).foregroundStyle(Color.fsDim)
             }
             TrayRow(tray: tray)
