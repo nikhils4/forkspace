@@ -143,6 +143,20 @@
   outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
   outline-offset: 2px;
 }
+/* Text boxes whose frame (or their own border) lights up on focus: no second ring around or inside it. */
+:is(.composer-box, .code-search, .sa-box, .td-add) :is(textarea, input):focus-visible,
+:is(.cmt-input, .field input, .field textarea, .row input:not([type='checkbox'], [type='radio']), .rep-text, .sb-rename):focus-visible {
+  outline: none;
+}
+/* Dropdowns in forms light up like the text fields beside them. */
+.field select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* Boxes whose text field hides its ring: the frame shows it's in use instead. */
+:is(.map-ask-box, .hp-find, .aside-input, .palette-input, .td-add):focus-within {
+  border-color: var(--accent);
+}
 /* Numbers that tick don't jiggle. */
 :is(.sb-count-n, .sb-task-n, .sb-age, .sb-pr-n, .dock-n, .dock-state, .td-gn, .td-n, .px-diff, .px-prs, .px-summary-n, .tx-worked, .sb-count) {
   font-variant-numeric: tabular-nums;

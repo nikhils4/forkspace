@@ -8,9 +8,10 @@ import { request, toast, useStore } from './store.ts';
 import { timeAgo, useTick } from './ui.tsx';
 import { isTurn } from './tree.ts';
 
-// Thread notes: one living note per thread (what it's for, what changed, how it works, what was
-// decided, what's open), rewritten by Claude after each step. Code in it links to the file.
-// When a thread is deleted its note moves to Concepts.
+// Thread notes: one summary per thread, written like a PRD (the problem, what changes for people,
+// decisions, how it ended, learnings, then technical details), brought up to date when you open it.
+// Code in it links to the file.
+// When a thread is deleted, its note (if one was written) moves to Concepts.
 
 type Open = { branchId: string } | { conceptId: string } | null;
 let openState: Open = null;
@@ -59,7 +60,7 @@ export function useThreadNote(branchId: string) {
     if (root) walk(root.id);
     const branch = branches[rootId];
     const note = branch?.note;
-    const behind = !note || (note.markdown && note.shape !== 2) ? done.length : note.stepIds ? done.filter((id) => !note.stepIds!.includes(id)).length : Math.max(0, done.length - note.steps);
+    const behind = !note || (note.markdown && note.shape !== 3) ? done.length : note.stepIds ? done.filter((id) => !note.stepIds!.includes(id)).length : Math.max(0, done.length - note.steps);
     return { rootId, branch, note, behind, total: done.length };
   }, [nodes, branches, branchId]);
 }

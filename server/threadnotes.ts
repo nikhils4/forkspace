@@ -4,15 +4,20 @@ import * as g from './git.ts';
 import { getBoard, getBranch, save, state } from './store.ts';
 import { ask, describe } from './tutor.ts';
 
-// Each chat keeps one living summary, read from the button at the top of the chat: where it stands,
-// then what happened, what was decided and why, how the code is built now, the ideas involved and
-// what's still open. One plain line per point, so nothing is missed and anyone can follow it. Haiku
-// folds in each step as it finishes (no tools, so it's cheap). When the chat is deleted, the
-// summary moves to Concepts.
+// Each chat keeps one summary, written like a PRD (a product requirements document): the problem,
+// what changes for the people using it, the decisions and why, how it ended and what was learned,
+// readable by anyone, with the technical details last. It's written by the strongest model when you
+// open it and new steps have finished since, never in the background, so you only pay for summaries
+// you read. It's also written once when a chat is marked done, and kept in sync after each step once
+// you keep it in Concepts. When the chat is deleted, a summary that was written moves to Concepts as
+// it was. One never opened, of a chat never marked done, isn't written then: that would mean a
+// strong-model run for every chat deleted, a whole project's worth at once.
 
-/** The summary's current shape. */
-const SHAPE = 2;
-const MODEL = process.env.FORKSPACE_SUMMARY_MODEL || process.env.FORKSPACE_NOTES_MODEL || 'haiku';
+/** The summary's current shape: 3 is the PRD. Older ones are rewritten into it when opened. */
+const SHAPE = 3;
+const MODEL = process.env.FORKSPACE_SUMMARY_MODEL || process.env.FORKSPACE_NOTES_MODEL || 'claude-fable-5-2';
+/** When the first model can't write it (its limit is used up, or it's not on this account). */
+const FALLBACK_MODEL = 'opus';
 
 let emit: (m: ServerMsg) => void = () => {};
 export const setNotesEmit = (fn: (m: ServerMsg) => void) => (emit = fn);
@@ -29,9 +34,10 @@ const SCHEMA = {
 };
 
 const SYSTEM =
-  'You keep the summary of a chat between a developer and their coding agent, so they never lose track of it. ' +
-  'Write in plain, everyday language anyone can follow: short lines, one point per line, no jargon. When a technical word is needed, say what it means in a few words. ' +
-  'Be complete: every change, decision and open question belongs in it, so nothing is missed. Be exact: real names and numbers. Only write what really happened.';
+  'You write the summary of a chat between a developer and their coding agent, in the form of a PRD (a product requirements document) that a product manager, a designer, a support person and an engineer can all read. ' +
+  'Everything before the technical section is in plain, everyday language: no jargon, no code, no file names. When a technical word is needed, say what it means in a few words. ' +
+  'Write like a thoughtful senior engineer explaining the work to the whole team: clear, specific, honest about what is unfinished or uncertain. ' +
+  'Be complete: every change, decision and open question belongs in it. Be exact: real names, numbers and outcomes. Only write what really happened.';
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)} …` : s);
 const turnsOf = (branchId: string) =>
@@ -90,11 +96,36 @@ export async function stepDiff(cwd: string, t: TurnNode) {
 
 const running = new Map<string, { pending: boolean }>();
 
-/** A step finished (done, stopped or failed): fold it into its thread's note. */
+type Written = { title: string; markdown: string };
+/** Fable first; Opus when Fable can't (its limit is used up, or it isn't on this account). A model you
+ * chose with FORKSPACE_SUMMARY_MODEL is used as it is, with no fallback. */
+async function writeWith(prompt: string, cwd: string): Promise<Written | null> {
+  const chosen = !!(process.env.FORKSPACE_SUMMARY_MODEL || process.env.FORKSPACE_NOTES_MODEL);
+  try {
+    const res = await ask<Written>(prompt, SYSTEM, SCHEMA, cwd, MODEL);
+    if (res?.markdown || chosen) return res;
+    console.warn(`[summary] ${MODEL} wrote nothing; trying ${FALLBACK_MODEL}`);
+  } catch (err) {
+    // Only a model problem moves on to the other model; anything else (offline, cancelled) would fail there too.
+    if (chosen || !/limit|model|not available|not found|overloaded|access/i.test((err as Error).message)) throw err;
+    console.warn(`[summary] ${MODEL} failed (${(err as Error).message}); trying ${FALLBACK_MODEL}`);
+  }
+  return ask<Written>(prompt, SYSTEM, SCHEMA, cwd, FALLBACK_MODEL);
+}
+
+/** A step finished: a summary you kept in Concepts stays in sync, as Keep promises, and so does a done chat's. Others wait to be opened. */
 export function noteAfterStep(node: TurnNode) {
-  const board = getBoard(node.boardId);
-  if (!board || node.forPr || node.repeat) return;
-  void update(threadBranchId(node.branchId), false);
+  if (node.forPr || node.repeat || !getBoard(node.boardId)) return;
+  const id = threadBranchId(node.branchId);
+  const root = threadTurns(id)[0];
+  // Kept in Concepts, or already marked done (a step that was still running when you closed it).
+  if (state.concepts?.some((c) => c.branchId === id) || (root?.completed && !root.discarded)) void update(id, false);
+}
+
+/** A chat marked done: its summary is written once, so it's complete if the chat later goes to Concepts. */
+export function noteWhenDone(root: TurnNode) {
+  if (root.forPr || root.repeat || !getBoard(root.boardId)) return;
+  void update(threadBranchId(root.branchId), false);
 }
 
 /** Bring a thread's note up to date now: 'sync' folds in what's missing, 'rewrite' starts over. */
@@ -148,39 +179,52 @@ async function write(branchId: string, force: boolean) {
 
   try {
     const steps: string[] = [];
-    let budget = 26_000;
-    for (const t of fresh) {
+    let budget = 120_000;
+    for (const [i, t] of fresh.entries()) {
       const diff = await stepDiff((getBranch(t.branchId) ?? branch).cwd, t);
       const stepBranch = getBranch(t.branchId) ?? branch;
       const status = t.status === 'done' ? '' : ` (${t.status === 'error' ? 'failed' : t.status})`;
       const part = [`### Step${status} on the ${where(t)}: "${clip(t.prompt, 1200)}"`, `What the agent did:\n${clip(describe(t.events, stepBranch), 9000)}`, lastWords(t) && `What it said at the end:\n${clip(lastWords(t), 4000)}`, diff].filter(Boolean).join('\n\n');
-      steps.push(clip(part, Math.max(3000, budget)));
-      budget -= part.length;
+      // Each step gets a fair share of what's left, so a long chat stays inside what the model can read.
+      const share = Math.max(600, Math.floor(budget / (fresh.length - i)));
+      const kept = clip(part, share);
+      steps.push(kept);
+      budget = Math.max(0, budget - kept.length);
     }
     const context = !prev && before.length ? `Earlier in this thread (before this branch started):\n${before.map((t) => `- Asked: "${clip(t.prompt, 300)}". Result: ${clip(lastWords(t), 400)}`).join('\n')}\n\n` : '';
     const prompt =
       (prev ? `The note so far:\n\n${prev}\n\n---\n\nFold in what happened since:\n\n` : `${context}Write the note for this thread from what happened:\n\n`) +
       steps.join('\n\n') +
-      `\n\nWrite the whole summary, in exactly this shape. It's read by someone coming back to the chat: where it stands first, then everything that matters, one line each.\n\n` +
+      `\n\nWrite the whole summary as a PRD, in exactly this shape. Someone who wasn't in the chat, technical or not, should finish it knowing what the problem was, what changed for the people using the product, why it was done this way, how it ended and what to watch for.\n\n` +
       `# <the title: what this chat is about, 3 to 8 plain words>\n` +
       `**Now:** one line: where things stand right now.\n` +
       `**Next:** one line: the next thing to do. Leave this line out when nothing is left.\n` +
-      `## What happened\n` +
-      `One line per thing done or found, in order. Say what it means for the person, not how it was typed.\n` +
+      `## In short\n` +
+      `Two or three sentences anyone can follow: what was wrong or wanted, what was done, and what it means now.\n` +
+      `## The problem\n` +
+      `What wasn't working or was missing, who it affected, and how it showed up for them. Why it mattered. Short paragraphs or bullets.\n` +
+      `## What changes for people using it\n` +
+      `Bullets, before and after, as someone using the product would notice it: what they see, do or no longer have to do. Name the screen or place in the product.\n` +
       `## Decisions\n` +
-      `One line each: "Chose X, because Y." Include what was turned down and why. Every decision, big or small, from the person or the agent.\n` +
-      `## How it's built\n` +
-      `One line each for changes to how the code is put together: a new part, what talks to what, where data now lives. Name a file in backticks only when it helps find it.\n` +
-      (branched ? `## Branches\nOne line per branch: what it tried, and where it stands.\n` : '') +
-      `## Ideas to know\n` +
-      `One line each: "Name: what it means here, in plain words." Only ideas the chat really used.\n` +
-      `## Open\n` +
-      `One line each: questions, risks, things not checked yet.\n\n` +
-      `Rules: every line is one plain sentence, under about 25 words. No paragraphs. Leave out any section with nothing in it (never write "None"). ` +
+      `One bullet per decision: "Chose X over Y, because Z." Include what was turned down and why, and who decided (the person or the agent). Every decision, big or small.\n` +
+      `## How it ended\n` +
+      `What is done and works, how it was checked, what was left for later or undone, and what the person still has to do (commit, push, release, answer a question).\n` +
+      (branched ? `## Branches\nOne bullet per branch: what it tried, and where it stands.\n` : '') +
+      `## Learnings\n` +
+      `Bullets: what this taught, about the product, the code or the way of working, worth remembering next time. Include what went wrong on the way and why.\n` +
+      `## Open questions and risks\n` +
+      `Bullets: questions not answered, risks, things not checked yet.\n` +
+      `## Technical details\n` +
+      `For engineers. Use these ### subsections, leaving out any with nothing in them:\n` +
+      `### What changed in the code\nOne bullet per change: what it does and where, with the file in backticks (like \`server/notes.ts\`).\n` +
+      `### How it works\nThe real flow, in order, with the names that matter: what calls what, where data lives, what happens on failure.\n` +
+      `### How it was checked\nTests, type checks, reviews and manual checks that ran, and their results. Say plainly what was not checked.\n` +
+      `### Ideas to know\nOne bullet each: "Name: what it means here." Only ideas the chat really used.\n\n` +
+      `Rules: plain words before the technical section, and no file names there. Bullets are one or two sentences each. Leave out any section with nothing in it (never write "None"). ` +
       `Write about the work, not yourself: no "I". ` +
       (prev ? `Rewrite the summary so far into this shape even if it used another one. Keep everything still true, update what changed, remove what was undone. ` : '') +
       `Leave out anything that didn't happen. A question with no code change still counts: say what was learned.`;
-    const res = await ask<{ title: string; markdown: string }>(prompt, SYSTEM, SCHEMA, branch.cwd, MODEL);
+    const res = await writeWith(prompt, branch.cwd);
     if (!res?.markdown) throw new Error('The summary could not be written.');
     const ids = [...new Set([...(force ? [] : had), ...fresh.map((t) => t.id)])].filter((id) => turns.some((t) => t.id === id));
     const note: ThreadNote = { title: res.title.trim() || 'Summary', markdown: res.markdown.trim(), updatedAt: Date.now(), steps: ids.length, stepIds: ids, shape: SHAPE };
@@ -226,7 +270,7 @@ export function keepNote(branchId: string) {
   return keepDoc(branch, getBoard(branch.boardId)?.name ?? '');
 }
 
-/** A thread is going away: its note moves to Concepts. */
+/** A thread is going away: its note, if one was written, moves to Concepts. */
 export function archiveNote(branch: Branch) {
   keepDoc(branch, getBoard(branch.boardId)?.name ?? '');
 }

@@ -308,8 +308,11 @@
 }
 
 /* ---------- buttons: fewer gradients ---------- */
+/* The theme's own accent, with the ink each theme pairs with it. --accent-2 is a second hue in several
+   themes (Retro's orange, Vamp's pink), and the page colour as ink loses contrast on some of them. */
 .btn.primary {
-  background: var(--accent-2) !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
   box-shadow: none !important;
 }
 .btn.primary::before,

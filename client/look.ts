@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { ratio, type RGB } from './contrast.ts';
 
 // How Forkspace looks on this screen: accent colour, font, size and spacing. Kept per browser.
 // Deeper changes go in ~/.forkspace/custom.css, which loads after everything and reloads on save.
@@ -35,6 +36,14 @@ let prefs: LookPrefs = (() => {
 })();
 const subs = new Set<() => void>();
 
+/** Text on a button of this colour: white or near-black, whichever reads better. */
+function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#ffffff';
+  const c: RGB = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) as RGB;
+  return ratio(c, [255, 255, 255]) >= ratio(c, [10, 10, 12]) ? '#ffffff' : '#0a0a0c';
+}
+
 export function applyLook(p: LookPrefs = prefs) {
   const el = document.documentElement;
   const st = el.style;
@@ -42,7 +51,12 @@ export function applyLook(p: LookPrefs = prefs) {
     st.setProperty('--accent', p.accent);
     st.setProperty('--accent-2', `color-mix(in srgb, ${p.accent} 86%, #000)`);
     st.setProperty('--accent-soft', `color-mix(in srgb, ${p.accent} 13%, transparent)`);
-  } else ['--accent', '--accent-2', '--accent-soft'].forEach((v) => st.removeProperty(v));
+    st.setProperty('--accent-ink', inkOn(p.accent));
+    el.dataset.accent = 'own';
+  } else {
+    ['--accent', '--accent-2', '--accent-soft', '--accent-ink'].forEach((v) => st.removeProperty(v));
+    delete el.dataset.accent;
+  }
   const font = FONTS.find((f) => f.value === p.font) ?? FONTS[0];
   if (p.font === 'geist') st.removeProperty('--font');
   else st.setProperty('--font', font.stack);

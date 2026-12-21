@@ -2,7 +2,7 @@
 // is applied this measures the real ones and, where faint text or a border is too weak against the
 // panels, lifts it just enough. It only ever raises contrast, never changes a theme's hues.
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 const OWN = ['--text-2', '--text-3', '--border', '--border-2'] as const;
 /** WCAG: 4.5:1 for small text. Secondary text sits well above it. */
 const NEED = { '--text-3': 4.6, '--text-2': 6.5 } as const;
@@ -29,7 +29,7 @@ const lum = ([r, g, b]: RGB) => {
   const f = (x: number) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 };
-const ratio = (a: RGB, b: RGB) => {
+export const ratio = (a: RGB, b: RGB) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 };

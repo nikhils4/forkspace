@@ -1134,7 +1134,7 @@ async function prune() {
     if (used.has(b.id)) continue;
     const i = state.branches.indexOf(b);
     if (i < 0) continue;
-    // The thread is gone; its note moves to Concepts.
+    // The thread is gone; its note, if one was written, moves to Concepts.
     archiveNote(b);
     state.branches.splice(i, 1);
     const board = getBoard(b.boardId);

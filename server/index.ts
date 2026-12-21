@@ -34,7 +34,7 @@ import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, ru
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
-import { deleteConcept, keepNote, noteAfterStep, refreshNote, setNotesEmit } from './threadnotes.ts';
+import { deleteConcept, keepNote, noteAfterStep, noteWhenDone, refreshNote, setNotesEmit } from './threadnotes.ts';
 import { addServer, cancelSignIn, connections, forget, removeServer, sessionAction, signIn, signOut } from './connections.ts';
 
 /** The folder a Connections check runs in: the picked project, else the first project, else Home. */
@@ -420,7 +420,7 @@ setActivityHook((node, final) => {
   repeatEnded(node);
   inboxStep(node, 'finished');
   prAfterStep(node);
-  // The chat's summary, at the top of the chat: this step folded in.
+  // A summary kept in Concepts stays in sync; the rest are written when opened.
   noteAfterStep(node);
   void reviewStep(node).catch(() => {});
 });
@@ -1238,7 +1238,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       root.kept = { at: Date.now(), mode: msg.mode, commit, files: files.length, snap, from: commit ? snap : from };
       // The agent stays open: only you close it. Leaving the work in the folder it's already in is the
       // one choice here that says "Close task".
-      if (msg.mode === 'folder' && !branch.worktree) root.completed = true;
+      if (msg.mode === 'folder' && !branch.worktree) {
+        root.completed = true;
+        noteWhenDone(root);
+      }
       save();
       broadcast({ type: 'node', node: root });
       return root.kept;
@@ -1287,6 +1290,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       t.completed = !!msg.completed;
       // Reopened: it's a live task again, not a discarded one.
       if (!t.completed) t.discarded = undefined;
+      else noteWhenDone(t);
       save();
       broadcast({ type: 'node', node: t });
       return;

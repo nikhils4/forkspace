@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons.tsx';
 import { motion } from './motion.tsx';
-import { MONO_FONTS, THEMES, fontInstalled, getMono, getPair, previewTheme, setMono, setPair, setTheme, useTheme, type Theme, type ThemeInfo } from './theme.ts';
+import { MONO_FONTS, THEMES, fontInstalled, getMono, getPair, previewTheme, setMono, setPair, setTheme, useResolvedTheme, useTheme, type Theme, type ThemeInfo } from './theme.ts';
 import { Sheet } from './ui.tsx';
 
 // The theme studio: every theme drawn as a little Forkspace, so you see the real thing before you
@@ -58,6 +58,7 @@ export function ThemeStudioBody() {
   const [mono, setMonoState] = useState(getMono);
   const fonts = useMemo(() => MONO_FONTS.map((f) => ({ f, ok: fontInstalled(f) })), []);
   const system = t === 'system';
+  const side = useResolvedTheme();
   // Leaving the studio (or a card) puts your own theme back.
   useEffect(() => () => previewTheme(null), []);
   const pick = (id: Theme) => {
@@ -67,7 +68,9 @@ export function ThemeStudioBody() {
       setPairState(getPair());
     } else setTheme(id);
   };
-  const isOn = (id: string) => (system ? pair.light === id || pair.dark === id : t === id);
+  // One card is picked: the theme showing now. Under Match my Mac, the other side's pick only says so in words.
+  const isOn = (id: string) => (system ? pair[side] === id : t === id);
+  const otherSide = (id: string) => system && pair[side === 'dark' ? 'light' : 'dark'] === id;
   return (
     <div className="ts">
       <div className="ts-bar">
@@ -110,7 +113,7 @@ export function ThemeStudioBody() {
                   <span className="ts-name">
                     <b>{x.label}</b>
                     {isOn(x.id) && <Icon name="check" size={12} />}
-                    {system && isOn(x.id) && <em>{x.dark ? 'dark' : 'light'}</em>}
+                    {system && (isOn(x.id) || otherSide(x.id)) && <em>{isOn(x.id) ? `${side}, now` : `when your Mac is ${x.dark ? 'dark' : 'light'}`}</em>}
                   </span>
                   <span className="ts-note">{x.note}</span>
                 </motion.button>

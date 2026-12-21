@@ -16,7 +16,7 @@ import type { PrInfo, TurnEvent } from '../shared/types.ts';
 import { openRepeats, repeatThread } from './Repeats.tsx';
 import { boardHue, ProjectMark } from './marks.tsx';
 import { Collapse, useFlip } from './motion.tsx';
-import { prLabel, usePrPick } from './PrBar.tsx';
+import { prLabel, prNeeds, usePrPick } from './PrBar.tsx';
 import { CloudChip } from './Cloud.tsx';
 
 // The left rail, in two parts. Active: every agent you're working on, from all your projects, with
@@ -48,12 +48,13 @@ export const closeTask = (rootId: string, discard = false) => dispatchEvent(new 
 export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
 export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
-/** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen. */
-export type AgentRow = ThreadRow & { state: AgentState; seen: number };
+/** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen.
+ * `prWaits`: the agent itself is resting, but one of its pull requests waits on you, so it needs you. */
+export type AgentRow = ThreadRow & { state: AgentState; seen: number; prWaits?: boolean };
 const underWay = (t: AgentRow) =>
   isActive({ live: (t.state === 'working' && !t.quiet) || t.state === 'needs', openPr: t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN')), last: t.at, seen: t.seen, shelf: t.root.shelf });
 const shelve = (t: AgentRow, to: 'active' | 'idle') => send({ type: 'setShelf', nodeId: t.root.id, to });
-/** Working or waiting on you: it can't be put away until it's done. */
+/** Working or waiting on you (or its pull request is): it can't be put away until it's done. */
 const held = (t: AgentRow) => t.state === 'working' || t.state === 'needs';
 
 /** Every open agent on every project, with its state, most urgent first. */
@@ -73,8 +74,10 @@ export function useAgentRows(): AgentRow[] {
       .filter((t) => !isFinished(t) && t.root.boardId)
       .map((t): AgentRow => {
         const k = statusKind(t);
-        const state: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : k === 'checks' ? 'checks' : 'idle';
-        return { ...t, state, seen: readyRoots.has(t.root.id) ? Infinity : (seen.get(t.root.id) ?? 0) };
+        const own: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : k === 'checks' ? 'checks' : 'idle';
+        // statusKind ignores pull requests on purpose; here, a question waiting on one of them counts.
+        const prWaits = own !== 'needs' && own !== 'failed' && own !== 'working' && prsOfRow(t).some(prNeeds);
+        return { ...t, state: prWaits ? 'needs' : own, prWaits, seen: readyRoots.has(t.root.id) ? Infinity : (seen.get(t.root.id) ?? 0) };
       })
       .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.at - a.at);
   }, [nodes, branches, boards, ready]);
@@ -367,13 +370,13 @@ export function Sidebar({
     if (currentBoardId && isFolded(currentBoardId) && t && !underWay(t)) setFolded(currentBoardId, false);
   }, [currentBoardId]);
 
-  const mark = (b: Board | undefined) =>
+  const mark = (b: Board | undefined, size = 18) =>
     !b || b.home ? (
-      <span className="sb-home-mark">
-        <Icon name="home" size={12} strokeWidth={2} />
+      <span className="sb-home-mark" style={size !== 18 ? { width: size, height: size } : undefined}>
+        <Icon name="home" size={size - 6} strokeWidth={2} />
       </span>
     ) : (
-      <ProjectMark board={b} size={18} />
+      <ProjectMark board={b} size={size} />
     );
   const boardRow = (b: Board, open: boolean) => {
     const list = idle(b);
@@ -426,13 +429,16 @@ export function Sidebar({
     );
   };
 
-  const agentRow = (t: AgentRow) => {
+  /** `inProject`: drawn under its project's own line, where the project mark would say nothing. */
+  const agentRow = (t: AgentRow, inProject = false) => {
               const on = page === 'board' && t.root.id === currentRootId;
               const up = underWay(t);
               const own = boards.find((b) => b.id === t.root.boardId);
               const prs = prsIn(t).sort((a, b) => a.pr.number - b.pr.number);
               const kinds = prs.map((p) => prLabel(p.pr, p.line).kind);
-              const prWorst = ['bad', 'warn', 'talk', 'fix', 'run', 'ok'].find((k) => kinds.includes(k)) ?? (kinds.every((k) => k === 'done') ? 'done' : '');
+              const prWorst = ['warn', 'bad', 'talk', 'fix', 'run', 'ok'].find((k) => kinds.includes(k)) ?? (kinds.every((k) => k === 'done') ? 'done' : '');
+              // Folded, the ones waiting on you still show: a question you can't see is one you never answer.
+              const prsShown = prOpen.has(t.root.id) ? prs : prs.filter(prNeeds);
               return (
                 <div
                   key={t.root.id}
@@ -470,7 +476,20 @@ export function Sidebar({
                   data-peek={renaming === t.root.id ? undefined : t.root.id}
                   title={`${t.title}\n${own?.name ?? ''} · ${STATE_LABEL[t.state]}`}
                 >
-                  <span className="sb-slot">{t.state === 'working' ? <span className="tx-spin sb-st" /> : <span className={`sb-dot st-${t.state}`} />}</span>
+                  {/* In the state groups, which project it's from: its icon or first letter, with a small corner
+                      mark when it's running or failed, since those share a group with calmer states. */}
+                  <span className="sb-slot">
+                    {!inProject ? (
+                      <>
+                        {mark(own, 14)}
+                        {t.state === 'working' ? <span className="tx-spin sb-st sb-badge" /> : t.state === 'failed' ? <span className="sb-dot st-failed sb-badge" /> : null}
+                      </>
+                    ) : t.state === 'working' ? (
+                      <span className="tx-spin sb-st" />
+                    ) : (
+                      <span className={`sb-dot st-${t.state}`} />
+                    )}
+                  </span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   {prs.length > 0 && (
                     <span
@@ -478,7 +497,7 @@ export function Sidebar({
                       role="button"
                       tabIndex={-1}
                       aria-expanded={prOpen.has(t.root.id)}
-                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? 'fold them' : 'list them here'}`}
+                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? (prs.some(prNeeds) ? 'fold all but the ones waiting on you' : 'fold them') : prsShown.length ? 'list them all here' : 'list them here'}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         togglePrs(t.root.id);
@@ -512,8 +531,8 @@ export function Sidebar({
                   </span>
                   </span>
                 </button>
-                <Collapse open={prs.length > 0 && prOpen.has(t.root.id)} className="sb-prlist">
-                  {prs.map(({ pr, line }) => (
+                <Collapse open={prsShown.length > 0} className="sb-prlist">
+                  {prsShown.map(({ pr, line }) => (
                     <PrRow
                       key={pr.url}
                       rootId={t.root.id}
@@ -560,7 +579,7 @@ export function Sidebar({
       <div key={b.id} className={`sb-proj ${b.home ? 'home' : ''} ${over === b.id ? 'drop-in' : ''}`} {...dropZone(b.id, 'idle')}>
         {boardRow(b, open)}
         <Collapse open={open && list.length > 0}>
-          <div className="sb-proj-body">{list.map(agentRow)}</div>
+          <div className="sb-proj-body">{list.map((t) => agentRow(t, true))}</div>
         </Collapse>
       </div>
     );
@@ -614,7 +633,7 @@ export function Sidebar({
                   <span>{g.name}</span>
                   <span className="sb-count-n">{g.rows.length}</span>
                 </div>
-                {g.rows.map(agentRow)}
+                {g.rows.map((t) => agentRow(t))}
               </div>
             ))}
           </div>
@@ -690,6 +709,7 @@ function PrRow({ rootId, pr, line, here, onOpen, onMenu }: { rootId: string; pr:
 
 function fact(t: AgentRow): string {
   const pr = prsIn(t).find((p) => p.pr.state === 'OPEN')?.pr;
+  if (t.prWaits) return 'PR needs you';
   switch (t.state) {
     case 'needs':
       return 'needs you';
@@ -726,7 +746,8 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   );
 }
 
-export const prsIn = (t: AgentRow) =>
+export const prsIn = (t: AgentRow) => prsOfRow(t);
+const prsOfRow = (t: ThreadRow) =>
   t.branches.flatMap((b) =>
     prsOf(b.branch)
       .map((pr) => {

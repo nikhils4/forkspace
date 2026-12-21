@@ -468,7 +468,7 @@ export interface ThreadNote {
   steps: number;
   /** Exactly which steps (across every branch of the thread) are in the note, so it can say how far behind it is. */
   stepIds?: string[];
-  /** 2: the plain summary (What happened, Decisions, How it's built…). Older notes are rewritten into it when opened. */
+  /** 3: the PRD-style summary (The problem, What changes, Decisions, How it ended…). Older notes are rewritten into it when opened. */
   shape?: number;
   /** Being rewritten right now. */
   busy?: boolean;

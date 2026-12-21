@@ -82,7 +82,7 @@ html.theme-fade *::after {
   --accent-2: #e03ac0;
   --accent-grad: linear-gradient(135deg, #ff4fd8 0%, #8a5cff 55%, #29e7ff 100%);
   --accent-soft: rgba(255, 79, 216, 0.14);
-  --accent-ink: #ffffff;
+  --accent-ink: #0d0518;
   --ok: #29e7ff;
   --warn: #ffd23f;
   --warn-soft: rgba(255, 210, 63, 0.13);
@@ -113,6 +113,11 @@ html.theme-fade *::after {
     radial-gradient(700px 260px at 100% 0%, rgba(41, 231, 255, 0.07), transparent 70%),
     var(--bg);
 }
+/* White on these accents is just under readable; their darker accent of the same hue carries it.
+   Not with an accent of your own: its text colour is picked against that accent. */
+:root:is([data-theme='paper'], [data-theme='glacier']):not([data-accent]) .btn.primary {
+  background: var(--accent-2) !important;
+}
 :root[data-theme='neon'] :is(.btn.primary, .send, .fab) {
   box-shadow:
     0 0 0 1px rgba(255, 79, 216, 0.5),
@@ -120,6 +125,9 @@ html.theme-fade *::after {
 }
 :root[data-theme='neon'] :focus-visible {
   outline-color: #29e7ff;
+}
+/* The glow only on what you click; a text box's own frame already shows it's in use. */
+:where(:root[data-theme='neon']) :is(button, a, [role='button'], [role='tab'], summary):focus-visible {
   box-shadow: 0 0 14px -2px rgba(41, 231, 255, 0.6);
 }
 :root[data-theme='neon'] ::selection {
@@ -899,7 +907,7 @@ html.theme-fade *::after {
   --accent-2: #2aa198;
   --accent-grad: linear-gradient(135deg, #268bd2 0%, #2aa198 100%);
   --accent-soft: rgba(38, 139, 210, 0.12);
-  --accent-ink: #ffffff;
+  --accent-ink: #00141a;
   --ok: #859900;
   --warn: #b58900;
   --warn-soft: rgba(181, 137, 0, 0.13);
@@ -946,7 +954,7 @@ html.theme-fade *::after {
   --accent-2: #b4637a;
   --accent-grad: linear-gradient(135deg, #d7827e 0%, #b4637a 100%);
   --accent-soft: rgba(215, 130, 126, 0.12);
-  --accent-ink: #ffffff;
+  --accent-ink: #1f1a2e;
   --ok: #56949f;
   --warn: #ea9d34;
   --warn-soft: rgba(234, 157, 52, 0.13);
@@ -978,8 +986,10 @@ html.theme-fade *::after {
 }
 
 /* Ink: every line a touch stronger, for bright rooms and tired eyes. */
+/* A full-strength, tighter ring. Colour and offset only, never a style, so a text box that hides
+   its ring (its frame lights up instead) doesn't get a second ring inside it. */
 :root[data-theme='ink'] :focus-visible {
-  outline: 2px solid var(--accent);
+  outline-color: var(--accent);
   outline-offset: 1px;
 }
 

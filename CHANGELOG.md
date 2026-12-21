@@ -3,6 +3,16 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.193.0
+
+- **The summary reads like a PRD.** Summary in a chat's header now says, in words anyone can follow: in short, the problem, what changes for people using it, every decision and why, how it ended, what was learned and what's still open, then the technical details for engineers. Fable writes it when you open it (Opus if Fable can't), once when you mark a chat done, and after each step once you keep it in Concepts. Nothing else runs in the background
+- **The Summary button has its colour ring back**, so it's easy to spot at the top of a chat
+- **Pull requests that need you show again.** An agent whose pull request has a question for you, or a push to make, moves to Needs you with "PR needs you", and that pull request shows under it without opening the list. Today counts it too
+- **Each agent in the sidebar shows its project**: its icon or first letter, where the dot was
+- **One theme ticked.** Under Match my Mac, only the theme showing now has the tick; the other says when it's used
+- **Buttons in your theme's colour.** Allow and the other main buttons use the theme's own accent with text you can read, in every theme and with an accent you pick yourself
+- **No second ring inside the message box.** The Ink theme drew a square ring inside text boxes that already light up; every text box now shows focus once
+
 ## 0.192.0
 
 - **Your cloud Forkspace in the Mac app.** Open cloud Forkspace now shows it in the app's own window instead of a browser tab, with the app's chimes and notifications. Cloud agents chime and notify too, marked Cloud, even while you're looking at this Mac's work. Go back with Back to this Mac in the sidebar or View → Back to This Mac. If the tunnel drops, the window comes back to this Mac by itself. Press Update in Settings → Cloud so the server has the sidebar's way back too

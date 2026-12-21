@@ -59,7 +59,7 @@ Projects are for code. **Home**, at the top of the left bar, is for the rest. It
 
 ## Summary of a chat
 
-Click **Summary** in the chat's header for what happened, every decision and why, how the code is built now, the ideas used and what's still open. One plain line per point. Haiku keeps it current after each step.
+Click **Summary** in the chat's header (the button with the colour ring) for the chat written up like a PRD: in short, the problem, what changes for people using it, every decision and why, how it ended, learnings, open questions, then the technical details for engineers. Anyone can read it, technical or not. Fable writes it when you open it and new steps have finished since (Opus if Fable can't). It's also written once when you mark the chat done, and kept current after each step once you keep it in Concepts; otherwise nothing runs in the background. Set `FORKSPACE_SUMMARY_MODEL` to use another model.
 
 ## Know what needs you
 

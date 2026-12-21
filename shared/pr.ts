@@ -70,7 +70,7 @@ export function prsHere(branches: Record<string, Branch | undefined>, nodes: Rec
 /** Merged ones that still show as a line of their own: the newest few. The rest are one click away. */
 export const MERGED_SHOWN = 3;
 /** Waiting on the person, with nothing at work on it. */
-export const prNeeds = (p: PrHere) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (!!p.pr.chase?.need && !(p.line && isLive(p.line))));
+export const prNeeds = (p: Pick<PrHere, 'pr' | 'line'>) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (!!p.pr.chase?.need && !(p.line && isLive(p.line))));
 
 /** A step Forkspace started by itself from what's on GitHub: what came in, without the instructions around it. */
 export function fromGitHub(n: TurnNode): { title: string; lines: string[] } | undefined {

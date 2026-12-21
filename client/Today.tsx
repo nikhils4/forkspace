@@ -1,5 +1,6 @@
 import type { TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
+import { prNeeds } from './PrBar.tsx';
 import { prsIn, useAgentRows, type AgentRow } from './Sidebar.tsx';
 import { useStore } from './store.ts';
 import { tipFrom } from './Workspace.tsx';
@@ -26,6 +27,8 @@ export function Today({ onPick, onNew, todoCount }: { onPick: (tip: TurnNode) =>
   const detail = (t: AgentRow): string => {
     const tip = tipFrom(nodes, t.root.id);
     const pr = prsIn(t).find((p) => p.pr.state === 'OPEN')?.pr;
+    const waiting = t.prWaits && prsIn(t).find((p) => prNeeds(p))?.pr;
+    if (waiting) return `PR #${waiting.number} · ${waiting.chase?.need?.replace(/`/g, '') || 'its chat is waiting for you'}`;
     if (t.state === 'needs') return tip.pending ? 'Waiting for your answer' : 'Waiting for you';
     if (t.state === 'failed') return (tip.error ?? 'It stopped with an error').split('\n')[0].slice(0, 120);
     if (t.state === 'checks') return pr ? `PR #${pr.number} · checks still running` : 'Checks still running';
@@ -56,7 +59,7 @@ export function Today({ onPick, onNew, todoCount }: { onPick: (tip: TurnNode) =>
         {needs.length > 0 && (
           <section className="today-card">
             <h2>Needs you</h2>
-            {needs.map((t) => item(t, t.state === 'failed' ? 'Look' : 'Answer', t.state === 'needs'))}
+            {needs.map((t) => item(t, t.state === 'failed' || t.prWaits ? 'Look' : 'Answer', t.state === 'needs'))}
           </section>
         )}
         {ready.length > 0 && (
