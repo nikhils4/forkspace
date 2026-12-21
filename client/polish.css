@@ -258,6 +258,13 @@
 .apikey-form input {
   font-family: var(--mono);
 }
+.inbox-form {
+  flex-wrap: wrap;
+}
+.inbox-form input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
 
 /* ---------- Cloud walkthrough ---------- */
 .cw {

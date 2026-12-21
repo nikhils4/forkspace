@@ -12,6 +12,7 @@ import { ConnectionsSection } from './Connections.tsx';
 import { PhoneSection } from './Phone.tsx';
 import { CloudSection } from './Cloud.tsx';
 import { ApiKeySection } from './ApiKey.tsx';
+import { TaskInboxSection } from './TaskInbox.tsx';
 import { bugReportUrl, ideaUrl, questionUrl } from './feedback.ts';
 import { Segmented } from './ui.tsx';
 import { MoveSection } from './Transfer.tsx';
@@ -455,6 +456,7 @@ export function Settings() {
       {tab === 'general' && (
         <>
           <ApiKeySection />
+          <TaskInboxSection />
           <LearnSection />
           <CarrySection />
           <section className="card-section">
