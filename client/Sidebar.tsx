@@ -466,12 +466,16 @@ export function Sidebar({
     });
   const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
   useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());
-  const openHome = () =>
-    homeB
-      ? onBoard(homeB.id)
-      : request<Board>({ type: 'ensureHome' })
-          .then((b) => onBoard(b.id))
-          .catch((e) => toast(String(e?.message ?? e), 'error'));
+  // Home is also where Today lives: what needs you, what's ready, and a box for the next agent.
+  const openHome = () => {
+    const show = (id: string) => (onBoard(id), onPage('today'));
+    if (homeB) return show(homeB.id);
+    request<Board>({ type: 'ensureHome' })
+      .then((b) => show(b.id))
+      .catch((e) => toast(String(e?.message ?? e), 'error'));
+  };
+  const needsN = working.filter((t) => t.state === 'needs' || t.state === 'failed').length;
+  const workingN = working.filter((t) => t.state === 'working').length;
   // Which projects are folded: yours to choose, kept. Open unless you fold it; Home is the other way
   // round, so it stays one line above Active.
   const [folded, setFoldedNow] = useState<Record<string, boolean>>(() => {
@@ -513,8 +517,8 @@ export function Sidebar({
     return (
       <button
         key={b.id}
-        className={`sb-board ${b.id === board?.id ? 'on' : ''}`}
-        onClick={() => onBoard(b.id)}
+        className={`sb-board ${(b.home ? page === 'today' : b.id === board?.id && page !== 'today') ? 'on' : ''}`}
+        onClick={() => (b.home ? openHome() : onBoard(b.id))}
         onContextMenu={(e) => at(e, boardMenu(b))}
         title={b.home ? 'Home: an agent for everything else (files, Chrome, your projects and to-dos)' : b.cwd}
       >
@@ -541,7 +545,7 @@ export function Sidebar({
         {/* State and the hover button share one slot, so nothing moves on hover. */}
         <span className="sb-tail">
           <span className="sb-tail-st">
-            {quiet ? null : list.some((t) => t.state === 'failed') ? <span className="sb-pill failed">Failed</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : list.length ? <span className="sb-count-n">{list.length}</span> : null}
+            {b.home && needsN > 0 ? <span className="sb-fact st-needs" title={`${needsN} need${needsN === 1 ? 's' : ''} you`}>{needsN}</span> : quiet ? null : list.some((t) => t.state === 'failed') ? <span className="sb-pill failed">Failed</span> : r > 0 ? <span className="sb-pill ready">{r} ready</span> : list.length ? <span className="sb-count-n">{list.length}</span> : null}
           </span>
           <span className="sb-tail-acts">
             <span className="sb-more board" role="button" tabIndex={-1} title={`New agent in ${b.name}`} aria-label={`New agent in ${b.name}`} onClick={(e) => (e.stopPropagation(), onNew(b.id))}>
@@ -720,6 +724,10 @@ export function Sidebar({
         </span>
         <b>Forkspace</b>
         <span className="spacer" />
+        <button className="sb-icon sb-sky" onClick={onSky} title="Constellation: every agent at once, live (O)" aria-label="Constellation">
+          <Icon name="orbit" size={14} />
+          {workingN > 0 && <span className="sb-sky-n">{workingN}</span>}
+        </button>
         <button className="sb-icon" onClick={onSearch} title="Search everything (⌘K)" aria-label="Search">
           <Icon name="search" size={14} />
         </button>
@@ -735,28 +743,28 @@ export function Sidebar({
       </button>
 
       <div className="sb-tree" ref={agentsBox}>
-        <button className={`sb-board sb-today ${page === 'today' ? 'on' : ''}`} onClick={() => onPage('today')} title="What needs you, and what's ready">
-          <span className="sb-slot">
-            <Icon name="sun" size={13} />
-          </span>
-          <span className="sb-name ellipsis">Today</span>
-          {working.some((t) => t.state === 'needs' || t.state === 'failed') && <span className="sb-fact st-needs">{working.filter((t) => t.state === 'needs' || t.state === 'failed').length}</span>}
-        </button>
-        <button className="sb-board sb-today sb-sky" onClick={onSky} title="Constellation: every agent at once, live, as cards across the screen (O)">
-          <span className="sb-slot">
-            <Icon name="orbit" size={13} />
-          </span>
-          <span className="sb-name ellipsis">Constellation</span>
-          {working.some((t) => t.state === 'working') && <span className="sb-sky-n">{working.filter((t) => t.state === 'working').length}</span>}
-        </button>
         {homeB ? (
           project(homeB)
         ) : (
           <button className="sb-board" onClick={openHome} title="An agent for everything else: files, Chrome, your projects and to-dos">
             <span className="sb-slot">{mark(undefined)}</span>
             <span className="sb-name ellipsis">Home</span>
+            {needsN > 0 && <span className="sb-fact st-needs">{needsN}</span>}
           </button>
         )}
+        {/* Projects aren't listed: ⌘P finds one and opens a new agent in it. */}
+        {projects.length ? (
+          <button className="sb-pick" onClick={onPickProject} title="Pick a project and start an agent in it">
+            <Icon name="folder" size={13} />
+            <span className="ellipsis">Open a project</span>
+            <kbd>{MOD}P</kbd>
+          </button>
+        ) : (
+          <button className="sb-empty" onClick={onNewBoard}>
+            <Icon name="plus" size={12} /> Add your first project
+          </button>
+        )}
+
 
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
@@ -771,19 +779,6 @@ export function Sidebar({
               </div>
             ))}
           </div>
-        )}
-
-        {/* Projects aren't listed: ⌘P finds one and opens a new agent in it. */}
-        {projects.length ? (
-          <button className="sb-pick" onClick={onPickProject} title="Pick a project and start an agent in it">
-            <Icon name="folder" size={13} />
-            <span className="ellipsis">Open a project</span>
-            <kbd>{MOD}P</kbd>
-          </button>
-        ) : (
-          <button className="sb-empty" onClick={onNewBoard}>
-            <Icon name="plus" size={12} /> Add your first project
-          </button>
         )}
 
         {trackedPrs.length > 0 && (

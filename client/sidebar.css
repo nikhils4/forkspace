@@ -866,23 +866,32 @@
 .sb-pr.talk {
   --tag: var(--text-2);
 }
-/* Constellation: its count of agents at work breathes in the accent. */
-.sb-sky .sb-slot svg {
+/* Constellation: a small button in the head; agents at work show as a tiny count on its corner. */
+.sb-icon.sb-sky {
+  position: relative;
+}
+.sb-icon.sb-sky:hover {
   color: var(--accent);
 }
 .sb-sky-n {
-  margin-left: auto;
-  min-width: 18px;
-  height: 16px;
-  padding: 0 5px;
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
   border-radius: 999px;
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 9px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  pointer-events: none;
+}
+.sb-board .sb-tail-st .sb-fact {
+  margin-left: 0;
 }
 
 /* ---- Heat trail: each row's left edge glows, and cools the longer you leave it ----

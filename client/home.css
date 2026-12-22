@@ -167,7 +167,7 @@
 
 /* Open a project: quiet, under the list. */
 .sb-pick {
-  margin-top: 16px;
+  margin-top: 2px;
   border-style: solid;
   border-color: transparent;
   color: var(--text-3);
