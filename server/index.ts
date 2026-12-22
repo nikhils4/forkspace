@@ -42,7 +42,7 @@ const connectionsCwd = (boardId?: string) => (boardId && state.boards.find((b) =
 import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { autoMerge } from './automerge.ts';
 import { reviewAction, reviewStep } from './stepreview.ts';
-import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch } from './github.ts';
+import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch, trackPr } from './github.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
@@ -1079,6 +1079,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'linkPr':
       return (await linkPr(msg.branchId, msg.url, typeof msg.drop === 'string' ? msg.drop : undefined, true)) ?? null;
+    case 'trackPr':
+      trackPr(String(msg.branchId), String(msg.url), !!msg.on);
+      return;
     case 'refreshPr':
       relookNow(typeof msg.url === 'string' ? msg.url : undefined);
       return (await refreshPr(msg.branchId, typeof msg.url === 'string' ? msg.url : undefined)) ?? null;

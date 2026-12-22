@@ -367,7 +367,8 @@ export async function refreshPr(id: string, url?: string) {
   }
   save();
   push(b);
-  if (good) afterRead(b);
+  // A done agent's pull request is only watched: fixes and auto-merge wait until it comes back.
+  if (good && !done(b)) afterRead(b);
   return b.pr;
 }
 
@@ -485,6 +486,46 @@ function done(b: Branch) {
   return !!n?.completed;
 }
 
+/** Open, yours, and not let go: read even after its agent is done. */
+export const tracked = (p: PrInfo) => open(p) && !p.untracked && !!(p.byYou || p.author);
+/** It wants something from you: a question, red checks, conflicts, comments or changes asked for. */
+const wantsYou = (p: PrInfo) => rank(p) <= 2;
+const talkCount = (p: PrInfo) => (p.comments ?? 0) + (p.bugs ?? 0) + (p.changesRequested ? 1 : 0);
+
+/** A done agent whose pull request needs you again: back in the sidebar, where you'll see it. */
+function wake(b: Branch, before: PrInfo[]) {
+  let root = b.headNodeId ? getTurn(b.headNodeId) : undefined;
+  while (root?.parentId) root = getTurn(root.parentId);
+  if (!root?.completed) return;
+  const woke = prsOf(b).some((p) => {
+    const was = before.find((x) => x.url === p.url);
+    if (!tracked(p)) return false;
+    // Approved while you waited: that's news too.
+    if (was?.needsApproval && !p.needsApproval) return true;
+    return wantsYou(p) && (!was || !wantsYou(was) || talkCount(p) > talkCount(was) || (!!p.chase?.need && p.chase.need !== was.chase?.need));
+  });
+  if (!woke) return;
+  root.completed = false;
+  root.discarded = undefined;
+  save();
+  emit({ type: 'node', node: root });
+  afterRead(b);
+}
+
+/** Stop or start tracking one pull request. */
+export function trackPr(branchId: string, url: string, on: boolean) {
+  const b = prOwner(getBranch(branchId));
+  if (!b) throw new Error('That agent is gone.');
+  const list = prsOf(b);
+  const i = list.findIndex((p) => p.url === url);
+  if (i < 0) throw new Error('That pull request is no longer linked.');
+  list[i] = { ...list[i], untracked: on ? undefined : Date.now() };
+  b.prs = list;
+  refocus(b);
+  save();
+  push(b);
+}
+
 let polling = false;
 async function poll() {
   if (polling || !(await haveGh())) return;
@@ -496,6 +537,13 @@ async function poll() {
       // still read once, so a wrong one drops off.
       if (b.closed || done(b)) {
         for (const p of unchecked) await refreshPr(b.id, p.url);
+        // Done isn't the end of its pull request: one waiting on a review is still read, and when it
+        // needs you again (a comment, red checks), its agent comes back.
+        if (done(b) && !b.closed) {
+          const before = prsOf(b).map((p) => ({ ...p }));
+          for (const p of before.filter(tracked)) await refreshPr(b.id, p.url);
+          wake(b, before);
+        }
         continue;
       }
       if (b.prLine || (!recent(b.id) && !prsOf(b).length)) continue;

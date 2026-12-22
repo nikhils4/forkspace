@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.197.0
+
+- **Tracked pull requests.** A new list at the bottom of the sidebar shows every open pull request Forkspace is reading, with where it stands and which agent it belongs to.
+  - Marking an agent done (or discarding it) no longer stops its pull request from being read. One waiting on a review keeps being watched until it's merged or closed.
+  - When a watched pull request has news (approved, a new comment, a question, failing checks), its agent comes back to the sidebar. While the agent is done, its pull request is only watched: fixes and auto-merge wait until it comes back.
+  - Point at a pull request in the list and its agent lights up; point at an agent and its pull requests do. Click one to open its chat with the pull request beside it, ⌘-click for GitHub, right-click to stop tracking it
+
 ## 0.196.1
 
 - **Drag agents between On your desk and Earlier.** Drop one on On your desk to keep it there for the next four hours, or on Earlier to put it away now. While you drag, both groups show, even an empty one. The row's right-click menu has the same moves: **Keep on your desk** and **Move to Earlier**. An agent you put away comes back to the desk the next time you open it. Needs you, Working and Ready still follow what the agent is doing

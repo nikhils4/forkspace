@@ -172,8 +172,25 @@ export function Sidebar({
   onSky: () => void;
 }) {
   useTick();
-  const { nodes, boards } = useStore();
+  const { nodes, boards, branches } = useStore();
   const rows = useAgentRows();
+  const readyIds = useReady();
+  // Every open pull request you're tracking, the done agents' too: they're read until merged or let go.
+  const trackedPrs = useMemo(() => {
+    const seen = new Set<string>();
+    return threadsOf(nodes, branches, boards, readyIds)
+      .filter((t) => t.root.boardId)
+      .flatMap((t) =>
+        t.branches.flatMap((b) =>
+          prsOf(b.branch)
+            .filter((pr) => pr.state === 'OPEN' && !pr.untracked && (pr.byYou || pr.author) && !seen.has(pr.url) && seen.add(pr.url))
+            .map((pr) => ({ pr, branchId: b.branchId, t, done: isFinished(t), line: t.branches.find((x) => x.branch?.prLine?.of === b.branchId && x.branch.prLine.url === pr.url)?.last })),
+        ),
+      )
+      .sort((a, b) => Number(prNeeds(b)) - Number(prNeeds(a)) || a.pr.number - b.pr.number);
+  }, [nodes, branches, boards, readyIds]);
+  // An agent and its tracked pull requests light up together.
+  const [linked, setLinked] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const layout = useTabLayout();
   // Renaming an agent here, where the whole name fits, instead of on a squeezed tab at the top.
@@ -553,8 +570,10 @@ export function Sidebar({
                 <div
                   key={t.root.id}
                   style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)', '--heat': heatOf(t, Date.now()) } as React.CSSProperties}
-                  className={`sb-agent-wrap ${up ? 'up' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
+                  className={`sb-agent-wrap ${up ? 'up' : ''} ${linked === t.root.id && trackedPrs.some((x) => x.t.root.id === t.root.id) ? 'linked' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
+                  onMouseEnter={() => setLinked(t.root.id)}
+                  onMouseLeave={() => setLinked((x) => (x === t.root.id ? null : x))}
                   draggable={renaming !== t.root.id}
                   onDragStart={(e) => {
                     setDrag(t.root.id);
@@ -765,6 +784,54 @@ export function Sidebar({
           <button className="sb-empty" onClick={onNewBoard}>
             <Icon name="plus" size={12} /> Add your first project
           </button>
+        )}
+
+        {trackedPrs.length > 0 && (
+          <div className="sb-tracked">
+            <div className="sb-sec" title="Open pull requests Forkspace keeps reading, even after you mark their agent done. When one needs you again, its agent comes back.">
+              <span>Tracked pull requests</span>
+              <span className="sb-count-n">{trackedPrs.length}</span>
+            </div>
+            {trackedPrs.map((x) => {
+              const st = prLabel(x.pr, x.line);
+              const open = () => {
+                onPickPr(tipFrom(nodes, x.t.root.id), x.t.root.id, x.pr.url);
+                // Its agent, if it's in the list, shows where it is.
+                document.querySelector(`.sb-agent[data-root="${x.t.root.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                setFlashing((f) => new Set([...f, x.t.root.id]));
+                setTimeout(() => setFlashing((f) => new Set([...f].filter((id) => id !== x.t.root.id))), 1500);
+              };
+              return (
+                <button
+                  key={x.pr.url}
+                  className={`sb-trk k-${st.kind} ${linked === x.t.root.id ? 'linked' : ''} ${x.done ? 'away' : ''}`}
+                  onMouseEnter={() => setLinked(x.t.root.id)}
+                  onMouseLeave={() => setLinked((l) => (l === x.t.root.id ? null : l))}
+                  onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(x.pr.url, '_blank', 'noopener') : open())}
+                  onContextMenu={(e) =>
+                    at(e, [
+                      { label: 'Open its chat', icon: 'chevronRight', onClick: open },
+                      { label: `Open #${x.pr.number} on GitHub`, icon: 'external', onClick: () => void window.open(x.pr.url, '_blank', 'noopener') },
+                      { label: 'Stop tracking', icon: 'x', onClick: () => send({ type: 'trackPr', branchId: x.branchId, url: x.pr.url, on: false }) },
+                    ])
+                  }
+                  title={`${x.pr.title ?? 'Pull request'} #${x.pr.number}\n${x.t.title}${x.done ? ' (done: still watched, and it comes back when this needs you)' : ''}\nClick for its chat. ⌘-click for GitHub. Right-click to stop tracking`}
+                >
+                  <span className="sb-pr-n">#{x.pr.number}</span>
+                  <span className="sb-trk-body">
+                    <span className="sb-trk-t ellipsis">{x.pr.title ?? 'Pull request'}</span>
+                    <span className="sb-trk-meta">
+                      <span className={`sb-pr ${st.kind}`}>
+                        {st.working && <span className="tx-spin sb-st" />}
+                        {st.label}
+                      </span>
+                      <span className="sb-trk-of ellipsis">{x.done ? 'agent done, still watching' : x.t.title}</span>
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 

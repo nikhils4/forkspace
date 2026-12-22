@@ -406,6 +406,8 @@ export interface PrInfo {
   byYou?: boolean;
   /** Outside Team mode: the agent chasing this pull request until it's merged. */
   chase?: PrChase;
+  /** You stopped tracking it: once its agent is done, it's no longer read or listed. */
+  untracked?: number;
   /** The branch it merges into. */
   base?: string;
   /** GitHub says it can merge right now: no conflicts, nothing blocking it. */
@@ -1063,6 +1065,8 @@ export type ClientMsg =
   /** Link a pull request to a branch (null unlinks), or read it again from GitHub now. */
   | { type: 'linkPr'; reqId: string; branchId: string; /** null unlinks: just `drop`, or all of them. */ url: string | null; drop?: string }
   | { type: 'refreshPr'; reqId: string; branchId: string; url?: string }
+  /** Keep reading a pull request after its agent is done (the default), or stop. */
+  | { type: 'trackPr'; branchId: string; url: string; on: boolean }
   | { type: 'mapGet'; reqId: string; boardId: string }
   | { type: 'mapBuild'; reqId: string; boardId: string }
   | { type: 'mapAsk'; reqId: string; boardId: string; question: string; replace?: number }

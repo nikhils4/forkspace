@@ -1003,3 +1003,103 @@
   color: var(--text-3);
   font-size: 12px;
 }
+
+/* ---- Tracked pull requests: read until merged, even after their agent is done ---- */
+.sb-tracked {
+  margin-top: 14px;
+}
+.sb-trk {
+  --trail: var(--text-3);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.sb-trk.k-warn,
+.sb-trk.k-talk {
+  --trail: var(--warn);
+}
+.sb-trk.k-bad {
+  --trail: var(--err);
+}
+.sb-trk.k-fix,
+.sb-trk.k-run {
+  --trail: var(--accent);
+}
+.sb-trk.k-ok {
+  --trail: var(--ok);
+}
+/* The same heat trail as the agents: its colour is where the pull request stands. */
+.sb-trk::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 0;
+  width: 46%;
+  z-index: -1;
+  border-radius: 7px 0 0 7px;
+  background:
+    linear-gradient(var(--trail), var(--trail)) left / 3px 100% no-repeat,
+    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--trail) 20%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.sb-trk.away::before {
+  opacity: 0.6;
+}
+.sb-trk:hover,
+.sb-trk.linked {
+  background: var(--hover, color-mix(in srgb, var(--text) 6%, transparent));
+  color: var(--text);
+}
+.sb-trk-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sb-trk-t {
+  color: inherit;
+}
+.sb-trk-of {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.sb-trk.away .sb-trk-of {
+  font-style: italic;
+}
+/* Its agent, while you point at one of its pull requests below (or at it). */
+.sb-agent-wrap.linked > .sb-agent {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 7px;
+}
+.sb-trk {
+  align-items: flex-start;
+}
+.sb-trk .sb-pr-n {
+  padding-top: 1px;
+}
+.sb-trk-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sb-trk-meta .sb-pr {
+  height: 16px;
+  font-size: 10.5px;
+}
+.sb-trk-of {
+  min-width: 0;
+}
