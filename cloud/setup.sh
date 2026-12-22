@@ -47,7 +47,8 @@ else
 fi
 
 step "Building it (a few minutes the first time)"
-docker build -q -t "forkspace:$FS_VERSION" -f "$WORK/cloud/Dockerfile" "$WORK" >/dev/null
+# The version also rebuilds the gh layer, so every update brings the current gh.
+docker build -q --build-arg FORKSPACE_VERSION="$FS_VERSION" -t "forkspace:$FS_VERSION" -f "$WORK/cloud/Dockerfile" "$WORK" >/dev/null
 docker tag "forkspace:$FS_VERSION" forkspace:current
 
 step "Starting it"

@@ -29,6 +29,18 @@ export function markReviewed(root: string, m: Omit<ReviewMark, 'rounds' | 'at'>)
 
 export const lastReview = (root: string) => marks.get(root);
 
+// Where each chat's agent is working now: Claude Code's own working folder, as the safety hook sees it
+// before every tool. An agent in a task across several repos moves between them (cd), and
+// review_changes reviews the one it is in when it isn't told which.
+const workingIn = new Map<string, string>();
+export function noteWorkingIn(chat: string, cwd: string) {
+  workingIn.delete(chat);
+  workingIn.set(chat, cwd);
+  // Oldest first: forget chats that haven't used a tool for a long while.
+  if (workingIn.size > 500) workingIn.delete(workingIn.keys().next().value!);
+}
+export const workingFolder = (chat: string) => workingIn.get(chat);
+
 const git = (dir: string, args: string[]) => {
   try {
     return execFileSync('git', args, { cwd: dir, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 }).trim();
@@ -63,7 +75,7 @@ export function pushGate(dir: string | undefined): Verdict {
   if (!m)
     return {
       decision: 'deny',
-      reason: `Forkspace rule: review before you push. Run ${TOOL}, fix what it says must be fixed, and run it again until it's clean. Then push.`,
+      reason: `Forkspace rule: review before you push. Run ${TOOL} with folder set to ${root}, fix what it says must be fixed, and run it again until it's clean. Then push.`,
     };
   // Everything being pushed must be what the review read. Files it read but you aren't pushing don't matter.
   const differ = git(root, ['-c', 'core.quotepath=off', '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'HEAD', m.snap, '--', ...changed.slice(0, 400)])
@@ -72,7 +84,7 @@ export function pushGate(dir: string | undefined): Verdict {
   if (differ.length)
     return {
       decision: 'deny',
-      reason: `Forkspace rule: these files changed after the last review: ${differ.slice(0, 8).join(', ')}${differ.length > 8 ? ` and ${differ.length - 8} more` : ''}. Run ${TOOL} again, then push.`,
+      reason: `Forkspace rule: these files changed after the last review: ${differ.slice(0, 8).join(', ')}${differ.length > 8 ? ` and ${differ.length - 8} more` : ''}. Run ${TOOL} again with folder set to ${root}, then push.`,
     };
   if (!m.open.length) return null;
   const list = m.open.slice(0, 8).map((o) => `- ${o}`).join('\n');
@@ -80,6 +92,6 @@ export function pushGate(dir: string | undefined): Verdict {
     return { decision: 'ask', reason: `Go mode: the review still finds ${m.open.length} ${m.open.length === 1 ? 'problem' : 'problems'} after ${m.rounds} rounds:\n${list}\nPush anyway?` };
   return {
     decision: 'deny',
-    reason: `Forkspace rule: the review found problems to fix before this goes up:\n${list}\nFix them, or if one is wrong, run ${TOOL} again with it in disputes and your evidence. Then push.`,
+    reason: `Forkspace rule: the review found problems to fix before this goes up:\n${list}\nFix them, or if one is wrong, run ${TOOL} again with folder set to ${root} and it in disputes and your evidence. Then push.`,
   };
 }

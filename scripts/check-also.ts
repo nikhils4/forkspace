@@ -54,6 +54,66 @@ assert.ok(told.includes(a.cwd) && told.includes(notes) && /its own copy for you/
 ok('the agent is told where each project is');
 assert.equal(alsoNote(main as any, { ...branch, also: undefined }), '');
 ok('one project: nothing extra is said');
+assert.match(told, /review_changes with folder set to it/);
+ok('the agent is told to review each project before pushing it');
+
+// review_changes reads the repo it was given, else the one the agent is in now, each with its own project.
+const { reviewTarget } = await import('../server/review.ts');
+const { markReviewed, noteWorkingIn, pushGate } = await import('../server/reviewgate.ts');
+const task: any = { id: 'br9', boardId: 'web', cwd: web, also };
+const at = async (folder?: string) => {
+  const t = await reviewTarget(main, task, folder);
+  return 'error' in t ? t : { cwd: t.cwd, board: t.board.id, foreign: !!t.foreign };
+};
+assert.deepEqual(await at(), { cwd: web, board: 'web', foreign: false });
+ok('nothing said and no tool used yet: the chat’s own folder');
+noteWorkingIn('br9', a.cwd);
+assert.deepEqual(await at(), { cwd: a.cwd, board: 'api', foreign: false });
+fs.mkdirSync(path.join(a.cwd, 'deep'));
+noteWorkingIn('br9', path.join(a.cwd, 'deep'));
+assert.deepEqual(await at(), { cwd: a.cwd, board: 'api', foreign: false });
+ok('the agent moved into another project’s copy (or a folder in it): that project is reviewed, with its own settings');
+assert.deepEqual(await at(web), { cwd: web, board: 'web', foreign: false });
+ok('a folder given wins over where the agent is');
+assert.deepEqual(await at('.'), { cwd: a.cwd, board: 'api', foreign: false });
+assert.deepEqual(await at('..'), { cwd: a.cwd, board: 'api', foreign: false });
+ok('a relative folder is from where the agent is now, as in its shell');
+const error = async (folder: string) => ((await at(folder)) as { error?: string }).error ?? '';
+assert.match(await error(path.join(tmp, 'nope')), /no folder/);
+assert.match(await error(notes), /isn't in a git repo/);
+ok('a folder that isn’t there, or isn’t a git repo, is said plainly');
+noteWorkingIn('br9', notes);
+assert.deepEqual(await at(), { cwd: web, board: 'web', foreign: false });
+ok('working somewhere with no repo: the chat’s own folder');
+const loose = repo('loose');
+assert.deepEqual(await at(loose), { cwd: loose, board: 'web', foreign: true });
+ok('a repo outside every project is still reviewed, without this project’s rules');
+const vendored = path.join(a.cwd, 'vendor-lib');
+fs.mkdirSync(vendored);
+git(vendored, 'init', '-q', '-b', 'main');
+assert.deepEqual(await at(vendored), { cwd: vendored, board: 'web', foreign: true });
+fs.rmSync(vendored, { recursive: true, force: true });
+ok('a repo of its own inside a project’s folder is that repo, not the project around it');
+
+// The push gate goes by the repo being pushed: a clean review of one repo lets only that one through.
+const commit = (dir: string) => {
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'new');
+  git(dir, 'add', '.');
+  git(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'two');
+};
+git(web, 'checkout', '-q', '-b', 'feat');
+commit(web);
+commit(a.worktree!);
+assert.equal(pushGate(web)?.decision, 'deny');
+assert.equal(pushGate(a.worktree!)?.decision, 'deny');
+assert.ok(pushGate(a.worktree!)!.reason.includes(`folder set to ${git(a.worktree!, 'rev-parse', '--show-toplevel')}`));
+markReviewed(git(a.worktree!, 'rev-parse', '--show-toplevel'), { base: 'main', snap: git(a.worktree!, 'rev-parse', 'HEAD'), open: [] });
+assert.equal(pushGate(a.worktree!), null);
+assert.equal(pushGate(path.join(a.cwd, 'deep')), null);
+assert.equal(pushGate(web)?.decision, 'deny');
+ok('reviewing the second repo lets its push through, and the first repo still waits for its own review');
+ok('a held push names the repo to review');
+git(web, 'checkout', '-q', 'main');
 
 // A project that can't be copied: what was made is removed and the reason is clear.
 fs.writeFileSync(path.join(tmp, 'broken'), '');
