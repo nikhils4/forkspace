@@ -1,3 +1,4 @@
+import { checkTools } from './toolcheck.ts';
 import { mergeTodos, type TodoEdits } from './todomerge.ts';
 import { forgetSent, slim } from '../shared/nodepatch.ts';
 import { listModels } from './models.ts';
@@ -1410,6 +1411,8 @@ setTimeout(() => void repairStepBases().catch(() => {}), 5000);
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Forkspace → http://localhost:${PORT}\n`);
+  // Ready before the first chat starts: what gh and Docker are here (toolcheck.ts).
+  void checkTools();
   // An update may have brought a new Mac app: rebuild the installed one to match.
   refreshMacApp(PORT).catch(() => {});
   clearOldApp();

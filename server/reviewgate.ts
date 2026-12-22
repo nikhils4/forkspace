@@ -29,6 +29,18 @@ export function markReviewed(root: string, m: Omit<ReviewMark, 'rounds' | 'at'>)
 
 export const lastReview = (root: string) => marks.get(root);
 
+// Where each chat's agent is working now: Claude Code's own working folder, as the safety hook sees it
+// before every tool. An agent in a task across several repos moves between them (cd), and
+// review_changes reviews the one it is in when it isn't told which.
+const workingIn = new Map<string, string>();
+export function noteWorkingIn(chat: string, cwd: string) {
+  workingIn.delete(chat);
+  workingIn.set(chat, cwd);
+  // Oldest first: forget chats that haven't used a tool for a long while.
+  if (workingIn.size > 500) workingIn.delete(workingIn.keys().next().value!);
+}
+export const workingFolder = (chat: string) => workingIn.get(chat);
+
 const git = (dir: string, args: string[]) => {
   try {
     return execFileSync('git', args, { cwd: dir, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 }).trim();

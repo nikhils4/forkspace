@@ -2,14 +2,15 @@ import { query, tool, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { PLAIN_WORDS } from './tutor.ts';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import type { Board, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TurnNode } from '../shared/types.ts';
+import type { Board, Branch, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TurnNode } from '../shared/types.ts';
 import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
-import { HOME, getBoard, getBranch } from './store.ts';
-import { defaultBaseSync, markReviewed } from './reviewgate.ts';
+import { HOME, getBoard, getBranch, state } from './store.ts';
+import { defaultBaseSync, markReviewed, workingFolder } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
 import { LENSES, type Lens } from './reviewlens.ts';
 import { keepTranscripts } from './sessions.ts';
@@ -51,6 +52,8 @@ export interface ReviewResult {
 export interface ReviewOpts {
   board: Board;
   cwd: string;
+  /** A repo outside every Forkspace project: the board's own settings and learned rules don't apply there. */
+  foreign?: boolean;
   /** Where the change starts when the repo has no base branch to compare with (no remote, no main). */
   fallbackBase?: string;
   brief?: TeamBrief;
@@ -297,14 +300,14 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
         canUseTool: readOnly,
         allowedTools: ['Read', 'Grep', 'Glob'],
         disallowedTools: EDIT_TOOLS,
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${system}${rulesNote(o.board, 'adversary')}${PLAIN_WORDS}` },
+        systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${system}${o.foreign ? '' : rulesNote(o.board, 'adversary')}${PLAIN_WORDS}` },
         hooks: safetyHooks,
         outputFormat: { type: 'json_schema', schema },
         maxTurns,
         model: reviewModel(o),
         ...(o.board.effort ? { effort: o.board.effort } : {}),
         // Reviewing a worktree: the project's own settings and plugins still apply.
-        ...(path.isAbsolute(o.board.cwd ?? '') && root !== o.board.cwd ? { projectConfigRoot: o.board.cwd } : {}),
+        ...(!o.foreign && path.isAbsolute(o.board.cwd ?? '') && root !== o.board.cwd ? { projectConfigRoot: o.board.cwd } : {}),
       },
     });
     let out: any = null;
@@ -497,12 +500,60 @@ export function reviewText(r: ReviewResult) {
   return parts.join('\n\n');
 }
 
+const inside = (dir: string, parent: string) => dir === parent || dir.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+
+/** The folders a chat works in: its own, then the other projects of its task. */
+export function taskFolders(board: Board, branch: Branch | undefined): { cwd: string; board: Board }[] {
+  const out = [{ cwd: branch?.cwd ?? board.cwd, board }];
+  for (const a of branch?.also ?? []) {
+    const b = getBoard(a.boardId);
+    if (b) out.push({ cwd: a.cwd, board: b });
+  }
+  return out;
+}
+
+export type ReviewTarget = { cwd: string; board: Board; foreign?: boolean } | { error: string };
+
+/** What review_changes reads: the folder it was given, else the one the agent is working in now, else
+ *  the chat's own. Each repo goes with its own project, so its rules and settings apply. */
+export async function reviewTarget(board: Board, branch: Branch | undefined, folder?: string): Promise<ReviewTarget> {
+  const places = taskFolders(board, branch);
+  const own = places[0];
+  const given = folder?.trim().replace(/^~(?=$|\/)/, () => os.homedir());
+  // A relative folder ('.') is from where the agent is now, as in its own shell.
+  const now = branch ? workingFolder(branch.id) : undefined;
+  const asked = given ? path.resolve(now ?? own.cwd, given) : now;
+  if (!asked) return own;
+  if (!fs.existsSync(asked)) return given ? { error: `There's no folder ${asked}.` } : own;
+  const root = await g.repoRoot(asked);
+  if (!root) return given ? { error: `${asked} isn't in a git repo, so it has no change to review.` } : own;
+  // The deepest of this task's folders that holds it; else the task folder that is this repo (a
+  // monorepo project lives in a subfolder of it); else any project of yours.
+  const deepest = (list: { cwd: string; board: Board }[]) => list.filter((p) => inside(asked, p.cwd)).sort((a, b) => b.cwd.length - a.cwd.length)[0];
+  // A folder path inside a project can still be a repo of its own (a clone in vendor/): that repo is reviewed.
+  const mine = deepest(places);
+  if (mine && (await g.repoRoot(mine.cwd)) === root) return mine;
+  for (const p of places) if ((await g.repoRoot(p.cwd)) === root) return p;
+  const other = deepest(state.boards.filter((b) => !b.home && path.isAbsolute(b.cwd)).map((b) => ({ cwd: b.cwd, board: b })));
+  if (other && (await g.repoRoot(other.cwd)) === root) return other;
+  return { cwd: root, board, foreign: true };
+}
+
+/** Changed files on a repo's branch against what a pull request would merge into, uncommitted work included. */
+async function changedIn(dir: string): Promise<number> {
+  const root = await g.repoRoot(dir);
+  if (!root) return 0;
+  const base = await baseOf(root);
+  return (await g.changedFiles(root, base.at, await g.snapshot(root))).length;
+}
+
 /** The tool every agent has: review the whole branch the way the pull request's reviewers will. */
 export function reviewTool(me: TurnNode) {
   return tool(
     'review_changes',
-    'Review everything on this branch against the branch a pull request would merge into, before it goes up: several reviewers at once (logic and data, security and access, screens and state, running it for real, the repo\'s review rules and tests), each finding then checked. Takes a few minutes. Run it before you push or open a pull request, and before you report a bigger change as done. It never edits files.',
+    'Review everything on this branch against the branch a pull request would merge into, before it goes up: several reviewers at once (logic and data, security and access, screens and state, running it for real, the repo\'s review rules and tests), each finding then checked. Takes a few minutes. Run it before you push or open a pull request, and before you report a bigger change as done. It never edits files. It reviews one git repo: the folder you give, else the one you are working in now. In a task across several repos, review each one you changed, and push each only after its own review is clean.',
     {
+      folder: z.string().optional().describe('The repo to review, as a path (any folder inside it). Leave out to review the folder you are working in now.'),
       focus: z.string().optional().describe('What to look at hardest, if anything (a risky part, what the person is worried about)'),
       disputes: z
         .array(z.object({ finding: z.string().describe('The finding, as the last review worded it'), why: z.string().describe('Your evidence it is wrong: what you ran or read') }))
@@ -513,9 +564,22 @@ export function reviewTool(me: TurnNode) {
       const board = getBoard(me.boardId);
       const branch = me.branchId ? getBranch(me.branchId) : undefined;
       if (!board) return { content: [{ type: 'text' as const, text: 'This project is gone.' }], isError: true };
+      const at = await reviewTarget(board, branch, a.folder);
+      if ('error' in at) return { content: [{ type: 'text' as const, text: at.error }], isError: true };
       try {
-        const r = await review({ board, cwd: branch?.cwd ?? board.cwd, focus: a.focus, disputes: a.disputes, signal: extra?.signal });
-        return { content: [{ type: 'text' as const, text: reviewText(r) }] };
+        const r = await review({ board: at.board, cwd: at.cwd, foreign: at.foreign, focus: a.focus, disputes: a.disputes, signal: extra?.signal });
+        let text = `Reviewed ${at.cwd}.\n\n${reviewText(r)}`;
+        // Nothing here, but the task changed other repos: say which, so the agent reviews those.
+        if (!r.files.length) {
+          const others = [];
+          for (const p of taskFolders(board, branch)) {
+            if (p.cwd === at.cwd) continue;
+            const n = await changedIn(p.cwd).catch(() => 0);
+            if (n) others.push(`${p.board.name} (${p.cwd}): ${n} changed ${n === 1 ? 'file' : 'files'}`);
+          }
+          if (others.length) text += `\n\nThis task's other repos have changes. Review each with the folder set to it:\n${others.map((o) => `- ${o}`).join('\n')}`;
+        }
+        return { content: [{ type: 'text' as const, text }] };
       } catch (e: any) {
         return { content: [{ type: 'text' as const, text: `The review couldn't finish: ${String(e?.message ?? e).slice(0, 400)}` }], isError: true };
       }

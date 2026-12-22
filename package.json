@@ -23,6 +23,7 @@
     "check:taskgroups": "node scripts/check-taskgroups.ts",
     "check:findagent": "node scripts/check-findagent.ts",
     "check:also": "node scripts/check-also.ts",
+    "check:tools": "node scripts/check-tools.ts",
     "check:stepreview": "node scripts/check-stepreview.ts",
     "check:store": "node scripts/check-store.ts",
     "check:transfer": "node scripts/check-transfer.ts",

@@ -67,6 +67,7 @@ It runs [setup.sh](setup.sh) as root, over SSH. You can read it, or run it yours
   - can't change its own files (read-only), and runs as a normal user, not root;
   - has no extra Linux powers and can't gain any;
   - listens only on the server's own loopback, so nothing on the internet can reach it.
+- Inside that container, agents get git, gh, Node, Python, build tools and Chromium. gh comes from GitHub's own package repo (cli.github.com/packages), not Debian's, and every Update installs the current one. There's no Docker and no root in it, on purpose; each new chat tells its agent so, along with gh's version and whether it's signed in.
 
 Your Mac reaches it through an SSH tunnel, with your key. Your phone reaches it through the relay, sealed end to end, like a Mac. Your projects, chats and Claude login live in a Docker volume on the server (`forkspace-data`) and stay when you update.
 

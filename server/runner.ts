@@ -4,6 +4,7 @@ import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
 import { learnHook, liveNote, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode } from './guard.ts';
+import { checkTools, ghWarning, toolsNote } from './toolcheck.ts';
 import { randomUUID } from 'node:crypto';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
@@ -294,7 +295,7 @@ export function alsoNote(board: Board, branch: Branch) {
     const b = getBoard(a.boardId);
     return `- ${b?.name ?? 'Project'}: ${a.cwd}${a.worktree ? ` (its own copy for you, on branch ${a.gitBranch}; their folder ${b?.cwd} stays as it is)` : ' (their folder itself)'}`;
   });
-  return `\n\n# Other projects in this task\nYou work in ${board.name} (${branch.cwd}) and also in:\n${lines.join('\n')}\nRead and change these folders directly when the task needs it. Treat each one like your main project: its own git repo, its own commits and pull requests. Say which project each change is in.`;
+  return `\n\n# Other projects in this task\nYou work in ${board.name} (${branch.cwd}) and also in:\n${lines.join('\n')}\nRead and change these folders directly when the task needs it. Treat each one like your main project: its own git repo, its own commits and pull requests. Say which project each change is in. Before a push or a pull request from one of them, run mcp__forkspace__review_changes with folder set to it: each repo is reviewed, and its push let through, on its own.`;
 }
 
 // ---- turns ----
@@ -401,19 +402,22 @@ export async function saveCheckpoint(board: Board, branch: Branch, node: TurnNod
 }
 
 /** The notes that differ from what this chat was told before, for the next message. Empty most of the time. */
-function whatChanged(node: TurnNode, parent: TurnNode, tell: Record<string, string>, go: boolean) {
+export function whatChanged(node: TurnNode, parent: TurnNode, tell: Record<string, string>, go: boolean) {
   const was = parent.told;
   let out = '';
   // The chat was summed up since (told is empty then): what it was told along the way may be gone.
-  const again = was ? Object.entries(tell).filter(([k, text]) => was[k] === undefined && text) : [];
+  const summed = !!was && !Object.keys(was).length;
+  const again = summed ? Object.entries(tell).filter(([, text]) => text) : [];
   if (again.length) out += `[Forkspace: your instructions, again, because the earlier part of this chat was summed up. They replace earlier ones on the same subject.\n${again.map(([, text]) => text).join('\n\n')}]\n\n`;
   for (const [k, text] of Object.entries(tell)) {
-    // Steps from before this was kept: only what matters most.
-    if (was ? was[k] === undefined || was[k] === node.told![k] : !((k === 'rules' && (go || parent.imported)) || (k === 'team' && text))) continue;
+    // Steps from before this was kept: only what matters most. A subject that is new since the chat
+    // started (one Forkspace began telling later) goes along only when it has something to say.
+    if (was ? summed || was[k] === node.told![k] || (was[k] === undefined && !text) : !((k === 'rules' && (go || parent.imported)) || (k === 'team' && text))) continue;
     if (k === 'rules') out += rulesNote(text, go);
     else if (text) out += `[Forkspace: instructions from here on. They replace earlier ones on the same subject.\n${text}]\n\n`;
     else if (k === 'live') out += '[Forkspace: Learn mode is off now. No more live notes or learning cards.]\n\n';
     else if (k === 'team') out += '[Forkspace: the Team mode instructions from earlier no longer apply. This is an ordinary message from the person.]\n\n';
+    else if (k === 'tools') out += '[Forkspace: the earlier note about the tools here no longer applies.]\n\n';
   }
   return out;
 }
@@ -436,6 +440,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const chrome = !readOnlyStep(node) && (!!board.home || chromeAsked(node));
   const go = isGo(board.permissionMode);
   const rulesNow = () => rulesFor(node.lookOnly ? 'default' : board.permissionMode, board.protectedBranches, !!node.teamRole);
+  // What this machine really has (gh, its sign-in, Docker), checked, so the agent doesn't guess.
+  const tools = await checkTools();
+  const ghOld = !parent ? ghWarning(tools) : '';
+  if (ghOld) say(node, ghOld);
   const tell = {
     rules: rulesNow(),
     work: workNote(node, board),
@@ -444,6 +452,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     chrome: board.home ? '' : chromeNote(chrome),
     lines: linesNote(node),
     also: alsoNote(board, branch),
+    tools: toolsNote(tools),
   };
   node.told = Object.fromEntries(Object.entries(tell).map(([k, v]) => [k, keyOf(k === 'work' ? `${go}` : v)]));
   const alone = !!parent && startsAlone(branch, parent);
@@ -463,7 +472,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const news = parent && resume ? whatChanged(node, parent, tell, go && !node.lookOnly) : '';
   const left = !parent && branch.worktree && board.repoRoot ? await g.uncommitted(board.repoRoot).catch(() => []) : [];
   if (left.length) say(node, `Your folder has ${left.length} uncommitted file${left.length === 1 ? '' : 's'}. This agent works from the last commit.`);
-  if (left.length || saved) touch(node);
+  if (left.length || saved || ghOld) touch(node);
 
   let promptText = saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
@@ -613,7 +622,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       // It says back each message as it reads it, so one it never got to can be sent again.

@@ -22,13 +22,27 @@ FROM node:22-trixie-slim
 # What agents work with: git and gh, Python and build tools, a browser for screenshots,
 # qrencode for the phone pairing code. No Docker, no sudo.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git gh ca-certificates openssh-client curl python3 python3-venv make g++ \
+      git ca-certificates openssh-client curl python3 python3-venv make g++ \
       chromium fonts-liberation qrencode tini procps less \
     && rm -rf /var/lib/apt/lists/*
+# gh from GitHub's own apt repo: Debian's lags far behind (2.46 in trixie), and pull request work
+# needs a current one (server/toolcheck.ts, MIN_GH_VERSION). setup.sh passes the Forkspace version,
+# so this layer is built again on every update and gh stays current.
+ARG FORKSPACE_VERSION=dev
+RUN echo "gh for Forkspace $FORKSPACE_VERSION" \
+    && mkdir -p -m 755 /etc/apt/keyrings \
+    && curl -fsSL -o /etc/apt/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/* \
+    && gh --version
 COPY --from=build /app /app
 RUN ln -s /app/bin/forkspace.js /usr/local/bin/forkspace
 # Everything that changes lives under /data: Forkspace's state, your projects, logins.
+# ~/.local/bin is where agents put programs they install for themselves (no root here).
 ENV HOME=/data/home \
+    PATH=/data/home/.local/bin:$PATH \
     FORKSPACE_NAME="Forkspace Cloud" \
     FORKSPACE_IN_CONTAINER=1 \
     FORKSPACE_UPDATE_CHECK=off \

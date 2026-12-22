@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { DEFAULT_PROTECTED } from '../shared/types.ts';
-import { pushGate } from './reviewgate.ts';
+import { noteWorkingIn, pushGate } from './reviewgate.ts';
 import { readShell, type Cmd, type Item } from './shell.ts';
 
 // Safety nets every agent runs with, on every board, whatever its approval mode (even "approve
@@ -1164,6 +1164,7 @@ export const hooksFor = (live: () => LiveRules = () => ({})): Partial<Record<'Pr
       hooks: [
         async (input: any): Promise<HookJSONOutput> => {
           const { mode, protect, chat } = live();
+          if (chat && typeof input.cwd === 'string' && path.isAbsolute(input.cwd)) noteWorkingIn(chat, input.cwd);
           let v: Verdict;
           try {
             v = check(input.tool_name, input.tool_input, isGo(mode), input.cwd, protect, chat);
