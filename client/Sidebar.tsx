@@ -46,6 +46,32 @@ export const closeTask = (rootId: string, discard = false) => dispatchEvent(new 
 /** Where an agent stands, most urgent first: it needs you, it failed, it finished and you haven't
  * looked, it's working, or it's resting. */
 export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
+
+// When you were last in each agent. What you've been working on stays On your desk for DESK_MS,
+// and its row's heat trail cools from that moment (or from its own last step, if later).
+const TOUCH_KEY = 'forkspace:touched-at';
+const DESK_MS = 4 * 3600_000;
+const touchedTimes: Record<string, number> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(TOUCH_KEY) || '{}') ?? {};
+  } catch {
+    return {};
+  }
+})();
+const touch = (id: string) => {
+  const now = Date.now();
+  touchedTimes[id] = now;
+  for (const k of Object.keys(touchedTimes)) if (now - touchedTimes[k] > 2 * 86400_000) delete touchedTimes[k];
+  try {
+    localStorage.setItem(TOUCH_KEY, JSON.stringify(touchedTimes));
+  } catch {}
+};
+const touchedAt = (t: AgentRow) => Math.max(touchedTimes[t.root.id] ?? 0, Number.isFinite(t.seen) ? (t.seen ?? 0) : 0);
+/** 1 when it just happened, falling toward 0 over a few hours: ember to ash. */
+const heatOf = (t: AgentRow, now: number) => {
+  const last = Math.max(touchedAt(t), t.at);
+  return Math.round(Math.exp(-Math.max(0, now - last) / (100 * 60_000)) * 100) / 100;
+};
 export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
 /** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen.
@@ -317,7 +343,17 @@ export function Sidebar({
   const inAgent = page === 'board' ? currentRootId : null;
   if (stay.current?.id !== inAgent) stay.current = inAgent ? { id: inAgent, ready: seenState.current.get(inAgent) === 'ready' } : null;
   // Only its group holds still; its dot and the end of its line already say it's been seen.
-  const groupOf = (t: AgentRow): AgentState => ((t.state === 'idle' || t.state === 'checks') && stay.current?.ready && stay.current.id === t.root.id ? 'ready' : t.state);
+  // What you were just in stays On your desk for a few hours, instead of sinking to Earlier the moment you look away.
+  useEffect(() => {
+    if (!inAgent) return;
+    touch(inAgent);
+    const iv = setInterval(() => touch(inAgent), 60_000);
+    return () => (clearInterval(iv), touch(inAgent));
+  }, [inAgent]);
+  const groupOf = (t: AgentRow): Group => {
+    const g = (t.state === 'idle' || t.state === 'checks') && stay.current?.ready && stay.current.id === t.root.id ? 'ready' : t.state;
+    return g === 'idle' && (t.root.id === inAgent || Date.now() - touchedAt(t) < DESK_MS) ? 'desk' : g;
+  };
   const [flashing, setFlashing] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     const now: string[] = [];
@@ -455,7 +491,7 @@ export function Sidebar({
               return (
                 <div
                   key={t.root.id}
-                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)' } as React.CSSProperties}
+                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)', '--heat': heatOf(t, Date.now()) } as React.CSSProperties}
                   className={`sb-agent-wrap ${up ? 'up' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
                   draggable={renaming !== t.root.id}
@@ -481,7 +517,7 @@ export function Sidebar({
                   onDragEnd={() => (setDrag(null), setDropAt(null), setOver(null))}
                 >
                 <button
-                  className={`sb-agent ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
+                  className={`sb-agent heat ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
                   data-root={t.root.id}
                   onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onDoubleClick={() => setRenaming(t.root.id)}
@@ -495,12 +531,9 @@ export function Sidebar({
                     {!inProject ? (
                       <>
                         {mark(own, 14)}
-                        {t.state === 'working' ? <span className="tx-spin sb-st sb-badge" /> : t.state === 'failed' ? <span className="sb-dot st-failed sb-badge" /> : null}
                       </>
-                    ) : t.state === 'working' ? (
-                      <span className="tx-spin sb-st" />
                     ) : (
-                      <span className={`sb-dot st-${t.state}`} />
+                      mark(own, 14)
                     )}
                   </span>
                   {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
@@ -745,11 +778,13 @@ function fact(t: AgentRow): string {
 }
 
 /** Active agents, by what they need from you. */
-function byState(rows: AgentRow[], groupOf: (t: AgentRow) => AgentState) {
+type Group = AgentState | 'desk';
+function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group) {
   const groups = [
     { key: 'needs', name: 'Needs you', rows: rows.filter((t) => groupOf(t) === 'needs' || groupOf(t) === 'failed') },
     { key: 'working', name: 'Working', rows: rows.filter((t) => groupOf(t) === 'working' || groupOf(t) === 'checks') },
     { key: 'ready', name: 'Ready', rows: rows.filter((t) => groupOf(t) === 'ready') },
+    { key: 'desk', name: 'On your desk', rows: rows.filter((t) => groupOf(t) === 'desk') },
     { key: 'idle', name: 'Earlier', rows: rows.filter((t) => groupOf(t) === 'idle') },
   ];
   return groups.filter((g) => g.rows.length);

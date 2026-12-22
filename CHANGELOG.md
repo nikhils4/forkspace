@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.196.0
+
+- **What you're working on stays put.** A new **On your desk** group sits between Ready and Earlier. An agent you open stays there for four hours after you last looked at it, instead of dropping to Earlier the moment you click elsewhere
+- **Heat trails instead of dots.** Each sidebar row glows from its left edge, and the glow cools the longer you leave it: ember when you just worked on it, grey ash after a few hours. The glow's motion tells the state: it pulses when the agent needs you or failed, flickers while it works, and holds steady once it's ready. With reduced motion turned on, it holds still
+
 ## 0.195.0
 
 - **A cleaner home list on iPhone and Android.** Each agent is now one calm row, like the desktop sidebar: the project's letter with its state on the corner, the title, one quiet line under it and the time on the right. Allow, Deny and Answer are small pills under the text instead of full-width buttons. The project filters are smaller. Pull requests and sub-agents line up under the text

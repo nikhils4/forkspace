@@ -884,3 +884,99 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+
+/* ---- Heat trail: each row's left edge glows, and cools the longer you leave it ----
+   --heat is 1 the moment you (or it) last touched it, falling to 0 over a few hours. The state is the
+   glow's shape: a pulse when it needs you, a flicker while it works, steady once it's ready, and a
+   slow ember to ash for the rest. */
+.sb-agent.heat {
+  isolation: isolate;
+  --ember: color-mix(in srgb, #ff7a2f calc(var(--heat, 0) * 100%), var(--text-3));
+  --trail: var(--ember);
+  --glow: calc(0.08 + var(--heat, 0) * 0.22);
+}
+.sb-agent.heat::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 0;
+  /* The trail's length is its heat: a hot row glows far across, a cold one barely. */
+  width: calc(18px + var(--heat, 0) * 62%);
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 7px 0 0 7px;
+  background:
+    linear-gradient(var(--trail), var(--trail)) left / 3px 100% no-repeat,
+    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--trail) calc(var(--glow) * 100%), transparent), transparent 70%);
+  opacity: calc(0.35 + var(--heat, 0) * 0.65);
+  transition: opacity 0.6s ease, background 0.6s ease;
+}
+.sb-agent.heat.st-needs {
+  --trail: var(--st-needs);
+  --glow: 0.32;
+}
+.sb-agent.heat.st-needs::before,
+.sb-agent.heat.st-failed::before,
+.sb-agent.heat.st-working::before,
+.sb-agent.heat.st-ready::before,
+.sb-agent.heat.st-checks::before {
+  width: 62%;
+}
+.sb-agent.heat.st-needs::before {
+  opacity: 1;
+  animation: heat-pulse 1.6s ease-in-out infinite;
+}
+.sb-agent.heat.st-failed {
+  --trail: var(--st-failed);
+  --glow: 0.28;
+}
+.sb-agent.heat.st-failed::before {
+  opacity: 1;
+  animation: heat-pulse 2.8s ease-in-out infinite;
+}
+.sb-agent.heat.st-working {
+  --trail: var(--accent);
+  --glow: 0.26;
+}
+.sb-agent.heat.st-working::before {
+  opacity: 1;
+  background:
+    linear-gradient(180deg, transparent 0%, var(--trail) 30%, var(--trail) 70%, transparent 100%) left / 3px 200% no-repeat,
+    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--trail) calc(var(--glow) * 100%), transparent), transparent 70%);
+  animation: heat-flicker 1.2s linear infinite;
+}
+.sb-agent.heat.st-ready,
+.sb-agent.heat.st-checks {
+  --trail: var(--st-ready);
+  --glow: 0.24;
+}
+.sb-agent.heat.st-checks {
+  --trail: var(--st-checks);
+}
+.sb-agent.heat.st-ready::before,
+.sb-agent.heat.st-checks::before {
+  opacity: 1;
+}
+@keyframes heat-pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+    width: 40%;
+  }
+  50% {
+    opacity: 1;
+    width: 78%;
+  }
+}
+@keyframes heat-flicker {
+  0% {
+    background-position: left 0 top 100%, 0 0;
+  }
+  100% {
+    background-position: left 0 top -100%, 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-agent.heat::before {
+    animation: none !important;
+  }
+}
