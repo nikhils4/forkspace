@@ -1,6 +1,6 @@
 {
   "name": "forkspace",
-  "version": "0.196.1",
+  "version": "0.197.0",
   "description": "A canvas control center for Claude Code agents: branch any conversation, run many agents, keep notes.",
   "homepage": "https://forkspace-app.netlify.app",
   "repository": {
