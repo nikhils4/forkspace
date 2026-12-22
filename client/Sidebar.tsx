@@ -66,6 +66,22 @@ const touch = (id: string) => {
     localStorage.setItem(TOUCH_KEY, JSON.stringify(touchedTimes));
   } catch {}
 };
+// Dragged to Earlier (or put away from the menu): off the desk until you open it again.
+const OFF_KEY = 'forkspace:desk-off';
+const offTimes: Record<string, number> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(OFF_KEY) || '{}') ?? {};
+  } catch {
+    return {};
+  }
+})();
+const offDesk = (id: string) => {
+  offTimes[id] = Date.now();
+  for (const k of Object.keys(offTimes)) if (Date.now() - offTimes[k] > 2 * 86400_000) delete offTimes[k];
+  try {
+    localStorage.setItem(OFF_KEY, JSON.stringify(offTimes));
+  } catch {}
+};
 const touchedAt = (t: AgentRow) => Math.max(touchedTimes[t.root.id] ?? 0, Number.isFinite(t.seen) ? (t.seen ?? 0) : 0);
 /** 1 when it just happened, falling toward 0 over a few hours: ember to ash. */
 const heatOf = (t: AgentRow, now: number) => {
@@ -254,6 +270,8 @@ export function Sidebar({
       icon: 'pin',
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
+    ...(underWay(t) && groupOf(t) === 'desk' ? [{ label: 'Move to Earlier', icon: 'chevronDown', onClick: () => toDesk(t.root.id, false) } as MenuItem] : []),
+    ...(underWay(t) && groupOf(t) === 'idle' ? [{ label: 'Keep on your desk', icon: 'chevronUp', onClick: () => toDesk(t.root.id, true) } as MenuItem] : []),
     ...(held(t) ? [] : [{ label: underWay(t) ? 'Put away' : 'Move to Active', icon: underWay(t) ? 'chevronDown' : 'chevronUp', onClick: () => shelve(t, underWay(t) ? 'idle' : 'active') } as MenuItem]),
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, t.root.id) },
@@ -344,15 +362,58 @@ export function Sidebar({
   if (stay.current?.id !== inAgent) stay.current = inAgent ? { id: inAgent, ready: seenState.current.get(inAgent) === 'ready' } : null;
   // Only its group holds still; its dot and the end of its line already say it's been seen.
   // What you were just in stays On your desk for a few hours, instead of sinking to Earlier the moment you look away.
+  // Put it away while you're in it, and that wins: being in it no longer counts until you come back.
+  const kept = (id: string, since: number) => (offTimes[id] ?? 0) < since;
+  const entered = useRef(0);
   useEffect(() => {
     if (!inAgent) return;
+    const since = (entered.current = Date.now());
     touch(inAgent);
-    const iv = setInterval(() => touch(inAgent), 60_000);
-    return () => (clearInterval(iv), touch(inAgent));
+    const iv = setInterval(() => kept(inAgent, since) && touch(inAgent), 60_000);
+    return () => {
+      clearInterval(iv);
+      if (kept(inAgent, since)) touch(inAgent);
+    };
   }, [inAgent]);
   const groupOf = (t: AgentRow): Group => {
     const g = (t.state === 'idle' || t.state === 'checks') && stay.current?.ready && stay.current.id === t.root.id ? 'ready' : t.state;
-    return g === 'idle' && (t.root.id === inAgent || Date.now() - touchedAt(t) < DESK_MS) ? 'desk' : g;
+    const last = touchedAt(t);
+    return g === 'idle' && ((t.root.id === inAgent && kept(t.root.id, entered.current)) || (Date.now() - last < DESK_MS && last > (offTimes[t.root.id] ?? 0))) ? 'desk' : g;
+  };
+  // On your desk and Earlier are yours to arrange: drag between them, or use the row's menu.
+  const [, redesk] = useState(0);
+  const toDesk = (id: string, on: boolean) => {
+    if (on) touch(id);
+    else offDesk(id);
+    redesk((n) => n + 1);
+  };
+  const deskZone = (key: string) => {
+    const to = key === 'desk' ? 'desk' : key === 'idle' ? 'idle' : null;
+    const moves = () => {
+      const d = to && drag ? rows.find((x) => x.root.id === drag) : undefined;
+      return d && underWay(d) && groupOf(d) !== to && (groupOf(d) === 'desk' || groupOf(d) === 'idle') ? d : undefined;
+    };
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        if (!moves()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (over !== 'g-' + key) setOver('g-' + key);
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((x) => (x === 'g-' + key ? null : x));
+      },
+      onDrop: (e: React.DragEvent) => {
+        const d = moves();
+        setOver(null);
+        if (!d) return;
+        e.preventDefault();
+        e.stopPropagation();
+        toDesk(d.root.id, to === 'desk');
+        setDrag(null);
+        setDropAt(null);
+      },
+    };
   };
   const [flashing, setFlashing] = useState<Set<string>>(() => new Set());
   useEffect(() => {
@@ -680,13 +741,14 @@ export function Sidebar({
 
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
-            {byState(working, groupOf).map((g) => (
-              <div className={`sb-group g-${g.key}`} key={g.key}>
+            {byState(working, groupOf, !!drag && ['desk', 'idle'].includes(groupOf(rows.find((x) => x.root.id === drag) ?? working[0]))).map((g) => (
+              <div className={`sb-group g-${g.key} ${over === 'g-' + g.key ? 'drop-in' : ''}`} key={g.key} {...deskZone(g.key)}>
                 <div className="sb-sec">
                   <span>{g.name}</span>
                   <span className="sb-count-n">{g.rows.length}</span>
                 </div>
                 {g.rows.map((t) => agentRow(t))}
+                {!g.rows.length && <div className="sb-drop-hint">Drop here</div>}
               </div>
             ))}
           </div>
@@ -779,7 +841,7 @@ function fact(t: AgentRow): string {
 
 /** Active agents, by what they need from you. */
 type Group = AgentState | 'desk';
-function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group) {
+function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group, dragging = false) {
   const groups = [
     { key: 'needs', name: 'Needs you', rows: rows.filter((t) => groupOf(t) === 'needs' || groupOf(t) === 'failed') },
     { key: 'working', name: 'Working', rows: rows.filter((t) => groupOf(t) === 'working' || groupOf(t) === 'checks') },
@@ -787,7 +849,8 @@ function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group) {
     { key: 'desk', name: 'On your desk', rows: rows.filter((t) => groupOf(t) === 'desk') },
     { key: 'idle', name: 'Earlier', rows: rows.filter((t) => groupOf(t) === 'idle') },
   ];
-  return groups.filter((g) => g.rows.length);
+  // While a desk or Earlier row is held, both show, so the empty one is somewhere to drop it.
+  return groups.filter((g) => g.rows.length || (dragging && (g.key === 'desk' || g.key === 'idle')));
 }
 
 /** A running sub-agent's tool count and clock, ticking every second. */

@@ -980,3 +980,26 @@
     animation: none !important;
   }
 }
+
+/* On your desk and Earlier take a dragged agent. */
+.sb-group {
+  position: relative;
+}
+.sb-group.drop-in::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+  z-index: 2;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+}
+.sb-drop-hint {
+  margin: 2px 0 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 7px;
+  color: var(--text-3);
+  font-size: 12px;
+}

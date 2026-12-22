@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.196.1
+
+- **Drag agents between On your desk and Earlier.** Drop one on On your desk to keep it there for the next four hours, or on Earlier to put it away now. While you drag, both groups show, even an empty one. The row's right-click menu has the same moves: **Keep on your desk** and **Move to Earlier**. An agent you put away comes back to the desk the next time you open it. Needs you, Working and Ready still follow what the agent is doing
+
 ## 0.196.0
 
 - **What you're working on stays put.** A new **On your desk** group sits between Ready and Earlier. An agent you open stays there for four hours after you last looked at it, instead of dropping to Earlier the moment you click elsewhere
