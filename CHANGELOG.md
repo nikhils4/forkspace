@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.198.1
+
+- **Constellation is a control room.** Cards are small and all one size, so the screen fills with them, each with its title, where it stands and its newest lines.
+- **Cards only show.** Nothing on a card can be pressed. Click one and it grows into its chat in a window on top, where you answer, allow and reply. Close it to come back.
+
 ## 0.198.0
 
 - **Home and Today are one.** The Home line in the sidebar now opens Today (what needs you, what's ready, and a box for the next agent), with Home picked for new agents. It shows how many agents need you.

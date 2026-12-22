@@ -12,9 +12,10 @@ import { useTick } from './ui.tsx';
 import { tipFrom } from './Workspace.tsx';
 
 // Constellation: every open agent at once, as cards across the whole screen over a moving field of
-// dots. A card's size and edge say where it stands: one that needs you is big, with an amber edge
-// that breathes; one at work has light running round its edge; one that's done is green. Click a card
-// and its chat opens in a window on top; close the window and you're back here. Esc leaves.
+// dots, small enough that the screen fills with them, like a control room. A card's edge says where
+// it stands: amber that breathes when it needs you, light running round it while it works, green once
+// it's done. Cards only show; nothing on them can be pressed. Click one and it grows into its chat, in
+// a window on top, where you answer and act; close the window and you're back here. Esc leaves.
 
 /** Anything open on top takes Esc first. */
 const ON_TOP = '.prw-back, .sheet-bg, .note-sheet-bg, .chm-back, .ctx, .palette-bg, .pal-bg';
@@ -24,21 +25,6 @@ const seed = (id: string, salt = 0) => {
   let h = 2166136261 ^ salt;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   return ((h >>> 0) % 10000) / 10000;
-};
-
-/** A card's size in grid cells (columns, rows of 56px), uneven on purpose: what needs you is the
- * biggest, work in progress comes in a few shapes picked by its id, quiet ones are small. */
-const SHAPES = {
-  needs: [{ c: 2, r: 8 }, { c: 2, r: 9 }],
-  working: [{ c: 2, r: 7 }, { c: 1, r: 8 }, { c: 2, r: 6 }, { c: 2, r: 8 }, { c: 1, r: 9 }],
-  ready: [{ c: 1, r: 6 }, { c: 2, r: 5 }],
-  idle: [{ c: 1, r: 5 }],
-};
-const spanOf = (t: AgentRow, few: boolean) => {
-  const list = t.state === 'needs' || t.state === 'failed' ? SHAPES.needs : t.state === 'working' ? SHAPES.working : t.state === 'ready' || t.state === 'checks' ? SHAPES.ready : SHAPES.idle;
-  const pick = list[Math.floor(seed(t.root.id) * list.length)];
-  const s = few ? { c: Math.max(pick.c, 2), r: Math.max(pick.r, 8) } : pick;
-  return { ...s, big: s.c * s.r >= 12 };
 };
 
 const since = (at: number) => {
@@ -53,8 +39,10 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
   useTick(1000);
   const { nodes, boards, branches } = useStore();
   const rows = useAgentRows();
-  const shown = rows.filter((t) => t.state !== 'idle' || rows.length <= 12).slice(0, 24);
+  const shown = rows.filter((t) => t.state !== 'idle' || rows.length <= 40).slice(0, 60);
   const few = shown.length <= 4;
+  // The card you clicked, growing from where it sat to where its chat window will be.
+  const [grow, setGrow] = useState<{ id: string; from: DOMRect; t: AgentRow } | null>(null);
   const needs = rows.filter((t) => t.state === 'needs' || t.state === 'failed').length;
   const working = rows.filter((t) => t.state === 'working').length;
   const ready = rows.filter((t) => t.state === 'ready' || t.state === 'checks').length;
@@ -89,6 +77,22 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
   const open = (t: AgentRow) => {
     const pr = t.prWaits ? prsIn(t).find((p) => prNeeds(p)) : undefined;
     onOpen(tipFrom(nodes, t.root.id), pr?.pr.url);
+  };
+  const start = (t: AgentRow, el: HTMLElement) => {
+    if (grow) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return open(t);
+    setGrow({ id: t.root.id, from: el.getBoundingClientRect(), t });
+  };
+  // Once the window is up over it, the grown card goes.
+  useEffect(() => {
+    if (!grow) return;
+    const k = setTimeout(() => setGrow(null), 900);
+    return () => clearTimeout(k);
+  }, [grow]);
+  const to = () => {
+    const w = Math.min(980, innerWidth * 0.94);
+    const h = Math.min(900, innerHeight * 0.9);
+    return { left: (innerWidth - w) / 2, top: (innerHeight - h) / 2, width: w, height: h };
   };
 
   return createPortal(
@@ -129,7 +133,6 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
             {shown.map((t, i) => {
               const board = boards.find((b) => b.id === t.root.boardId);
               const tip = tipFrom(nodes, t.root.id);
-              const box = spanOf(t, few);
               const prs = prsIn(t).filter((p) => p.pr.state === 'OPEN' || p.pr.state === 'MERGED');
               const own = branches[t.root.branchId]?.changes;
               const steps = t.branches.reduce((n, b) => n + b.steps, 0);
@@ -142,13 +145,13 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                   layout
                   role="button"
                   tabIndex={0}
-                  className={`sky-card st-${t.state} ${box.big ? 'big' : ''} ${flare[t.root.id] && Date.now() - flare[t.root.id] < 2400 ? 'flare' : ''}`}
-                  style={{ gridColumn: `span ${box.c}`, gridRow: `span ${box.r}`, '--hue': hue, '--drift': `${8 + d * 7}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.4}deg` } as CSSProperties}
+                  className={`sky-card st-${t.state} ${grow?.id === t.root.id ? 'growing' : ''} ${flare[t.root.id] && Date.now() - flare[t.root.id] < 2400 ? 'flare' : ''}`}
+                  style={{ '--hue': hue, '--drift': `${8 + d * 7}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.4}deg` } as CSSProperties}
                   initial={{ opacity: 0, scale: 0.55, rotate: (d - 0.5) * 40, y: 60 }}
                   animate={{ opacity: 1, scale: 1, rotate: 0, y: 0, transition: { type: 'spring', stiffness: 200, damping: 22, delay: Math.min(i, 12) * 0.05 } }}
                   exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.2 } }}
-                  onClick={() => open(t)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(t))}
+                  onClick={(e) => start(t, e.currentTarget)}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), start(t, e.currentTarget))}
                   onMouseMove={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     const x = (e.clientX - r.left) / r.width;
@@ -178,7 +181,7 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                     </span>
                     <span className="sky-title">{t.title}</span>
                     <span className="sky-log">
-                      <ChatLog tipId={tip.id} cwd={branches[tip.branchId]?.cwd} steps={box.big ? 2 : 1} />
+                      <ChatLog tipId={tip.id} cwd={branches[tip.branchId]?.cwd} steps={1} />
                     </span>
                     <span className="sky-foot">
                       <span title={live ? 'Working for' : 'Last activity'}>
@@ -203,7 +206,6 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                           PR{prs.length === 1 ? '' : 's'}
                         </span>
                       )}
-                      {(t.state === 'needs' || t.state === 'failed') && <span className="sky-go">{t.prWaits ? 'Answer the PR' : t.state === 'failed' ? 'Look' : 'Answer'} →</span>}
                     </span>
                   </span>
                 </motion.div>
@@ -216,6 +218,18 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
           <b>No agents out right now</b>
           <span>Start one and it takes its place here.</span>
         </div>
+      )}
+      {grow && (
+        <motion.div
+          className={`sky-grow st-${grow.t.state}`}
+          aria-hidden
+          initial={{ left: grow.from.left, top: grow.from.top, width: grow.from.width, height: grow.from.height, opacity: 1 }}
+          animate={{ ...to(), opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+          onAnimationComplete={() => open(grow.t)}
+        >
+          <span className="sky-title">{grow.t.title}</span>
+        </motion.div>
       )}
     </div>,
     document.body,

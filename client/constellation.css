@@ -670,3 +670,66 @@ body:has(.sky) .prw-back {
     transform: none;
   }
 }
+
+/* ---- v3: a control room. Many small cards of one size fill the screen; nothing on a card can be
+   pressed (actions live in the window a card grows into). ---- */
+.sky-grid,
+.sky-grid.few {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-rows: 232px;
+  gap: 14px;
+  padding: 8px 24px 24px;
+  align-content: start;
+}
+.sky-in {
+  gap: 7px;
+  padding: 12px 14px 10px;
+}
+.sky-title,
+.sky-card.big .sky-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14.5px;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+}
+.sky-log {
+  margin: 0 -14px;
+}
+.sky-px .px-doc {
+  zoom: 0.7;
+  padding: 18px 16px 10px;
+}
+/* A card only shows: the prompts' buttons and every other control wait for the window. */
+.sky-px button,
+.sky-px .perm-acts,
+.sky-px .perm-hint {
+  display: none !important;
+}
+.sky-card.growing {
+  visibility: hidden;
+}
+.sky-grow {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  padding: 16px 18px;
+  border: 1px solid var(--border-2);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.sky-grow.st-needs {
+  border-color: var(--warn);
+}
+.sky-grow.st-failed {
+  border-color: var(--err);
+}
+.sky-grow .sky-title {
+  font-size: 15px;
+  font-weight: 600;
+}
