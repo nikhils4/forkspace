@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.198.2
+
+- **Constellation is a bento grid.** Cards still fill the screen, but their size says where each agent stands: one that needs you or failed is the biggest, one at work is wide or tall so more of its log shows, the rest are small. The grid packs the gaps.
+
 ## 0.198.1
 
 - **Constellation is a control room.** Cards are small and all one size, so the screen fills with them, each with its title, where it stands and its newest lines.

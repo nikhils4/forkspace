@@ -27,6 +27,12 @@ const seed = (id: string, salt = 0) => {
   return ((h >>> 0) % 10000) / 10000;
 };
 
+/** A bento grid: a card's size by where it stands, in cells of one column by one row (half a small
+ * card). What needs you is the biggest; work in progress is wide, so more of its log shows; the rest
+ * are small. The grid packs the gaps, so the screen stays full. */
+const spanOf = (t: AgentRow) =>
+  t.state === 'needs' || t.state === 'failed' ? { c: 2, r: 3 } : t.state === 'working' ? (seed(t.root.id, 5) < 0.5 ? { c: 2, r: 2 } : { c: 1, r: 3 }) : { c: 1, r: 2 };
+
 const since = (at: number) => {
   const s = Math.max(0, (Date.now() - at) / 1000);
   if (s < 60) return `${Math.floor(s)}s`;
@@ -133,6 +139,7 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
             {shown.map((t, i) => {
               const board = boards.find((b) => b.id === t.root.boardId);
               const tip = tipFrom(nodes, t.root.id);
+              const box = spanOf(t);
               const prs = prsIn(t).filter((p) => p.pr.state === 'OPEN' || p.pr.state === 'MERGED');
               const own = branches[t.root.branchId]?.changes;
               const steps = t.branches.reduce((n, b) => n + b.steps, 0);
@@ -145,8 +152,8 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                   layout
                   role="button"
                   tabIndex={0}
-                  className={`sky-card st-${t.state} ${grow?.id === t.root.id ? 'growing' : ''} ${flare[t.root.id] && Date.now() - flare[t.root.id] < 2400 ? 'flare' : ''}`}
-                  style={{ '--hue': hue, '--drift': `${8 + d * 7}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.4}deg` } as CSSProperties}
+                  className={`sky-card st-${t.state} ${box.c > 1 && box.r > 2 ? 'big' : ''} ${box.c > 1 ? 'wide' : ''} ${grow?.id === t.root.id ? 'growing' : ''} ${flare[t.root.id] && Date.now() - flare[t.root.id] < 2400 ? 'flare' : ''}`}
+                  style={{ gridColumn: `span ${box.c}`, gridRow: `span ${box.r}`, '--hue': hue, '--drift': `${8 + d * 7}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.4}deg` } as CSSProperties}
                   initial={{ opacity: 0, scale: 0.55, rotate: (d - 0.5) * 40, y: 60 }}
                   animate={{ opacity: 1, scale: 1, rotate: 0, y: 0, transition: { type: 'spring', stiffness: 200, damping: 22, delay: Math.min(i, 12) * 0.05 } }}
                   exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.2 } }}
@@ -181,7 +188,7 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                     </span>
                     <span className="sky-title">{t.title}</span>
                     <span className="sky-log">
-                      <ChatLog tipId={tip.id} cwd={branches[tip.branchId]?.cwd} steps={1} />
+                      <ChatLog tipId={tip.id} cwd={branches[tip.branchId]?.cwd} steps={box.r > 2 ? 2 : 1} />
                     </span>
                     <span className="sky-foot">
                       <span title={live ? 'Working for' : 'Last activity'}>

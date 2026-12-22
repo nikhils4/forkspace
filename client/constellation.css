@@ -733,3 +733,22 @@ body:has(.sky) .prw-back {
   font-size: 15px;
   font-weight: 600;
 }
+
+/* ---- v4: bento. Cells are half a small card tall; cards span by where they stand, packed dense. ---- */
+.sky-grid,
+.sky-grid.few {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-auto-rows: 104px;
+  grid-auto-flow: row dense;
+}
+@media (max-width: 760px) {
+  .sky-grid .sky-card {
+    grid-column: span 1 !important;
+  }
+}
+.sky-card.big .sky-title {
+  font-size: 18px;
+}
+.sky-card.big .sky-px .px-doc {
+  zoom: 0.78;
+}
