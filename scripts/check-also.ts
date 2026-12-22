@@ -106,11 +106,13 @@ commit(web);
 commit(a.worktree!);
 assert.equal(pushGate(web)?.decision, 'deny');
 assert.equal(pushGate(a.worktree!)?.decision, 'deny');
+assert.ok(pushGate(a.worktree!)!.reason.includes(`folder set to ${git(a.worktree!, 'rev-parse', '--show-toplevel')}`));
 markReviewed(git(a.worktree!, 'rev-parse', '--show-toplevel'), { base: 'main', snap: git(a.worktree!, 'rev-parse', 'HEAD'), open: [] });
 assert.equal(pushGate(a.worktree!), null);
 assert.equal(pushGate(path.join(a.cwd, 'deep')), null);
 assert.equal(pushGate(web)?.decision, 'deny');
 ok('reviewing the second repo lets its push through, and the first repo still waits for its own review');
+ok('a held push names the repo to review');
 git(web, 'checkout', '-q', 'main');
 
 // A project that can't be copied: what was made is removed and the reason is clear.

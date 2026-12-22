@@ -75,7 +75,7 @@ export function pushGate(dir: string | undefined): Verdict {
   if (!m)
     return {
       decision: 'deny',
-      reason: `Forkspace rule: review before you push. Run ${TOOL}, fix what it says must be fixed, and run it again until it's clean. Then push.`,
+      reason: `Forkspace rule: review before you push. Run ${TOOL} with folder set to ${root}, fix what it says must be fixed, and run it again until it's clean. Then push.`,
     };
   // Everything being pushed must be what the review read. Files it read but you aren't pushing don't matter.
   const differ = git(root, ['-c', 'core.quotepath=off', '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'HEAD', m.snap, '--', ...changed.slice(0, 400)])
@@ -84,7 +84,7 @@ export function pushGate(dir: string | undefined): Verdict {
   if (differ.length)
     return {
       decision: 'deny',
-      reason: `Forkspace rule: these files changed after the last review: ${differ.slice(0, 8).join(', ')}${differ.length > 8 ? ` and ${differ.length - 8} more` : ''}. Run ${TOOL} again, then push.`,
+      reason: `Forkspace rule: these files changed after the last review: ${differ.slice(0, 8).join(', ')}${differ.length > 8 ? ` and ${differ.length - 8} more` : ''}. Run ${TOOL} again with folder set to ${root}, then push.`,
     };
   if (!m.open.length) return null;
   const list = m.open.slice(0, 8).map((o) => `- ${o}`).join('\n');
@@ -92,6 +92,6 @@ export function pushGate(dir: string | undefined): Verdict {
     return { decision: 'ask', reason: `Go mode: the review still finds ${m.open.length} ${m.open.length === 1 ? 'problem' : 'problems'} after ${m.rounds} rounds:\n${list}\nPush anyway?` };
   return {
     decision: 'deny',
-    reason: `Forkspace rule: the review found problems to fix before this goes up:\n${list}\nFix them, or if one is wrong, run ${TOOL} again with it in disputes and your evidence. Then push.`,
+    reason: `Forkspace rule: the review found problems to fix before this goes up:\n${list}\nFix them, or if one is wrong, run ${TOOL} again with folder set to ${root} and it in disputes and your evidence. Then push.`,
   };
 }
