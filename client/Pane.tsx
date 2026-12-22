@@ -229,7 +229,7 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
   const cmd = e.name === 'Bash' ? String((e.input as any)?.command ?? '') : '';
   const state = pending ? (live ? 'run' : 'stop') : e.isError ? 'err' : 'ok';
   const res = outcome(e);
-  return (
+  const row = (
     <div className={`tx-tool s-${state}`}>
       <div className="tx-tool-head">
         <button className="tx-tool-line" onClick={() => setOpen(!open)} title={open ? 'Hide the output' : 'Show the output'}>
@@ -254,6 +254,23 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
       )}
     </div>
   );
+  // A shell command that changed files (sed -i, a heredoc, a script): each file as a code window, like an edit.
+  if (!e.files?.length) return row;
+  return (
+    <>
+      {row}
+      {e.files.map((f, i) => (
+        <CodeWindow key={i} e={asEdit(e, f, i)} cwd={cwd} branchId={step?.branchId} live={live} />
+      ))}
+    </>
+  );
+}
+
+/** A file a shell command changed, as the edit call that would have made the same change. */
+function asEdit(e: Tool, f: NonNullable<Tool['files']>[number], i: number): Tool {
+  return f.isNew
+    ? { t: 'tool', id: `${e.id}:${i}`, name: 'Write', input: { file_path: f.path, content: f.after }, result: 'File created', isError: e.isError }
+    : { t: 'tool', id: `${e.id}:${i}`, name: 'Edit', input: { file_path: f.path, old_string: f.before, new_string: f.after }, result: e.result, isError: e.isError };
 }
 
 /** What the newest running tool is doing, in a few plain words, for the working line. */

@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.198.3
+
+- **Code windows are back for every edit.** Agents had started changing files with shell commands (sed, heredocs, small scripts) instead of their edit tools, so most edits showed only as a command line. Now:
+  - Agents are told to change files with their edit tools, so you can watch each one.
+  - When a shell command changes files anyway, Forkspace compares them before and after and shows each changed file as a code window under the command.
+
 ## 0.198.2
 
 - **Constellation is a bento grid.** Cards still fill the screen, but their size says where each agent stands: one that needs you or failed is the biggest, one at work is wide or tall so more of its log shows, the rest are small. The grid packs the gaps.

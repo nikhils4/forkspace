@@ -634,7 +634,7 @@ function StepSection({
   const branch = branches[node.branchId];
   const working = isLive(node);
   const final = [...node.events].reverse().find((e) => e.t === 'text' && e.text.trim());
-  const edited = [...new Set(node.events.flatMap((e) => (e.t === 'tool' ? [editsOf(e)?.path].filter((p): p is string => !!p) : [])))];
+  const edited = [...new Set(node.events.flatMap((e) => (e.t === 'tool' ? [editsOf(e)?.path, ...(e.files ?? []).map((f) => f.path)].filter((p): p is string => !!p) : [])))];
   const copy = () => final?.t === 'text' && navigator.clipboard?.writeText(final.text).then(() => toast('Copied'), () => toast('Could not copy', 'error'));
   return (
     <article className={`sv ${from ? 'from' : ''} st-${node.status}`} data-step={node.id} style={{ ['--branch' as any]: branchColor(node.branchId) }}>

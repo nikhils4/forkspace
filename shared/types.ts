@@ -599,6 +599,8 @@ export type TurnEvent =
       result?: string;
       /** How many lines the result had (how many had words), when it was too long to keep whole. */
       lines?: { all: number; full: number };
+      /** Files a shell command changed (sed -i, a heredoc, a script), as before/after pairs like an edit's. */
+      files?: { path: string; before: string; after: string; isNew: boolean }[];
       isError?: boolean;
       /** A sub-agent this call started (Task/Agent): what it said and did, in order. */
       sub?: TurnEvent[];

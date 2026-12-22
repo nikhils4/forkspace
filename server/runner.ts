@@ -5,6 +5,7 @@ import { learnHook, liveNote, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode } from './guard.ts';
 import { checkTools, ghWarning, toolsNote } from './toolcheck.ts';
+import { shellEditHooks } from './shelledits.ts';
 import { randomUUID } from 'node:crypto';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
@@ -54,6 +55,9 @@ export function customAgents(board: Board) {
   return out;
 }
 
+/** Adds the shell-edit snapshot hooks next to the others: the snapshot runs after the safety check. */
+const withShellEdits = (h: Record<string, any[]>, e: ReturnType<typeof shellEditHooks>) => ({ ...h, PreToolUse: [...(h.PreToolUse ?? []), e.pre], PostToolUse: [...(h.PostToolUse ?? []), e.post] });
+
 export const FORKSPACE_NOTES = `
 
 # Working in Forkspace
@@ -68,6 +72,7 @@ Commands you give the person to run: they may paste one into any terminal, or pr
 - Use the folder the work is really in: your own working folder if that is a worktree, not the main checkout. Before you give a git command, check that folder is the right repo and branch (\`git -C <folder> status -sb\`), and name the remote and branch when pushing.
 - Fill in real values, no placeholders. Add files by name, not \`git add .\` or \`-A\`. Nothing that deletes, resets or force-pushes unless they asked; then say in one line what would be lost.
 - This also goes for commands in summaries, handoffs and answers to side questions. Only commands that don't depend on a folder (\`gh auth login\`, \`brew install jq\`) go without the \`cd\`.
+Changing files: use your Edit, MultiEdit and Write tools, one file at a time, never a shell command (sed -i, perl -pi, a heredoc or cat >, a python or node script that writes files). The person watches each edit in the chat as a code window, and shell edits are hard to follow there. Shell is fine for files a tool makes (a formatter, codegen, npm install, a build).
 Waiting on CI: never block on it (no gh run watch, gh pr checks --watch or sleep loops). While a command runs the person can't reach you. Check once, report where things stand and stop; Forkspace watches the PR checks and shows failures.
 Forkspace's own styles: ${CUSTOM_CSS}. If the person asks to change how Forkspace looks, follow the forkspace:forkspace-look skill.`;
 
@@ -629,7 +634,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       extraArgs: { 'replay-user-messages': null, ...(chrome ? { chrome: null } : {}) },
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
-      hooks: readOnlyStep(node) ? briefHooks : { ...hooksFor(live), PostToolUse: [learnHook(board)] },
+      hooks: readOnlyStep(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node))),
       settings: { ...NO_CREDIT, ...keepTranscripts() },
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
