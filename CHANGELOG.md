@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.197.1
+
+- **Cloud agents know their server.** At the start of each chat a cloud agent is told what the server has: the GitHub CLI version and whether it's signed in, no Docker, no root. A new chat warns when the GitHub CLI is too old.
+- **Current GitHub CLI on cloud servers.** The cloud image installs the GitHub CLI from GitHub's own package repo, and every Update reinstalls it.
+- **One review per repo.** When a task spans several repos, each one gets its own review before its push.
+
 ## 0.197.0
 
 - **Tracked pull requests.** A new list at the bottom of the sidebar shows every open pull request Forkspace is reading, with where it stands and which agent it belongs to.
