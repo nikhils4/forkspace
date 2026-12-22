@@ -1,5 +1,14 @@
 package com.nikhils4.forkspace.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import com.nikhils4.forkspace.confirmOwner
 import android.content.Context
 import android.content.ContextWrapper
@@ -49,14 +58,13 @@ fun QuickAnswer(agent: Agent, ask: Ask) {
     val answering = link.answering(ask.requestId)
     val on = !answering && (link.demo || !link.stale)
 
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp).alpha(if (answering) 0.5f else 1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Small pills under the text, not a slab of buttons: the row stays a row.
+    Row(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, bottom = 12.dp).alpha(if (answering) 0.5f else 1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (ask.question == true) {
-            QuickButton("Answer", prominent = true, color = C.accent, enabled = on) { router.open(Route.Agent(agent.id)) }
+            QuickPill("Answer", "arrow.up.right", C.accent, on) { router.open(Route.Agent(agent.id)) }
         } else {
-            QuickButton("Deny", prominent = false, color = C.del, enabled = on) {
-                link.answer(agent.id, ask.step, ask.requestId, "deny")
-            }
-            QuickButton("Allow", prominent = true, color = C.add, enabled = on) {
+            QuickPill("Deny", null, null, on) { link.answer(agent.id, ask.step, ask.requestId, "deny") }
+            QuickPill("Allow", "checkmark", C.add, on) {
                 scope.launch {
                     if (!confirmOwner(ctx, "Allow ${ask.tool} on ${Machine.your}")) return@launch
                     link.answer(agent.id, ask.step, ask.requestId, "allow")
@@ -66,21 +74,18 @@ fun QuickAnswer(agent: Agent, ask: Ask) {
     }
 }
 
-/** .bordered (a tint behind coloured text) or .borderedProminent (solid), full width, regular size. */
+/** A small capsule: solid when it has a fill, outlined otherwise. 44 to tap, 32 to see. */
 @Composable
-private fun RowScope.QuickButton(text: String, prominent: Boolean, color: Color, enabled: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.weight(1f),
-        shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (prominent) color else C.raised,
-            contentColor = if (prominent) Color.White else color,
-            disabledContainerColor = C.raised, disabledContentColor = C.dim,
-        ),
-    ) {
-        Text(text, style = fs(Fs.body).copy(fontWeight = FontWeight.Medium))
+private fun QuickPill(text: String, icon: String?, fill: Color?, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button }, contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.heightIn(min = 32.dp).background(fill ?: C.raised, CircleShape).border(1.dp, if (fill == null) C.line else Color.Transparent, CircleShape).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            val tint = if (fill == null) C.text else Color.White
+            if (icon != null) Icon(sym(icon), null, Modifier.size(12.dp), tint = tint)
+            Text(text, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.SemiBold), color = tint)
+        }
     }
 }
 

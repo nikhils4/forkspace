@@ -85,7 +85,7 @@ struct PrRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(prs) { PrRow(agent: agent.id, pr: $0) }
                 if let n = agent.morePrs, n > 0 {
-                    Text("\(n) older").font(.fs(.caption2)).foregroundStyle(.tertiary).padding(.leading, 40).padding(.vertical, 4)
+                    Text("\(n) older").font(.fs(.caption2)).foregroundStyle(.tertiary).padding(.leading, 58).padding(.vertical, 4)
                 }
             }
             .padding(.bottom, 6)

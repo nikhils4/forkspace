@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.195.0
+
+- **A cleaner home list on iPhone and Android.** Each agent is now one calm row, like the desktop sidebar: the project's letter with its state on the corner, the title, one quiet line under it and the time on the right. Allow, Deny and Answer are small pills under the text instead of full-width buttons. The project filters are smaller. Pull requests and sub-agents line up under the text
+
 ## 0.194.2
 
 - **Wider Constellation cards.** The narrowest card is now about a third wider, so its chat reads easily. On a laptop four fit across, and an agent that needs you gets two of those columns

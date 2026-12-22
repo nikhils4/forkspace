@@ -8,31 +8,43 @@ struct QuickAnswer: View {
     let ask: Ask
 
     var body: some View {
+        // Small pills under the text, not a slab of buttons: the row stays a row.
         HStack(spacing: 8) {
             if ask.question == true {
-                Button { router.open(.agent(agent.id)) } label: { Text("Answer").foregroundStyle(.white).frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
+                pill("Answer", icon: "arrow.up.right", fill: Color.fsAccent) { router.open(.agent(agent.id)) }
             } else {
-                Button(role: .destructive) {
-                    link.answer(agent.id, step: ask.step, requestId: ask.requestId, decision: "deny")
-                } label: { Text("Deny").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
-                Button {
+                pill("Deny", fill: nil) { link.answer(agent.id, step: ask.step, requestId: ask.requestId, decision: "deny") }
+                pill("Allow", icon: "checkmark", fill: Color.fsAdd) {
                     Task {
                         guard await confirmOwner("Allow \(ask.tool) on \(Machine.your)") else { return }
                         link.answer(agent.id, step: ask.step, requestId: ask.requestId, decision: "allow")
                     }
-                } label: { Text("Allow").foregroundStyle(.white).frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.fsAdd)
+                }
             }
+            Spacer(minLength: 0)
         }
-        .controlSize(.regular)
         // Saved lists can show a question that's been answered since, and one tap is enough.
         .disabled(link.answering(ask.requestId) || (!link.demo && link.stale))
         .opacity(link.answering(ask.requestId) ? 0.5 : 1)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 14)
+        .padding(.leading, 58).padding(.trailing, 14)
+        .padding(.bottom, 12)
+    }
+
+    private func pill(_ title: String, icon: String? = nil, fill: Color?, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.system(size: 11, weight: .bold)) }
+                Text(title)
+            }
+            .font(.fs(.subheadline).weight(.semibold))
+            .foregroundStyle(fill == nil ? Color.fsText : Color.white)
+            .padding(.horizontal, 16).frame(height: 32)
+            .background(fill ?? Color.fsRaised, in: Capsule())
+            .overlay(Capsule().stroke(fill == nil ? Color.fsLine : Color.clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(title)
     }
 }
 

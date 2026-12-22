@@ -1,5 +1,7 @@
 package com.nikhils4.forkspace.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -200,7 +202,7 @@ fun SidebarHome() {
                                 SwipeAction("Done", "checkmark", C.add) { done(a) },
                                 SwipeAction("Discard", "trash", C.del) { confirming = a to "discard" },
                             ),
-                        ) { Box(Modifier.groupRow(i == 0, i == g.list.lastIndex)) { SideAgentRow(a, showProject = only == null) } }
+                        ) { Box(Modifier.groupRow(i == 0, i == g.list.lastIndex, inset = 58.dp)) { SideAgentRow(a, showProject = only == null) } }
                     }
                 }
                 if (q.isEmpty()) {
@@ -320,14 +322,14 @@ private fun Modifier.wide(by: Dp) = layout { m, c ->
 
 @Composable
 private fun FilterChip(name: String, n: Int, on: Boolean, needs: Boolean, pick: () -> Unit) {
-    // 44 to tap, 34 to see.
+    // 44 to tap, 30 to see.
     Box(Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(onClick = pick).semantics(mergeDescendants = true) { selected = on; role = Role.Tab }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 34.dp).background(if (on) C.text else C.panel, CircleShape).border(1.dp, if (on) Color.Transparent else C.line, CircleShape).padding(horizontal = 14.dp),
+            Modifier.heightIn(min = 30.dp).background(if (on) C.text else C.panel, CircleShape).border(1.dp, if (on) Color.Transparent else C.line, CircleShape).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (needs) Box(Modifier.size(6.dp).background(C.amber, CircleShape))
-            val st = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+            val st = fs(Fs.footnote).copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
             Text(name, style = st, color = if (on) C.page else C.text, maxLines = 1)
             Text("$n", style = st, color = if (on) C.page.copy(alpha = 0.7f) else C.dim, maxLines = 1)
         }
@@ -567,47 +569,22 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = 
 
     Menu(items) { openMenu ->
         Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth()
-                    .combinedClickable(onClick = { link.openLine(agent.id, null); router.open(Route.Agent(agent.id)) }, onLongClick = openMenu)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.size(16.dp, 18.dp), contentAlignment = Alignment.Center) {
-                    if (agent.state == "working") Spinner(11.dp) else StageDot(agent.state, 9.dp)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(agent.title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (agent.state == "ready" || agent.state == "failed") PillView(agent.state)
+            val open = Modifier.fillMaxWidth().combinedClickable(onClick = { link.openLine(agent.id, null); router.open(Route.Agent(agent.id)) }, onLongClick = openMenu)
+            if (compact) {
+                // The drawer's one-liner: state and title.
+                Row(open.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(16.dp, 18.dp), contentAlignment = Alignment.Center) {
+                        if (agent.state == "working") Spinner(11.dp) else StageDot(agent.state, 9.dp)
                     }
-                    if (!compact) {
-                        val ask = agent.ask
-                        val what = ask?.what
-                        if (ask != null && ask.question != true && !what.isNullOrEmpty()) {
-                            Text("${ask.label?.let { "$it: " } ?: ""}${ask.tool}: $what", style = fsMono(Fs.caption), color = C.amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        } else {
-                            Text(agent.last, style = fs(Fs.caption), color = C.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // The left part takes what's left, so the time and the changes sit at the right edge.
-                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val p = if (showProject && link.projects.size > 1) link.project(agent.project) else null
-                                if (p != null) Text(p.name, style = fs(Fs.caption2).copy(fontWeight = FontWeight.Medium), color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                agent.team?.let { t -> Chip(if (t == "next") "Team next" else "Team", "person.3.fill", C.accent) }
-                                agent.pr?.takeIf { agent.prs == null }?.let { pr -> Chip("#${pr.number} ${pr.label}", "arrow.triangle.pull", if (pr.state == "MERGED") C.merged else if (pr.bad) C.del else C.accent) }
-                            }
-                            Text(Fmt.ago(agent.at), style = fs(Fs.caption2), color = C.tertiary)
-                            if ((agent.files ?: 0) > 0) DiffChip(agent.add ?: 0, agent.del ?: 0)
-                        }
-                    }
+                    Text(agent.title, style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (agent.state == "ready" || agent.state == "failed") PillView(agent.state)
                 }
-            }
+            } else FullRow(agent, showProject, open)
             for (s in agent.subs ?: emptyList()) {
                 Row(
                     Modifier.fillMaxWidth()
                         .combinedClickable(onClick = { router.open(Route.Agent(agent.id)) }, onLongClick = openMenu)
-                        .padding(start = 40.dp, end = 14.dp, bottom = 6.dp),
+                        .padding(start = if (compact) 40.dp else 58.dp, end = 14.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(sym("arrow.turn.down.right"), null, Modifier.size(12.dp), tint = C.tertiary)
@@ -627,6 +604,53 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = 
         if (live) link.stop(agent.id, all = true)
         link.discard(agent.id)
     }) { confirming = null }
+}
+
+/** Home's row, like the desktop sidebar: the project's mark with the state on its corner,
+ *  the title, one quiet line under it, and the time at the right. */
+@Composable
+private fun FullRow(agent: Agent, showProject: Boolean, modifier: Modifier) {
+    val link = LocalLink.current
+    val p = link.project(agent.project)
+    val needs = agent.state == "needs"
+    Row(modifier.padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.padding(top = 1.dp)) {
+            Box(Modifier.alpha(if (agent.active || needs) 1f else 0.55f)) { ProjectMark(p?.name ?: "?", 32.dp) }
+            if (agent.state != "idle" && agent.state != "done") {
+                Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).background(C.panel, CircleShape).padding(2.5.dp)) { StageDot(agent.state, 10.dp) }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(agent.title, style = fs(Fs.body).copy(fontWeight = FontWeight.SemiBold), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (agent.state == "ready" || agent.state == "failed") PillView(agent.state)
+                else Text(Fmt.ago(agent.at), style = fs(Fs.caption).copy(fontFeatureSettings = "tnum"), color = C.tertiary)
+            }
+            val ask = agent.ask
+            val what = ask?.what
+            if (needs && ask != null && ask.question != true && !what.isNullOrEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ask.tool, style = fs(Fs.caption).copy(fontWeight = FontWeight.SemiBold), color = C.amber)
+                    Text(what, style = fsMono(Fs.caption), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                val line = if (needs && ask?.question == true) "Has a question for you" else agent.last
+                val name = if (showProject && link.projects.size > 1) p?.name else null
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (agent.team != null) Icon(sym("person.3.fill"), null, Modifier.size(12.dp), tint = C.accent)
+                    Text(if (name == null) line else if (line.isEmpty()) name else "$name · $line", style = fs(Fs.footnote), color = if (needs) C.amber else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if ((agent.files ?: 0) > 0 && !needs) {
+                Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DiffChip(agent.add ?: 0, agent.del ?: 0)
+                    agent.pr?.takeIf { agent.prs == null }?.let { pr ->
+                        Text("#${pr.number} ${pr.label}", style = fs(Fs.caption).copy(fontWeight = FontWeight.Medium), color = if (pr.state == "MERGED") C.merged else if (pr.bad) C.del else C.accent, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** How long a sub-agent has run, ticking every second. */

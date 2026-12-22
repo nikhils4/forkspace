@@ -66,7 +66,7 @@ struct SidebarHome: View {
                                 .listRowInsets(EdgeInsets())
                                 .listRowBackground(Color.fsPanel)
                                 .listRowSeparatorTint(Color.fsLine)
-                                .alignmentGuide(.listRowSeparatorLeading) { _ in 40 }
+                                .alignmentGuide(.listRowSeparatorLeading) { _ in 58 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button { done(a) } label: { Label("Done", systemImage: "checkmark") }.tint(Color.fsAdd)
                                     Button { confirming = (a, "discard") } label: { Label("Discard", systemImage: "trash") }.tint(Color.fsDel)
@@ -170,8 +170,8 @@ struct SidebarHome: View {
                 Text(name).foregroundStyle(on ? Color.fsPage : Color.fsText)
                 Text("\(n)").monospacedDigit().foregroundStyle(on ? Color.fsPage.opacity(0.7) : Color.fsDim)
             }
-            .font(.fs(.subheadline).weight(.medium)).lineLimit(1)
-            .padding(.horizontal, 14).frame(height: 34)
+            .font(.fs(.footnote).weight(.medium)).lineLimit(1)
+            .padding(.horizontal, 12).frame(height: 30)
             .background(on ? Color.fsText : Color.fsPanel, in: Capsule())
             .overlay(Capsule().stroke(on ? .clear : Color.fsLine))
         }
@@ -497,38 +497,7 @@ struct SideAgentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { link.openLine(agent.id, nil); router.open(.agent(agent.id)) } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    Group {
-                        if agent.state == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: agent.state, size: 9) }
-                    }
-                    .frame(width: 16, height: 18)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(agent.title).font(.fs(.subheadline).weight(.medium)).lineLimit(compact ? 1 : 2).multilineTextAlignment(.leading)
-                            Spacer(minLength: 4)
-                            if agent.state == "ready" || agent.state == "failed" { pillView }
-                        }
-                        if !compact {
-                            if let ask = agent.ask, ask.question != true, let what = ask.what, !what.isEmpty {
-                                Text("\(ask.label.map { "\($0): " } ?? "")\(ask.tool): \(what)").font(.fsMono(.caption)).foregroundStyle(StageStyle.amber).lineLimit(2)
-                            } else {
-                                Text(agent.last).font(.fs(.caption)).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            HStack(spacing: 6) {
-                                if showProject, link.projects.count > 1, let p = link.project(agent.project) {
-                                    Text(p.name).font(.fs(.caption2).weight(.medium)).foregroundStyle(Color.fsDim).lineLimit(1)
-                                }
-                                if let t = agent.team { Chip(text: t == "next" ? "Team next" : "Team", icon: "person.3.fill", color: .fsAccent) }
-                                if agent.prs == nil, let pr = agent.pr { Chip(text: "#\(pr.number) \(pr.label)", icon: "arrow.triangle.pull", color: pr.state == "MERGED" ? .fsMerged : pr.bad ? .fsDel : .fsAccent) }
-                                Spacer(minLength: 0)
-                                Text(Fmt.ago(agent.at)).font(.fs(.caption2)).foregroundStyle(.tertiary)
-                                if let f = agent.files, f > 0 { DiffChip(add: agent.add ?? 0, del: agent.del ?? 0) }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .contentShape(Rectangle())
+                if compact { compactLabel } else { fullLabel }
             }
             .buttonStyle(.plain)
             ForEach(Array((agent.subs ?? []).enumerated()), id: \.offset) { _, s in
@@ -545,7 +514,7 @@ struct SideAgentRow: View {
                         }
                         ProgressView().controlSize(.mini)
                     }
-                    .padding(.leading, 40).padding(.trailing, 14).padding(.bottom, 6)
+                    .padding(.leading, compact ? 40 : 58).padding(.trailing, 14).padding(.bottom, 6)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -575,6 +544,79 @@ struct SideAgentRow: View {
         } message: {
             Text(confirming == "done" ? "It stops where it is." : "Its work is thrown away. It waits in History until you delete it on \(Machine.your).")
         }
+    }
+
+    /// The drawer's one-liner: state and title.
+    private var compactLabel: some View {
+        HStack(spacing: 10) {
+            Group {
+                if agent.state == "working" { ProgressView().controlSize(.mini) } else { StageDot(stage: agent.state, size: 9) }
+            }
+            .frame(width: 16, height: 18)
+            Text(agent.title).font(.fs(.subheadline).weight(.medium)).lineLimit(1)
+            Spacer(minLength: 4)
+            if agent.state == "ready" || agent.state == "failed" { pillView }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+
+    /// Home's row, like the desktop sidebar: the project's mark with the state on its corner,
+    /// the title, one quiet line under it, and the time at the right.
+    private var fullLabel: some View {
+        let p = link.project(agent.project)
+        let needs = agent.state == "needs"
+        return HStack(alignment: .top, spacing: 12) {
+            ProjectMark(name: p?.name ?? "?", size: 32)
+                .opacity(agent.active || needs ? 1 : 0.55)
+                .overlay(alignment: .bottomTrailing) {
+                    if agent.state != "idle" && agent.state != "done" {
+                        StageDot(stage: agent.state, size: 10)
+                            .padding(2.5).background(Color.fsPanel, in: Circle())
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(agent.title).font(.fs(.body).weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if agent.state == "ready" || agent.state == "failed" { pillView } else {
+                        Text(Fmt.ago(agent.at)).font(.fs(.caption).monospacedDigit()).foregroundStyle(.tertiary)
+                    }
+                }
+                if needs, let ask = agent.ask, ask.question != true, let what = ask.what, !what.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(ask.tool).font(.fs(.caption).weight(.semibold)).foregroundStyle(StageStyle.amber)
+                        Text(what).font(.fsMono(.caption)).foregroundStyle(Color.fsText).lineLimit(1)
+                    }
+                } else {
+                    HStack(spacing: 5) {
+                        if agent.team != nil { Image(systemName: "person.3.fill").font(.system(size: 10)).foregroundStyle(Color.fsAccent) }
+                        Text(subline(p)).font(.fs(.footnote)).foregroundStyle(needs ? StageStyle.amber : Color.fsDim).lineLimit(1)
+                    }
+                }
+                if let f = agent.files, f > 0, !needs {
+                    HStack(spacing: 8) {
+                        DiffChip(add: agent.add ?? 0, del: agent.del ?? 0)
+                        if agent.prs == nil, let pr = agent.pr {
+                            Text("#\(pr.number) \(pr.label)").font(.fs(.caption).weight(.medium))
+                                .foregroundStyle(pr.state == "MERGED" ? Color.fsMerged : pr.bad ? Color.fsDel : Color.fsAccent).lineLimit(1)
+                        }
+                    }
+                    .padding(.top, 1)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+
+    /// The project (when there's more than one) and what it last did.
+    private func subline(_ p: Project?) -> String {
+        let what = agent.state == "needs" && agent.ask?.question == true ? "Has a question for you" : agent.last
+        guard showProject, link.projects.count > 1, let name = p?.name else { return what }
+        return what.isEmpty ? name : "\(name) · \(what)"
     }
 
     private var pillView: some View {
