@@ -377,6 +377,8 @@ export interface PrInfo {
   number: number;
   title?: string;
   state?: 'OPEN' | 'MERGED' | 'CLOSED';
+  /** When it was merged (ms), as GitHub says. */
+  mergedAt?: number;
   draft?: boolean;
   checks?: { failing: number; pending: number; passing: number };
   /** Open review threads from bots (bug finders like Bugbot, CodeRabbit, Copilot). */
@@ -865,6 +867,10 @@ export interface TurnNode {
   group?: string;
   /** On a thread's first step: the piece of work it's grouped under in the sidebar's Active list. Forkspace names it. */
   task?: string;
+  /** On a thread's first step: one word for what it's about (checkout, auth), shown under its name in the sidebar. Forkspace names it. */
+  topic?: string;
+  /** The name `topic` was picked for: when the name changes, a new word is picked. */
+  topicFor?: string;
   /** You moved this agent to Active or Idle yourself (on its first step), and when. */
   shelf?: Shelf;
   /** You named it yourself (Rename). Otherwise Forkspace writes the name. */

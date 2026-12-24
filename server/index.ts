@@ -58,6 +58,7 @@ import { cloudForget, cloudKey, cloudOpen, cloudSetup, cloudState } from './clou
 import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface } from './repeats.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
+import { startTopics } from './topics.ts';
 
 const PORT = Number(process.env.PORT || process.env.FORKSPACE_PORT || 4747);
 // Terminals and agents inherit this environment. Left as PORT, a dev server started there (Express
@@ -1368,6 +1369,7 @@ server.once('listening', () => {
     startInbox();
     // Task groups (taskgroups.ts) are off since 0.190: the sidebar groups by state, so naming them would only spend.
     void noteAgents();
+    startTopics();
   }, 3000);
 });
 

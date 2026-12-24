@@ -894,98 +894,80 @@
   margin-left: 0;
 }
 
-/* ---- Heat trail: each row's left edge glows, and cools the longer you leave it ----
-   --heat is 1 the moment you (or it) last touched it, falling to 0 over a few hours. The state is the
-   glow's shape: a pulse when it needs you, a flicker while it works, steady once it's ready, and a
-   slow ember to ash for the rest. */
-.sb-agent.heat {
-  isolation: isolate;
-  --ember: color-mix(in srgb, #ff7a2f calc(var(--heat, 0) * 100%), var(--text-3));
-  --trail: var(--ember);
-  --glow: calc(0.08 + var(--heat, 0) * 0.22);
+/* ---- Topic: one word under an agent's name for what it's about (checkout, auth), named by Forkspace.
+   Its underline is the agent's state in colour: amber needs you, red failed, blue working, green ready,
+   grey resting. The word fades as you leave the agent alone (--fresh, 1 to 0 over a few hours). Nothing
+   moves, except a slow breath on the underline of one that needs you. */
+.sb-agent-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
-.sb-agent.heat::before {
-  content: '';
-  position: absolute;
-  inset: 2px auto 2px 0;
-  /* The trail's length is its heat: a hot row glows far across, a cold one barely. */
-  width: calc(18px + var(--heat, 0) * 62%);
-  z-index: -1;
-  pointer-events: none;
-  border-radius: 7px 0 0 7px;
-  background:
-    linear-gradient(var(--trail), var(--trail)) left / 3px 100% no-repeat,
-    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--trail) calc(var(--glow) * 100%), transparent), transparent 70%);
-  opacity: calc(0.35 + var(--heat, 0) * 0.65);
-  transition: opacity 0.6s ease, background 0.6s ease;
+.sb-agent-tx > .sb-agent-t {
+  flex: none;
 }
-.sb-agent.heat.st-needs {
-  --trail: var(--st-needs);
-  --glow: 0.32;
+.sb-agent.has-topic,
+.sb-agent-wrap.up > .sb-agent.has-topic,
+.sb-proj-body .sb-agent.has-topic {
+  height: auto;
+  min-height: var(--sb-row);
+  padding-top: 3px;
+  padding-bottom: 2px;
 }
-.sb-agent.heat.st-needs::before,
-.sb-agent.heat.st-failed::before,
-.sb-agent.heat.st-working::before,
-.sb-agent.heat.st-ready::before,
-.sb-agent.heat.st-checks::before {
-  width: 62%;
+.sb-topic {
+  --ink: var(--text-3);
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Room under the word, so its underline isn't cut off by the ellipsis box. */
+  padding-bottom: 3px;
+  font-size: 10.5px;
+  line-height: 12px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.07em;
+  font-weight: 560;
+  color: var(--text-3);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--ink) calc(35% + var(--fresh, 0) * 65%), transparent);
+  opacity: calc(0.55 + var(--fresh, 0) * 0.45);
 }
-.sb-agent.heat.st-needs::before {
+.st-needs .sb-topic {
+  --ink: var(--st-needs);
   opacity: 1;
-  animation: heat-pulse 1.6s ease-in-out infinite;
+  animation: sb-topic-breathe 3.2s ease-in-out infinite;
 }
-.sb-agent.heat.st-failed {
-  --trail: var(--st-failed);
-  --glow: 0.28;
-}
-.sb-agent.heat.st-failed::before {
-  opacity: 1;
-  animation: heat-pulse 2.8s ease-in-out infinite;
-}
-.sb-agent.heat.st-working {
-  --trail: var(--accent);
-  --glow: 0.26;
-}
-.sb-agent.heat.st-working::before {
-  opacity: 1;
-  background:
-    linear-gradient(180deg, transparent 0%, var(--trail) 30%, var(--trail) 70%, transparent 100%) left / 3px 200% no-repeat,
-    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--trail) calc(var(--glow) * 100%), transparent), transparent 70%);
-  animation: heat-flicker 1.2s linear infinite;
-}
-.sb-agent.heat.st-ready,
-.sb-agent.heat.st-checks {
-  --trail: var(--st-ready);
-  --glow: 0.24;
-}
-.sb-agent.heat.st-checks {
-  --trail: var(--st-checks);
-}
-.sb-agent.heat.st-ready::before,
-.sb-agent.heat.st-checks::before {
+.st-failed .sb-topic {
+  --ink: var(--st-failed);
   opacity: 1;
 }
-@keyframes heat-pulse {
-  0%,
-  100% {
-    opacity: 0.6;
-    width: 40%;
-  }
+.st-working .sb-topic {
+  --ink: var(--st-working);
+  opacity: 1;
+}
+.st-ready .sb-topic {
+  --ink: var(--st-ready);
+  opacity: 1;
+}
+.st-checks .sb-topic {
+  --ink: var(--st-checks);
+}
+.sb-agent.on .sb-topic,
+.sb-agent-wrap:hover .sb-topic {
+  color: var(--text-2);
+}
+@keyframes sb-topic-breathe {
   50% {
-    opacity: 1;
-    width: 78%;
-  }
-}
-@keyframes heat-flicker {
-  0% {
-    background-position: left 0 top 100%, 0 0;
-  }
-  100% {
-    background-position: left 0 top -100%, 0 0;
+    text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sb-agent.heat::before {
+  .sb-topic {
     animation: none !important;
   }
 }
@@ -1018,7 +1000,6 @@
   margin-top: 14px;
 }
 .sb-trk {
-  --trail: var(--text-3);
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -1035,35 +1016,8 @@
   text-align: left;
   cursor: pointer;
 }
-.sb-trk.k-warn,
-.sb-trk.k-talk {
-  --trail: var(--warn);
-}
-.sb-trk.k-bad {
-  --trail: var(--err);
-}
-.sb-trk.k-fix,
-.sb-trk.k-run {
-  --trail: var(--accent);
-}
-.sb-trk.k-ok {
-  --trail: var(--ok);
-}
-/* The same heat trail as the agents: its colour is where the pull request stands. */
-.sb-trk::before {
-  content: '';
-  position: absolute;
-  inset: 3px auto 3px 0;
-  width: 46%;
-  z-index: -1;
-  border-radius: 7px 0 0 7px;
-  background:
-    linear-gradient(var(--trail), var(--trail)) left / 3px 100% no-repeat,
-    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--trail) 20%, transparent), transparent 70%);
-  pointer-events: none;
-}
-.sb-trk.away::before {
-  opacity: 0.6;
+.sb-trk.away {
+  opacity: 0.75;
 }
 .sb-trk:hover,
 .sb-trk.linked {
@@ -1118,4 +1072,31 @@
 }
 .sb-trk-need {
   color: var(--warn);
+}
+/* Folded Tracked pull requests: a row of chips, one per kind of state, in the state's colour. */
+.sb-trk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px var(--sb-pad) 2px;
+}
+/* Every chip is filled in its colour, the quiet states too: that's what they're for here. */
+.sb-trk-chips > .sb-chip {
+  gap: 4px;
+  padding: 0 7px;
+  font-weight: 540;
+  color: color-mix(in srgb, var(--tag) 78%, var(--text));
+  background: color-mix(in srgb, var(--tag) 16%, transparent);
+  cursor: pointer;
+}
+.sb-trk-chips > .sb-chip.sb-pr::before {
+  content: none;
+  display: none;
+}
+.sb-chip b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.sb-trk-chips > .sb-chip:hover {
+  background: color-mix(in srgb, var(--tag) 26%, transparent);
 }

@@ -48,7 +48,7 @@ export const closeTask = (rootId: string, discard = false) => dispatchEvent(new 
 export type AgentState = 'needs' | 'failed' | 'ready' | 'checks' | 'working' | 'idle';
 
 // When you were last in each agent. What you've been working on stays On your desk for DESK_MS,
-// and its row's heat trail cools from that moment (or from its own last step, if later).
+// and its topic word fades from that moment (or from its own last step, if later).
 const TOUCH_KEY = 'forkspace:touched-at';
 const DESK_MS = 4 * 3600_000;
 const touchedTimes: Record<string, number> = (() => {
@@ -83,8 +83,8 @@ const offDesk = (id: string) => {
   } catch {}
 };
 const touchedAt = (t: AgentRow) => Math.max(touchedTimes[t.root.id] ?? 0, Number.isFinite(t.seen) ? (t.seen ?? 0) : 0);
-/** 1 when it just happened, falling toward 0 over a few hours: ember to ash. */
-const heatOf = (t: AgentRow, now: number) => {
+/** 1 when it just happened, falling toward 0 over a few hours: how strongly its topic word shows. */
+const freshOf = (t: AgentRow, now: number) => {
   const last = Math.max(touchedAt(t), t.at);
   return Math.round(Math.exp(-Math.max(0, now - last) / (100 * 60_000)) * 100) / 100;
 };
@@ -176,26 +176,29 @@ export function Sidebar({
   const rows = useAgentRows();
   const readyIds = useReady();
   // Every open pull request you're tracking, the done agents' too: they're read until merged or let go.
+  // Ones merged in the last day stay too, at the end, so the chips can say what got merged.
   const trackedPrs = useMemo(() => {
     const seen = new Set<string>();
+    const since = Date.now() - MERGED_FOR_MS;
+    const keep = (pr: PrInfo) => pr.state === 'OPEN' || (pr.state === 'MERGED' && (pr.mergedAt ?? pr.checkedAt ?? 0) > since);
     return threadsOf(nodes, branches, boards, readyIds)
       .filter((t) => t.root.boardId)
       .flatMap((t) =>
         t.branches.flatMap((b) =>
           prsOf(b.branch)
-            .filter((pr) => pr.state === 'OPEN' && !pr.untracked && (pr.byYou || pr.author) && !seen.has(pr.url) && seen.add(pr.url))
+            .filter((pr) => keep(pr) && !pr.untracked && (pr.byYou || pr.author) && !seen.has(pr.url) && seen.add(pr.url))
             .map((pr) => ({ pr, branchId: b.branchId, t, done: isFinished(t), line: t.branches.find((x) => x.branch?.prLine?.of === b.branchId && x.branch.prLine.url === pr.url)?.last })),
         ),
       )
-      .sort((a, b) => Number(prNeeds(b)) - Number(prNeeds(a)) || a.pr.number - b.pr.number);
+      .sort((a, b) => Number(a.pr.state === 'MERGED') - Number(b.pr.state === 'MERGED') || Number(prNeeds(b)) - Number(prNeeds(a)) || a.pr.number - b.pr.number);
   }, [nodes, branches, boards, readyIds]);
   const trackedUrls = useMemo(() => new Set(trackedPrs.map((x) => x.pr.url)), [trackedPrs]);
-  // Tracked pull requests fold away under their heading. Kept across restarts.
+  // Tracked pull requests start folded, as a row of chips (1 needs you, 2 merged). Your choice is kept.
   const [trkFolded, setTrkFolded] = useState(() => {
     try {
-      return localStorage.getItem('forkspace:sb-tracked-folded') === '1';
+      return localStorage.getItem('forkspace:sb-tracked-folded') !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
   const foldTracked = () =>
@@ -586,12 +589,12 @@ export function Sidebar({
               const prs = prsIn(t).sort((a, b) => a.pr.number - b.pr.number);
               const kinds = prs.map((p) => prLabel(p.pr, p.line).kind);
               const prWorst = ['warn', 'bad', 'talk', 'fix', 'run', 'ok'].find((k) => kinds.includes(k)) ?? (kinds.every((k) => k === 'done') ? 'done' : '');
-              // Folded, one waiting on you still shows here, unless the open Tracked pull requests list already shows it.
-              const prsShown = prOpen.has(t.root.id) ? prs : prs.filter((p) => prNeeds(p) && (trkFolded || !trackedUrls.has(p.pr.url)));
+              // Folded, one waiting on you still shows here, unless Tracked pull requests already counts it.
+              const prsShown = prOpen.has(t.root.id) ? prs : prs.filter((p) => prNeeds(p) && !trackedUrls.has(p.pr.url));
               return (
                 <div
                   key={t.root.id}
-                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)', '--heat': heatOf(t, Date.now()) } as React.CSSProperties}
+                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)', '--fresh': freshOf(t, Date.now()) } as React.CSSProperties}
                   className={`sb-agent-wrap ${up ? 'up' : ''} ${linked === t.root.id && trackedPrs.some((x) => x.t.root.id === t.root.id) ? 'linked' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
                   onMouseEnter={() => setLinked(t.root.id)}
@@ -619,7 +622,7 @@ export function Sidebar({
                   onDragEnd={() => (setDrag(null), setDropAt(null), setOver(null))}
                 >
                 <button
-                  className={`sb-agent heat ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.own}`}
+                  className={`sb-agent ${t.root.topic ? 'has-topic' : ''} ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.own}`}
                   data-root={t.root.id}
                   onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onDoubleClick={() => setRenaming(t.root.id)}
@@ -638,14 +641,18 @@ export function Sidebar({
                       mark(own, 14)
                     )}
                   </span>
-                  {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
+                  {/* Its name, and under it one word for what it's about, underlined in its state's colour. */}
+                  <span className="sb-agent-tx">
+                    {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
+                    {t.root.topic && renaming !== t.root.id && <span className="sb-topic">{t.root.topic}</span>}
+                  </span>
                   {prs.length > 0 && (
                     <span
                       className={`sb-prmark k-${prWorst} ${prOpen.has(t.root.id) ? 'open' : ''}`}
                       role="button"
                       tabIndex={-1}
                       aria-expanded={prOpen.has(t.root.id)}
-                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? (prs.some((p) => prNeeds(p) && (trkFolded || !trackedUrls.has(p.pr.url))) ? 'fold all but the ones waiting on you' : 'fold them') : prsShown.length ? 'list them all here' : 'list them here'}`}
+                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? (prs.some((p) => prNeeds(p) && !trackedUrls.has(p.pr.url)) ? 'fold all but the ones waiting on you' : 'fold them') : prsShown.length ? 'list them all here' : 'list them here'}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         togglePrs(t.root.id);
@@ -805,17 +812,27 @@ export function Sidebar({
               className={`sb-sec sb-sec-fold ${trkFolded ? '' : 'open'}`}
               onClick={foldTracked}
               aria-expanded={!trkFolded}
-              title={`Open pull requests Forkspace keeps reading, even after you mark their agent done. When one needs you again, its agent comes back.\nClick to ${trkFolded ? 'show them' : 'fold them away'}.`}
+              title={`Open pull requests Forkspace keeps reading, even after you mark their agent done, and the ones merged in the last day. When one needs you again, its agent comes back.\nClick to ${trkFolded ? 'list them' : 'fold them into chips'}.`}
             >
               <span className="sb-sec-name">
                 <Icon name="chevronRight" size={10} strokeWidth={2.4} />
                 Tracked pull requests
               </span>
-              <span className="sb-count-n">
-                {trkFolded && trackedPrs.some((x) => prNeeds(x)) ? <span className="sb-trk-need" title="Need you">{trackedPrs.filter((x) => prNeeds(x)).length} need you · </span> : null}
-                {trackedPrs.length}
-              </span>
+              <span className="sb-count-n">{trackedPrs.length}</span>
             </button>
+            {/* Folded: one chip per kind of state, coloured like the state. Click one to list them. */}
+            <Collapse open={trkFolded}>
+              <div className="sb-trk-chips">
+                {CHIPS.map(([kind, word]) => {
+                  const n = trackedPrs.filter((x) => prLabel(x.pr, x.line).kind === kind).length;
+                  return n ? (
+                    <button key={kind || 'plain'} className={`sb-pr sb-chip ${kind}`} onClick={foldTracked} title={`${n} ${n === 1 ? 'pull request' : 'pull requests'}: ${word}. Click to list them`}>
+                      <b>{n}</b> {word}
+                    </button>
+                  ) : null;
+                })}
+              </div>
+            </Collapse>
             <Collapse open={!trkFolded}>
             {trackedPrs.map((x) => {
               const st = prLabel(x.pr, x.line);
@@ -829,7 +846,7 @@ export function Sidebar({
               return (
                 <button
                   key={x.pr.url}
-                  className={`sb-trk k-${st.kind} ${linked === x.t.root.id ? 'linked' : ''} ${x.done ? 'away' : ''}`}
+                  className={`sb-trk k-${st.kind} ${linked === x.t.root.id ? 'linked' : ''} ${x.done || x.pr.state === 'MERGED' ? 'away' : ''}`}
                   onMouseEnter={() => setLinked(x.t.root.id)}
                   onMouseLeave={() => setLinked((l) => (l === x.t.root.id ? null : l))}
                   onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(x.pr.url, '_blank', 'noopener') : open())}
@@ -886,6 +903,20 @@ export function Sidebar({
     </aside>
   );
 }
+
+/** How long a merged pull request stays under Tracked pull requests, and in its chip. */
+const MERGED_FOR_MS = 24 * 3600_000;
+/** The chips folded Tracked pull requests shows, most urgent first: a state's kind (from prLabel), and its words. */
+const CHIPS: [string, string][] = [
+  ['warn', 'need you'],
+  ['bad', 'failing'],
+  ['talk', 'with comments'],
+  ['fix', 'being fixed'],
+  ['run', 'checks running'],
+  ['ok', 'ready to merge'],
+  ['', 'open'],
+  ['done', 'merged'],
+];
 
 /** The one short fact on an agent's row. The project is in the header and the row's tooltip. */
 /** A pull request under its agent: its number, what it is, and where it stands. Lit while its row on the right is the one you're in. */

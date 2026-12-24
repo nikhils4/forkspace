@@ -21,6 +21,7 @@
     "check:guard": "node scripts/check-guard.ts",
     "check:automerge": "node scripts/check-automerge.ts",
     "check:taskgroups": "node scripts/check-taskgroups.ts",
+    "check:topics": "node scripts/check-topics.ts",
     "check:findagent": "node scripts/check-findagent.ts",
     "check:also": "node scripts/check-also.ts",
     "check:tools": "node scripts/check-tools.ts",

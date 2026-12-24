@@ -64,7 +64,7 @@ const CHECKS = `nodes{
 // Threads come newest last, so they're read from the end: past the limit, the oldest are the ones left out.
 const THREADS = `nodes{id isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url createdAt}} latest:comments(last:30){nodes{author{__typename login} body url createdAt}}} pageInfo{hasPreviousPage startCursor}`;
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  number url title body state isDraft mergeable mergeStateStatus baseRefName reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
+  number url title body state mergedAt isDraft mergeable mergeStateStatus baseRefName reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state contexts(first:100){${CHECKS}}}}}}
   reviewThreads(last:100){${THREADS}}
   comments(last:100){nodes{author{__typename login} body url createdAt}}
@@ -250,6 +250,7 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
     number: pr.number,
     title: pr.title,
     state: pr.state,
+    mergedAt: pr.mergedAt ? Date.parse(pr.mergedAt) || undefined : undefined,
     draft: pr.isDraft,
     checks,
     bugs,

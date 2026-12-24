@@ -76,18 +76,7 @@
 :root[data-theme='terminal'] .sb-agent-wrap:has(> .sb-agent.on) {
   --row-bg: var(--accent);
 }
-/* An agent's state also shows as a short bar on its row's left edge: amber needs you, red failed, green ready. */
-.sb-agent-wrap:has(> .sb-agent:is(.st-needs, .st-failed, .st-ready):not(.on)):not(.drop-above)::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  height: 30px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--edge);
-  pointer-events: none;
-}
+/* An agent's state shows in its topic word's underline (sidebar.css); --edge colours its one flash. */
 .sb-agent-wrap:has(> .sb-agent.st-needs) {
   --edge: var(--st-needs);
 }
