@@ -186,30 +186,55 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
             atEnd = false
             scope.launch { state.animateScrollToItem(index, pad) }
         }
+        // The last step you asked yourself (not one Forkspace started): back to what you said.
+        val first = if ((detail?.earlier ?: 0) > 0) 1 else 0
+        val lastYou = detail?.steps?.indexOfLast { it.prompt.isNotEmpty() && it.started != true && it.auto == null } ?: -1
+        val youOff by remember(lastYou, first) {
+            derivedStateOf {
+                val info = state.layoutInfo
+                val ask = askHeights[detail?.steps?.getOrNull(lastYou)?.id] ?: 0
+                // Only once the end of your message is above the top: the button points up.
+                val seen = info.visibleItemsInfo.firstOrNull { it.index == lastYou + first }
+                lastYou >= 0 && (seen?.let { it.offset + ask < info.viewportStartOffset + 4 } ?: (lastYou + first < (info.visibleItemsInfo.firstOrNull()?.index ?: 0)))
+            }
+        }
         AnimatedVisibility(
-            !atEnd && detail != null,
+            (!atEnd || youOff) && detail != null,
             enter = fadeIn(tween(150)), exit = fadeOut(tween(150)),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
         ) {
-            Row(
-                Modifier.shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
-                    .clip(CircleShape).background(C.raised).border(1.dp, C.line, CircleShape)
-                    .clickable {
-                        scope.launch {
-                            val n = state.layoutInfo.totalItemsCount
-                            if (n > 0) state.animateScrollToItem(n - 1)
-                            atEnd = true
-                        }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (youOff) JumpPill("arrow.up", "Your last message", "Jump to your last message") {
+                    // You went to read it: new lines don't pull you back down.
+                    atEnd = false
+                    scope.launch { state.animateScrollToItem(lastYou + first) }
+                }
+                if (!atEnd) JumpPill("arrow.down", "Latest", "Jump to the latest") {
+                    scope.launch {
+                        val n = state.layoutInfo.totalItemsCount
+                        if (n > 0) state.animateScrollToItem(n - 1)
+                        atEnd = true
                     }
-                    .semantics { contentDescription = "Jump to the latest" }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(sym("arrow.down"), null, Modifier.size(13.dp), tint = C.text)
-                Text("Latest", style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = C.text)
+                }
             }
         }
+    }
+}
+
+/** A small round button over the bottom of the chat: Latest, or back to your last message. */
+@Composable
+private fun JumpPill(icon: String, label: String, description: String, onClick: () -> Unit) {
+    Row(
+        Modifier.shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .clip(CircleShape).background(C.raised).border(1.dp, C.line, CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(sym(icon), null, Modifier.size(13.dp), tint = C.text)
+        Text(label, style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = C.text)
     }
 }
 

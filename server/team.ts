@@ -609,8 +609,15 @@ function quoteItem(it: PrItem, room = Infinity) {
   const who = it.kind === 'bug' ? 'A bug finder' : (it.who ?? 'A reviewer');
   const at = it.path ? ` on ${it.path}${it.line ? `:${it.line}` : ''}${it.moved ? ' (the lines changed since: check whether it still applies)' : ''}` : it.review === 'changes' ? ', asking for changes in their review' : it.review ? ', in their review' : '';
   const text = `${who}${at}: ${(it.thread ? (it.body ?? it.title).replace(/\n\(In reply to [\s\S]*$/, '') : (it.body ?? it.title)).slice(0, room)}${it.thread ? `\n\nThe whole conversation there, oldest first:\n\n${it.thread.slice(0, room)}` : ''}`;
-  return text.replace(/\n+(?=\S)/g, (n) => `${n}   `);
+  return `${text}${it.threadId ? `\n(GitHub review thread id: ${it.threadId})` : ''}`.replace(/\n+(?=\S)/g, (n) => `${n}   `);
 }
+
+/** Once a comment's fix is on GitHub its thread is resolved, so the repo's "all conversations resolved" rule doesn't hold the merge. */
+const RESOLVE = `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=THREAD_ID`;
+const resolveNote = (go: boolean) =>
+  go
+    ? `After the push, resolve the review thread of each comment you fixed, with its thread id: \`${RESOLVE}\`. Leave open the threads of comments you didn't change anything for, or that wait on the person.`
+    : `When you give the person commands to push, add after the push one line per comment you fixed that resolves its review thread, with its thread id: \`${RESOLVE}\`. None for comments you didn't change anything for.`;
 
 /** What the pull request says it's for, once per chat. */
 function aboutPr(pr: PrInfo, line?: Branch) {
@@ -630,7 +637,7 @@ function askPrompt(branch: Branch, pr: PrInfo, items: PrItem[], head: TurnNode |
     `For each comment, with the same number: what it asks in plain words, whether it's right and how you checked, and what you suggest: the fix you'd make, or leaving it with the reply they could post. Keep it short, so they can answer "1 yes, 2 leave it".`,
     `Then, for each comment in order, three lines of their own in exactly this shape, each in plain words and under 25 words:\nComment 1: what the reviewer said or asked, so someone who hasn't seen it understands.\nFix: what solves it. If nothing should change, say so and give the reply to post.\nPlan: what you will do once they say yes, and which files it touches.`,
     `End with two lines of their own. The first starts with "Suggested:" and says what you would do, in plain words, under 15 words. The last starts with "Needs you:" and asks the choice as one short question, under 25 words, that someone can answer without reading the rest: say what would change for them, and name files or code only when the question is about the name.`,
-    `Once they answer, do only what they approved.${unpushed(pr, head) ? " Your last fix is not on GitHub yet: if you give commands then, one set has to cover it too." : ''}`,
+    `Once they answer, do only what they approved.${unpushed(pr, head) ? " Your last fix is not on GitHub yet: if you give commands then, one set has to cover it too." : ''}${items.some((i) => i.threadId) ? ` ${resolveNote(isGo(getBoard(branch.boardId)?.permissionMode))}` : ''}`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -659,7 +666,7 @@ async function prPrompt(branch: Branch, pr: PrInfo, items: PrItem[], head: TurnN
             : `Fix what is right to fix. You can't push here: end with the exact commands for the person to run (commit and push to this pull request's branch), filled in with real values. ${
                 unpushed(pr, head) ? 'Your last fix is not on GitHub yet. ' : ''
               }These commands replace any you gave before, so first check git status and which commits aren't pushed, then give one set that covers everything from this thread that isn't on GitHub yet, earlier fixes included. Skip what is already committed or pushed, and leave out files this chat didn't change.`
-        } If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post on GitHub yourself; the person replies. When you aren't sure something should change, or the person has to decide or reply, don't guess: do the rest, and add one line of its own that starts with "Needs you:" and says in one short sentence what you need from them, clear to someone who hasn't read the rest. Leave that line out when you need nothing (commands to push don't count), and never ask again what they already answered in this chat. Forkspace keeps watching the pull request after the push.`,
+        } ${items.some((i) => i.threadId) ? `${resolveNote(!!mode && isGo(mode))} ` : ''}If a comment is wrong or asks a question, change nothing for it: write the reply you would post, and why. Don't post replies on GitHub yourself; the person replies. When you aren't sure something should change, or the person has to decide or reply, don't guess: do the rest, and add one line of its own that starts with "Needs you:" and says in one short sentence what you need from them, clear to someone who hasn't read the rest. Leave that line out when you need nothing (commands to push don't count), and never ask again what they already answered in this chat. Forkspace keeps watching the pull request after the push.`,
   ]
     .filter(Boolean)
     .join('\n\n');

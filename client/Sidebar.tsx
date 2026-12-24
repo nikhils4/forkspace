@@ -92,12 +92,12 @@ export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working',
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
 /** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen.
  * `prWaits`: the agent itself is resting, but one of its pull requests waits on you, so it needs you. */
-export type AgentRow = ThreadRow & { state: AgentState; seen: number; prWaits?: boolean };
+export type AgentRow = ThreadRow & { state: AgentState; seen: number; prWaits?: boolean; /** Its own state, before a waiting pull request counts. */ own: AgentState };
 const underWay = (t: AgentRow) =>
   isActive({ live: (t.state === 'working' && !t.quiet) || t.state === 'needs', openPr: t.branches.some((b) => prsOf(b.branch).some((p) => p.state === 'OPEN')), last: t.at, seen: t.seen, shelf: t.root.shelf });
 const shelve = (t: AgentRow, to: 'active' | 'idle') => send({ type: 'setShelf', nodeId: t.root.id, to });
-/** Working or waiting on you (or its pull request is): it can't be put away until it's done. */
-const held = (t: AgentRow) => t.state === 'working' || t.state === 'needs';
+/** Working or waiting on you itself: it can't be put away until it's done. A pull request waiting on you doesn't hold it. */
+const held = (t: AgentRow) => t.own === 'working' || t.own === 'needs';
 
 /** Every open agent on every project, with its state, most urgent first. */
 export function useAgentRows(): AgentRow[] {
@@ -119,7 +119,7 @@ export function useAgentRows(): AgentRow[] {
         const own: AgentState = k === 'needs' ? 'needs' : k === 'failed' ? 'failed' : k === 'working' ? 'working' : readyRoots.has(t.root.id) ? 'ready' : k === 'checks' ? 'checks' : 'idle';
         // statusKind ignores pull requests on purpose; here, a question waiting on one of them counts.
         const prWaits = own !== 'needs' && own !== 'failed' && own !== 'working' && prsOfRow(t).some(prNeeds);
-        return { ...t, state: prWaits ? 'needs' : own, prWaits, seen: readyRoots.has(t.root.id) ? Infinity : (seen.get(t.root.id) ?? 0) };
+        return { ...t, state: prWaits ? 'needs' : own, own, prWaits, seen: readyRoots.has(t.root.id) ? Infinity : (seen.get(t.root.id) ?? 0) };
       })
       .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.at - a.at);
   }, [nodes, branches, boards, ready]);
@@ -393,7 +393,8 @@ export function Sidebar({
     };
   }, [inAgent]);
   const groupOf = (t: AgentRow): Group => {
-    const g = (t.state === 'idle' || t.state === 'checks') && stay.current?.ready && stay.current.id === t.root.id ? 'ready' : t.state;
+    // A pull request waiting on you is flagged under Tracked pull requests: its agent stays where it is.
+    const g = (t.own === 'idle' || t.own === 'checks') && stay.current?.ready && stay.current.id === t.root.id ? 'ready' : t.own;
     const last = touchedAt(t);
     return g === 'idle' && ((t.root.id === inAgent && kept(t.root.id, entered.current)) || (Date.now() - last < DESK_MS && last > (offTimes[t.root.id] ?? 0))) ? 'desk' : g;
   };
@@ -437,16 +438,16 @@ export function Sidebar({
     const now: string[] = [];
     for (const t of working) {
       const was = seenState.current.get(t.root.id);
-      if (was && was !== t.state && (t.state === 'ready' || t.state === 'needs' || t.state === 'failed')) now.push(t.root.id);
-      seenState.current.set(t.root.id, t.state);
+      if (was && was !== t.own && (t.own === 'ready' || t.own === 'needs' || t.own === 'failed')) now.push(t.root.id);
+      seenState.current.set(t.root.id, t.own);
       // The agent you're in turned Ready while you were there: it holds its place too.
-      if (t.state === 'ready' && stay.current?.id === t.root.id) stay.current.ready = true;
+      if (t.own === 'ready' && stay.current?.id === t.root.id) stay.current.ready = true;
     }
     if (!now.length) return;
     setFlashing((x) => new Set([...x, ...now]));
     const tm = setTimeout(() => setFlashing((x) => new Set([...x].filter((id) => !now.includes(id)))), 1500);
     return () => clearTimeout(tm);
-  }, [working.map((t) => `${t.root.id}:${t.state}`).join(',')]);
+  }, [working.map((t) => `${t.root.id}:${t.own}`).join(',')]);
   // Agents whose pull requests are listed under them. Folded until you click the marker.
   const [prOpen, setPrOpen] = useState<Set<string>>(() => {
     try {
@@ -474,8 +475,9 @@ export function Sidebar({
       .then((b) => show(b.id))
       .catch((e) => toast(String(e?.message ?? e), 'error'));
   };
+  // Counted like Today, which the Home line opens: a pull request waiting on you counts.
   const needsN = working.filter((t) => t.state === 'needs' || t.state === 'failed').length;
-  const workingN = working.filter((t) => t.state === 'working').length;
+  const workingN = working.filter((t) => t.own === 'working').length;
   // Which projects are folded: yours to choose, kept. Open unless you fold it; Home is the other way
   // round, so it stays one line above Active.
   const [folded, setFoldedNow] = useState<Record<string, boolean>>(() => {
@@ -601,13 +603,13 @@ export function Sidebar({
                   onDragEnd={() => (setDrag(null), setDropAt(null), setOver(null))}
                 >
                 <button
-                  className={`sb-agent heat ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state}`}
+                  className={`sb-agent heat ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.own}`}
                   data-root={t.root.id}
                   onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onDoubleClick={() => setRenaming(t.root.id)}
                   onContextMenu={(e) => at(e, agentMenu(t))}
                   data-peek={renaming === t.root.id ? undefined : t.root.id}
-                  title={`${t.title}\n${own?.name ?? ''} · ${STATE_LABEL[t.state]}`}
+                  title={`${t.title}\n${own?.name ?? ''} · ${STATE_LABEL[t.own]}${t.prWaits ? ' · its pull request needs you' : ''}`}
                 >
                   {/* In the state groups, which project it's from: its icon or first letter, with a small corner
                       mark when it's running or failed, since those share a group with calmer states. */}
@@ -639,7 +641,7 @@ export function Sidebar({
                   )}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
-                  {isPinned(t) ? <Icon name="pin" size={11} /> : <span className={`sb-fact st-${t.state}`}>{fact(t)}</span>}
+                  {isPinned(t) ? <Icon name="pin" size={11} /> : <span className={`sb-fact st-${t.own}`}>{fact(t)}</span>}
                   </span>
                   <span className="sb-tail-acts">
                   <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
@@ -886,8 +888,7 @@ function PrRow({ rootId, pr, line, here, onOpen, onMenu }: { rootId: string; pr:
 
 function fact(t: AgentRow): string {
   const pr = prsIn(t).find((p) => p.pr.state === 'OPEN')?.pr;
-  if (t.prWaits) return 'PR needs you';
-  switch (t.state) {
+  switch (t.own) {
     case 'needs':
       return 'needs you';
     case 'failed':
@@ -904,9 +905,12 @@ function fact(t: AgentRow): string {
 /** Active agents, by what they need from you. */
 type Group = AgentState | 'desk';
 function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group, dragging = false) {
+  // Working holds several states: those that need you first, by the agent's own state (a pull request
+  // waiting on you doesn't lift it). Ties keep their order: pins and your own arrangement.
+  const lead = (t: AgentRow) => STATE_ORDER.indexOf(t.own);
   const groups = [
-    { key: 'needs', name: 'Needs you', rows: rows.filter((t) => groupOf(t) === 'needs' || groupOf(t) === 'failed') },
-    { key: 'working', name: 'Working', rows: rows.filter((t) => groupOf(t) === 'working' || groupOf(t) === 'checks') },
+    // No group of its own for "needs you": those agents lead Working, with their mark.
+    { key: 'working', name: 'Working', rows: rows.filter((t) => ['needs', 'failed', 'working', 'checks'].includes(groupOf(t))).sort((a, b) => lead(a) - lead(b)) },
     { key: 'ready', name: 'Ready', rows: rows.filter((t) => groupOf(t) === 'ready') },
     { key: 'desk', name: 'On your desk', rows: rows.filter((t) => groupOf(t) === 'desk') },
     { key: 'idle', name: 'Earlier', rows: rows.filter((t) => groupOf(t) === 'idle') },

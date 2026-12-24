@@ -12,13 +12,19 @@ struct ChatList: View {
     /// Whether the end of the chat is on screen. New lines only pull you down when it is.
     @State private var atEnd = true
     @State private var pin = AskPin()
+    /// Where the last thing you sent starts and ends, from the top of the visible area (nil: not measured).
+    @State private var you: StepMark?
 
     var body: some View {
         // A plain stack, not a lazy one: the page holds at most 10 steps, and a lazy stack guesses the
         // heights it hasn't drawn, so after new content (or coming back to the app) it could sit past
         // the end and show a blank screen until you scrolled.
         let out = ChatTail.count(id, detail, link)
+        // The last step you asked yourself (not one Forkspace started), to go back to what you said.
+        let lastYou = detail?.steps.last(where: { !$0.prompt.isEmpty && $0.started != true && $0.auto == nil })?.id
         GeometryReader { outer in
+        // Only once it's above you: the button points up.
+        let youOff = lastYou != nil && (you.map { ($0.askEnd ?? $0.top ?? 0) < 4 } ?? false)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -59,7 +65,11 @@ struct ChatList: View {
                 let near = y <= outer.size.height + 120
                 if near != atEnd { atEnd = near }
             }
-            .onPreferenceChange(StepMarks.self) { pin.place($0, detail?.steps ?? []) }
+            .onPreferenceChange(StepMarks.self) { marks in
+                pin.place(marks, detail?.steps ?? [])
+                let mark = lastYou.flatMap { marks[$0] }
+                if mark != you { you = mark }
+            }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onChange(of: (detail?.steps.count ?? 0) * 10_000 + (detail?.steps.last?.items.count ?? 0)) { _, _ in
@@ -70,27 +80,29 @@ struct ChatList: View {
                 PinnedAsk(pin: pin) { step in withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(step, anchor: .top) } }
             }
             .overlay(alignment: .bottom) {
-                if !atEnd, detail != nil {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
-                            Text("Latest").font(.fs(.footnote).weight(.semibold))
+                if !atEnd || youOff, detail != nil {
+                    HStack(spacing: 6) {
+                        if youOff, let lastYou {
+                            JumpPill(icon: "arrow.up", text: "Your last message") {
+                                // You went to read it: new lines don't pull you back down.
+                                atEnd = false
+                                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(lastYou, anchor: .top) }
+                            }
+                            .accessibilityLabel("Jump to your last message")
                         }
-                        .foregroundStyle(Color.fsText)
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color.fsRaised, in: Capsule())
-                        .overlay(Capsule().stroke(Color.fsLine))
-                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                        if !atEnd {
+                            JumpPill(icon: "arrow.down", text: "Latest") {
+                                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+                            }
+                            .accessibilityLabel("Jump to the latest")
+                        }
                     }
-                    .buttonStyle(.plain)
                     .padding(.bottom, 10)
                     .transition(.opacity)
-                    .accessibilityLabel("Jump to the latest")
                 }
             }
             .animation(.easeOut(duration: 0.15), value: atEnd)
+            .animation(.easeOut(duration: 0.15), value: youOff)
             // Your own message always comes into view, wherever you were reading.
             .onChange(of: out) { was, now in
                 if now > was { DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) } } }
@@ -101,6 +113,28 @@ struct ChatList: View {
             }
         }
         }
+    }
+}
+
+/// A small round button over the bottom of the chat: Latest, or back to your last message.
+private struct JumpPill: View {
+    let icon: String
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 11, weight: .bold))
+                Text(text).font(.fs(.footnote).weight(.semibold))
+            }
+            .foregroundStyle(Color.fsText)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color.fsRaised, in: Capsule())
+            .overlay(Capsule().stroke(Color.fsLine))
+            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
     }
 }
 

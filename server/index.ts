@@ -483,6 +483,8 @@ wss.on('connection', (ws) => {
 });
 
 const MODES = new Set(['default', 'acceptEdits', 'auto', 'plan', 'go', 'bypassPermissions']);
+/** The longest set of your own instructions kept, for all agents or one project's. */
+const INSTRUCTIONS = 8000;
 
 /** Positions come from clients; never let a bad one into the saved state. */
 const goodPos = (p: any): p is { x: number; y: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -511,6 +513,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         const list = Array.isArray(p.protectedBranches) ? (p.protectedBranches as unknown[]).map((b) => (typeof b === 'string' ? b.trim().slice(0, 100) : '')).filter(Boolean).slice(0, 40) : [];
         board.protectedBranches = list.length ? [...new Set(list)] : undefined;
       }
+      if ('instructions' in p) board.instructions = typeof p.instructions === 'string' && p.instructions.trim() ? p.instructions.trim().slice(0, INSTRUCTIONS) : undefined;
       if ('model' in p) board.model = typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : undefined;
       if ('effort' in p) board.effort = EFFORT_LEVELS.includes(p.effort as EffortLevel) ? (p.effort as EffortLevel) : undefined;
       if ('team' in p) board.team = p.team === true || undefined;
@@ -926,6 +929,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       state.carryOff = msg.on ? undefined : true;
       save();
       broadcast({ type: 'carryMode', on: !state.carryOff });
+      return { ok: true };
+    case 'instructions':
+      state.instructions = typeof msg.text === 'string' && msg.text.trim() ? msg.text.trim().slice(0, INSTRUCTIONS) : undefined;
+      save();
+      broadcast({ type: 'instructions', text: state.instructions ?? '' });
       return { ok: true };
     case 'carryOn':
       return { id: (await carryOn(msg.nodeId)).id };

@@ -48,6 +48,8 @@ export interface Board {
   /** Go mode: branches that pause before a push, merge or delete touches them (unset: the usual
    * ones, main, master, dev, develop, staging, production…). `release/*` matches by prefix. */
   protectedBranches?: string[];
+  /** Your own standing instructions for this project's agents, added to their system prompt after the global ones. */
+  instructions?: string;
   /** Your app's address while it runs (http://localhost:3000). Snapped after steps that change files. */
   previewUrl?: string;
   model?: string;
@@ -345,6 +347,8 @@ export interface PrItem {
   review?: 'changes' | 'comment';
   /** The lines it was written on changed since. It can still be unanswered. */
   moved?: boolean;
+  /** GitHub's id of its review thread, so it can be resolved once fixed. */
+  threadId?: string;
 }
 
 /** A linked pull request, as last read from GitHub. */
@@ -383,6 +387,12 @@ export interface PrInfo {
   changesRequested?: boolean;
   /** The repo wants an approval before it can merge, and it has none yet. */
   needsApproval?: boolean;
+  /** A reviewer approved it (GitHub's review decision). */
+  approved?: boolean;
+  /** GitHub blocks the merge and this many review threads are still unresolved, answered or not. */
+  toResolve?: number;
+  /** GitHub blocks the merge for a reason Forkspace doesn't read. */
+  blocked?: boolean;
   /** Something about it could not be read in full, so it's never called ready. */
   unread?: 'checks' | 'comments';
   /** Everything still open, for "Fix these". */
@@ -943,6 +953,8 @@ export interface State {
   learnOff?: boolean;
   /** Agents cut off by a restart wait for you instead of carrying on by themselves. Absent means they carry on. */
   carryOff?: boolean;
+  /** Your own standing instructions, added to every agent's system prompt in every project. */
+  instructions?: string;
   /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */
   todos?: Todo[];
   /** Tasks that run by themselves. */
@@ -991,6 +1003,7 @@ export type ClientMsg =
   | { type: 'learnMode'; on: boolean }
   /** Whether agents cut off by a restart carry on by themselves. */
   | { type: 'carryMode'; on: boolean }
+  | { type: 'instructions'; text: string }
   | { type: 'carryOn'; reqId: string; nodeId: string }
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
@@ -1002,7 +1015,7 @@ export type ClientMsg =
   | { type: 'loginCode'; reqId: string; code: string }
   | { type: 'cancelLogin' }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -1144,6 +1157,7 @@ export type ServerMsg =
   | { type: 'journalDeleted'; id: string }
   | { type: 'learnMode'; on: boolean }
   | { type: 'carryMode'; on: boolean }
+  | { type: 'instructions'; text: string }
   /** ~/.forkspace/custom.css was saved: load it again. */
   | { type: 'customCss'; at: number }
   /** The phone link changed (a phone paired or went online, the relay connected). Ask again with 'phone'. */

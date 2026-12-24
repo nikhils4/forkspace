@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
+import { AGAIN, CARRY_ON } from '../shared/pr.ts';
 import type { AlsoIn, Attachment, Board, Branch, PendingPermission, Position, TurnEvent, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
@@ -89,6 +90,18 @@ export function projectsNote(board: Board) {
 This project is ${board.name} (${where(board.cwd)}). The person also works on these, on this machine:
 ${others.map((b) => `- ${b.name}: ${where(b.repoRoot ?? b.cwd)}`).join('\n')}
 When a task touches one of them (a shared API, a library, a client of this code), read its code there instead of guessing or saying you can't see it. Change files only in this project unless the person asks.`;
+}
+
+/** What the person wrote for every agent (Settings) and for this project's (project settings). Their
+ * words, after Forkspace's own; the safety rules still hold, since they're enforced before every tool. */
+export function yourNote(board: Board) {
+  const all = state.instructions?.trim();
+  const here = board.instructions?.trim();
+  if (!all && !here) return '';
+  return `
+
+# The person's own instructions (set by them in Forkspace)
+Follow these as if they wrote them in this chat. Forkspace's safety rules above still come first.${all ? `\n\n${all}` : ''}${here ? `\n\nFor this project (${board.name}):\n${here}` : ''}`;
 }
 
 /**
@@ -627,7 +640,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools + yourNote(board) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       // It says back each message as it reads it, so one it never got to can be sent again.
@@ -1100,11 +1113,10 @@ export function stop(nodeId: string, byYou = false) {
 
 /** What the chat shows when an agent carries on after a restart. The agent gets CARRY_ON_HOW with it. */
 /** A failed step that had already done something carries on as a new one. The agent gets AGAIN_HOW with it. */
-export const AGAIN = 'Carry on from where you stopped.';
+export { AGAIN, CARRY_ON };
 const AGAIN_HOW = `
 
 - You were cut off in the middle. Your last action may or may not have finished. Check before you do it again, above all anything that sends, books, buys, posts, pushes or deletes. If you can't tell whether it went through, say so and ask.`;
-export const CARRY_ON = 'Forkspace restarted while you were working on this. Carry on from where you stopped.';
 const CARRY_ON_HOW = `
 
 - Your last action may or may not have finished. Check before you do it again, above all anything that sends, books, buys, posts, pushes or deletes. If you can't tell whether it went through, say so and ask.

@@ -192,9 +192,13 @@ export function PrStart({ at }: { at: PrHere }) {
                 ? 'A draft. Nothing for you to do.'
                 : pr.unread
                   ? `Forkspace couldn't read all of its ${pr.unread === 'checks' ? 'checks' : 'review comments'}. Look on GitHub before you merge.`
+                  : pr.blocked
+                    ? "Nothing open here, but GitHub says it can't merge yet. Look on GitHub for why."
                   : pr.needsApproval
                     ? 'Nothing open. A reviewer still has to approve it.'
-                    : 'Nothing for you to do.';
+                    : pr.toResolve
+                      ? `GitHub won't merge it yet: resolve ${pr.toResolve === 1 ? 'its last review thread' : `its ${pr.toResolve} open review threads`}.${pr.approved ? '' : ' It may need an approval after that.'}`
+                      : 'Nothing for you to do.';
   const fix = () => {
     setBusy(true);
     request({ type: 'prFix', branchId: owner.id, url: pr.url })

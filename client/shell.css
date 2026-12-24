@@ -1318,11 +1318,18 @@ code {
   height: 28px !important;
   border-radius: 7px !important;
 }
-.px-latest {
+/* Latest, and back to the last thing you sent: side by side above the message box. */
+.px-jumps {
   position: absolute;
   top: -36px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+  white-space: nowrap;
+}
+.px-jumps > button {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1335,7 +1342,9 @@ code {
   font-size: 11.5px;
   color: var(--text-2);
   cursor: pointer;
-  z-index: 2;
+}
+.px-jumps > button:hover {
+  color: var(--text);
 }
 .px-branching {
   display: flex;
@@ -6312,4 +6321,9 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   .pr-detail {
     animation: none;
   }
+}
+
+/* Settings: your instructions for every agent. */
+.instructions-field {
+  margin-top: 10px;
 }

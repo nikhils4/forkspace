@@ -15,6 +15,8 @@ export interface Snapshot {
   /** Learn mode is off for all of Forkspace. */
   learnOff: boolean;
   carryOff: boolean;
+  /** Your own instructions for every agent. */
+  instructions: string;
   /** Tasks that run by themselves. */
   repeats: Repeat[];
   boards: Board[];
@@ -29,7 +31,7 @@ export interface Snapshot {
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, repeats: [], boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, instructions: '', repeats: [], boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
 const listeners = new Set<() => void>();
 let later: number | undefined;
 const tell = () => {
@@ -144,6 +146,8 @@ function onMessage(msg: ServerMsg) {
       return set({ learnOff: !msg.on });
     case 'carryMode':
       return set({ carryOff: !msg.on });
+    case 'instructions':
+      return set({ instructions: msg.text });
     case 'repeats':
       return set({ repeats: msg.list });
     case 'customCss':
@@ -166,6 +170,7 @@ function onMessage(msg: ServerMsg) {
         customCss: msg.customCss ?? '',
         learnOff: !!msg.state.learnOff,
         carryOff: !!msg.state.carryOff,
+        instructions: msg.state.instructions ?? '',
         repeats: msg.state.repeats ?? [],
         boards: msg.state.boards,
         branches: Object.fromEntries(msg.state.branches.map((b) => [b.id, b])),

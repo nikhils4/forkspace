@@ -9,7 +9,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { prOwner } from './prline.ts';
 import { fromReview } from '../shared/review.ts';
-import { fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
+import { byForkspace, fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
 import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
@@ -1123,6 +1123,8 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
       loggedOut: (s.status === 'error' && loggedOut(s.error)) || undefined,
       diff: s.diffStat?.files ? { files: s.diffStat.files, add: s.diffStat.insertions, del: s.diffStat.deletions } : undefined,
       role: s.teamRole,
+      /** Forkspace started it (a GitHub fix, the review's findings), not you. */
+      started: byForkspace(s) || undefined,
       items: kept.items,
       /** Tool calls left out to keep the page small (what was said always stays). */
       hidden: kept.hidden || undefined,

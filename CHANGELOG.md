@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.199.0
+
+- **"Ready to merge" means GitHub agrees.** Repos that use GitHub rulesets don't say "review required" when an approval is missing (a push that dismissed it, say), so a pull request showed Ready to merge while GitHub blocked it. Forkspace now reads GitHub's own blocked signal too: it shows **Waiting for approval**, **N to resolve** when unresolved review threads hold it, or **Check GitHub** when it's blocked for a reason Forkspace doesn't read.
+- **Fixed comments get resolved.** When an agent fixes a review comment and pushes (outside Team mode), it resolves that comment's thread on GitHub (Go mode), or adds the command to resolve it to the commands it gives you. Comments it didn't change anything for stay open.
+- **Your own instructions.** Settings → General has a box every agent reads, in every project. Each project's settings has its own box too, read after it. Forkspace's safety rules still come first.
+- **Jump back to your last message.** Once what you last sent has scrolled up out of view, a **Your last message** button sits at the bottom of the chat, next to Latest. On the Mac, iPhone and Android.
+- **A tidier sidebar.** No separate Needs you group: agents waiting on you lead Working, with their mark. A pull request that needs you shows under Tracked pull requests and no longer pulls its agent up.
+
 ## 0.198.3
 
 - **Code windows are back for every edit.** Agents had started changing files with shell commands (sed, heredocs, small scripts) instead of their edit tools, so most edits showed only as a command line. Now:

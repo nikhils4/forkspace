@@ -227,8 +227,9 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
   const [name, setName] = useState(board.name);
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
+  const [told, setTold] = useState(board.instructions ?? '');
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -246,6 +247,18 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
         <label className="field">
           <span className="field-label">Name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== board.name && update({ name: name.trim() })} />
+        </label>
+        <label className="field">
+          <span className="field-label">Your instructions for this project</span>
+          <textarea
+            rows={4}
+            value={told}
+            maxLength={8000}
+            placeholder={'Like:\nRun npm run check before you say it works.\nNever touch the migrations folder.'}
+            onChange={(e) => setTold(e.target.value)}
+            onBlur={() => told.trim() !== (board.instructions ?? '') && update({ instructions: told })}
+          />
+          <span className="field-hint">Every agent in this project reads these, after the ones in Settings for all projects. Takes effect from each agent's next step.</span>
         </label>
         <div className="field">
           <span className="field-label">Folder</span>

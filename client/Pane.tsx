@@ -18,6 +18,7 @@ import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './St
 import { DiagramCard } from './Diagram.tsx';
 import { ReviewLine } from './ReviewLine.tsx';
 import { fromReview } from '../shared/review.ts';
+import { byForkspace } from '../shared/pr.ts';
 import { PrNeed, fromGitHub, prNeeds, type PrHere } from './PrBar.tsx';
 import { StepError } from './StepError.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
@@ -841,12 +842,34 @@ export function AgentPane({
     setPin((p) => (p?.id === id && p.push === push ? p : { id, push }));
   };
   useEffect(() => setPin(null), [rootId, tip?.branchId]);
+  // The last thing you sent, and whether it's out of view: a button at the bottom takes you back to it.
+  const [youAway, setYouAway] = useState(false);
+  const lastYou = () => {
+    // Steps Forkspace started itself (a GitHub fix, a review's findings, a team round) aren't yours.
+    const steps = [...(scroller.current?.querySelectorAll<HTMLElement>(':scope > .px-doc > .tx-step') ?? [])].filter((s) => {
+      const n = nodes[s.dataset.step ?? ''] as TurnNode | undefined;
+      return n && !byForkspace(n);
+    });
+    const yours = steps.length ? steps[steps.length - 1].querySelectorAll<HTMLElement>('.tx-you') : [];
+    return yours.length ? yours[yours.length - 1] : null;
+  };
+  const toLastYou = () => {
+    const you = lastYou();
+    if (!you) return;
+    follow.current = false;
+    you.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  useEffect(() => setYouAway(false), [rootId, tip?.branchId]);
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     follow.current = atEnd;
     setAway(!atEnd);
+    const you = lastYou()?.getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    // Only once it's above you: the button points up.
+    setYouAway(!!you && you.bottom < view.top + 8);
     if (el.scrollTop < 300 && hiddenSteps > 0 && keepPlace.current == null) showEarlier();
     markAnchor();
     measurePin();
@@ -1217,10 +1240,19 @@ export function AgentPane({
           onKeyDownCapture={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.target as HTMLElement).tagName === 'TEXTAREA' && toBottom()}
           onDoubleClick={(e) => opensBig(e) && (win ? !win.on && win.toggle(tipId) : onBig?.())}
         >
-          {away && (
-            <button className="px-latest" onClick={() => ((follow.current = true), scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight), setAway(false))}>
-              <Icon name="chevronDown" size={12} /> Latest
-            </button>
+          {(away || youAway) && (
+            <div className="px-jumps">
+              {youAway && (
+                <button className="px-lastyou" onClick={toLastYou} title="Scroll to the last message you sent">
+                  <Icon name="chevronUp" size={12} /> Your last message
+                </button>
+              )}
+              {away && (
+                <button className="px-latest" onClick={() => ((follow.current = true), scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight), setAway(false))}>
+                  <Icon name="chevronDown" size={12} /> Latest
+                </button>
+              )}
+            </div>
           )}
           {branchFrom && (
             <div className="px-branching" style={{ ['--branch' as any]: branchColor(target.branchId) }}>

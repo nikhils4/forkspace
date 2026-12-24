@@ -172,6 +172,34 @@ function LearnSection() {
   );
 }
 
+/** Your own standing instructions, added to every agent's system prompt. Each project can add its own. */
+function InstructionsSection() {
+  const { instructions } = useStore();
+  const [text, setText] = useState(instructions);
+  useEffect(() => setText(instructions), [instructions]);
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="chat" size={16} /> Your instructions
+      </h3>
+      <div className="setting-text">
+        <span>Every agent you chat with reads these, in every project, as if you said them at the start of each chat. Each project can add its own in its settings. Forkspace's safety rules still come first. Saved when you click away.</span>
+      </div>
+      <div className="field instructions-field">
+        <textarea
+          rows={5}
+          value={text}
+          maxLength={8000}
+          placeholder={'Like:\nKeep pull requests small.\nExplain each command before you run it.'}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => text.trim() !== instructions && send({ type: 'instructions', text })}
+          aria-label="Your instructions for every agent"
+        />
+      </div>
+    </section>
+  );
+}
+
 /** A restart or a crash: agents that were working carry on, or wait for you. */
 function CarrySection() {
   const { carryOff } = useStore();
@@ -457,6 +485,7 @@ export function Settings() {
         <>
           <ApiKeySection />
           <TaskInboxSection />
+          <InstructionsSection />
           <LearnSection />
           <CarrySection />
           <section className="card-section">

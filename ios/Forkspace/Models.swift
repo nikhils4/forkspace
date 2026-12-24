@@ -243,6 +243,8 @@ struct Step: Codable, Identifiable, Hashable {
     var role: String?
     /// Started by Forkspace from what's on GitHub (0.175).
     var auto: AutoStep?
+    /// Forkspace started it (a GitHub fix, the review's findings), not you (0.199).
+    var started: Bool?
     var items: [Item]
     /// Tool calls the Mac left out because the step is so long (Forkspace 0.177). What was said is always here.
     var hidden: Int?
@@ -251,7 +253,7 @@ struct Step: Codable, Identifiable, Hashable {
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, loggedOut, diff, role, auto, items, hidden, slow, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, loggedOut, diff, role, auto, started, items, hidden, slow, asides }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -262,7 +264,7 @@ struct Step: Codable, Identifiable, Hashable {
         prompt = c.maybe(.prompt) ?? ""
         status = c.maybe(.status) ?? "done"
         at = c.maybe(.at) ?? 0
-        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); loggedOut = c.maybe(.loggedOut); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto)
+        ms = c.maybe(.ms); cost = c.maybe(.cost); error = c.maybe(.error); outOf = c.maybe(.outOf); loggedOut = c.maybe(.loggedOut); diff = c.maybe(.diff); role = c.maybe(.role); auto = c.maybe(.auto); started = c.maybe(.started)
         items = c.list(.items)
         hidden = c.maybe(.hidden)
         slow = c.maybe(.slow)

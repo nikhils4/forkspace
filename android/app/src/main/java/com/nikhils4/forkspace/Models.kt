@@ -368,6 +368,8 @@ data class Step(
     val role: String? = null,
     /** Started by Forkspace from what's on GitHub (0.175). */
     val auto: AutoStep? = null,
+    /** Forkspace started it (a GitHub fix, the review's findings), not you (0.199). */
+    val started: Boolean? = null,
     @Serializable(with = LossyItems::class) val items: List<Item> = emptyList(),
     /** Side questions about this step's answer. */
     @Serializable(with = LossySideQs::class) val asides: List<SideQ> = emptyList(),

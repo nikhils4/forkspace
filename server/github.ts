@@ -62,7 +62,7 @@ const CHECKS = `nodes{
     __typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}} pageInfo{hasNextPage endCursor}`;
 // Threads come newest last, so they're read from the end: past the limit, the oldest are the ones left out.
-const THREADS = `nodes{isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url createdAt}} latest:comments(last:30){nodes{author{__typename login} body url createdAt}}} pageInfo{hasPreviousPage startCursor}`;
+const THREADS = `nodes{id isResolved isOutdated path line comments(first:1){nodes{author{__typename login} body url createdAt}} latest:comments(last:30){nodes{author{__typename login} body url createdAt}}} pageInfo{hasPreviousPage startCursor}`;
 const QUERY = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
   number url title body state isDraft mergeable mergeStateStatus baseRefName reviewDecision headRefName headRefOid isCrossRepository headRepository{nameWithOwner} author{login}
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state contexts(first:100){${CHECKS}}}}}}
@@ -182,8 +182,11 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
   // A comment older than the newest commit is dealt with, unless it's still waiting for your answer, or
   // it came in while being chased and was never handled. A commit landing settles nothing by itself.
   const stays = (it: PrItem, at: number, from: number | undefined) => hasKey(c0?.waits, it) || (!!from && at > from && !hasKey(c0?.handled, it));
+  // Every thread still open on GitHub, handled or not: a repo can refuse to merge until they're resolved.
+  let unresolved = 0;
   for (const t of pr.reviewThreads?.nodes ?? []) {
     if (t.isResolved) continue;
+    unresolved++;
     const first = t.comments?.nodes?.[0];
     if (!first) continue;
     const all = (t.latest?.nodes ?? []) as any[];
@@ -194,7 +197,7 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
     const body = tidy(c.body ?? '', bot);
     const full = reply ? `${clip(body, COMMENT - 600)}\n(In reply to ${first.author?.login ?? 'a reviewer'}: ${clip(tidy(first.body ?? '', isBot(first.author)), 500)})` : body;
     const later = all.filter((x) => x.url !== first.url);
-    const item: PrItem = { kind: bot ? 'bug' : 'comment', title: firstLine(body, 'Review comment'), body: clip(full, COMMENT), path: t.path, line: t.line ?? undefined, url: c.url, who: c.author?.login, thread: later.length ? talk([first, ...later]) : undefined, moved: t.isOutdated || undefined };
+    const item: PrItem = { kind: bot ? 'bug' : 'comment', title: firstLine(body, 'Review comment'), body: clip(full, COMMENT), path: t.path, line: t.line ?? undefined, url: c.url, who: c.author?.login, thread: later.length ? talk([first, ...later]) : undefined, moved: t.isOutdated || undefined, threadId: t.id || undefined };
     if (t.isOutdated) {
       // The lines changed since. That alone doesn't answer it, but the author writing back after it does.
       const at = Date.parse(c.createdAt);
@@ -223,6 +226,15 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
   // Right after a push GitHub says UNKNOWN while it works it out: on the same commit, what it last said stands.
   const conflicts = pr.mergeable === 'CONFLICTING' || (pr.mergeable === 'UNKNOWN' && pr.state === 'OPEN' && !!prev?.conflicts && prev.sha === pr.headRefOid);
   const changesRequested = pr.reviewDecision === 'CHANGES_REQUESTED';
+  // GitHub's own "can it merge?" says blocked. Repos that use rulesets leave reviewDecision empty
+  // instead of REVIEW_REQUIRED, so with no open thread to explain it, it's an approval it's missing.
+  // Right after a push GitHub says UNKNOWN while it works it out: what it last said stands.
+  const unsure = pr.state === 'OPEN' && pr.mergeStateStatus === 'UNKNOWN';
+  // Only while the review decision is the same: an approval that just came in clears it.
+  const same = (pr.reviewDecision === 'APPROVED') === !!prev?.approved;
+  const blocked = (pr.state === 'OPEN' && pr.mergeStateStatus === 'BLOCKED') || (unsure && same && !!(prev?.needsApproval || (prev?.toResolve && unresolved) || prev?.blocked));
+  // Running or failing checks block it too: only once they're through is a block an approval it's missing.
+  const needsApproval = pr.reviewDecision === 'REVIEW_REQUIRED' || (blocked && !pr.reviewDecision && !unresolved && !checks.pending && !checks.failing);
   if (conflicts) items.unshift({ kind: 'conflict', title: 'Merge conflicts with the base branch' });
   if (changesRequested) items.unshift({ kind: 'changes', title: 'A reviewer asked for changes' });
   // Too many to keep: what nobody has dealt with goes first, so the rest gets its turn on a later read.
@@ -244,7 +256,11 @@ export function boilPr(pr: any, prev?: PrInfo, autoFix = true): PrInfo {
     comments,
     conflicts,
     changesRequested,
-    needsApproval: pr.reviewDecision === 'REVIEW_REQUIRED' || undefined,
+    needsApproval: needsApproval || undefined,
+    approved: pr.reviewDecision === 'APPROVED' || undefined,
+    toResolve: (blocked && unresolved) || undefined,
+    // Approved and still blocked for something Forkspace doesn't read (a rule on the latest push, a check that never reported).
+    blocked: (blocked && !needsApproval && !unresolved && !checks.pending && !checks.failing) || undefined,
     unread,
     items,
     moreItems: found - items.length || undefined,
@@ -501,7 +517,7 @@ function wake(b: Branch, before: PrInfo[]) {
     const was = before.find((x) => x.url === p.url);
     if (!tracked(p)) return false;
     // Approved while you waited: that's news too.
-    if (was?.needsApproval && !p.needsApproval) return true;
+    if (was?.needsApproval && !was.approved && p.approved) return true;
     return wantsYou(p) && (!was || !wantsYou(was) || talkCount(p) > talkCount(was) || (!!p.chase?.need && p.chase.need !== was.chase?.need));
   });
   if (!woke) return;

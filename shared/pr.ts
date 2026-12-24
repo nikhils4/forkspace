@@ -32,7 +32,7 @@ export function prLabel(pr: PrInfo, last?: TurnNode): { label: string; kind: str
   if (st === 'feedback') return is(talk ? `${talk} comment${talk === 1 ? '' : 's'}` : 'Changes asked', 'talk');
   if (st === 'checking') return is('Checks running', 'run');
   if (st === 'ready') return is('Ready to merge', 'ok');
-  if (st === 'review' && !pr.draft) return is(pr.unread ? 'Check GitHub' : 'Waiting for approval');
+  if (st === 'review' && !pr.draft) return is(pr.unread || pr.blocked ? 'Check GitHub' : pr.needsApproval ? 'Waiting for approval' : `${pr.toResolve} to resolve`);
   return is(st === 'review' ? 'Draft' : 'Open');
 }
 
@@ -71,6 +71,20 @@ export function prsHere(branches: Record<string, Branch | undefined>, nodes: Rec
 export const MERGED_SHOWN = 3;
 /** Waiting on the person, with nothing at work on it. */
 export const prNeeds = (p: Pick<PrHere, 'pr' | 'line'>) => p.pr.state === 'OPEN' && (p.line?.status === 'waiting' || (!!p.pr.chase?.need && !(p.line && isLive(p.line))));
+
+/** A failed step that had already done something carries on as a new one, with this as its message. */
+export const AGAIN = 'Carry on from where you stopped.';
+/** What the chat shows when an agent carries on after a restart. */
+export const CARRY_ON = 'Forkspace restarted while you were working on this. Carry on from where you stopped.';
+/** Team mode's own messages: a round of fixes, the build after you approve a brief, parts joined, a brief redone. */
+const TEAM_SAYS = /^(Round \d+\. Forkspace checked|Brief approved\. Build|All \d+ parts were built at once|Write the brief again, ending with the forkspace-brief block)/;
+
+/** A step Forkspace wrote the message for (what came in on GitHub, the review's findings, a team round, a
+ * carry on, the Home agent starting it), not one you typed. A pull request's own chat marks every step
+ * forPr, and your reply in a team gets the 'fix' role too: Forkspace's own start with fixed words.
+ * A carry on that brings along something you wrote is yours. */
+export const byForkspace = (n: TurnNode) =>
+  (!!(n.forPr || n.teamRole === 'fix') && /^The pull request #\d+/.test(n.prompt)) || TEAM_SAYS.test(n.prompt) || n.prompt === AGAIN || n.prompt === CARRY_ON || !!n.fromReview || !!n.fromHome;
 
 /** A step Forkspace started by itself from what's on GitHub: what came in, without the instructions around it. */
 export function fromGitHub(n: TurnNode): { title: string; lines: string[] } | undefined {

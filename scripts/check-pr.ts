@@ -14,7 +14,7 @@ const { onPrRead, prSettled } = await import('../server/team.ts');
 const { layPatch } = await import('../server/git.ts');
 const { onGitHub, workIn } = await import('../server/prline.ts');
 const { state } = await import('../server/store.ts');
-const { cleanMarkup, prLabel } = await import('../shared/pr.ts');
+const { AGAIN, CARRY_ON, byForkspace, cleanMarkup, prLabel } = await import('../shared/pr.ts');
 const { prStage } = await import('../shared/stage.ts');
 
 const T = (min: number) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString();
@@ -24,16 +24,35 @@ const by = (login: string, __typename = 'User') => ({ login, __typename });
 const check = (name: string, conclusion: string) => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion: conclusion || null, startedAt: T(1) });
 const thread = (id: number, at: number, o: any = {}, more: any[] = []) => {
   const c = { author: by(o.who ?? 'rev', o.type), body: o.body ?? 'Please rename this', url: `${url}#d${id}`, createdAt: T(at) };
-  return { isResolved: false, isOutdated: !!o.moved, path: 'a.ts', line: 3, comments: { nodes: [c] }, latest: { nodes: [c, ...more] } };
+  return { id: `T${id}`, isResolved: false, isOutdated: !!o.moved, path: 'a.ts', line: 3, comments: { nodes: [c] }, latest: { nodes: [c, ...more] } };
 };
 const raw = (o: any = {}) => ({
-  url, number: 1, title: 'x', body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: o.decision ?? null, headRefName: 'b', headRefOid: SHA(o.sha ?? 'a'), author: by('me'),
+  url, number: 1, title: 'x', body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: o.merge ?? 'CLEAN', reviewDecision: o.decision ?? null, headRefName: 'b', headRefOid: SHA(o.sha ?? 'a'), author: by('me'),
   commits: { nodes: [{ commit: { committedDate: T(o.at ?? 10), statusCheckRollup: { state: o.rollup ?? 'SUCCESS', contexts: { nodes: o.checks ?? [check('ci', 'SUCCESS')], pageInfo: { hasNextPage: !!o.cut } } } } }] },
   reviewThreads: { nodes: o.threads ?? [], pageInfo: { hasPreviousPage: false } },
   comments: { nodes: o.comments ?? [] }, reviews: { nodes: o.reviews ?? [] },
 });
 const said = (id: number, at: number, body = 'Why this way?') => ({ author: by('rev'), body, url: `${url}#c${id}`, createdAt: T(at) });
 const chased = (c: any = {}) => ({ url, number: 1, chase: { handled: [], fixes: 0, from: Date.parse(T(0)), kept: Date.parse(T(0)), waits: [], ...c } });
+
+// Which steps Forkspace wrote, for "Your last message": its own fixed texts, never what you typed.
+const step = (prompt: string, o: any = {}) => byForkspace({ prompt, ...o } as any);
+assert.deepEqual(
+  [
+    step('The pull request #3 (x) needs this:', { forPr: 3 }),
+    step('The pull request #3 (x) needs this:', { teamRole: 'fix' }),
+    step('Round 2. Forkspace checked your work and found 1 problem.'),
+    step('Brief approved. Build it.'),
+    step('All 3 parts were built at once, each in its own copy.'),
+    step('Write the brief again, ending with the forkspace-brief block.'),
+    step(AGAIN),
+    step(CARRY_ON),
+    step('x', { fromReview: 1 }),
+    step('x', { fromHome: true }),
+  ].every(Boolean),
+  true,
+);
+assert.deepEqual([step('Fix the login test'), step('please rename it', { forPr: 3, teamRole: 'fix' }), step(`${AGAIN}\n\nThe person also wrote this:\n\nand the docs`)], [false, false, false]);
 
 // Code in a comment stays; GitHub's own markup goes.
 const code = 'Type it `Map<string, User[]>`\n```suggestion\n<Button a={b}>Save</Button>\n<!-- keep -->\n```\nif a < b skip, when c > d crash, use <Button>';
@@ -46,6 +65,23 @@ const stage = (o: any) => prStage(boilPr(raw(o)));
 assert.equal(stage({}), 'ready');
 assert.equal(prLabel(boilPr(raw({ decision: 'REVIEW_REQUIRED' }))).label, 'Waiting for approval');
 assert.equal(prLabel(boilPr(raw({ rollup: 'FAILURE', cut: true }))).label, 'Check GitHub');
+// Rulesets leave reviewDecision empty: GitHub blocking it with nothing open means an approval is missing (a push dismissed it).
+assert.equal(prLabel(boilPr(raw({ merge: 'BLOCKED' }))).label, 'Waiting for approval');
+// Blocked by threads nobody counts any more (outdated, answered): not ready until they're resolved, approved or not.
+const old = (o: any = {}) => raw({ merge: 'BLOCKED', threads: [thread(1, 5, { moved: true })], ...o });
+assert.deepEqual([prLabel(boilPr(old({ decision: 'APPROVED' }))).label, boilPr(old({ decision: 'APPROVED' })).toResolve], ['1 to resolve', 1]);
+assert.equal(prLabel(boilPr(old())).label, '1 to resolve');
+assert.equal(boilPr(raw({ threads: [thread(1, 20)] })).items![0].threadId, 'T1', 'a fix can resolve its thread');
+// Approved, nothing open, but GitHub still blocks it (a rule Forkspace doesn't read): never ready.
+assert.equal(prLabel(boilPr(raw({ merge: 'BLOCKED', decision: 'APPROVED' }))).label, 'Check GitHub');
+// Right after a push GitHub says UNKNOWN for a moment: still waiting, not suddenly approved.
+assert.equal(boilPr(raw({ merge: 'UNKNOWN', sha: 'b' }), boilPr(raw({ merge: 'BLOCKED' }))).needsApproval, true);
+assert.equal(boilPr(raw({ merge: 'UNKNOWN' })).needsApproval, undefined);
+assert.equal(prStage(boilPr(raw({ merge: 'UNKNOWN', decision: 'APPROVED' }), boilPr(raw({ merge: 'BLOCKED', decision: 'REVIEW_REQUIRED' })))), 'ready', 'an approval that just came in clears it');
+const threadsLeft = boilPr(raw({ merge: 'BLOCKED', decision: 'APPROVED', threads: [thread(1, 5, { moved: true })] }));
+assert.equal(prStage(boilPr(raw({ merge: 'UNKNOWN', decision: 'APPROVED', sha: 'b' }), threadsLeft)), 'ready', 'threads resolved, then a push');
+assert.equal(boilPr(raw({ merge: 'BLOCKED', rollup: 'PENDING', checks: [check('ci', '')] })).needsApproval, undefined, 'running checks are what blocks it');
+assert.equal(stage({ merge: 'BLOCKED', rollup: 'PENDING', checks: [check('ci', '')] }), 'checking', 'running checks block too, and come first');
 assert.equal(stage({ rollup: 'FAILURE' }), 'review', 'a failure GitHub counts but we did not see');
 assert.equal(stage({ rollup: 'FAILURE', checks: [check('ci', 'FAILURE')] }), 'failing');
 const many = boilPr(raw({ rollup: 'FAILURE', checks: Array.from({ length: 90 }, (_, i) => check(`c${i}`, 'FAILURE')), comments: [said(1, 20)] }));
