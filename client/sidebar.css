@@ -1073,30 +1073,39 @@
 .sb-trk-need {
   color: var(--warn);
 }
-/* Folded Tracked pull requests: a row of chips, one per kind of state, in the state's colour. */
-.sb-trk-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px var(--sb-pad) 2px;
+/* Pull requests' heading: the fold button, then a small chip per state, just its count in its colour. */
+.sb-trk-head {
+  gap: 6px;
+  padding-left: 0;
+  padding-right: var(--sb-pad);
 }
-/* Every chip is filled in its colour, the quiet states too: that's what they're for here. */
-.sb-trk-chips > .sb-chip {
-  gap: 4px;
-  padding: 0 7px;
-  font-weight: 540;
-  color: color-mix(in srgb, var(--tag) 78%, var(--text));
-  background: color-mix(in srgb, var(--tag) 16%, transparent);
+.sb-trk-head > .sb-sec-fold {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+.sb-trk-chips {
+  flex: none;
+  display: flex;
+  gap: 3px;
+}
+.sb-trk-chips > .sb-chip.sb-pr {
+  min-width: 18px;
+  height: 16px;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--tag) 80%, var(--text));
+  background: color-mix(in srgb, var(--tag) 18%, transparent);
   cursor: pointer;
 }
 .sb-trk-chips > .sb-chip.sb-pr::before {
   content: none;
   display: none;
 }
-.sb-chip b {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.sb-trk-chips > .sb-chip:hover {
-  background: color-mix(in srgb, var(--tag) 26%, transparent);
+.sb-trk-chips > .sb-chip.sb-pr:hover {
+  background: color-mix(in srgb, var(--tag) 30%, transparent);
 }

@@ -808,31 +808,38 @@ export function Sidebar({
 
         {trackedPrs.length > 0 && (
           <div className="sb-tracked">
-            <button
-              className={`sb-sec sb-sec-fold ${trkFolded ? '' : 'open'}`}
-              onClick={foldTracked}
-              aria-expanded={!trkFolded}
-              title={`Open pull requests Forkspace keeps reading, even after you mark their agent done, and the ones merged in the last day. When one needs you again, its agent comes back.\nClick to ${trkFolded ? 'list them' : 'fold them into chips'}.`}
-            >
-              <span className="sb-sec-name">
-                <Icon name="chevronRight" size={10} strokeWidth={2.4} />
-                Tracked pull requests
-              </span>
-              <span className="sb-count-n">{trackedPrs.length}</span>
-            </button>
-            {/* Folded: one chip per kind of state, coloured like the state. Click one to list them. */}
-            <Collapse open={trkFolded}>
-              <div className="sb-trk-chips">
+            {/* The heading, with one small chip per state at its end: just the count, in the state's colour
+                (1 needs you, 2 merged). Folded by default; the heading or any chip opens the list. */}
+            <div className="sb-sec sb-trk-head">
+              <button
+                className={`sb-sec-fold ${trkFolded ? '' : 'open'}`}
+                onClick={foldTracked}
+                aria-expanded={!trkFolded}
+                title={`Open pull requests Forkspace keeps reading, even after you mark their agent done, and the ones merged in the last day. When one needs you again, its agent comes back.\nClick to ${trkFolded ? 'list them' : 'fold them'}.`}
+              >
+                <span className="sb-sec-name">
+                  <Icon name="chevronRight" size={10} strokeWidth={2.4} />
+                  Pull requests
+                </span>
+              </button>
+              <span className="sb-trk-chips">
                 {CHIPS.map(([kind, word]) => {
                   const n = trackedPrs.filter((x) => prLabel(x.pr, x.line).kind === kind).length;
                   return n ? (
-                    <button key={kind || 'plain'} className={`sb-pr sb-chip ${kind}`} onClick={foldTracked} title={`${n} ${n === 1 ? 'pull request' : 'pull requests'}: ${word}. Click to list them`}>
-                      <b>{n}</b> {word}
+                    <button
+                      key={kind || 'plain'}
+                      className={`sb-pr sb-chip ${kind}`}
+                      onClick={foldTracked}
+                      aria-expanded={!trkFolded}
+                      aria-label={`${n} ${word}`}
+                      title={`${n} ${word}. Click to ${trkFolded ? 'list them' : 'fold them'}`}
+                    >
+                      {n}
                     </button>
                   ) : null;
                 })}
-              </div>
-            </Collapse>
+              </span>
+            </div>
             <Collapse open={!trkFolded}>
             {trackedPrs.map((x) => {
               const st = prLabel(x.pr, x.line);

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.200.1
+
+- **Pull requests fold to one line.** The tracked list's heading, now just **Pull requests**, carries one small chip per state at its end: only the count, in the state's colour (amber needs you, blue checks running, green ready to merge, purple merged). Hover a chip for its words. It starts folded; click the heading or any chip to open the list.
+
 ## 0.200.0
 
 - **A calmer sidebar: topic words instead of heat trails.** Under each agent's name is one word for what it's about (checkout, auth, tests), so related work looks alike at a glance. Forkspace picks it with one small Haiku call when an agent gets its name, and reuses words already in use. The word's underline is the agent's state in colour (amber needs you, red failed, blue working, green ready, grey resting) and fades as you leave the agent alone. No glow and no flicker; only an agent that needs you breathes, slowly. Set `FORKSPACE_TOPICS=off` to skip the words.
