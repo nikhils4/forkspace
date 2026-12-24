@@ -1,5 +1,5 @@
 import { query, tool, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
-import { PLAIN_WORDS } from './tutor.ts';
+import { PLAIN_WORDS, askedText } from './tutor.ts';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { Board, Branch, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TurnNode } from '../shared/types.ts';
 import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
-import { HOME, getBoard, getBranch, state } from './store.ts';
+import { HOME, getBoard, getBranch, getTurn, state } from './store.ts';
 import { defaultBaseSync, markReviewed, workingFolder } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
 import { docsForReview } from './projectdocs.ts';
@@ -68,6 +68,8 @@ export interface ReviewOpts {
   focus?: string;
   /** What the person asked for, in their words: a finding against what they asked (tests they said to skip) is no finding. */
   asked?: string[];
+  /** The agent's answer to the last round of findings: which it left, and why. */
+  replied?: string;
   /** Overrides the model (team mode's cheaper reviewer). */
   model?: string;
   signal?: AbortSignal;
@@ -363,10 +365,11 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
   const context = [
     `The change: everything on this branch since ${base.ref === base.at ? base.at.slice(0, 10) : `${base.ref} (merge base ${base.at.slice(0, 10)})`}, including work not committed yet. ${files.length} files: ${files.slice(0, 80).join(', ')}${files.length > 80 ? '…' : ''}.${skipped.length ? ` Also changed, not in the diff below (lockfiles, images, generated files): ${some(skipped)}.` : ''}`,
     o.focus ? `Look hardest at: ${o.focus}` : '',
-    o.asked?.length ? `What the person asked for, in their own words. Judge the change against this. Anything they said not to do or not needed (tests, docs, a part left out) is not a finding:\n${o.asked.map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n')}` : '',
+    o.asked?.length ? `What the person asked for, in their own words, oldest first, with their answers to the agent's questions. Later messages and answers can add to the task or change it: work they chose there is asked for. Judge the change against all of this. Anything they said not to do or not needed (tests, docs, a part left out) is not a finding:\n${o.asked.map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n')}` : '',
     o.brief ? `The brief the person approved:\n\n${briefText(o.brief)}` : '',
     o.checks?.length ? `Forkspace ran the project's checks itself:\n${o.checks.map((c) => `- \`${c.cmd}\`: ${c.skipped ? `not run (${c.skipped})` : c.ok ? 'passed' : `FAILED\n\`\`\`\n${c.tail.slice(-1200)}\n\`\`\``}`).join('\n')}` : '',
     o.earlier?.length ? `Earlier reviews sent these back to be fixed. Check each one really is:\n${o.earlier.map((e) => `- ${e}`).join('\n')}` : '',
+    o.replied ? `What the agent answered to those findings (it may have left some, saying why). Judge its reasons on the evidence, the person's words above included. Don't raise a finding again it answered with evidence you can't refute:\n\n${o.replied.slice(0, 3000)}` : '',
     rules ? `# This repo's own review rules\n\n${rules}` : '',
     docs,
     history.length ? `# What reviewers on this repo flagged on recent pull requests\nThe same kinds of problems are likely here. Look for them.\n${history.slice(0, 50).map((h) => `- ${h}`).join('\n')}` : '',
@@ -551,6 +554,36 @@ async function changedIn(dir: string): Promise<number> {
   return (await g.changedFiles(root, base.at, await g.snapshot(root))).length;
 }
 
+/** What the person asked for in this thread, oldest first: their own messages (with the ones sent while
+ * it worked), and their answers to the agent's questions, since a request is often settled there ("build
+ * the docs one"). Not the messages Forkspace sent itself. The first message always stays: it's the task. */
+export function askedFor(node: TurnNode) {
+  const steps: TurnNode[] = [];
+  for (let n: TurnNode | undefined = node; n; n = n.parentId ? getTurn(n.parentId) : undefined) steps.unshift(n);
+  const out: string[] = [];
+  let task = -1;
+  for (const n of steps) {
+    // A step Forkspace started (the review's findings, a PR fix, a team round): its prompt isn't theirs,
+    // but what they typed while it worked is.
+    if (!n.fromReview && !n.forPr && !n.teamRole && n.prompt.trim()) {
+      if (task < 0) task = out.length;
+      out.push(n.prompt);
+    }
+    // In the order it happened, each on its own so a long first message can't push them past the cut.
+    for (const e of n.events) {
+      // An answer typed in the chat is also in the question's result: said once, there. (Chats from before
+      // answers were tagged may say one twice; guessing from the words would drop real follow-ups.)
+      if (e.t === 'you' && !e.answer && e.text.trim()) out.push(e.text);
+      // The answer first: each item is cut at 1500 characters, and the options matter least.
+      if (e.t === 'tool' && e.name === 'AskUserQuestion' && e.result && !e.isError) out.push(`The person answered the agent's question: ${String(e.result).trim()}\n${askedText(e.input)}`);
+    }
+  }
+  // Too many: the task (the first thing they asked) and the newest.
+  if (out.length <= 8) return out;
+  const keep = task >= 0 && task < out.length - 7 ? [out[task]] : [];
+  return [...keep, ...out.slice(-(8 - keep.length))];
+}
+
 /** The tool every agent has: review the whole branch the way the pull request's reviewers will. */
 export function reviewTool(me: TurnNode) {
   return tool(
@@ -571,7 +604,7 @@ export function reviewTool(me: TurnNode) {
       const at = await reviewTarget(board, branch, a.folder);
       if ('error' in at) return { content: [{ type: 'text' as const, text: at.error }], isError: true };
       try {
-        const r = await review({ board: at.board, cwd: at.cwd, foreign: at.foreign, focus: a.focus, disputes: a.disputes, signal: extra?.signal });
+        const r = await review({ board: at.board, cwd: at.cwd, foreign: at.foreign, focus: a.focus, disputes: a.disputes, asked: askedFor(me), signal: extra?.signal });
         let text = `Reviewed ${at.cwd}.\n\n${reviewText(r)}`;
         // Nothing here, but the task changed other repos: say which, so the agent reviews those.
         if (!r.files.length) {

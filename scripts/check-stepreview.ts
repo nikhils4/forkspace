@@ -9,7 +9,8 @@ import path from 'node:path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forkspace-stepreview-'));
 process.env.FORKSPACE_HOME = path.join(tmp, 'home');
 const { state } = await import('../server/store.ts');
-const { willReview, fixPrompt, reviewStep } = await import('../server/stepreview.ts');
+const { willReview, fixPrompt, reviewStep, repliedTo } = await import('../server/stepreview.ts');
+const { askedFor } = await import('../server/review.ts');
 const { fromReview } = await import('../shared/review.ts');
 const { lineStage } = await import('../shared/stage.ts');
 
@@ -74,6 +75,37 @@ assert.equal(branch.review.nodeId, 'f');
 assert.deepEqual(branch.review.found, ['Empty code throws']);
 assert.notEqual(lineStage([fix], branch), 'needs');
 ok('a fix step that changed nothing settles the review, without asking you again');
+
+// What the review is told was asked: the task, the follow-ups, and the answers that picked the work.
+{
+  const ask = { t: 'tool', name: 'AskUserQuestion', input: { questions: [{ question: 'Which takeaways should I build?', options: [{ label: 'Docs into agents' }, { label: 'None' }] }] }, result: 'Your questions have been answered: "Which takeaways should I build?"="Docs into agents".' };
+  const a = step({ id: 'qa1', prompt: 'Fix the Ready to merge label' });
+  const b = step({ id: 'qa2', parentId: 'qa1', prompt: 'did you check the x thread as well?', events: [ask, { t: 'you', text: 'Docs into agents', answer: true }] });
+  const c = step({ id: 'qa3', parentId: 'qa2', prompt: 'Forkspace review found these', fromReview: 1, events: [{ t: 'you', text: 'leave finding 2, I want that' }] });
+  state.nodes.push(a, b, c);
+  const said = askedFor(c);
+  assert.equal(said[0], 'Fix the Ready to merge label');
+  assert.equal(said[1], 'did you check the x thread as well?');
+  assert.match(said[2], /^The person answered the agent's question: .*="Docs into agents"/, 'answers come first, so a cut keeps them');
+  assert.equal(said[3], 'leave finding 2, I want that', 'typed during a review fix: still theirs');
+  assert.equal(said.length, 4, "Forkspace's own review message isn't the person's, and a typed answer is said once");
+  state.nodes.splice(state.nodes.indexOf(a), 3);
+  const d = step({ id: 'qa4', parentId: 'qa2', prompt: 'x'.repeat(1800), events: [ask, { t: 'you', text: 'actually skip the CSV option' }] });
+  state.nodes.push(d);
+  assert.match(askedFor(d).at(-2)!, /^The person answered/);
+  assert.equal(askedFor(d).at(-1), 'actually skip the CSV option', 'in the order it happened, each on its own');
+  state.nodes.splice(state.nodes.indexOf(d), 1);
+  const typedAsk = (r: string) => ({ ...ask, result: r });
+  const again = step({ id: 'qa7', parentId: 'qa2', prompt: 'new thread', events: [typedAsk('Answered: "Go?"="Docs"'), { t: 'you', text: 'Docs', answer: true }, { t: 'you', text: 'Docs' }] });
+  state.nodes.push(again);
+  assert.equal(askedFor(again).filter((x) => x === 'Docs').length, 1, 'a tagged chat: the same words sent again later are kept');
+  state.nodes.splice(state.nodes.indexOf(again), 1);
+  ok("the review hears the person's follow-ups and the answers that picked the work");
+  const left = step({ fromReview: 1, events: [{ t: 'text', text: 'Left finding 1: the person chose this work.' }] });
+  assert.equal(repliedTo(left), 'Left finding 1: the person chose this work.');
+  assert.equal(repliedTo(step({ events: [{ t: 'text', text: 'Done.' }] })), undefined, 'only a reply to a review counts');
+  ok("the next round sees the agent's reasons for a finding it left");
+}
 
 // A project's written principles: agents are pointed at them, the review gets them in full.
 {

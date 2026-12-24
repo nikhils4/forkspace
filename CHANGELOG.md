@@ -5,6 +5,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.199.1
 
+- **The review hears the whole conversation.** It used to judge a change only against your typed messages, so work you picked by answering an agent's question (or asked for in a follow-up) could be flagged as "not asked for". It now also reads your answers to the agent's questions and what you sent while it worked, and on a later round it sees the agent's reasons for leaving a finding, so it stops raising the same one again without new evidence.
 - **Your project's principles, written down.** If a project has `docs/PRODUCT.md` (what it's for), `docs/DESIGN.md` (how it should look and behave) or `docs/SECURITY.md` (what must never be possible), every agent is pointed at them before it changes anything, and the adversarial review checks each change against them.
 
 ## 0.199.0

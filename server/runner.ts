@@ -196,7 +196,12 @@ export function sayTo(node: TurnNode, text: string, attachments: Attachment[] = 
   const questions = ask?.toolName === 'AskUserQuestion' && Array.isArray(ask.input.questions) ? (ask.input.questions as { question?: string }[]) : [];
   if (r && ask && questions.length) {
     // An answer is words only: its files go right behind it.
-    if (!attachments.length || !r.say?.(text, attachments)) node.events.push({ t: 'you', text, at: Date.now(), ...(attachments.length ? { attachments } : {}) });
+    if (!attachments.length || !r.say?.(text, attachments)) node.events.push({ t: 'you', text, at: Date.now(), answer: true, ...(attachments.length ? { attachments } : {}) });
+    else {
+      // Sent with its files: that message is the answer too.
+      const sent = node.events.findLast((e) => e.t === 'you' && e.text === text);
+      if (sent?.t === 'you') sent.answer = true;
+    }
     const said = text + (attachments.length ? ' (the files are in the next message)' : '');
     answer(node.id, ask.requestId, 'allow', Object.fromEntries(questions.map((q) => [String(q.question ?? ''), questions.length > 1 ? `(one answer to all of these questions) ${said}` : said])));
     return true;

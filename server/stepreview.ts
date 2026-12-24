@@ -1,8 +1,8 @@
 import type { Board, Branch, TurnNode } from '../shared/types.ts';
 import * as g from './git.ts';
 import { lastReview } from './reviewgate.ts';
-import { review, type Finding } from './review.ts';
-import { emitBranch, isRunning, notifyNode, startTurn, touch } from './runner.ts';
+import { askedFor, review, type Finding } from './review.ts';
+import { emitBranch, isRunning, lastAgentText, notifyNode, startTurn, touch } from './runner.ts';
 import { getBoard, getBranch, getTurn, save } from './store.ts';
 
 // One go misses things. So after every step that changed code, in every mode, Forkspace has the
@@ -36,12 +36,9 @@ function startOf(node: TurnNode) {
   return base;
 }
 
-/** The person's own messages in this thread, oldest first (not the ones Forkspace sent). */
-function askedFor(node: TurnNode) {
-  const out: string[] = [];
-  for (let n: TurnNode | undefined = node; n; n = n.parentId ? getTurn(n.parentId) : undefined) if (!n.fromReview && !n.forPr && !n.teamRole && n.prompt.trim()) out.unshift(n.prompt);
-  return out.slice(-6);
-}
+
+/** The agent's answer to the last round of findings, when it left some and said why. */
+export const repliedTo = (node: TurnNode) => (node.fromReview ? lastAgentText(node)?.trim() || undefined : undefined);
 
 const line = (f: Finding) => `${f.what}${f.where ? ` (${f.where})` : ''}`;
 const set = (branch: Branch, patch: Partial<NonNullable<Branch['review']>>) => {
@@ -101,7 +98,7 @@ export async function reviewStep(node: TurnNode, asked = false) {
   busy.set(branch.id, ctl);
   let r;
   try {
-    r = await review({ board, cwd, fallbackBase: startOf(node), earlier, asked: askedFor(node), signal: ctl.signal });
+    r = await review({ board, cwd, fallbackBase: startOf(node), earlier, asked: askedFor(node), replied: rounds ? repliedTo(node) : undefined, signal: ctl.signal });
   } catch (e: any) {
     if (busy.get(branch.id) === ctl) busy.delete(branch.id);
     if (ctl.signal.aborted) return;

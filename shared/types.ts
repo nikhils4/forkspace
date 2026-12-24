@@ -597,7 +597,7 @@ export type TurnStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 export type TurnEvent =
   | { t: 'text'; text: string; partial?: boolean }
   /** A message you sent while it was working. */
-  | { t: 'you'; text: string; at: number; attachments?: Attachment[]; /** Its id on the way to the agent, until the agent has read it. */ unread?: string }
+  | { t: 'you'; text: string; at: number; attachments?: Attachment[]; /** Its id on the way to the agent, until the agent has read it. */ unread?: string; /** Typed as the answer to the agent's question: also in that question's result. */ answer?: true }
   /** A quiet line from Forkspace: something happened to this chat that you'd want to know. */
   | { t: 'info'; text: string; at: number }
   | { t: 'thinking'; text: string }
