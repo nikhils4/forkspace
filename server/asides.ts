@@ -7,6 +7,7 @@ import type { Aside, Attachment, NoteNode, PendingPermission, TurnNode } from '.
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
 import { AGENTS, FORKSPACE_NOTES, customAgents, emitNode, plugins, touch, yourNote } from './runner.ts';
+import { docsNote } from './projectdocs.ts';
 import { explainCommand } from './tutor.ts';
 import { ensureSessionAt, keepTranscripts } from './sessions.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
@@ -266,7 +267,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           ...(branch.worktree ? { projectConfigRoot: board.cwd } : {}),
           abortController: abort,
           includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + elsewhereNote(board) + linesNote(node) + yourNote(board) + SYSTEM },
+          systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + elsewhereNote(board) + linesNote(node) + docsNote(branch.cwd) + yourNote(board) + SYSTEM },
           hooks: hooksFor(() => ({ mode: board.permissionMode, protect: board.protectedBranches })),
           settings: { ...NO_CREDIT, ...keepTranscripts() },
           canUseTool,

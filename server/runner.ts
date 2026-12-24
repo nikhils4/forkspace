@@ -11,6 +11,7 @@ import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } 
 import { nanoid } from 'nanoid';
 import path from 'node:path';
 import { AGAIN, CARRY_ON } from '../shared/pr.ts';
+import { docsNote } from './projectdocs.ts';
 import type { AlsoIn, Attachment, Board, Branch, PendingPermission, Position, TurnEvent, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
@@ -640,7 +641,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools + yourNote(board) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools + docsNote(branch.cwd) + yourNote(board) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       // It says back each message as it reads it, so one it never got to can be sent again.

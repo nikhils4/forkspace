@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.199.1
+
+- **Your project's principles, written down.** If a project has `docs/PRODUCT.md` (what it's for), `docs/DESIGN.md` (how it should look and behave) or `docs/SECURITY.md` (what must never be possible), every agent is pointed at them before it changes anything, and the adversarial review checks each change against them.
+
 ## 0.199.0
 
 - **"Ready to merge" means GitHub agrees.** Repos that use GitHub rulesets don't say "review required" when an approval is missing (a push that dismissed it, say), so a pull request showed Ready to merge while GitHub blocked it. Forkspace now reads GitHub's own blocked signal too: it shows **Waiting for approval**, **N to resolve** when unresolved review threads hold it, or **Check GitHub** when it's blocked for a reason Forkspace doesn't read.

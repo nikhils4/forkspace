@@ -12,6 +12,7 @@ import * as g from './git.ts';
 import { HOME, getBoard, getBranch, state } from './store.ts';
 import { defaultBaseSync, markReviewed, workingFolder } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
+import { docsForReview } from './projectdocs.ts';
 import { LENSES, type Lens } from './reviewlens.ts';
 import { keepTranscripts } from './sessions.ts';
 
@@ -356,6 +357,8 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
   if (cut) diff = diff.slice(0, DIFF_BUDGET);
   o.progress?.('Reading the repo’s review rules and what its reviewers caught lately');
   const [rules, history] = [repoRules(root, files), await reviewHistory(root).catch(() => [] as string[])];
+  // Another repo's docs are its own business; this project's are read as they were at the base.
+  const docs = o.foreign ? '' : await docsForReview((f) => g.git(root, 'show', `${base.at}:${path.relative(root, path.join(o.cwd, f))}`).catch(() => ''), all.map((f) => path.relative(o.cwd, path.join(root, f))));
 
   const context = [
     `The change: everything on this branch since ${base.ref === base.at ? base.at.slice(0, 10) : `${base.ref} (merge base ${base.at.slice(0, 10)})`}, including work not committed yet. ${files.length} files: ${files.slice(0, 80).join(', ')}${files.length > 80 ? '…' : ''}.${skipped.length ? ` Also changed, not in the diff below (lockfiles, images, generated files): ${some(skipped)}.` : ''}`,
@@ -365,6 +368,7 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
     o.checks?.length ? `Forkspace ran the project's checks itself:\n${o.checks.map((c) => `- \`${c.cmd}\`: ${c.skipped ? `not run (${c.skipped})` : c.ok ? 'passed' : `FAILED\n\`\`\`\n${c.tail.slice(-1200)}\n\`\`\``}`).join('\n')}` : '',
     o.earlier?.length ? `Earlier reviews sent these back to be fixed. Check each one really is:\n${o.earlier.map((e) => `- ${e}`).join('\n')}` : '',
     rules ? `# This repo's own review rules\n\n${rules}` : '',
+    docs,
     history.length ? `# What reviewers on this repo flagged on recent pull requests\nThe same kinds of problems are likely here. Look for them.\n${history.slice(0, 50).map((h) => `- ${h}`).join('\n')}` : '',
     `The diff${cut ? ' (cut at 150,000 characters: read the files for the rest)' : ''}:\n\`\`\`diff\n${diff}\n\`\`\``,
   ]

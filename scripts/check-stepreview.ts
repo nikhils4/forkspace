@@ -75,6 +75,27 @@ assert.deepEqual(branch.review.found, ['Empty code throws']);
 assert.notEqual(lineStage([fix], branch), 'needs');
 ok('a fix step that changed nothing settles the review, without asking you again');
 
+// A project's written principles: agents are pointed at them, the review gets them in full.
+{
+  const { docsNote, docsForReview } = await import('../server/projectdocs.ts');
+  const repo = path.join(tmp, 'repo');
+  assert.equal(docsNote(repo), '', 'no docs, nothing said');
+  fs.mkdirSync(path.join(repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/SECURITY.md'), 'Never log a seed phrase.');
+  fs.writeFileSync(path.join(repo, 'docs/DESIGN.md'), '   ');
+  assert.match(docsNote(repo), /docs\/SECURITY\.md/);
+  assert.doesNotMatch(docsNote(repo), /DESIGN/, 'an empty doc is left out');
+  // The review reads them as they were before the change: the branch rewriting a rule doesn't change what it's judged by.
+  const base: Record<string, string> = { 'docs/SECURITY.md': 'Never log a seed phrase.', 'docs/PRODUCT.md': 'x'.repeat(7000) };
+  const before = async (f: string) => base[f] ?? '';
+  assert.equal(await docsForReview(async () => '', []), '');
+  const said = await docsForReview(before, ['docs/SECURITY.md', 'a.ts']);
+  assert.match(said, /Never log a seed phrase\./);
+  assert.match(said, /This change also edits docs\/SECURITY\.md/);
+  assert.match(said, /\(cut here\)/);
+  ok("the project's PRODUCT, DESIGN and SECURITY docs reach agents, and the review reads them from before the change");
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nAll ${n} passed`);
 process.exit(0);
