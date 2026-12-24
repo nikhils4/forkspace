@@ -189,6 +189,22 @@ export function Sidebar({
       )
       .sort((a, b) => Number(prNeeds(b)) - Number(prNeeds(a)) || a.pr.number - b.pr.number);
   }, [nodes, branches, boards, readyIds]);
+  const trackedUrls = useMemo(() => new Set(trackedPrs.map((x) => x.pr.url)), [trackedPrs]);
+  // Tracked pull requests fold away under their heading. Kept across restarts.
+  const [trkFolded, setTrkFolded] = useState(() => {
+    try {
+      return localStorage.getItem('forkspace:sb-tracked-folded') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const foldTracked = () =>
+    setTrkFolded((v) => {
+      try {
+        localStorage.setItem('forkspace:sb-tracked-folded', v ? '0' : '1');
+      } catch {}
+      return !v;
+    });
   // An agent and its tracked pull requests light up together.
   const [linked, setLinked] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -570,8 +586,8 @@ export function Sidebar({
               const prs = prsIn(t).sort((a, b) => a.pr.number - b.pr.number);
               const kinds = prs.map((p) => prLabel(p.pr, p.line).kind);
               const prWorst = ['warn', 'bad', 'talk', 'fix', 'run', 'ok'].find((k) => kinds.includes(k)) ?? (kinds.every((k) => k === 'done') ? 'done' : '');
-              // Folded, the ones waiting on you still show: a question you can't see is one you never answer.
-              const prsShown = prOpen.has(t.root.id) ? prs : prs.filter(prNeeds);
+              // Folded, one waiting on you still shows here, unless the open Tracked pull requests list already shows it.
+              const prsShown = prOpen.has(t.root.id) ? prs : prs.filter((p) => prNeeds(p) && (trkFolded || !trackedUrls.has(p.pr.url)));
               return (
                 <div
                   key={t.root.id}
@@ -629,7 +645,7 @@ export function Sidebar({
                       role="button"
                       tabIndex={-1}
                       aria-expanded={prOpen.has(t.root.id)}
-                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? (prs.some(prNeeds) ? 'fold all but the ones waiting on you' : 'fold them') : prsShown.length ? 'list them all here' : 'list them here'}`}
+                      title={`${prs.length === 1 ? 'One pull request' : `${prs.length} pull requests`}. Click to ${prOpen.has(t.root.id) ? (prs.some((p) => prNeeds(p) && (trkFolded || !trackedUrls.has(p.pr.url))) ? 'fold all but the ones waiting on you' : 'fold them') : prsShown.length ? 'list them all here' : 'list them here'}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         togglePrs(t.root.id);
@@ -785,10 +801,22 @@ export function Sidebar({
 
         {trackedPrs.length > 0 && (
           <div className="sb-tracked">
-            <div className="sb-sec" title="Open pull requests Forkspace keeps reading, even after you mark their agent done. When one needs you again, its agent comes back.">
-              <span>Tracked pull requests</span>
-              <span className="sb-count-n">{trackedPrs.length}</span>
-            </div>
+            <button
+              className={`sb-sec sb-sec-fold ${trkFolded ? '' : 'open'}`}
+              onClick={foldTracked}
+              aria-expanded={!trkFolded}
+              title={`Open pull requests Forkspace keeps reading, even after you mark their agent done. When one needs you again, its agent comes back.\nClick to ${trkFolded ? 'show them' : 'fold them away'}.`}
+            >
+              <span className="sb-sec-name">
+                <Icon name="chevronRight" size={10} strokeWidth={2.4} />
+                Tracked pull requests
+              </span>
+              <span className="sb-count-n">
+                {trkFolded && trackedPrs.some((x) => prNeeds(x)) ? <span className="sb-trk-need" title="Need you">{trackedPrs.filter((x) => prNeeds(x)).length} need you · </span> : null}
+                {trackedPrs.length}
+              </span>
+            </button>
+            <Collapse open={!trkFolded}>
             {trackedPrs.map((x) => {
               const st = prLabel(x.pr, x.line);
               const open = () => {
@@ -812,22 +840,18 @@ export function Sidebar({
                       { label: 'Stop tracking', icon: 'x', onClick: () => send({ type: 'trackPr', branchId: x.branchId, url: x.pr.url, on: false }) },
                     ])
                   }
-                  title={`${x.pr.title ?? 'Pull request'} #${x.pr.number}\n${x.t.title}${x.done ? ' (done: still watched, and it comes back when this needs you)' : ''}\nClick for its chat. ⌘-click for GitHub. Right-click to stop tracking`}
+                  title={`${x.pr.title ?? 'Pull request'} #${x.pr.number}\n${st.label}\nAgent: ${x.t.title}${x.done ? ' (done: still watched, and it comes back when this needs you)' : ''}\nClick for its chat. ⌘-click for GitHub. Right-click to stop tracking`}
                 >
                   <span className="sb-pr-n">#{x.pr.number}</span>
-                  <span className="sb-trk-body">
-                    <span className="sb-trk-t ellipsis">{x.pr.title ?? 'Pull request'}</span>
-                    <span className="sb-trk-meta">
-                      <span className={`sb-pr ${st.kind}`}>
-                        {st.working && <span className="tx-spin sb-st" />}
-                        {st.label}
-                      </span>
-                      <span className="sb-trk-of ellipsis">{x.done ? 'agent done, still watching' : x.t.title}</span>
-                    </span>
+                  <span className="sb-trk-t ellipsis">{x.pr.title ?? 'Pull request'}</span>
+                  <span className={`sb-pr ${st.kind}`}>
+                    {st.working && <span className="tx-spin sb-st" />}
+                    {st.label}
                   </span>
                 </button>
               );
             })}
+            </Collapse>
           </div>
         )}
       </div>

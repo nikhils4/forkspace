@@ -1070,22 +1070,15 @@
   background: var(--hover, color-mix(in srgb, var(--text) 6%, transparent));
   color: var(--text);
 }
-.sb-trk-body {
+.sb-trk-t {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.sb-trk-t {
   color: inherit;
 }
-.sb-trk-of {
-  font-size: 11px;
-  color: var(--text-3);
-}
-.sb-trk.away .sb-trk-of {
-  font-style: italic;
+.sb-trk > .sb-pr {
+  flex: none;
+  height: 16px;
+  font-size: 10.5px;
 }
 /* Its agent, while you point at one of its pull requests below (or at it). */
 .sb-agent-wrap.linked > .sb-agent {
@@ -1093,22 +1086,36 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: 7px;
 }
-.sb-trk {
-  align-items: flex-start;
-}
 .sb-trk .sb-pr-n {
-  padding-top: 1px;
+  flex: none;
 }
-.sb-trk-meta {
+/* A heading you can fold: Tracked pull requests. */
+.sb-sec-fold {
+  width: 100%;
+  padding: 0 0 0 var(--sb-pad);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.sb-sec-fold:hover {
+  color: var(--text);
+}
+.sb-sec-name {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 4px;
 }
-.sb-trk-meta .sb-pr {
-  height: 16px;
-  font-size: 10.5px;
+.sb-sec-fold svg {
+  transition: transform 0.15s ease;
 }
-.sb-trk-of {
-  min-width: 0;
+.sb-sec-fold.open svg {
+  transform: rotate(90deg);
+}
+.sb-trk-need {
+  color: var(--warn);
 }

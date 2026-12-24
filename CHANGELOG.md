@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.199.2
+
+- **Tracked pull requests are one line each**: number, title and where it stands. The agent's name moved to the tooltip. Click the heading to fold the list away; folded, it still says how many need you.
+- **No pull request listed twice in the sidebar.** One that needs you shows under Tracked pull requests only, not also under its agent. Click an agent's pull request badge to list them all there.
+
 ## 0.199.1
 
 - **The review hears the whole conversation.** It used to judge a change only against your typed messages, so work you picked by answering an agent's question (or asked for in a follow-up) could be flagged as "not asked for". It now also reads your answers to the agent's questions and what you sent while it worked, and on a later round it sees the agent's reasons for leaving a finding, so it stops raising the same one again without new evidence.
