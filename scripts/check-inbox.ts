@@ -36,12 +36,16 @@ let listed: any[] = [];
 const posts: { id: string; body: any }[] = [];
 const gone = new Set<string>();
 let auth = '';
+let machineSeen = '';
+const taken = new Set<string>();
 ops.fetch = (async (u: string, init?: RequestInit) => {
   auth = String((init?.headers as any)?.authorization ?? '');
+  machineSeen = String((init?.headers as any)?.['x-forkspace-machine'] ?? '');
   if (u === URL_ && (!init?.method || init.method === 'GET')) return new Response(JSON.stringify({ jobs: listed }), { status: 200 });
   const id = decodeURIComponent(u.slice(URL_.length + 1));
   if (init?.method === 'POST') {
     if (gone.has(id)) return new Response('{}', { status: 404 });
+    if (taken.has(id)) return new Response('{}', { status: 409 });
     posts.push({ id, body: JSON.parse(String(init.body)) });
     return new Response('{}', { status: 200 });
   }
@@ -233,6 +237,29 @@ await tick();
 await settle();
 assert.equal(posts.findLast((p) => p.id === 'j4')!.body.status, 'done');
 ok('a step that finished during a restart is reported on the next check');
+
+// every call says which Forkspace it is, the same id each time and kept with the settings
+assert.match(machineSeen, /^[A-Za-z0-9_-]{16}$/);
+const saved = JSON.parse(fs.readFileSync(path.join(process.env.FORKSPACE_HOME!, 'inbox.json'), 'utf8'));
+assert.equal(saved.machine, machineSeen);
+inbox._reload();
+await tick();
+assert.equal(machineSeen, saved.machine);
+ok('each call names this Forkspace with one id that survives a restart');
+
+// another computer took it first: the inbox answers 409, this agent stops and lets it go
+listed = [job('j9')];
+state.inboxJobs = [];
+await tick();
+await settle();
+const t9 = started.at(-1)!;
+assert.ok(state.inboxJobs!.some((j) => j.id === 'j9'));
+taken.add('j9');
+finish(t9.id, 'Working on it');
+await settle();
+assert.ok(!state.inboxJobs!.some((j) => j.id === 'j9'));
+taken.clear();
+ok('a job another computer has (409) is let go here');
 
 // at most three at once
 listed = ['a', 'b', 'c', 'd', 'e'].map((x) => job(`m${x}`));

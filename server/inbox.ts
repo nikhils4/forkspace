@@ -9,7 +9,11 @@
 //                                  status: queued|working|needs_you, question, answer, answeredAt, thread }] }
 //   POST <url>/<id>  <- { status: working|needs_you|done|failed, note?, question?, result?, links?, thread? }
 //                       404 = the person took it back: the agent stops.
+//                       409 = another computer is already doing it: this one stops and lets it go.
+// Every call says which Forkspace is asking (x-forkspace-machine, a random id kept with the inbox settings) and its
+// version (x-forkspace-version). An inbox can use them to give each job to one computer and to show when one last looked.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +29,8 @@ const AT_ONCE = 3;
 export interface InboxConfig {
   url: string;
   token: string;
+  /** Who this Forkspace is to the inbox. Random, made once, never anything about you. */
+  machine: string;
 }
 export interface InboxJobIn {
   id: string;
@@ -45,6 +51,28 @@ type Report = { status: InboxJob['status']; note?: string; question?: string; re
 export const ops = { startTurn, sayTo, queueMessage, answer, stop, isRunning, fetch: (u: string, i?: RequestInit) => fetch(u, i) };
 
 let cfg: InboxConfig | null = null;
+const VERSION = (() => {
+  try {
+    return String(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? '');
+  } catch {
+    try {
+      return String(JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version ?? '');
+    } catch {
+      return '';
+    }
+  }
+})();
+const newMachine = () => crypto.randomBytes(12).toString('base64url');
+const writeCfg = (c: InboxConfig) => {
+  fs.writeFileSync(FILE, JSON.stringify(c), { mode: 0o600 });
+  fs.chmodSync(FILE, 0o600);
+};
+const heads = (token: string, machine: string, more: Record<string, string> = {}) => ({
+  authorization: `Bearer ${token}`,
+  'x-forkspace-machine': machine,
+  ...(VERSION ? { 'x-forkspace-version': VERSION } : {}),
+  ...more,
+});
 let lastError: string | undefined;
 let lastAt: number | undefined;
 
@@ -56,7 +84,10 @@ const turns = () => state.nodes.filter((n): n is TurnNode => n.kind === 'turn');
 export function loadInbox() {
   try {
     const c = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    if (typeof c?.url === 'string' && typeof c?.token === 'string' && c.url && c.token) cfg = { url: c.url, token: c.token };
+    if (typeof c?.url === 'string' && typeof c?.token === 'string' && c.url && c.token) {
+      cfg = { url: c.url, token: c.token, machine: typeof c.machine === 'string' && c.machine ? c.machine : newMachine() };
+      if (cfg.machine !== c.machine) writeCfg(cfg);
+    }
   } catch {}
 }
 
@@ -84,15 +115,15 @@ export async function setInbox(rawUrl: string, rawToken: string) {
   const local = ['localhost', '127.0.0.1'].includes(u.hostname);
   if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) throw new Error('Use an https:// address, so the token is never sent in the clear.');
   if (!token) throw new Error('Add the token the inbox gave you.');
-  const r = await ops.fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const machine = cfg?.machine ?? newMachine();
+  const r = await ops.fetch(url, { headers: heads(token, machine), signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!r) throw new Error("Couldn't reach that address. Check it and try again.");
   if (r.status === 401 || r.status === 403) throw new Error('The inbox says the token is wrong.');
   if (!r.ok) throw new Error(`The inbox answered ${r.status}. Check the address.`);
   const body = (await r.json().catch(() => null)) as { jobs?: unknown } | null;
   if (!body || !Array.isArray(body.jobs)) throw new Error("That address answered, but not with a list of jobs. Check it's the inbox's jobs address.");
-  cfg = { url, token };
-  fs.writeFileSync(FILE, JSON.stringify(cfg), { mode: 0o600 });
-  fs.chmodSync(FILE, 0o600);
+  cfg = { url, token, machine };
+  writeCfg(cfg);
   lastError = undefined;
   void tick().catch(() => {});
   return inboxState();
@@ -107,12 +138,12 @@ export function clearInbox() {
 
 // ---- talking to the inbox ----
 
-async function report(id: string, r: Report): Promise<'ok' | 'gone' | 'failed'> {
+async function report(id: string, r: Report): Promise<'ok' | 'gone' | 'taken' | 'failed'> {
   if (!cfg) return 'failed';
   const res = await ops
     .fetch(`${cfg.url}/${encodeURIComponent(id)}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+      headers: heads(cfg.token, cfg.machine, { 'content-type': 'application/json' }),
       body: JSON.stringify(r),
       signal: AbortSignal.timeout(15_000),
     })
@@ -121,6 +152,13 @@ async function report(id: string, r: Report): Promise<'ok' | 'gone' | 'failed'> 
   if (res.status === 404) {
     drop(id);
     return 'gone';
+  }
+  if (res.status === 409) {
+    // Another computer of yours picked it up first: its agent does it, this one stops.
+    const j = jobs().find((x) => x.id === id);
+    if (j) emitToast(`Task inbox: another computer is doing “${clip(j.title, 60)}”, so it stopped here.`, 'info');
+    drop(id);
+    return 'taken';
   }
   return res.ok ? 'ok' : 'failed';
 }
@@ -302,14 +340,18 @@ function ended(j: InboxJob, node: TurnNode) {
 
 export async function tick() {
   if (!cfg) return;
-  const res = await ops.fetch(cfg.url, { headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(15_000) }).catch((e) => e as Error);
+  const res = await ops.fetch(cfg.url, { headers: heads(cfg.token, cfg.machine), signal: AbortSignal.timeout(15_000) }).catch((e) => e as Error);
   lastAt = Date.now();
   if (res instanceof Error || !res.ok) {
     const why = res instanceof Error ? "couldn't reach it" : res.status === 401 || res.status === 403 ? 'the token was refused' : `it answered ${res.status}`;
-    if (why !== lastError) emitToast(`Task inbox: ${why}.`, 'error');
+    if (why !== lastError) {
+      emitToast(`Task inbox: ${why}.`, 'error');
+      console.error(`  Task inbox: ${why} (${cfg.url})`);
+    }
     lastError = why;
     return;
   }
+  if (lastError) console.log('  Task inbox: reachable again');
   lastError = undefined;
   const body = (await res.json().catch(() => null)) as { jobs?: InboxJobIn[] } | null;
   const list = Array.isArray(body?.jobs) ? body!.jobs.filter((x) => x && typeof x.id === 'string' && typeof x.title === 'string') : [];

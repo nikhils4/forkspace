@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.201.0
+
+- **Task inbox: one computer per job.** Every call to the inbox now says which Forkspace is asking (a random id kept with the inbox settings) and its version. An inbox that answers 409 to a report means another of your computers already has the job: this one stops its agent and lets it go, so two Macs never do the same to-do twice. Inboxes that don't use the id keep working as before
+- **Task inbox problems reach the log.** When the inbox can't be reached or refuses the token, the server log says so once, and again when it's back
+
 ## 0.200.1
 
 - **Pull requests fold to one line.** The tracked list's heading, now just **Pull requests**, carries one small chip per state at its end: only the count, in the state's colour (amber needs you, blue checks running, green ready to merge, purple merged). Hover a chip for its words. It starts folded; click the heading or any chip to open the list.
