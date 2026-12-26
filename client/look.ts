@@ -6,10 +6,12 @@ import { ratio, type RGB } from './contrast.ts';
 
 export type FontChoice = 'geist' | 'system' | 'mono';
 export type Density = 'comfortable' | 'compact';
-export type LookPrefs = { accent: string | null; font: FontChoice; size: number; density: Density; /** The accent follows the time of day and the weather. */ sky: boolean };
+/** A living scene behind the sidebar. */
+export type SceneChoice = 'off' | 'weather' | 'meadow' | 'space';
+export type LookPrefs = { accent: string | null; font: FontChoice; size: number; density: Density; /** The accent follows the time of day and the weather. */ sky: boolean; scene: SceneChoice };
 
 const KEY = 'forkspace:look';
-const DEFAULTS: LookPrefs = { accent: null, font: 'geist', size: 1, density: 'comfortable', sky: false };
+const DEFAULTS: LookPrefs = { accent: null, font: 'geist', size: 1, density: 'comfortable', sky: false, scene: 'off' };
 
 export const ACCENTS: { value: string | null; label: string }[] = [
   { value: null, label: 'Blue (default)' },

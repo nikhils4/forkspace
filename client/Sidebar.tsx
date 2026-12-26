@@ -2,6 +2,7 @@ import { SizeGrip } from './Grip.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
+import { SidebarScene } from './Scene.tsx';
 import { Icon } from './icons.tsx';
 import { seenAt, useReady } from './review.ts';
 import { prsOf, threadsOf, type ThreadRow } from './status.ts';
@@ -763,6 +764,7 @@ export function Sidebar({
 
   return (
     <aside className="sb" aria-label="Projects and agents">
+      <SidebarScene />
       <SizeGrip name="sidebar" className="grip-sb" label="Width of the sidebar" of={(g) => g.parentElement} min={200} max={() => Math.min(560, innerWidth * 0.45)} />
       <div className="sb-head">
         <span className="sb-mark">

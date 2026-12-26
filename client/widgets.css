@@ -197,3 +197,10 @@
   animation: ring-in 0.1s ease-out;
 }
 .dk-pop .wg { height: 150px; box-shadow: none; }
+
+/* The sidebar's scene: behind every word in it, never in the way of a click. */
+.sb { position: relative; isolation: isolate; }
+.sb-scene {
+  position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
+  pointer-events: none; image-rendering: pixelated;
+}

@@ -5,7 +5,7 @@ import { Switch } from './ui.tsx';
 import { UpdateSection } from './Updates.tsx';
 import { StartCommand } from './Gate.tsx';
 import { ThemeStudioBody } from './ThemeStudio.tsx';
-import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type FontChoice } from './look.ts';
+import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type FontChoice, type SceneChoice } from './look.ts';
 import { TONES, playTone, setSoundPrefs, useSoundPrefs, type SoundKind, type Tone } from './sound.ts';
 import { useStore } from './store.ts';
 import { ConnectionsSection } from './Connections.tsx';
@@ -118,6 +118,22 @@ function LookSection() {
           <span>The accent turns with the time of day: dawn, day, dusk and night. Add your city on Today and it follows the weather too.</span>
         </div>
         <Switch on={look.sky} onChange={(sky) => setLook({ sky })} />
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
+          <b>Sidebar scene</b>
+          <span>Big pixels behind the sidebar. Weather: rain runs down it and snow piles up along the bottom, from your city on Today. Meadow: hills that turn with the sun. Space: a planet lit from where the sun is now.</span>
+        </div>
+        <Segmented<SceneChoice>
+          value={look.scene}
+          onChange={(scene) => setLook({ scene })}
+          options={[
+            { value: 'off', label: 'Off' },
+            { value: 'weather', label: 'Weather' },
+            { value: 'meadow', label: 'Meadow' },
+            { value: 'space', label: 'Space' },
+          ]}
+        />
       </div>
       <div className="setting-row">
         <div className="setting-text">
