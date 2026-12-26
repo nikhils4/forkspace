@@ -28,6 +28,7 @@
     "check:also": "node scripts/check-also.ts",
     "check:tools": "node scripts/check-tools.ts",
     "check:stepreview": "node scripts/check-stepreview.ts",
+    "check:plan": "node scripts/check-plan.ts",
     "check:store": "node scripts/check-store.ts",
     "check:transfer": "node scripts/check-transfer.ts",
     "check:patch": "node scripts/check-patch.mjs",

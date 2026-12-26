@@ -62,6 +62,7 @@ export const ACTIONS: KeyAction[] = [
   { id: 'keys.sheet', label: 'This list', group: 'Views', keys: ['?'] },
   { id: 'box.send', label: 'Send', group: 'Message box', keys: ['Enter'], scope: 'box', fixed: true },
   { id: 'box.line', label: 'New line', group: 'Message box', keys: ['Shift+Enter'], scope: 'box', fixed: true },
+  { id: 'box.plan', label: 'Plan on or off', group: 'Message box', keys: ['Shift+Tab'], scope: 'box', fixed: true },
   { id: 'box.last', label: 'Bring back your last message (empty box)', group: 'Message box', keys: ['Up'], scope: 'box', fixed: true },
   { id: 'esc.back', label: 'Let go, close, or go back', group: 'Message box', keys: ['Escape'], fixed: true },
 ];

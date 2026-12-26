@@ -24,6 +24,7 @@ import { CUSTOM_CSS } from './look.ts';
 import fs from 'node:fs';
 import { ADVERSARY_PROMPT } from './reviewlens.ts';
 import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } from './team.ts';
+import { planPrefix, readsOnly, stepMode, stepPlan, toolsOff } from './plan.ts';
 import { stepStat, threadStat } from './changes.ts';
 import { chromeAsked, chromeNote } from './chrome.ts';
 import { elsewhereNote, readsElsewhere } from './recall.ts';
@@ -368,7 +369,7 @@ const startsAlone = (line: Branch | undefined, parent: TurnNode) =>
   !!line?.prLine && parent.branchId !== line.id && (!parent.sessionId || parent.status === 'running' || parent.status === 'waiting');
 const ALONE = "[Forkspace: this chat starts without the main chat's messages, because the main chat is still working on its first step. If you need them, read them with mcp__forkspace__read_line, line \"Main\".]\n\n";
 
-export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat'], into?: Branch, also?: string[]): Promise<TurnNode> {
+export async function startTurn(boardId: string, parentId: string | null, prompt: string, position: Position, attachments: Attachment[] = [], fork = false, role?: TurnNode['teamRole'], team?: boolean, fromHome?: boolean, lookOnly?: boolean, repeat?: TurnNode['repeat'], into?: Branch, also?: string[], plan?: TurnNode['plan']): Promise<TurnNode> {
   const board = getBoard(boardId);
   if (!board) throw new Error('Board not found');
   const parent = parentId ? getTurn(parentId) : null;
@@ -387,6 +388,8 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     if (had?.length) branch.also = had;
   }
   const teamRole = repeat ? undefined : roleFor(board, branch, parent ?? null, role, team);
+  // Plan, then Build it. Team mode has its own brief to approve, and Build it needs a plan before it.
+  const planning = stepPlan(plan, parent ?? null, !!(teamRole || repeat || lookOnly));
   const node: TurnNode = {
     kind: 'turn',
     ...(teamRole ? { teamRole } : {}),
@@ -398,6 +401,7 @@ export async function startTurn(boardId: string, parentId: string | null, prompt
     prompt,
     ...(fromHome ? { fromHome: true } : {}),
     ...(lookOnly ? { lookOnly: true } : {}),
+    ...(planning ? { plan: planning } : {}),
     ...(repeat ? { repeat } : {}),
     ...(attachments.length ? { attachments } : {}),
     events: [],
@@ -505,7 +509,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
 
   // What this agent is told beside its message. Claude Code records a chat's instructions when it starts
   // and ignores different ones later, so whatever changed since the last step goes along with the message.
-  const chrome = !readOnlyStep(node) && (!!board.home || chromeAsked(node));
+  const chrome = !readsOnly(node) && (!!board.home || chromeAsked(node));
   const go = isGo(board.permissionMode);
   const rulesNow = () => rulesFor(node.lookOnly ? 'default' : board.permissionMode, board.protectedBranches, !!node.teamRole);
   // What this machine really has (gh, its sign-in, Docker), checked, so the agent doesn't guess.
@@ -542,7 +546,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   if (left.length) say(node, `Your folder has ${left.length} uncommitted file${left.length === 1 ? '' : 's'}. This agent works from the last commit.`);
   if (left.length || saved || ghOld) touch(node);
 
-  let promptText = setup + saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt + mentionNote(branch.cwd, node.prompt);
+  let promptText = setup + saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + planPrefix(node, parent, board) + node.prompt + mentionNote(branch.cwd, node.prompt);
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);
@@ -642,9 +646,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     protect: board.protectedBranches,
     chat: branch.id,
   });
-  const startedFree = sdkMode(board.permissionMode) === 'bypassPermissions';
+  const startedFree = stepMode(node, board.permissionMode) === 'bypassPermissions';
   r.modeChanged = () => {
-    const mode = sdkMode(board.permissionMode);
+    const mode = stepMode(node, board.permissionMode);
     // Claude Code only takes "never ask" at the start; until the next step canUseTool answers for it.
     if (mode !== 'bypassPermissions' || startedFree) void (qRef as any)?.setPermissionMode(mode).catch(() => {});
     // Told like a message from you, read between two actions. Too late for that: it goes with the next step.
@@ -669,11 +673,11 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       abortController: r.abort,
       // Forkspace does the waiting on background shells itself (SHELL_WAIT), so Claude Code needn't wait again.
       env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '5000' },
-      permissionMode: sdkMode(board.permissionMode),
-      // Team mode's first step only reads and writes a brief. Go mode never stops to ask a question.
+      permissionMode: stepMode(node, board.permissionMode),
+      // Team mode's first step and a plan step only read. Go mode never stops to ask a question.
       // Claude Code's own schedules end with the session: repeat_task is the one that lasts.
-      disallowedTools: ['CronCreate', 'CronDelete', 'CronList', ...(readOnlyStep(node) ? ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', ...(node.lookOnly ? ['AskUserQuestion'] : [])] : isGo(board.permissionMode) ? ['AskUserQuestion'] : [])],
-      allowDangerouslySkipPermissions: sdkMode(board.permissionMode) === 'bypassPermissions',
+      disallowedTools: toolsOff(node, board.permissionMode),
+      allowDangerouslySkipPermissions: stepMode(node, board.permissionMode) === 'bypassPermissions',
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
@@ -684,7 +688,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       extraArgs: { 'replay-user-messages': null, ...(chrome ? { chrome: null } : {}) },
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
-      hooks: readOnlyStep(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node))),
+      hooks: readsOnly(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node))),
       settings: { ...NO_CREDIT, ...keepTranscripts() },
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -858,7 +862,8 @@ export async function runQueued(node: TurnNode): Promise<TurnNode | undefined> {
   const prompt = list.map((q) => q.prompt).join('\n\n');
   const attachments = list.flatMap((q) => q.attachments ?? []);
   try {
-    return await startTurn(node.boardId, node.id, prompt, list[0].position, attachments);
+    // Sent while it planned: the plan changes, so the next step plans too.
+    return await startTurn(node.boardId, node.id, prompt, list[0].position, attachments, false, undefined, undefined, undefined, undefined, undefined, undefined, undefined, node.plan === 'plan' ? 'plan' : undefined);
   } catch (err: any) {
     // Couldn't start (no session, say): put them back so nothing you wrote is lost.
     node.queued = [...list, ...(node.queued ?? [])];

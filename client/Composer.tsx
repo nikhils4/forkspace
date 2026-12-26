@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { TeamNewToggle, moveTeamForNew } from './Team.tsx';
+import { TeamNewToggle, moveTeamForNew, teamForNew } from './Team.tsx';
 import { AlsoPicker, moveAlsoForNew } from './AlsoPicker.tsx';
 import { MicButton, stopDictation } from './Mic.tsx';
 import { useMention, warmMentions } from './Mention.tsx';
@@ -49,6 +49,17 @@ const useForkFor = () =>
   useSyncExternalStore(
     (f) => (forkSubs.add(f), () => forkSubs.delete(f)),
     () => forkFor,
+  );
+
+// Plan: the next step reads and writes a plan, and changes nothing. A box starts in Plan when the
+// project says so (new agents) or the step it replies to was a plan. Flipping it lasts until you send.
+const planFlip = new Map<string, boolean>();
+const planSubs = new Set<() => void>();
+const flipPlan = (key: string, on: boolean) => (planFlip.set(key, on), planSubs.forEach((f) => f()));
+const usePlanFlip = (key: string) =>
+  useSyncExternalStore(
+    (f) => (planSubs.add(f), () => planSubs.delete(f)),
+    () => planFlip.get(key),
   );
 
 /** Where a new agent starts: Home or one of your projects. Picking one moves to that project's box. */
@@ -114,10 +125,11 @@ export function Composer({
   draftId,
   placeholder,
   onPickBoard,
+  onPlan = true,
 }: {
   target?: TurnNode;
   board: Board;
-  onSubmit: (p: string, attachments: Attachment[], fork?: boolean) => Promise<boolean>;
+  onSubmit: (p: string, attachments: Attachment[], fork?: boolean, plan?: boolean) => Promise<boolean>;
   onClear?: () => void;
   docked?: boolean;
   /** Keeps what you've typed under this name, so it stays while the chat moves on to its next step. */
@@ -125,6 +137,8 @@ export function Composer({
   placeholder?: string;
   /** A new agent's box: start it in another project (or Home) instead. */
   onPickBoard?: (boardId: string) => void;
+  /** Offer Plan in this box (off for a pull request's chat). */
+  onPlan?: boolean;
 }) {
   const { branches, boards } = useStore();
   const key = draftId ? `${draftKey(board.id)}:${draftId}` : docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
@@ -137,6 +151,10 @@ export function Composer({
   const isFork = (!!target && !isHead) || forced;
   // On the latest step you can still choose: carry on, or start a new path from here.
   const canSwitch = isHead && !targetBusy && !!target?.sessionId;
+  // Plan: not for a step at work (what you send goes into it), Team tasks (they write a brief) or a Plan only project.
+  const flipped = usePlanFlip(key);
+  const canPlan = !!onPlan && !targetBusy && board.permissionMode !== 'plan' && !(target ? branches[target.branchId]?.team : teamForNew(board));
+  const planOn = canPlan && (flipped ?? (target ? target.plan === 'plan' && !isFork : !!board.planFirst));
 
   // Keys focus the box that's on screen: the panel's when a card is open (the board's is hidden then).
   useEffect(() => {
@@ -196,8 +214,9 @@ export function Composer({
     const prompt = (dictated ?? text).trim();
     // Emptied right away, so you can go on typing while it's being sent. It comes back if it couldn't be.
     setText('');
-    if (await onSubmit(prompt, ready, forced)) {
+    if (await onSubmit(prompt, ready, forced, planOn)) {
       if (forced) wantFork(null);
+      planFlip.delete(key);
       attach.clear();
     } else setText((cur) => (cur.trim() ? `${prompt}\n\n${cur}` : prompt));
     setBusy(false);
@@ -285,7 +304,7 @@ export function Composer({
             ref={ref}
             value={text}
             rows={1}
-            placeholder={(target?.status === 'waiting' ? (target.pending?.toolName === 'AskUserQuestion' ? 'Pick above, or type your answer here…' : 'Allow or skip above first. It reads what you send after that…') : placeholder) ?? ( targetBusy ? 'Working. It reads this now…' : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…')}
+            placeholder={(target?.status === 'waiting' ? (target.pending?.toolName === 'AskUserQuestion' ? 'Pick above, or type your answer here…' : 'Allow or skip above first. It reads what you send after that…') : placeholder) ?? ( targetBusy ? 'Working. It reads this now…' : planOn ? (target?.plan === 'plan' ? 'What should change in the plan?' : 'What should it plan? It changes nothing yet…') : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…')}
             onChange={(e) => (setText(e.target.value), mention.sync(e.target))}
             onSelect={(e) => mention.sync(e.currentTarget)}
             onFocus={() => !board.home && warmMentions(folder)}
@@ -293,6 +312,11 @@ export function Composer({
             onPaste={attach.onPaste}
             onKeyDown={(e) => {
               if (mention.onKey(e)) return;
+              // Shift+Tab, as in Claude Code: Plan on or off.
+              if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && canPlan) {
+                e.preventDefault();
+                flipPlan(key, !planOn);
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 go();
@@ -310,6 +334,18 @@ export function Composer({
               if (e.key === 'Escape' && text) (e.target as HTMLTextAreaElement).blur();
             }}
           />
+          {canPlan && (
+            <button
+              type="button"
+              className={`plan-tog ${planOn ? 'on' : ''}`}
+              aria-pressed={planOn}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => flipPlan(key, !planOn)}
+              title={planOn ? 'Plan is on: it reads the code and writes a plan for you to approve, changing nothing (Shift+Tab)' : 'Plan first: it reads the code and writes a plan for you to approve before it changes anything (Shift+Tab)'}
+            >
+              Plan
+            </button>
+          )}
           <MicButton text={text} setText={(v) => setText(v)} onStop={() => ref.current?.focus()} boardId={board.id} />
           <button
             className="send-btn"

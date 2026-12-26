@@ -252,7 +252,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
     return () => void (on = false);
   }, [board.id]);
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'planFirst' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -321,6 +321,17 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
                 <span>When an agent's pull request has every check passed, no open comments, any approval it needs, and GitHub says it can merge, Forkspace merges it. Protected branches too. It waits a couple of minutes on the same commit first, and leaves the branch in place. Anything but a plain merge stays yours: a warning in the description or a comment, a deploy request or migration that goes first, or a base that isn't main.</span>
               </div>
               <Switch on={board.autoMerge === true} onChange={(on) => update({ autoMerge: on })} />
+            </div>
+          </div>
+        )}
+        {board.permissionMode !== 'plan' && (
+          <div className="field">
+            <div className="setting-row">
+              <div className="setting-text">
+                <b>Start new agents in Plan</b>
+                <span>New agents read the code and write a plan first, changing nothing. You approve it with Build it. Flip it per message with Plan by the message box, or Shift+Tab.</span>
+              </div>
+              <Switch on={board.planFirst === true} onChange={(on) => update({ planFirst: on })} />
             </div>
           </div>
         )}

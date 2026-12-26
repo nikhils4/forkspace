@@ -4,7 +4,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { addPlan, planItems } from './Todos.tsx';
 import { TeamCard, TeamModePop, TeamTabChip } from './Team.tsx';
 import type { Attachment, Branch, CanvasNode as AnyNode, RunScript, TurnEvent, TurnNode } from '../shared/types.ts';
-import { composerInsert, wantFork } from './Composer.tsx';
+import { composerFocus, composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
 import { ClaudeMark, ToolMark } from './marks.tsx';
@@ -30,6 +30,8 @@ import { editsOf } from './ToolDiff.tsx';
 import { CodeWindow } from './CodeWindow.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
+import { placement } from './layout.ts';
+import { BUILD_IT, awaitsBuild } from '../shared/plan.ts';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
 import { hintOf, typingIn, useKeys } from './keys.ts';
@@ -471,6 +473,40 @@ function PlanButton({ step, text }: { step: TurnNode; text: string }) {
   );
 }
 
+/** Under a finished plan: build it now, or say what to change (the next step plans again). */
+function PlanActs({ node }: { node: TurnNode }) {
+  const [busy, setBusy] = useState(false);
+  const build = async () => {
+    setBusy(true);
+    const nodes = getSnapshot().nodes;
+    const { position, moves } = placement(nodes, node.boardId, node.id, { x: node.position.x, y: node.position.y + 320 });
+    try {
+      if (moves.length) send({ type: 'move', moves });
+      await request({ type: 'send', boardId: node.boardId, parentId: node.id, prompt: BUILD_IT, position, plan: 'build' });
+    } catch (e: any) {
+      toast(e.message, 'error');
+      setBusy(false);
+    }
+  };
+  const change = (e: React.MouseEvent) => {
+    const box = e.currentTarget.closest('.px')?.querySelector<HTMLTextAreaElement>('.composer textarea') ?? composerFocus.current;
+    box?.focus();
+  };
+  return (
+    <div className="tx-approve">
+      <span className="tx-approve-k">
+        <Icon name="list" size={12} /> Plan ready
+      </span>
+      <button className="btn primary" disabled={busy} onClick={build} title="Build this plan now, in this chat. It can change files">
+        Build it
+      </button>
+      <button className="btn subtle" onClick={change} title="Say what to change. It plans again and changes nothing">
+        Change plan
+      </button>
+    </div>
+  );
+}
+
 /** A live clock for the working line. */
 function Since({ at }: { at: number }) {
   useTick();
@@ -524,6 +560,7 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
           ) : (
             <PromptText text={node.prompt} />
           )}
+          {node.plan === 'plan' && <span className="tx-plan-tag" title="This step only planned. It changed nothing">Plan</span>}
         </div>
         {!live && (
           <span className="tx-you-acts">
@@ -598,6 +635,7 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
             </div>
           ),
         )}
+        {awaitsBuild(node, branches[node.branchId]?.headNodeId) && <PlanActs node={node} />}
         {node.pending && (
           <div className="tx-ask">
             <Permission node={node} p={node.pending} />

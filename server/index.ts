@@ -523,6 +523,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('team' in p) board.team = p.team === true || undefined;
       if ('autoFix' in p) board.autoFix = p.autoFix === false ? false : undefined;
       if ('autoMerge' in p) board.autoMerge = p.autoMerge === true || undefined;
+      if ('planFirst' in p) board.planFirst = p.planFirst === true || undefined;
       if ('adversary' in p) board.adversary = p.adversary === false ? false : undefined;
       if ('checks' in p)
         board.checks = Array.isArray(p.checks)
@@ -637,7 +638,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         saveNow();
         return { id: parent.id, queued: true };
       }
-      const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined, undefined, undefined, undefined, undefined, !msg.parentId && Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string') : undefined);
+      const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined, undefined, undefined, undefined, undefined, !msg.parentId && Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string') : undefined, msg.plan === 'plan' || msg.plan === 'build' ? msg.plan : undefined);
       if (parent) takeBack(node);
       prSettled(node.branchId, undefined, true);
       saveNow();
