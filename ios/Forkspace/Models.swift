@@ -651,6 +651,17 @@ struct MacUpdate: Codable, Hashable {
     struct Release: Codable, Hashable { let version: String; var when: String?; var notes: [String]? }
 }
 
+/// The cloud server the Mac set up: its version, and the Mac's (it updates to that).
+struct CloudServer: Codable, Hashable {
+    var ready: Bool
+    var version: String?
+    var mine: String?
+    var busy: Bool?
+    var step: String?
+    var error: String?
+    var behind: Bool { ready && mine != nil && version != mine }
+}
+
 extension Array where Element == Project {
     /// Forkspace 0.147 keeps one to-do list for all projects, so every project carries the same one.
     /// An older Mac has a list per project.

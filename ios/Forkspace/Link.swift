@@ -1015,6 +1015,11 @@ final class Link {
         send(["op": "update", "action": check ? "check" : "info"]) { r in done(r.decode(MacUpdate.self), r.ok ? nil : r.error) }
     }
     func applyMacUpdate() { act(["op": "update", "action": "apply"]) }
+    func cloudServer(done: @escaping (CloudServer?) -> Void) {
+        if demo { done(nil); return }
+        send(["op": "cloud", "action": "status"]) { r in done(r.ok ? r.decode(CloudServer.self) : nil) }
+    }
+    func updateCloudServer(then: @escaping () -> Void) { act(["op": "cloud", "action": "update"]) { _ in then() } }
     func challenge(_ agent: String, focus: String = "") { act(["op": "challenge", "agent": agent, "text": focus]) }
     func openPr(_ agent: String) { act(["op": "askPr", "agent": agent]) }
     /// Stops the chat you're in. `all`: every chat of the agent (from a list, and before Mark done or Discard).

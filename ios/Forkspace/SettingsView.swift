@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var newName = ""
     @State private var notifyStatus: UNAuthorizationStatus = .notDetermined
     @State private var showLook = CommandLine.arguments.contains("-appearance")
+    /// The Mac's cloud server, if it has one.
+    @State private var cloud: CloudServer?
 
     var body: some View {
         Form { Group {
@@ -68,10 +70,21 @@ struct SettingsView: View {
                 }
                 LabeledContent("Code on this phone", value: link.showCode ? "Shown" : "Stays on the \(Machine.noun)")
                 if link.status == .online || link.demo { MacUpdateRow() }
+                if link.status == .online && !Machine.cloud { CloudServerRow(info: $cloud) }
                 if !link.demo {
                     Button { adding = macs.newLink() } label: {
                         Label("Pair another Mac", systemImage: "plus.circle")
                     }
+                }
+            }
+            // The cloud server's version each time the link comes up (the Mac may have just updated), then
+            // every few seconds while it updates, so its step stays current.
+            .task(id: "\(link.status == .online)\(cloud?.busy == true)") {
+                guard link.status == .online, !Machine.cloud else { return }
+                link.cloudServer { cloud = $0 }
+                while cloud?.busy == true && !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3))
+                    link.cloudServer { cloud = $0 }
                 }
             }
 
@@ -220,6 +233,40 @@ struct MacUpdateRow: View {
             if let u { info = u; if force && (u.releases ?? []).isEmpty { link.toast = "\(Machine.Your) is up to date." } }
             // A Mac older than 0.131 can't answer this: leave the row out.
             else if err != nil && info == nil { gone = true }
+        }
+    }
+}
+
+/// The cloud server this Mac set up, and Update when the Mac runs a newer Forkspace: the desktop's
+/// Settings → Cloud. The Mac runs the update over SSH, so it needs to be on. Hidden when there's none.
+struct CloudServerRow: View {
+    @Environment(Link.self) private var link
+    @Binding var info: CloudServer?
+    @State private var confirm = false
+
+    var body: some View {
+        if let s = info, s.ready {
+            LabeledContent("Cloud server") {
+                HStack(spacing: 8) {
+                    if s.busy == true { ProgressView().controlSize(.mini) }
+                    Text(s.version ?? "…").monospacedDigit()
+                }
+            }
+            if s.busy == true {
+                Text(s.step.map { "\($0)…" } ?? "Updating…").font(.fs(.footnote)).foregroundStyle(Color.fsDim)
+            } else if s.behind, let mine = s.mine {
+                Button { confirm = true } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Update cloud server to \(mine)").fontWeight(.semibold)
+                        if let e = s.error { Text(e).font(.fs(.caption)).foregroundStyle(Color.fsDel).lineLimit(3) }
+                    }
+                }
+                .confirmationDialog("Update the cloud server to \(mine)?", isPresented: $confirm, titleVisibility: .visible) {
+                    Button("Update now") { link.updateCloudServer { link.cloudServer { info = $0 } } }
+                } message: {
+                    Text("\(Machine.Your) updates it over SSH, so keep \(Machine.your) on. Agents working there stop, and your chats there are kept. A few minutes.")
+                }
+            }
         }
     }
 }

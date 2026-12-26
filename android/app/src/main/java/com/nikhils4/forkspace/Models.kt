@@ -717,6 +717,19 @@ data class MacUpdate(
     @Serializable data class Release(val version: String, val `when`: String? = null, val notes: List<String>? = null)
 }
 
+/** The cloud server the Mac set up: its version, and the Mac's (it updates to that). */
+@Serializable
+data class CloudServer(
+    val ready: Boolean = false,
+    val version: String? = null,
+    val mine: String? = null,
+    val busy: Boolean? = null,
+    val step: String? = null,
+    val error: String? = null,
+) {
+    val behind: Boolean get() = ready && mine != null && version != mine
+}
+
 fun JsonElement.objOrNull(): JsonObject? = runCatching { jsonObject }.getOrNull()
 
 /** Forkspace 0.147 keeps one to-do list for all projects, so every project carries the same one. An older Mac has a list per project. */

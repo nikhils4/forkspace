@@ -581,8 +581,7 @@ export function Sidebar({
     );
   };
 
-  /** `inProject`: drawn under its project's own line, where the project mark would say nothing. */
-  const agentRow = (t: AgentRow, inProject = false) => {
+  const agentRow = (t: AgentRow) => {
               const on = page === 'board' && t.root.id === currentRootId;
               const up = underWay(t);
               const own = boards.find((b) => b.id === t.root.boardId);
@@ -630,16 +629,11 @@ export function Sidebar({
                   data-peek={renaming === t.root.id ? undefined : t.root.id}
                   title={`${t.title}\n${own?.name ?? ''} · ${STATE_LABEL[t.own]}${t.prWaits ? ' · its pull request needs you' : ''}`}
                 >
-                  {/* In the state groups, which project it's from: its icon or first letter, with a small corner
-                      mark when it's running or failed, since those share a group with calmer states. */}
+                  {/* Which project it's from: its icon or first letter, with a small spinner on the corner
+                      while it works, so a working row never looks like a resting one. */}
                   <span className="sb-slot">
-                    {!inProject ? (
-                      <>
-                        {mark(own, 14)}
-                      </>
-                    ) : (
-                      mark(own, 14)
-                    )}
+                    {mark(own, 14)}
+                    {t.own === 'working' && <span className="tx-spin sb-st sb-badge" role="img" aria-label="Working" />}
                   </span>
                   {/* Its name, and under it one word for what it's about, underlined in its state's colour. */}
                   <span className="sb-agent-tx">
@@ -734,7 +728,7 @@ export function Sidebar({
       <div key={b.id} className={`sb-proj ${b.home ? 'home' : ''} ${over === b.id ? 'drop-in' : ''}`} {...dropZone(b.id, 'idle')}>
         {boardRow(b, open)}
         <Collapse open={open && list.length > 0}>
-          <div className="sb-proj-body">{list.map((t) => agentRow(t, true))}</div>
+          <div className="sb-proj-body">{list.map((t) => agentRow(t))}</div>
         </Collapse>
       </div>
     );

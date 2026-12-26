@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.202.0
+
+- **Update your cloud server from your phone.** Settings on iPhone and Android now shows your cloud server's version under your Mac. When your Mac runs a newer Forkspace, **Update cloud server** has your Mac update it over SSH, just like Settings → Cloud, with each step showing as it goes. Your Mac needs to be on. Update your Mac first (the row above), then the server
+- **Go mode stops asking about lock files, tests and temp files.** Agents in Go mode now create, rewrite and delete lock files (package-lock.json, yarn.lock, Cargo.lock and the like), test files and folders (`*.test.*`, `*.spec.*`, `tests/`, `__snapshots__`, fixtures) and temp files (`tmp/`, `*.tmp`) in the project's own git repo without stopping, even when git doesn't have them. That includes `git checkout` or `git restore` of a changed lock file. A `.env`, a folder holding one or holding its own git repo, the Home agent's home folder, and everything outside Go mode still ask
+- **Working agents spin again in the sidebar.** A small spinner sits on the corner of the project mark while an agent works, and goes away the moment it finishes, needs you or fails. It went missing with the heat trails. In the Terminal theme the row's end shows a blinking `[*]` instead
+
 ## 0.201.0
 
 - **Task inbox: one computer per job.** Every call to the inbox now says which Forkspace is asking (a random id kept with the inbox settings) and its version. An inbox that answers 409 to a report means another of your computers already has the job: this one stops its agent and lets it go, so two Macs never do the same to-do twice. Inboxes that don't use the id keep working as before

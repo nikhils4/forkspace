@@ -129,7 +129,7 @@
   width: 10px;
   height: 10px;
 }
-/* Running or failed, on the corner of the project mark. Ringed in the row's colour so it reads apart from the mark. */
+/* The working spinner, on the corner of the project mark. Ringed in the row's colour so it reads apart from the mark. */
 .sb-slot .sb-badge {
   position: absolute;
   right: -3px;
@@ -867,6 +867,17 @@
 /* Terminal draws its spinner as text ([*]), which won't fit on a corner: there the row's end says it. */
 :root[data-theme='terminal'] .sb-slot .tx-spin.sb-badge {
   display: none;
+}
+:root[data-theme='terminal'] .sb-agent.st-working .sb-tail-st::before {
+  content: '[*]';
+  margin-right: 5px;
+  font-size: 11px;
+  color: var(--accent);
+  animation: t-blink 1s steps(1) infinite;
+}
+/* The open row is filled with the accent, and its black-text rule (`.sb-agent.on *`) doesn't reach ::before. */
+:root[data-theme='terminal'] .sb-agent.on.st-working .sb-tail-st::before {
+  color: #000;
 }
 
 /* What you asked: on a tinted block of its own in every theme, so it never blends with the agent's
