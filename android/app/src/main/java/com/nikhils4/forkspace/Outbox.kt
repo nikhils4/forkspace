@@ -60,9 +60,9 @@ class OutItem(
 
 object Outbox {
     /** Only looking, or about this connection: asked again when it matters. */
-    val reads = setOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot", "history", "update", "attach")
+    val reads = setOf("hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot", "history", "update", "attach", "mentions", "weatherFind", "weatherGet")
     /** These make sense only now. An old Stop would stop newer work, an old command would surprise you. */
-    val now = setOf("stop", "run", "interrupt", "bye")
+    val now = setOf("stop", "run", "interrupt", "bye", "clockAdd", "clockPause", "clockSnooze")
     fun lasts(op: String) = op !in reads && op !in now
 }
 
@@ -105,6 +105,9 @@ data class Unsent(
         "aside" -> "Side question"
         "saveRepeat", "runRepeat", "deleteRepeat" -> "Repeating task"
         "team" -> "Team mode"
+        "build" -> "Build the plan"
+        "review" -> "The review"
+        "clockStop", "weatherSet" -> "Timers and weather"
         else -> "Something you did"
     }
 }

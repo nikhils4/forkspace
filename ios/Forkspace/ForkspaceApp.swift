@@ -172,7 +172,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             agent = note.agent
             room = note.room
         }
-        guard let agent else { return }
+        // A timer or alarm (no agent): opening the app is enough.
+        guard let agent, !agent.isEmpty else { return }
         await MainActor.run {
             if let room {
                 // From a Mac that's no longer paired: the agent isn't on any Mac here.

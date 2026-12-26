@@ -32,9 +32,9 @@ struct OutItem {
 
 enum Outbox {
     /// Only looking, or about this connection: asked again when it matters.
-    static let reads: Set<String> = ["hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot", "history", "update", "attach"]
+    static let reads: Set<String> = ["hello", "watch", "unwatch", "peek", "diff", "models", "explain", "shot", "history", "update", "attach", "mentions", "weatherFind", "weatherGet"]
     /// These make sense only now. An old Stop would stop newer work, an old command would surprise you.
-    static let now: Set<String> = ["stop", "run", "interrupt", "bye"]
+    static let now: Set<String> = ["stop", "run", "interrupt", "bye", "clockAdd", "clockPause", "clockSnooze"]
     static func lasts(_ op: String) -> Bool { !reads.contains(op) && !now.contains(op) }
 }
 
@@ -76,6 +76,9 @@ struct Unsent: Identifiable, Hashable {
         case "aside": "Side question"
         case "saveRepeat", "runRepeat", "deleteRepeat": "Repeating task"
         case "team": "Team mode"
+        case "build": "Build the plan"
+        case "review": "The review"
+        case "clockStop", "weatherSet": "Timers and weather"
         default: "Something you did"
         }
     }

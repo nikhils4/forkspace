@@ -19,7 +19,7 @@ object Demo {
                 Todo("t1", "Dark mode for settings", "doing", 2, ago(300.0)),
                 Todo("t2", "Speed up the search page", "todo", 1, ago(600.0)),
                 Todo("t3", "Upgrade the test runner", "backlog", null, ago(900.0)),
-            )),
+            )).copy(runScripts = listOf(RunScript("Dev", "npm run dev"), RunScript("Test", "npm test"))),
             Project("p2", "api", "~/code/api", true, "acceptEdits", "", "high", true, false, null, emptyList()),
         )
 
@@ -29,6 +29,13 @@ object Demo {
             Agent(id = "h1", project = "p1", title = "Add a footer with links", stage = "done", at = ago(1440.0), last = "Committed in 3 files.", cost = 0.21, files = 3, add = 48, del = 4, kept = Kept("commit", "a1b2c3d", 3)),
         ),
         repeats = listOf(RepeatTask(id = "r1", project = "p1", agent = "a5", prompt = "Check for outdated packages and tell me which ones matter.", time = "09:00", days = listOf(1, 2, 3, 4, 5), notify = true, on = true, whenText = "Weekdays at 9:00 AM", status = "Next tomorrow at 9:00 AM")),
+        can = listOf("line", "todos", "history", "tour", "login", "plan", "review", "clocks", "mentions"),
+        clocks = listOf(
+            if (BuildConfig.DEBUG && com.nikhils4.forkspace.ui.DebugArgs.has("-rang")) Clock(id = "c1", kind = "timer", label = "tea", at = now, len = 600_000.0, rang = now)
+            else Clock(id = "c1", kind = "timer", label = "tea", at = now + 252_000, len = 600_000.0),
+            Clock(id = "c2", kind = "alarm", label = "standup", at = com.nikhils4.forkspace.ui.ClockText.nextAt(9, 30), daily = true),
+        ),
+        weatherPlace = WeatherPlace(name = "Lisbon, PT", lat = 38.72, lon = -9.14, units = "c"),
     )
 
     /** Debug: -many adds 60 more rows, to measure a long home screen. */
@@ -53,7 +60,24 @@ object Demo {
                 PrLine(131, "Yearly and monthly switch", "https://github.com/#131", "Working", "fix", working = true, branch = "p131"),
             ), morePrs = 2),
         Agent(id = "a5", project = "p1", title = "Update the README badges", stage = "failed", at = ago(40.0), startedAt = ago(45.0), steps = 1, last = "Fable is out of usage for now.", cost = 0.02),
+        Agent(id = "a6", project = "p1", title = "Speed up the search page", stage = "ready", at = ago(6.0), startedAt = ago(15.0), steps = 1, last = "The plan is ready for you.", cost = 0.05),
     )
+
+    /** The weather a demo place has. */
+    fun weather(p: WeatherPlace): WeatherNow {
+        val f = p.units == "f"
+        return WeatherNow(place = p.name, units = p.units, temp = if (f) 64 else 18, feels = if (f) 64 else 18, high = if (f) 70 else 21, low = if (f) 55 else 13, label = "Partly cloudy", scene = "cloud", at = now)
+    }
+
+    fun places(q: String): List<WeatherPlace> {
+        val c = q.split(" ").joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
+        return listOf(WeatherPlace(name = "$c, PT", lat = 38.7, lon = -9.1, units = "c"), WeatherPlace(name = "$c, US", lat = 40.7, lon = -74.0, units = "f"))
+    }
+
+    fun mentions(q: String): List<String> {
+        val all = listOf("src/", "src/search/", "src/search/index.ts", "src/search/rank.ts", "tests/search.test.ts", "package.json", "README.md")
+        return if (q.isEmpty()) listOf("src/", "tests/", "package.json", "README.md") else all.filter { it.contains(q, ignoreCase = true) }
+    }
 
     fun activity(): List<Activity> {
         val d = System.currentTimeMillis()
@@ -88,7 +112,18 @@ object Demo {
                 steps = prs.firstOrNull { it.branch == on }?.let { prSteps(it) } ?: d.steps,
             )
         }
-        return d.copy(teamTab = Detail.TeamTab(on = d.team != null, reviewer = "sonnet"))
+        d = d.copy(teamTab = Detail.TeamTab(on = d.team != null, reviewer = "sonnet"), canPlan = d.team == null)
+        if (id == "a4" && (d.branch == "m4" || d.branch == null)) {
+            val trail = ReviewTrail(files = listOf("src/pricing.css", "src/Pricing.tsx", "e2e/pricing.spec.ts"), stage = "Checking each one", looks = listOf(
+                ReviewTrail.Peek(who = "screens", tool = "Read", what = "src/Pricing.tsx", at = ago(0.6)),
+                ReviewTrail.Peek(who = "logic", tool = "Grep", what = "bp-sm", at = ago(0.4)),
+                ReviewTrail.Peek(who = "running", tool = "Bash", what = "npx playwright test pricing", at = ago(0.2)),
+            ), lookCount = 14, thought = "Does the table still scroll on a 320 px screen?", raised = listOf(ReviewTrail.Raised(what = "The yearly price wraps under 360 px.", where = "src/pricing.css:30", severity = "low")), kept = 0)
+            var rv = StepReview(step = d.steps.lastOrNull()?.id ?: "s4b", stage = "clean", rounds = 0, minor = listOf("The yearly price wraps under 360 px."), at = ago(12.0), trail = trail)
+            if (BuildConfig.DEBUG && com.nikhils4.forkspace.ui.DebugArgs.has("-reviewing")) rv = rv.copy(stage = "checking", at = ago(1.5), minor = null)
+            d = d.copy(review = rv)
+        }
+        return d
     }
 
     /** A pull request's own chat. */
@@ -112,7 +147,7 @@ object Demo {
                     Item(k = "tool", name = "Grep", what = "waitFor.*login"),
                     Item(k = "tool", name = "Read", what = "tests/login.test.ts", out = "test('logs in', async () => {\n  await page.click('#login')\n  expect(await page.title()).toBe('Home')\n})"),
                     Item(k = "tool", name = "Read", what = "src/auth/redirect.ts"),
-                    Item(k = "tool", name = "Bash", what = "npm test -- login --repeat 20"),
+                    Item(k = "tool", id = "c0", name = "Bash", what = "npm test -- login --repeat 20", out = " ✓ logs in (18 passed)\n ✗ logs in (2 failed)\n   Expected title 'Home', got 'Log in'\n\nTests  2 failed | 18 passed (20)", desc = "Run the login test 20 times to see how often it fails"),
                     Item(k = "said", text = "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\n| Run | Redirect | Result |\n|---|---:|---|\n| Before the fix | 40 to 900 ms | 4 of 20 failed |\n| After the fix | 40 to 900 ms | 20 of 20 passed |\n\nI changed it to wait for the URL first, in `tests/login.test.ts`. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
                     Item(k = "tool", name = "Edit", what = "tests/login.test.ts", edit = Edit("  expect(await page.title()).toBe('Home')", "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
                 )),
@@ -138,7 +173,11 @@ object Demo {
                     *diagrams.map { Item(k = "tool", id = "dg-${it.kind}", name = "mcp__forkspace__diagram", what = it.title, dg = it) }.toTypedArray(),
                     Item(k = "said", text = "Built. Handing it to the adversary."),
                 )),
-            ), queued = listOf(Queued("q1", "Also add a health check for Redis")), team = Team("challenging", null, 3,
+                Step("s3c", "", "running", ago(1.2), items = listOf(
+                    Item(k = "said", text = "Running the session tests against a real Redis before I hand it over."),
+                    Item(k = "tool", id = "c3", name = "Bash", what = "npm test -- session", open = true, desc = "Run the session tests against Redis"),
+                )),
+            ).also { com.nikhils4.forkspace.ui.LiveOut.set("c3", " ✓ creates a session (12 ms)\n ✓ reads it back after a restart (40 ms)\n ✓ two servers share one session (55 ms)\n ⠋ logs out and deletes the key") }, queued = listOf(Queued("q1", "Also add a health check for Redis")), team = Team("challenging", null, 3,
                 Brief("Sessions survive a restart and work across two servers.", listOf("Store sessions in Redis with a 7 day TTL", "Keep the memory store for tests"), listOf(BriefCheck("c1", "Log in, restart, still logged in"), BriefCheck("c2", "npm test passes")), listOf("Moving carts"), emptyList()),
                 listOf(
                     Round(1, "fix", "One real issue.", checks = listOf(TeamCheckLine("npm test", true)), findings = listOf(Finding("Logout doesn't delete the Redis key, so the old cookie still works.", "src/session/redis.ts:41", "high", "certain", true))),
@@ -155,6 +194,14 @@ object Demo {
             ), prItems = listOf(
                 PrItem("check", "e2e / pricing.spec.ts failed", "Expected 3 cards in a row, got 1."),
                 PrItem("comment", "Use the shared breakpoint", "We have `\$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", "src/pricing.css", 12, "reviewer", "https://github.com/acme/shop/pull/128#discussion_r1931204"),
+            ), canKeep = true)
+            "a6" -> Detail(agent = a, steps = listOf(
+                Step("s6", "The search page takes 3 seconds to show results. Make it fast.", "done", ago(15.0), 95000.0, 0.05, plan = "plan", buildable = true, items = listOf(
+                    Item(k = "tool", name = "Read", what = "src/search/index.ts"),
+                    Item(k = "tool", name = "Read", what = "src/search/rank.ts"),
+                    Item(k = "tool", id = "c6", name = "Bash", what = "npm run bench -- search", out = "search 1k docs   2,940 ms\nrank             2,610 ms\nrender             180 ms", desc = "Time the search page to see where it's slow"),
+                    Item(k = "said", text = "Ranking is the slow part: it scores every document on each key press.\n\n1. Build the index once at start in `src/search/index.ts`, not per query.\n2. Score only the top 200 matches in `src/search/rank.ts`.\n3. Wait 150 ms after typing stops before searching.\n\nTo check it: `npm run bench -- search` should be under 300 ms, and `npm test` passes.\n\nI won't touch the search page's look."),
+                )),
             ), canKeep = true)
             else -> if (id.startsWith("n")) Detail(agent = a, steps = listOf(Step("$id-1", a.title, "running", a.at, items = listOf(Item(k = "tool", name = "Grep", what = "login", open = true)))))
             else Detail(agent = a, steps = listOf(Step("s5", "Update the README badges.", "error", ago(45.0), error = "You've reached your Fable limit.", outOf = "Fable")))
@@ -335,8 +382,8 @@ deleted file mode 100644
                 later(2.5) { set("ready", "All 5 runs passed.") }
                 done(if (body["decision"] == "deny") "Denied. (Demo)" else "Answered. (Demo)")
             }
-            "send", "challenge", "askPr" -> {
-                set("working", if (op == "challenge") "The adversary is looking for problems" else "Working on it")
+            "send", "challenge", "askPr", "build" -> {
+                set("working", if (op == "challenge") "The adversary is looking for problems" else if (op == "build") "Building the plan" else "Working on it")
                 later(3.0) { set("ready", "Done. (Demo)") }
                 done("Sent. (Demo)")
             }

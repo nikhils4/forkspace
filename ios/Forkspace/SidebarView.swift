@@ -1,7 +1,18 @@
 import SwiftUI
 
-// The phone's home screen is the desktop's sidebar: Projects, then Agents grouped by project,
-// in the desktop's order (Needs you, Failed, Ready, Working), with running sub-agents under them.
+// The phone's home screen is the desktop's sidebar, a triage inbox: Needs you (a question or a
+// failure), Running, then Done, with running sub-agents under them.
+
+/// The desktop's three groups: Needs you (a question or a failure), Running, Done. Same as client/Sidebar.tsx.
+enum Triage {
+    static func groups(_ rows: [Agent]) -> [(String, String, [Agent])] {
+        [
+            ("needs", "Needs you", rows.filter { $0.state == "needs" || $0.state == "failed" }),
+            ("running", "Running", rows.filter { $0.state == "working" }),
+            ("done", "Done", rows.filter { $0.state != "needs" && $0.state != "failed" && $0.state != "working" }),
+        ].filter { !$0.2.isEmpty }
+    }
+}
 
 /// Home: what needs you, what's running, then the rest. Swipe a row to finish it or move it.
 struct SidebarHome: View {
@@ -12,7 +23,7 @@ struct SidebarHome: View {
     @State private var adding: Link?
     /// Show one project's agents only.
     @State private var only: String?
-    @AppStorage("idleFolded") private var idleFolded = false
+    @AppStorage("doneFolded") private var doneFolded = false
     @State private var confirming: (Agent, String)?
 
     private func matches(_ a: Agent) -> Bool {
@@ -23,11 +34,7 @@ struct SidebarHome: View {
     private struct Group: Identifiable { let id: String; let name: String; let list: [Agent] }
     private var groups: [Group] {
         let rows = link.agents.filter { matches($0) && (only == nil || $0.project == only) }
-        return [
-            Group(id: "needs", name: "Needs you", list: rows.filter { $0.state == "needs" }),
-            Group(id: "working", name: "Active", list: rows.filter { $0.state != "needs" && $0.active }),
-            Group(id: "idle", name: "Idle", list: rows.filter { !$0.active && $0.state != "needs" }),
-        ].filter { !$0.list.isEmpty }
+        return Triage.groups(rows).map { Group(id: $0.0, name: $0.1, list: $0.2) }
     }
     /// Projects with agents open, busiest first: the filter row.
     private var busy: [(Project, Int)] {
@@ -41,6 +48,7 @@ struct SidebarHome: View {
         let groups = groups
         List {
             StatusNotes().clearRow(top: 0, bottom: 0)
+            if query.isEmpty, link.canClocks { TodayStrip().clearRow(top: 6, bottom: 2) }
             if query.isEmpty, busy.count > 1 { filters.clearRow(top: 8, bottom: 2) }
             if query.isEmpty, !link.unsent.isEmpty {
                 Section { ForEach(link.unsent) { UnsentRow(u: $0) } } header: { plain("Not sent", link.unsent.count) }.listRowBackground(Color.fsPanel)
@@ -58,7 +66,7 @@ struct SidebarHome: View {
                 .clearRow()
             }
             ForEach(groups) { g in
-                let folded = g.id == "idle" && idleFolded && query.isEmpty
+                let folded = g.id == "done" && doneFolded && query.isEmpty
                 Section {
                     if !folded {
                         ForEach(g.list) { a in
@@ -75,7 +83,6 @@ struct SidebarHome: View {
                                     if a.state == "working" || a.state == "needs" {
                                         Button { link.stop(a.id, all: true) } label: { Label("Stop", systemImage: "stop.fill") }.tint(StageStyle.amber)
                                     }
-                                    if !a.held { ShelfButton(agent: a).tint(Color.fsAccent) }
                                 }
                         }
                     }
@@ -184,12 +191,12 @@ struct SidebarHome: View {
             Text(g.name).font(.fs(.footnote).weight(.semibold)).foregroundStyle(g.id == "needs" ? StageStyle.amber : Color.fsDim)
             Text("\(g.list.count)").font(.fs(.footnote).monospacedDigit()).foregroundStyle(Color.fsDim)
             Spacer()
-            if g.id == "idle" { Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.fsDim) }
+            if g.id == "done" { Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.fsDim) }
         }
         .textCase(nil)
-        if g.id == "idle" {
-            Button { withAnimation(.snappy) { idleFolded.toggle() } } label: { row.contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityLabel("Idle, \(g.list.count)").accessibilityHint(folded ? "Shows them" : "Hides them")
+        if g.id == "done" {
+            Button { withAnimation(.snappy) { doneFolded.toggle() } } label: { row.contentShape(Rectangle()) }
+                .buttonStyle(.plain).accessibilityLabel("Done, \(g.list.count)").accessibilityHint(folded ? "Shows them" : "Hides them")
         } else { row }
     }
     private func plain(_ t: String, _ n: Int? = nil) -> some View {
@@ -411,12 +418,7 @@ struct SidebarContent: View {
     @Environment(Link.self) private var link
 
     private var sections: [(String, String, [Agent])] {
-        let rows = link.agents
-        return [
-            ("needs", "Needs you", rows.filter { $0.state == "needs" }),
-            ("working", "Active", rows.filter { $0.state != "needs" && $0.active }),
-            ("idle", "Idle", rows.filter { !$0.active && $0.state != "needs" }),
-        ].filter { !$0.2.isEmpty }
+        Triage.groups(link.agents)
     }
 
     var body: some View {
@@ -524,7 +526,6 @@ struct SideAgentRow: View {
         }
         .contextMenu {
             Button { router.open(.agent(agent.id)) } label: { Label("Open", systemImage: "arrow.up.right") }
-            if !agent.held { ShelfButton(agent: agent) }
             Button { link.challenge(agent.id) } label: { Label("Adversarial review", systemImage: "shield.lefthalf.filled") }
             if agent.state == "working" || agent.state == "needs" { Button(role: .destructive) { link.stop(agent.id, all: true) } label: { Label("Stop", systemImage: "stop.fill") } }
             Button {

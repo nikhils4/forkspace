@@ -233,6 +233,7 @@ fun RootView() {
                 },
             ) { req -> Box(Modifier.fillMaxSize()) { if (req != null) NewAgentView(req) { if (router.compose?.id == req.id) router.compose = null } } }
             AlertBanner(Modifier.align(Alignment.TopCenter))
+            RingBanner(Modifier.align(Alignment.TopCenter))
         }
     }
 }

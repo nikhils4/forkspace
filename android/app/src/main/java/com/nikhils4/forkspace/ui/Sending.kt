@@ -84,21 +84,21 @@ object Sending {
     /** The agent the Mac made for this message. */
     fun agent(id: String): String? = made[id]
 
-    fun reply(agent: String, text: String, files: List<Attachment>, detail: Detail?, link: Link) {
+    fun reply(agent: String, text: String, files: List<Attachment>, detail: Detail?, link: Link, plan: Boolean = false) {
         val m = Msg(link = link, agent = agent, text = text, files = files, branch = detail?.branch, before = detail?.let { count(text, it) } ?: 0)
         list = list + m
         if (held(link)) return
-        link.reply(agent, text, files, keep = true, failed = { failed(m.id, link) }) { link.toast = null; arrived(m.id) }
+        link.reply(agent, text, files, plan = plan, keep = true, failed = { failed(m.id, link) }) { link.toast = null; arrived(m.id) }
         // Its bubble already says it's waiting.
         if (link.status != Link.Status.online && !link.demo) link.toast = null
     }
 
-    fun start(project: String, text: String, files: List<Attachment>, team: Boolean, link: Link, also: List<String> = emptyList()): String {
+    fun start(project: String, text: String, files: List<Attachment>, team: Boolean, link: Link, also: List<String> = emptyList(), plan: Boolean = false): String {
         val m = Msg(link = link, project = project, text = text, files = files)
         list = list + m
         asks[m.id] = m
         if (held(link)) return m.id
-        link.start(project, text, team, files, keep = true, also = also, failed = { failed(m.id, link) }) { a ->
+        link.start(project, text, team, files, keep = true, also = also, plan = plan, failed = { failed(m.id, link) }) { a ->
             link.toast = null
             made = made + (m.id to a)
             edit(m.id) { it.copy(agent = a) }

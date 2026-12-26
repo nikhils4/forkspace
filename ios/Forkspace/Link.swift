@@ -69,6 +69,13 @@ final class Link {
     private(set) var allowRun: Bool?
     /// Tasks the Mac runs by itself. nil: the Mac is too old for them.
     var repeats: [RepeatTask]?
+    /// Timers and alarms the Mac keeps and rings (Forkspace 0.209).
+    private(set) var clocks: [Clock] = []
+    /// Where the weather is for. Nil: weather is off on the Mac.
+    private(set) var weatherPlace: WeatherPlace?
+    private(set) var weather: WeatherNow?
+    /// A timer or alarm that just rang, for the banner.
+    var rung: Clock?
     private(set) var projects: [Project] = []
     private(set) var agents: [Agent] = []
     private(set) var history: [Agent] = []
@@ -245,8 +252,10 @@ final class Link {
         status = .online
         detailStale = false
         apply(Demo.snapshot())
+        weatherGet()
         activity = Demo.activity()
         #if DEBUG
+        if CommandLine.arguments.contains("-rang") { rung = clocks.first { $0.rang != nil } }
         if CommandLine.arguments.contains("-unsent") {
             unsent = [
                 Unsent(id: "u1", op: "send", agent: "a4", project: nil, branch: nil, text: "Use two cards in a row on tablets", files: [], at: Date().addingTimeInterval(-90_000), tried: false, error: nil),
@@ -458,6 +467,21 @@ final class Link {
             let a = Alert(kind: o["kind"] as? String ?? "done", title: o["title"] as? String ?? "", body: o["body"] as? String ?? "", agent: o["agent"] as? String ?? "")
             if a.agent != watching { alert = a }
             if a.kind == "needs" { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+        case "live":
+            guard let tool = o["tool"] as? String, o["agent"] as? String == watching else { return }
+            LiveOut.shared.set(tool, o["tail"] as? String)
+        case "clocks":
+            struct Msg: Decodable { let list: [Clock] }
+            if let list = (try? JSONDecoder().decode(Msg.self, from: body))?.list { clocks = list }
+        case "weather":
+            struct Msg: Decodable { let now: WeatherNow?; let place: WeatherPlace? }
+            if let w = try? JSONDecoder().decode(Msg.self, from: body) { weather = w.now; weatherPlace = w.place }
+        case "ring":
+            struct Msg: Decodable { let clock: Clock }
+            if let c = (try? JSONDecoder().decode(Msg.self, from: body))?.clock {
+                rung = c
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            }
         case "reload":
             hello()
         case "removed":
@@ -536,6 +560,8 @@ final class Link {
             guard n.permissionMode == nil, let old = projects.first(where: { $0.id == n.id }) else { return n }
             var m = old
             m = Project(id: n.id, name: n.name, path: m.path, git: m.git, permissionMode: m.permissionMode, model: m.model, effort: m.effort, team: m.team, autoFix: m.autoFix, protectedBranches: m.protectedBranches, todos: m.todos)
+            m.planFirst = old.planFirst
+            m.runScripts = old.runScripts
             return m
         }
     }
@@ -559,6 +585,10 @@ final class Link {
         allowRun = s.allowRun
         projects = s.projects
         repeats = s.repeats
+        clocks = s.clocks ?? []
+        if s.weatherPlace != weatherPlace { weather = nil }
+        weatherPlace = s.weatherPlace
+        if kept == nil, canClocks, weatherPlace != nil, !demo { weatherGet() }
         let before = Dictionary(agents.map { ($0.id, $0.stage) }, uniquingKeysWith: { a, _ in a })
         if kept == nil { for a in s.agents { seen(a, was: before[a.id]) } }
         agents = s.agents.sorted(by: Self.order)
@@ -599,7 +629,8 @@ final class Link {
     private func hello() {
         outbox.removeAll { ["hello", "watch", "unwatch"].contains($0.op) }
         expire()
-        var h: [String: Any] = ["op": "hello", "history": historyWant, "name": UIDevice.current.name, "notify": ["needs": Prefs.notifyNeeds, "done": Prefs.notifyDone]]
+        // What this app knows how to hear: a running command's output, and a timer's notification.
+        var h: [String: Any] = ["op": "hello", "history": historyWant, "name": UIDevice.current.name, "notify": ["needs": Prefs.notifyNeeds, "done": Prefs.notifyDone], "hear": ["live", "ring"]]
         if let pushToken {
             h["apns"] = pushToken
             #if DEBUG
@@ -654,7 +685,7 @@ final class Link {
 
     /// Commands about one chat of an agent carry the chat they were written in, so one that waits for a
     /// connection still goes there.
-    private static let inLine: Set<String> = ["send", "challenge", "askPr", "keep", "saveRepeat", "run", "unqueue", "sendQueued", "team", "pr", "diff", "explain", "stop"]
+    private static let inLine: Set<String> = ["send", "challenge", "askPr", "keep", "saveRepeat", "run", "unqueue", "sendQueued", "team", "pr", "diff", "explain", "stop", "build", "review", "mentions"]
     private func withLine(_ body: [String: Any]) -> [String: Any] {
         guard let op = body["op"] as? String, Self.inLine.contains(op), body["branch"] == nil, body["all"] == nil,
               let agent = body["agent"] as? String, agent == watching, let line = onBranch ?? detail?.branch else { return body }
@@ -948,8 +979,9 @@ final class Link {
     }
 
     /// `failed` gets the words back when the Mac says no, so nothing typed is lost.
-    func reply(_ agent: String, _ text: String, files: [Attachment] = [], keep: Bool = false, failed: (() -> Void)? = nil, sent: (() -> Void)? = nil) {
-        let body = withLine(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)])
+    func reply(_ agent: String, _ text: String, files: [Attachment] = [], plan: Bool = false, keep: Bool = false, failed: (() -> Void)? = nil, sent: (() -> Void)? = nil) {
+        var body = withLine(["op": "send", "agent": agent, "text": text, "attachments": files.map(\.dict)])
+        if plan { body["plan"] = "plan" }
         act(body) { [weak self] r in
             if r.ok { sent?(); return }
             // The words go to the list of things that didn't go, which the chat shows too.
@@ -1047,6 +1079,56 @@ final class Link {
     /// Run a failed step again. With a model, the project uses that one from now on.
     func again(_ agent: String, step: String, model: String) { act(["op": "again", "agent": agent, "step": step, "model": model]) }
 
+    // MARK: Forkspace 0.209
+
+    /// Plan first: Plan in the message box, Build it under a finished plan.
+    var canPlan: Bool { demo || can.contains("plan") }
+    /// The review line under a step, with Skip, Fix these and Review again.
+    var canReview: Bool { demo || can.contains("review") }
+    /// Timers, alarms and the weather.
+    var canClocks: Bool { demo || can.contains("clocks") }
+    /// @ a file in the message box.
+    var canMentions: Bool { demo || can.contains("mentions") }
+
+    /// Build the approved plan, in this chat, in the project's own mode.
+    func build(_ agent: String) { act(withLine(["op": "build", "agent": agent])) }
+    /// The review of this chat's latest change: skip, fix or again.
+    func review(_ agent: String, _ action: String) { act(withLine(["op": "review", "agent": agent, "action": action])) }
+    /// Paths in the agent's folder for what's typed after an @.
+    func mentions(_ agent: String, _ q: String, then: @escaping ([String]) -> Void) {
+        struct Answer: Decodable { let paths: [String] }
+        ask(withLine(["op": "mentions", "agent": agent, "q": q])) { r in then(r.decode(Answer.self)?.paths ?? []) }
+    }
+    func clockAdd(_ d: ClockDraft, then: ((Bool) -> Void)? = nil) {
+        let clock: [String: Any] = d.kind == "timer" ? ["kind": "timer", "len": d.len, "label": d.label] : ["kind": "alarm", "at": d.at, "label": d.label, "daily": d.daily]
+        act(["op": "clockAdd", "clock": clock], quiet: true) { r in then?(r.ok) }
+    }
+    func clockStop(_ c: Clock, remove: Bool = false) { act(["op": "clockStop", "item": c.id, "remove": remove], quiet: true) }
+    func clockPause(_ c: Clock) { act(["op": "clockPause", "item": c.id], quiet: true) }
+    func clockSnooze(_ c: Clock) { act(["op": "clockSnooze", "item": c.id]) }
+    func weatherFind(_ q: String, then: @escaping ([WeatherPlace]?) -> Void) {
+        ask(["op": "weatherFind", "text": q]) { [weak self] r in
+            if !r.ok { self?.toastError = true; self?.toast = r.error ?? "The weather service didn't answer." }
+            then(r.ok ? (r.decode([WeatherPlace].self) ?? []) : nil)
+        }
+    }
+    func weatherSet(_ p: WeatherPlace?) {
+        if demo { weatherPlace = p; weather = p.map { Demo.weather($0) }; return }
+        var b: [String: Any] = ["op": "weatherSet"]
+        if let p { b["place"] = ["name": p.name, "lat": p.lat, "lon": p.lon, "units": p.units] }
+        act(b, quiet: p != nil)
+    }
+    func weatherGet() {
+        if demo { weather = weatherPlace.map { Demo.weather($0) }; return }
+        struct Answer: Decodable { let now: WeatherNow?; let place: WeatherPlace? }
+        ask(["op": "weatherGet"]) { [weak self] r in
+            guard let self, let a = r.decode(Answer.self) else { return }
+            self.weather = a.now
+            self.weatherPlace = a.place
+        }
+    }
+    func demoClocks(_ list: [Clock]) { clocks = list }
+
     /// The Mac can log Claude Code back in for you (Forkspace 0.186).
     var canLogin: Bool { demo || can.contains("login") }
     /// Claude Code is logged out on the Mac. Its browser opens there; the link is for signing in on this
@@ -1108,8 +1190,9 @@ final class Link {
         act(b)
     }
 
-    func start(project: String, text: String, team: Bool, also: [String] = [], files: [Attachment] = [], keep: Bool = false, failed: (() -> Void)? = nil, opened: @escaping (String) -> Void) {
-        let body: [String: Any] = ["op": "new", "project": project, "text": text, "team": team, "also": also, "attachments": files.map(\.dict)]
+    func start(project: String, text: String, team: Bool, also: [String] = [], plan: Bool = false, files: [Attachment] = [], keep: Bool = false, failed: (() -> Void)? = nil, opened: @escaping (String) -> Void) {
+        var body: [String: Any] = ["op": "new", "project": project, "text": text, "team": team, "also": also, "attachments": files.map(\.dict)]
+        if plan { body["plan"] = "plan" }
         act(body) { [weak self] r in
             if !r.ok {
                 // The sheet closed when it was started: keep the words for you.

@@ -59,8 +59,12 @@ struct Project: Codable, Identifiable, Hashable {
     var app: String?
     /// Where the app starts when its address has a path ("/admin/").
     var appHome: String?
+    /// New agents start in Plan (Forkspace 0.209).
+    var planFirst: Bool?
+    /// The project's Run buttons, when the Mac lets this phone run commands (Forkspace 0.209).
+    var runScripts: [RunScript]?
 
-    enum CodingKeys: String, CodingKey { case id, name, home, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos, app, appHome }
+    enum CodingKeys: String, CodingKey { case id, name, home, path, git, permissionMode, model, effort, team, autoFix, protectedBranches, todos, app, appHome, planFirst, runScripts }
     init(id: String, name: String, path: String? = nil, git: Bool? = nil, permissionMode: String? = nil, model: String? = nil, effort: String? = nil, team: Bool? = nil, autoFix: Bool? = nil, protectedBranches: [String]? = nil, todos: [Todo]? = nil) {
         self.id = id; self.name = name; self.path = path; self.git = git; self.permissionMode = permissionMode; self.model = model
         self.effort = effort; self.team = team; self.autoFix = autoFix; self.protectedBranches = protectedBranches; self.todos = todos
@@ -74,8 +78,13 @@ struct Project: Codable, Identifiable, Hashable {
         todos = c.list(.todos)
         app = c.maybe(.app)
         appHome = c.maybe(.appHome)
+        planFirst = c.maybe(.planFirst)
+        runScripts = c.maybe(.runScripts)
     }
 }
+
+/// A named command from the project's settings on the Mac: Dev, Test.
+struct RunScript: Codable, Hashable { let name: String; let cmd: String }
 
 struct PrSummary: Codable, Hashable {
     let number: Int
@@ -223,6 +232,14 @@ struct Item: Codable, Hashable {
     var learn: CardLearn?
     /// Screenshots this call returned (Forkspace 0.152), fetched with the "shot" op.
     var shots: [String]?
+    /// What a command is for, in plain words (Forkspace 0.209).
+    var desc: String?
+    /// An agent's own review: what it looks at hardest, and the repo when it's another one (0.209).
+    var focus: String?
+    var `where`: String?
+
+    /// A shell command or an agent's own review: shown on its own, with its output as it runs.
+    var isCommand: Bool { name == "Bash" || (name ?? "").hasSuffix("review_changes") }
 }
 
 struct DiffStat: Codable, Hashable { let files: Int; let add: Int; let del: Int }
@@ -252,8 +269,12 @@ struct Step: Codable, Identifiable, Hashable {
     var slow: String?
     /// Side questions about this step's answer.
     var asides: [SideQ] = []
+    /// Plan first (Forkspace 0.209): "plan" only planned, "build" built an approved plan.
+    var plan: String?
+    /// A finished plan, still the newest in its chat: Build it and Change plan show under it.
+    var buildable: Bool?
 
-    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, loggedOut, diff, role, auto, started, items, hidden, slow, asides }
+    enum CodingKeys: String, CodingKey { case id, prompt, status, at, ms, cost, error, outOf, loggedOut, diff, role, auto, started, items, hidden, slow, asides, plan, buildable }
     init(id: String, prompt: String, status: String, at: Double, ms: Double? = nil, cost: Double? = nil, error: String? = nil, diff: DiffStat? = nil, role: String? = nil, items: [Item]) {
         self.id = id; self.prompt = prompt; self.status = status; self.at = at; self.ms = ms; self.cost = cost
         self.error = error; self.diff = diff; self.role = role; self.items = items
@@ -269,7 +290,81 @@ struct Step: Codable, Identifiable, Hashable {
         hidden = c.maybe(.hidden)
         slow = c.maybe(.slow)
         asides = c.list(.asides)
+        plan = c.maybe(.plan)
+        buildable = c.maybe(.buildable)
     }
+}
+
+/// Forkspace's own review of a chat's latest change, under the step it read (Forkspace 0.209).
+struct StepReview: Codable, Hashable {
+    let step: String
+    /// checking, clean, fixing, found, settled, failed, skipped
+    var stage: String
+    /// Newer steps came after it.
+    var later: Bool?
+    var rounds: Int?
+    var found: [String]?
+    var minor: [String]?
+    var note: String?
+    var at: Double?
+    var trail: ReviewTrail?
+}
+
+/// The review in the open: the files, where it is, what its reviewers opened and ran, what they raised.
+struct ReviewTrail: Codable, Hashable {
+    var files: [String] = []
+    var stage: String?
+    var looks: [Peek] = []
+    var lookCount: Int?
+    var thought: String?
+    var raised: [Raised]?
+    var kept: Int?
+    struct Peek: Codable, Hashable { var who: String?; let tool: String; let what: String; var at: Double? }
+    struct Raised: Codable, Hashable { let what: String; var `where`: String?; var severity: String? }
+
+    enum CodingKeys: String, CodingKey { case files, stage, looks, lookCount, thought, raised, kept }
+    init(files: [String], stage: String?, looks: [Peek], lookCount: Int?, thought: String? = nil, raised: [Raised]? = nil, kept: Int? = nil) {
+        self.files = files; self.stage = stage; self.looks = looks; self.lookCount = lookCount; self.thought = thought; self.raised = raised; self.kept = kept
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        files = c.list(.files); stage = c.maybe(.stage); looks = c.list(.looks); lookCount = c.maybe(.lookCount)
+        thought = c.maybe(.thought); raised = c.maybe(.raised); kept = c.maybe(.kept)
+    }
+}
+
+/// A timer or an alarm, kept and rung by the Mac (Forkspace 0.209).
+struct Clock: Codable, Hashable, Identifiable {
+    let id: String
+    /// timer or alarm
+    let kind: String
+    var label: String?
+    /// When it rings (ms).
+    let at: Double
+    /// A timer's whole length (ms).
+    var len: Double?
+    /// A paused timer: what's left (ms).
+    var paused: Double?
+    var daily: Bool?
+    /// It rang at this time and waits for you to stop it.
+    var rang: Double?
+}
+
+/// Where the weather is for. Only this goes to the weather service, from the Mac.
+struct WeatherPlace: Codable, Hashable { let name: String; let lat: Double; let lon: Double; var units: String }
+
+/// The weather now, in words and as a picture (Forkspace 0.209).
+struct WeatherNow: Codable, Hashable {
+    var place: String?
+    var units: String?
+    let temp: Int
+    var feels: Int?
+    var high: Int?
+    var low: Int?
+    var label: String?
+    /// sun, moon, cloud, fog, rain, snow, storm
+    var scene: String?
+    var at: Double?
 }
 
 struct SideAsk: Codable, Hashable { let requestId: String; let tool: String; var what: String?; var canAlways: Bool? }
@@ -395,12 +490,16 @@ struct Detail: Codable {
     var teamTab: TeamTab?
     /// What ran in this agent's shells, from anywhere.
     var runs: [RunLog]?
+    /// Plan is offered in this chat's message box (Forkspace 0.209).
+    var canPlan: Bool?
+    /// Forkspace's review of this chat's latest change (Forkspace 0.209).
+    var review: StepReview?
 
     struct BranchLine: Codable, Hashable, Identifiable { let id: String; let label: String; var from: String?; var at: Double?; var busy: Bool? }
     struct TeamTab: Codable, Hashable { var on: Bool?; var reviewer: String? }
     struct Elsewhere: Codable, Hashable { let branch: String; let label: String }
 
-    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab, runs, pendingElsewhere, busy }
+    enum CodingKeys: String, CodingKey { case agent, earlier, steps, pending, queued, plan, team, prItems, canKeep, items, branch, branches, teamTab, runs, pendingElsewhere, busy, canPlan, review }
     init(agent: Agent, earlier: Int? = nil, steps: [Step], pending: Pending?, queued: [Queued], plan: [PlanItem], team: Team?, prItems: [PrItem], canKeep: Bool? = nil) {
         self.agent = agent; self.earlier = earlier; self.steps = steps; self.pending = pending; self.queued = queued
         self.plan = plan; self.team = team; self.prItems = prItems; self.canKeep = canKeep
@@ -432,6 +531,7 @@ struct Detail: Codable {
         canKeep = c.maybe(.canKeep)
         branch = c.maybe(.branch); branches = c.maybe(.branches); teamTab = c.maybe(.teamTab); runs = c.maybe(.runs)
         pendingElsewhere = c.maybe(.pendingElsewhere); busy = c.maybe(.busy)
+        canPlan = c.maybe(.canPlan); review = c.maybe(.review)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -459,8 +559,11 @@ struct Snapshot: Codable {
     var can: [String]?
     /// Finished agents it has beyond the ones in `history`.
     var historyMore: Int?
+    /// Timers and alarms, and where the weather is for (Forkspace 0.209).
+    var clocks: [Clock]?
+    var weatherPlace: WeatherPlace?
 
-    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history, repeats, can, historyMore }
+    enum CodingKeys: String, CodingKey { case proto, mac, showCode, allowRun, projects, agents, history, repeats, can, historyMore, clocks, weatherPlace }
     init(proto: Int? = 2, mac: String, showCode: Bool?, projects: [Project], agents: [Agent], history: [Agent]?) {
         self.proto = proto; self.mac = mac; self.showCode = showCode; self.projects = projects; self.agents = agents; self.history = history
     }
@@ -476,6 +579,8 @@ struct Snapshot: Codable {
         repeats = c.maybe(.repeats)
         can = c.maybe(.can)
         historyMore = c.maybe(.historyMore)
+        clocks = c.maybe(.clocks)
+        weatherPlace = c.maybe(.weatherPlace)
     }
 }
 

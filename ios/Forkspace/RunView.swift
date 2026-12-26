@@ -121,6 +121,8 @@ extension EnvironmentValues {
 struct RunTarget: Identifiable, Hashable {
     let id = UUID()
     var cmd: String
+    /// A Run button from the project's settings: it runs at once, like the desktop's.
+    var now = false
 }
 
 /// The agent's terminal on the Mac, and every other one in its project: pick one at the top, read each
@@ -183,6 +185,7 @@ struct RunSheet: View {
                     cmd = target.cmd
                     if cmd.isEmpty { typing = true }
                     watch()
+                    if target.now, !cmd.isEmpty { run() }
                     #if DEBUG
                     if CommandLine.arguments.contains("-autorun") { run() }
                     #endif

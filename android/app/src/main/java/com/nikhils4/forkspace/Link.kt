@@ -16,6 +16,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import com.nikhils4.forkspace.ui.ClockDraft
+import com.nikhils4.forkspace.ui.LiveOut
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -121,6 +124,13 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     var allowRun by mutableStateOf<Boolean?>(null); private set
     /** Tasks the Mac runs by itself. null: the Mac is too old for them. */
     var repeats by mutableStateOf<List<RepeatTask>?>(null)
+    /** Timers and alarms the Mac keeps and rings (Forkspace 0.209). */
+    var clocks by mutableStateOf<List<Clock>>(emptyList()); private set
+    /** Where the weather is for. Null: weather is off on the Mac. */
+    var weatherPlace by mutableStateOf<WeatherPlace?>(null); private set
+    var weather by mutableStateOf<WeatherNow?>(null); private set
+    /** A timer or alarm that just rang, for the banner. */
+    var rung by mutableStateOf<Clock?>(null)
     var projects by mutableStateOf<List<Project>>(emptyList()); private set
     var agents by mutableStateOf<List<Agent>>(emptyList()); private set
     var history by mutableStateOf<List<Agent>>(emptyList()); private set
@@ -307,7 +317,9 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         status = Status.online
         detailStale = false
         apply(Demo.snapshot())
+        weatherGet()
         activity = Demo.activity()
+        if (BuildConfig.DEBUG && com.nikhils4.forkspace.ui.DebugArgs.has("-rang")) rung = clocks.firstOrNull { it.rang != null }
     }
 
     private fun reset() {
@@ -477,6 +489,21 @@ class Link(private val ctx: Context, first: Pairing? = null) {
                 if (a.kind == "needs") Haptics.warning(ctx)
             }
             "webPart" -> webPart(body)
+            "live" -> {
+                val tool = body.s("tool") ?: return
+                if (body.s("agent") != watching) return
+                LiveOut.set(tool, body.s("tail"))
+            }
+            "clocks" -> body["list"]?.let { el -> runCatching { Wire.decodeFromJsonElement(LossyClocks, el) }.getOrNull()?.let { clocks = it } }
+            "weather" -> {
+                weather = body["now"]?.takeIf { it !is JsonNull }?.let { runCatching { Wire.decodeFromJsonElement(WeatherNow.serializer(), it) }.getOrNull() }
+                weatherPlace = body["place"]?.takeIf { it !is JsonNull }?.let { runCatching { Wire.decodeFromJsonElement(WeatherPlace.serializer(), it) }.getOrNull() }
+            }
+            "ring" -> {
+                val c = body["clock"]?.let { runCatching { Wire.decodeFromJsonElement(Clock.serializer(), it) }.getOrNull() } ?: return
+                rung = c
+                Haptics.warning(ctx)
+            }
             "reload" -> hello()
             "removed" -> {
                 toast = "${macName.ifBlank { "${Machine.Your}" }} removed this phone. Pair again."
@@ -564,6 +591,10 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         allowRun = s.allowRun
         projects = s.projects
         repeats = s.repeats
+        clocks = s.clocks ?: emptyList()
+        if (s.weatherPlace != weatherPlace) weather = null
+        weatherPlace = s.weatherPlace
+        if (kept == null && canClocks && weatherPlace != null && !demo) weatherGet()
         val before = agents.associate { it.id to it.stage }
         if (kept == null) for (a in s.agents) seen(a, before[a.id])
         agents = s.agents.sortedWith(order)
@@ -589,7 +620,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     private fun hello() {
         outbox.removeAll { it.op in listOf("hello", "watch", "unwatch") }
         expire()
-        val h = mutableMapOf<String, Any?>("op" to "hello", "history" to historyWant, "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone))
+        // What this app knows how to hear: a running command's output, and a timer's notification.
+        val h = mutableMapOf<String, Any?>("op" to "hello", "history" to historyWant, "name" to phoneName, "notify" to mapOf("needs" to Prefs.notifyNeeds, "done" to Prefs.notifyDone), "hear" to listOf("live", "ring"))
         pushToken?.let { h["fcm"] = it }
         slow = false
         send(h) { r -> (r.snapshot ?: r.decode(Snapshot.serializer()))?.let { apply(it) } ?: run { toast = "${Machine.Your}'s answer couldn't be read. Update Forkspace on the ${Machine.noun}." } }
@@ -627,7 +659,7 @@ class Link(private val ctx: Context, first: Pairing? = null) {
 
     /** Commands about one chat of an agent carry the chat they were written in, so one that waits for
      *  a connection still goes there. */
-    private val inLine = setOf("send", "challenge", "askPr", "keep", "saveRepeat", "run", "unqueue", "sendQueued", "team", "pr", "diff", "explain", "stop")
+    private val inLine = setOf("send", "challenge", "askPr", "keep", "saveRepeat", "run", "unqueue", "sendQueued", "team", "pr", "diff", "explain", "stop", "build", "review", "mentions")
     private fun withLine(body: Map<String, Any?>): Map<String, Any?> {
         if (body["op"] !in inLine || "branch" in body || "all" in body || body["agent"] == null || body["agent"] != watching) return body
         return body + ("branch" to (onBranch ?: detail?.branch ?: return body))
@@ -886,8 +918,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     }
 
     /** `keep`: when the Mac says no, the words go to the list of things that didn't go, which the chat shows too. */
-    fun reply(agent: String, text: String, files: List<Attachment> = emptyList(), keep: Boolean = false, failed: (() -> Unit)? = null, sent: (() -> Unit)? = null) {
-        val body = withLine(mapOf("op" to "send", "agent" to agent, "text" to text, "attachments" to files.map { it.dict }))
+    fun reply(agent: String, text: String, files: List<Attachment> = emptyList(), plan: Boolean = false, keep: Boolean = false, failed: (() -> Unit)? = null, sent: (() -> Unit)? = null) {
+        val body = withLine(mapOf("op" to "send", "agent" to agent, "text" to text, "attachments" to files.map { it.dict }) + (if (plan) mapOf("plan" to "plan") else emptyMap()))
         act(body) { r ->
             if (r.ok) { sent?.invoke(); return@act }
             if (keep) handBack(OutItem(UUID.randomUUID().toString().uppercase(), body), r.error ?: "That didn't work.")
@@ -989,6 +1021,53 @@ class Link(private val ctx: Context, first: Pairing? = null) {
     /** Run a failed step again. With a model, the project uses that one from now on. */
     fun again(agent: String, step: String, model: String) = act(mapOf("op" to "again", "agent" to agent, "step" to step, "model" to model))
 
+    // MARK: Forkspace 0.209
+
+    /** Plan first: Plan in the message box, Build it under a finished plan. */
+    val canPlan: Boolean get() = demo || "plan" in can
+    /** The review line under a step, with Skip, Fix these and Review again. */
+    val canReview: Boolean get() = demo || "review" in can
+    /** Timers, alarms and the weather. */
+    val canClocks: Boolean get() = demo || "clocks" in can
+    /** @ a file in the message box. */
+    val canMentions: Boolean get() = demo || "mentions" in can
+
+    /** Build the approved plan, in this chat, in the project's own mode. */
+    fun build(agent: String) = act(withLine(mapOf("op" to "build", "agent" to agent)))
+    /** The review of this chat's latest change: skip, fix or again. */
+    fun review(agent: String, action: String) = act(withLine(mapOf("op" to "review", "agent" to agent, "action" to action)))
+    /** Paths in the agent's folder for what's typed after an @. */
+    fun mentions(agent: String, q: String, then: (List<String>) -> Unit) = ask(withLine(mapOf("op" to "mentions", "agent" to agent, "q" to q))) { r ->
+        val paths = ((r.data as? JsonObject)?.get("paths") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+        then(paths)
+    }
+    fun clockAdd(d: ClockDraft, then: ((Boolean) -> Unit)? = null) {
+        val clock: Map<String, Any?> = if (d.kind == "timer") mapOf("kind" to "timer", "len" to d.len, "label" to d.label) else mapOf("kind" to "alarm", "at" to d.at, "label" to d.label, "daily" to d.daily)
+        act(mapOf("op" to "clockAdd", "clock" to clock), quiet = true) { r -> then?.invoke(r.ok) }
+    }
+    fun clockStop(c: Clock, remove: Boolean = false) = act(mapOf("op" to "clockStop", "item" to c.id, "remove" to remove), quiet = true)
+    fun clockPause(c: Clock) = act(mapOf("op" to "clockPause", "item" to c.id), quiet = true)
+    fun clockSnooze(c: Clock) = act(mapOf("op" to "clockSnooze", "item" to c.id))
+    fun weatherFind(q: String, then: (List<WeatherPlace>?) -> Unit) = ask(mapOf("op" to "weatherFind", "text" to q)) { r ->
+        if (!r.ok) { toastError = true; toast = r.error ?: "The weather service didn't answer." }
+        then(if (r.ok) (r.decode(ListSerializer(WeatherPlace.serializer())) ?: emptyList()) else null)
+    }
+    fun weatherSet(p: WeatherPlace?) {
+        if (demo) { weatherPlace = p; weather = p?.let { Demo.weather(it) }; return }
+        val b = mutableMapOf<String, Any?>("op" to "weatherSet")
+        if (p != null) b["place"] = mapOf("name" to p.name, "lat" to p.lat, "lon" to p.lon, "units" to p.units)
+        act(b, quiet = p != null)
+    }
+    fun weatherGet() {
+        if (demo) { weather = weatherPlace?.let { Demo.weather(it) }; return }
+        ask(mapOf("op" to "weatherGet")) { r ->
+            val o = r.data as? JsonObject ?: return@ask
+            weather = o["now"]?.takeIf { it !is JsonNull }?.let { runCatching { Wire.decodeFromJsonElement(WeatherNow.serializer(), it) }.getOrNull() }
+            weatherPlace = o["place"]?.takeIf { it !is JsonNull }?.let { runCatching { Wire.decodeFromJsonElement(WeatherPlace.serializer(), it) }.getOrNull() }
+        }
+    }
+    fun demoClocks(list: List<Clock>) { clocks = list }
+
     /** The Mac can log Claude Code back in for you (Forkspace 0.186). */
     val canLogin: Boolean get() = demo || "login" in can
     /** Claude Code is logged out on the Mac. Its browser opens there; the link is for signing in on this
@@ -1061,8 +1140,8 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         act(b)
     }
 
-    fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), keep: Boolean = false, also: List<String> = emptyList(), failed: (() -> Unit)? = null, opened: (String) -> Unit) {
-        val body = mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "also" to also, "attachments" to files.map { it.dict })
+    fun start(project: String, text: String, team: Boolean, files: List<Attachment> = emptyList(), keep: Boolean = false, also: List<String> = emptyList(), plan: Boolean = false, failed: (() -> Unit)? = null, opened: (String) -> Unit) {
+        val body = mapOf("op" to "new", "project" to project, "text" to text, "team" to team, "also" to also, "attachments" to files.map { it.dict }) + (if (plan) mapOf("plan" to "plan") else emptyMap())
         act(body) { r ->
             if (!r.ok) {
                 // The page closed when it was started: keep the words for you.

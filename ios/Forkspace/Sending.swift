@@ -36,13 +36,13 @@ import SwiftUI
     func msg(_ id: UUID) -> Msg? { list.first { $0.id == id } }
     var starting: [Msg] { list.filter { $0.agent == nil } }
 
-    func reply(_ agent: String, _ text: String, _ files: [Attachment], detail: Detail?, link: Link) {
+    func reply(_ agent: String, _ text: String, _ files: [Attachment], plan: Bool = false, detail: Detail?, link: Link) {
         var m = Msg(agent: agent, text: text, files: files)
         m.branch = detail?.branch
         m.before = detail.map { Self.count(text, $0) } ?? 0
         list.append(m)
         let id = m.id
-        link.reply(agent, text, files: files, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] in
+        link.reply(agent, text, files: files, plan: plan, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] in
             link.toast = nil
             self?.arrived(id)
         }
@@ -50,12 +50,12 @@ import SwiftUI
         if link.status != .online, !link.demo { link.toast = nil }
     }
 
-    func start(project: String, _ text: String, _ files: [Attachment], team: Bool, also: [String] = [], link: Link) -> UUID {
+    func start(project: String, _ text: String, _ files: [Attachment], team: Bool, also: [String] = [], plan: Bool = false, link: Link) -> UUID {
         var m = Msg(agent: nil, project: project, team: team, text: text, files: files)
         m.room = link.room
         list.append(m)
         let id = m.id
-        link.start(project: project, text: text, team: team, also: also, files: files, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] a in
+        link.start(project: project, text: text, team: team, also: also, plan: plan, files: files, keep: true, failed: { [weak self] in self?.drop(id) }) { [weak self] a in
             link.toast = nil
             self?.edit(id) { $0.agent = a }
             self?.arrived(id)

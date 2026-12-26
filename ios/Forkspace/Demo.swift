@@ -8,12 +8,16 @@ enum Demo {
     private static func ago(_ min: Double) -> Double { now - min * 60_000 }
 
     static let projects: [Project] = [
-        Project(id: "p1", name: "web-app", path: "~/code/web-app", git: true, permissionMode: "default", model: "", effort: "", team: false, autoFix: true, protectedBranches: nil,
+        { () -> Project in
+            var p = Project(id: "p1", name: "web-app", path: "~/code/web-app", git: true, permissionMode: "default", model: "", effort: "", team: false, autoFix: true, protectedBranches: nil,
                 todos: [
                     Todo(id: "t1", text: "Dark mode for settings", status: "doing", priority: 2, at: ago(300)),
                     Todo(id: "t2", text: "Speed up the search page", status: "todo", priority: 1, at: ago(600)),
                     Todo(id: "t3", text: "Upgrade the test runner", status: "backlog", priority: nil, at: ago(900)),
-                ]),
+                ])
+            p.runScripts = [RunScript(name: "Dev", cmd: "npm run dev"), RunScript(name: "Test", cmd: "npm test")]
+            return p
+        }(),
         Project(id: "p2", name: "api", path: "~/code/api", git: true, permissionMode: "acceptEdits", model: "", effort: "high", team: true, autoFix: false, protectedBranches: nil, todos: []),
     ]
 
@@ -22,6 +26,15 @@ enum Demo {
             Agent(id: "h1", project: "p1", title: "Add a footer with links", stage: "done", at: ago(1440), last: "Committed in 3 files.", cost: 0.21, files: 3, add: 48, del: 4, kept: Kept(mode: "commit", commit: "a1b2c3d", files: 3)),
         ])
         s.allowRun = true
+        s.can = ["line", "todos", "history", "tour", "login", "plan", "review", "clocks", "mentions"]
+        s.clocks = [
+            Clock(id: "c1", kind: "timer", label: "tea", at: now + 252_000, len: 600_000),
+            Clock(id: "c2", kind: "alarm", label: "standup", at: ClockText.nextAt(9, 30), daily: true),
+        ]
+        #if DEBUG
+        if CommandLine.arguments.contains("-rang") { s.clocks?[0] = Clock(id: "c1", kind: "timer", label: "tea", at: now, len: 600_000, rang: now) }
+        #endif
+        s.weatherPlace = WeatherPlace(name: "Lisbon, PT", lat: 38.72, lon: -9.14, units: "c")
         s.repeats = [RepeatTask(id: "r1", project: "p1", agent: "a5", prompt: "Check for outdated packages and tell me which ones matter.", time: "09:00", days: [1, 2, 3, 4, 5], notify: true, on: true, when: "Weekdays at 9:00 AM", status: "Next tomorrow at 9:00 AM")]
         return s
     }
@@ -44,7 +57,22 @@ enum Demo {
                     PrLine(number: 131, title: "Yearly and monthly switch", url: "https://github.com/#131", label: "Working", kind: "fix", working: true, branch: "p131"),
                   ], morePrs: 2),
             Agent(id: "a5", project: "p1", title: "Update the README badges", stage: "failed", at: ago(40), startedAt: ago(45), steps: 1, last: "Fable is out of usage for now.", cost: 0.02),
+            Agent(id: "a6", project: "p1", title: "Speed up the search page", stage: "ready", at: ago(6), startedAt: ago(15), steps: 1, last: "The plan is ready for you.", cost: 0.05),
         ]
+    }
+
+    /// The weather a demo place has.
+    static func weather(_ p: WeatherPlace) -> WeatherNow {
+        WeatherNow(place: p.name, units: p.units, temp: p.units == "f" ? 64 : 18, feels: p.units == "f" ? 64 : 18, high: p.units == "f" ? 70 : 21, low: p.units == "f" ? 55 : 13, label: "Partly cloudy", scene: "cloud", at: now)
+    }
+
+    static func places(_ q: String) -> [WeatherPlace] {
+        [WeatherPlace(name: "\(q.capitalized), PT", lat: 38.7, lon: -9.1, units: "c"), WeatherPlace(name: "\(q.capitalized), US", lat: 40.7, lon: -74, units: "f")]
+    }
+
+    static func mentions(_ q: String) -> [String] {
+        let all = ["src/", "src/search/", "src/search/index.ts", "src/search/rank.ts", "tests/search.test.ts", "package.json", "README.md"]
+        return q.isEmpty ? ["src/", "tests/", "package.json", "README.md"] : all.filter { $0.localizedCaseInsensitiveContains(q) }
     }
 
     static func activity() -> [Activity] {
@@ -74,6 +102,18 @@ enum Demo {
             if let pr = prs.first(where: { $0.branch == d.branch }) { d.steps = prSteps(pr) }
         }
         d.teamTab = Detail.TeamTab(on: d.team != nil, reviewer: "sonnet")
+        d.canPlan = d.team == nil
+        if id == "a4", d.branch == "m4" || d.branch == nil {
+            let trail = ReviewTrail(files: ["src/pricing.css", "src/Pricing.tsx", "e2e/pricing.spec.ts"], stage: "Checking each one", looks: [
+                ReviewTrail.Peek(who: "screens", tool: "Read", what: "src/Pricing.tsx", at: ago(0.6)),
+                ReviewTrail.Peek(who: "logic", tool: "Grep", what: "bp-sm", at: ago(0.4)),
+                ReviewTrail.Peek(who: "running", tool: "Bash", what: "npx playwright test pricing", at: ago(0.2)),
+            ], lookCount: 14, thought: "Does the table still scroll on a 320 px screen?", raised: [ReviewTrail.Raised(what: "The yearly price wraps under 360 px.", where: "src/pricing.css:30", severity: "low")], kept: 0)
+            d.review = StepReview(step: d.steps.last?.id ?? "s4b", stage: "clean", rounds: 0, minor: ["The yearly price wraps under 360 px."], at: ago(12), trail: trail)
+            #if DEBUG
+            if CommandLine.arguments.contains("-reviewing") { d.review?.stage = "checking"; d.review?.at = ago(1.5); d.review?.minor = nil }
+            #endif
+        }
         return d
     }
 
@@ -96,7 +136,7 @@ enum Demo {
                     Item(k: "tool", name: "Grep", what: "waitFor.*login"),
                     Item(k: "tool", name: "Read", what: "tests/login.test.ts", out: "test('logs in', async () => {\n  await page.click('#login')\n  expect(await page.title()).toBe('Home')\n})"),
                     Item(k: "tool", name: "Read", what: "src/auth/redirect.ts"),
-                    Item(k: "tool", name: "Bash", what: "npm test -- login --repeat 20"),
+                    Item(k: "tool", id: "c0", name: "Bash", what: "npm test -- login --repeat 20", out: " ✓ logs in (18 passed)\n ✗ logs in (2 failed)\n   Expected title 'Home', got 'Log in'\n\nTests  2 failed | 18 passed (20)", desc: "Run the login test 20 times to see how often it fails"),
                     Item(k: "said", text: "The test clicks **Log in** and checks the title right away. When the redirect is slow, the title is still the old one.\n\n| Run | Redirect | Result |\n|---|---:|---|\n| Before the fix | 40 to 900 ms | 4 of 20 failed |\n| After the fix | 40 to 900 ms | 20 of 20 passed |\n\nI changed it to wait for the URL first, in `tests/login.test.ts`. To check it yourself:\n\n```bash\nnpm test -- login\n```"),
                     Item(k: "tool", name: "Edit", what: "tests/login.test.ts", edit: Edit(old: "  expect(await page.title()).toBe('Home')", new: "  await page.waitForURL('/home')\n  expect(await page.title()).toBe('Home')")),
                 ]),
@@ -125,12 +165,17 @@ enum Demo {
                 ]),
             ]), queued: [], plan: [], team: nil, prItems: [])
         case "a3":
+            LiveOut.shared.set("c3", " ✓ creates a session (12 ms)\n ✓ reads it back after a restart (40 ms)\n ✓ two servers share one session (55 ms)\n ⠋ logs out and deletes the key")
             return Detail(agent: a, steps: [
                 Step(id: "s3", prompt: "Move sessions from memory to Redis.", status: "done", at: ago(30), ms: 120000, cost: 0.2, role: "brief", items: [Item(k: "said", text: "Brief ready for you to approve.")]),
                 Step(id: "s3b", prompt: "", status: "done", at: ago(22), ms: 600000, cost: 0.4, diff: DiffStat(files: 7, add: 212, del: 90), role: "build", items: [
                     Item(k: "tool", name: "Task", what: "Write the Redis store", sub: SubAgent(state: "completed", task: "Write src/session/redis.ts", tools: 14, report: "Wrote the store with TTL and a fallback for local runs.", ms: 210000)),
                 ] + diagrams + [
                     Item(k: "said", text: "Built. Handing it to the adversary."),
+                ]),
+                Step(id: "s3c", prompt: "", status: "running", at: ago(1.2), items: [
+                    Item(k: "said", text: "Running the session tests against a real Redis before I hand it over."),
+                    Item(k: "tool", id: "c3", name: "Bash", what: "npm test -- session", open: true, desc: "Run the session tests against Redis"),
                 ]),
             ], pending: nil, queued: [Queued(id: "q1", text: "Also add a health check for Redis")], plan: [], team: Team(stage: "challenging", note: nil, maxRounds: 3, brief: Brief(goal: "Sessions survive a restart and work across two servers.", approach: ["Store sessions in Redis with a 7 day TTL", "Keep the memory store for tests"], checks: [BriefCheck(id: "c1", text: "Log in, restart, still logged in"), BriefCheck(id: "c2", text: "npm test passes")], outOfScope: ["Moving carts"], questions: [], parts: nil), rounds: [
                 Round(n: 1, verdict: "fix", summary: "One real issue.", busy: nil, error: nil, checks: [TeamCheckLine(cmd: "npm test", ok: true)], findings: [Finding(what: "Logout doesn't delete the Redis key, so the old cookie still works.", where: "src/session/redis.ts:41", severity: "high", sure: "certain", inScope: true)]),
@@ -149,6 +194,16 @@ enum Demo {
                 PrItem(kind: "check", title: "e2e / pricing.spec.ts failed", body: "Expected 3 cards in a row, got 1.", path: nil, line: nil, who: nil, url: nil),
                 PrItem(kind: "comment", title: "Use the shared breakpoint", body: "We have `$bp-sm` for this, in https://github.com/acme/shop/blob/main/src/vars.css.", path: "src/pricing.css", line: 12, who: "reviewer", url: "https://github.com/acme/shop/pull/128#discussion_r1931204"),
             ], canKeep: true)
+        case "a6":
+            var s6 = Step(id: "s6", prompt: "The search page takes 3 seconds to show results. Make it fast.", status: "done", at: ago(15), ms: 95000, cost: 0.05, items: [
+                Item(k: "tool", name: "Read", what: "src/search/index.ts"),
+                Item(k: "tool", name: "Read", what: "src/search/rank.ts"),
+                Item(k: "tool", id: "c6", name: "Bash", what: "npm run bench -- search", out: "search 1k docs   2,940 ms\nrank             2,610 ms\nrender             180 ms", desc: "Time the search page to see where it's slow"),
+                Item(k: "said", text: "Ranking is the slow part: it scores every document on each key press.\n\n1. Build the index once at start in `src/search/index.ts`, not per query.\n2. Score only the top 200 matches in `src/search/rank.ts`.\n3. Wait 150 ms after typing stops before searching.\n\nTo check it: `npm run bench -- search` should be under 300 ms, and `npm test` passes.\n\nI won't touch the search page's look."),
+            ])
+            s6.plan = "plan"
+            s6.buildable = true
+            return Detail(agent: a, steps: [s6], pending: nil, queued: [], plan: [], team: nil, prItems: [], canKeep: true)
         case _ where id.hasPrefix("n"):
             return Detail(agent: a, steps: [Step(id: "\(id)-1", prompt: a.title, status: "running", at: a.at, items: [Item(k: "tool", name: "Grep", what: "login", open: true)])], pending: nil, queued: [], plan: [], team: nil, prItems: [])
         default:
@@ -272,8 +327,8 @@ enum Demo {
             set("working", last: "Carrying on…")
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { set("ready", last: "All 5 runs passed.") }
             return done(body["decision"] as? String == "deny" ? "Denied. (Demo)" : "Answered. (Demo)")
-        case "send", "challenge", "askPr":
-            set("working", last: op == "challenge" ? "The adversary is looking for problems" : "Working on it")
+        case "send", "challenge", "askPr", "build":
+            set("working", last: op == "challenge" ? "The adversary is looking for problems" : op == "build" ? "Building the plan" : "Working on it")
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { set("ready", last: "Done. (Demo)") }
             return done("Sent. (Demo)")
         case "pr" where body["url"] != nil && body["action"] as? String != "link":

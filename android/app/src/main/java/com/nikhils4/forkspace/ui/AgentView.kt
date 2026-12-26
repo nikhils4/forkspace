@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -83,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.nikhils4.forkspace.Agent
+import com.nikhils4.forkspace.Demo
+import com.nikhils4.forkspace.RunScript
 import com.nikhils4.forkspace.BuildConfig
 import com.nikhils4.forkspace.Haptics
 import com.nikhils4.forkspace.Link
@@ -417,7 +420,6 @@ private fun AgentPage(id: String) {
             if (agent?.live == false) {
                 if (agent.discarded != true && agent.closedBy == null) add(MenuItem("Reopen", "arrow.uturn.backward") { link.reopen(id) })
             } else {
-                if (agent != null && !agent.held) add(shelfItem(link, agent))
                 add(MenuItem("Mark done", "checkmark.circle") { if (anyBusy) confirmDone = true else link.markDone(id) })
             }
             if (busy) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(id) })
@@ -443,6 +445,13 @@ private fun AgentPage(id: String) {
         }
     }
 
+    /** Play: each saved command runs in this agent's terminal on the Mac, and the terminal opens. */
+    @Composable
+    fun runMenu(scripts: List<RunScript>) {
+        val items = listOf(MenuItem("Run in this agent's terminal", enabled = false)) + scripts.map { r -> MenuItem(r.name, "play.fill") { running = RunTarget(cmd = r.cmd, now = true) } }
+        Menu(items) { open -> RoundIcon("play.fill", "Run", open) }
+    }
+
     @Composable
     fun composer() { 
         ReplyBox(
@@ -450,6 +459,9 @@ private fun AgentPage(id: String) {
             working = d?.pending == null && (d?.busy ?: (agent?.state == "working")),
             asks = !d?.pending?.questions.isNullOrEmpty() && d?.busy != null,
             tray = tray, quoted = quoted,
+            // Plan: not while it works (what you send goes into it), not for a team task or a Plan only project.
+            canPlan = link.canPlan && d?.canPlan == true && !busy && !teamOn && agent?.team != "next",
+            planNow = d?.steps?.lastOrNull()?.plan == "plan",
         )
     }
 
@@ -503,6 +515,9 @@ private fun AgentPage(id: String) {
         PageBar(
             title = agent?.title ?: "Agent",
             actions = {
+                // The project's Run buttons (Dev, Test), when the Mac lets this phone run commands.
+                val scripts = agent?.takeIf { link.allowRun == true && it.live != false }?.let { link.project(it.project)?.runScripts }?.takeIf { it.isNotEmpty() }
+                if (scripts != null) runMenu(scripts)
                 Menu(menuItems) { open -> RoundIcon("ellipsis", "Actions", open) }
             },
             titleContent = {
@@ -1067,14 +1082,33 @@ private fun ReplyBox(
     /** It asked you a question: what you write is the answer (Forkspace 0.177). */
     asks: Boolean,
     tray: Tray, quoted: Quote?,
+    /** Plan is offered here (Forkspace 0.209). */
+    canPlan: Boolean = false,
+    /** The latest step planned: Plan starts on, so a reply changes the plan. */
+    planNow: Boolean = false,
 ) {
     val link = LocalLink.current
     val box = remember(id) { ComposerState(Drafts.get(id)) }
     val text = box.text
     val empty = text.isBlank() && tray.ready.isEmpty()
+    /** You flipped Plan in this box. */
+    var planFlip by remember(id) { mutableStateOf<Boolean?>(null) }
+    var picks by remember(id) { mutableStateOf<List<String>>(emptyList()) }
+    val planOn = canPlan && (planFlip ?: planNow)
     LaunchedEffect(text) {
-        delay(500)
+        // An @ being typed at the end: the agent's files that match, from the Mac.
+        val q = if (link.canMentions) Mention.typing(text) else null
+        if (q == null) { if (picks.isNotEmpty()) picks = emptyList() }
+        else {
+            delay(200)
+            if (link.demo) picks = Demo.mentions(q.q)
+            else link.mentions(id, q.q) { got -> if (Mention.typing(box.text)?.q == q.q) picks = got }
+        }
+        delay(300)
         Drafts.set(id, text)
+    }
+    LaunchedEffect(id) {
+        PlanChange.flow.collect { a -> if (a == id) { planFlip = true; box.focus() } }
     }
     DisposableEffect(box) { onDispose { Drafts.set(id, box.text) } }
     LaunchedEffect(quoted) {
@@ -1092,21 +1126,33 @@ private fun ReplyBox(
         box.clear()
         Drafts.set(id, "")
         tray.clear()
-        Sending.reply(id, t, files, link.detail?.takeIf { it.agent.id == id }, link)
+        Sending.reply(id, t, files, link.detail?.takeIf { it.agent.id == id }, link, plan = planOn)
+        planFlip = null
+        picks = emptyList()
+    }
+
+    fun put(path: String) {
+        val q = Mention.typing(box.text) ?: return
+        box.put(box.text.take(q.start) + Mention.text(path) + (if (path.endsWith("/")) "" else " "))
+        picks = emptyList()
+        box.focus()
     }
     ComposerTest.Sends(::send)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (picks.isNotEmpty()) MentionPicks(picks) { put(it) }
         TrayRow(tray)
         Row(verticalAlignment = Alignment.Bottom) {
             AttachButton(tray)
             Box(Modifier.weight(1f)) {
                 val shape = RoundedCornerShape(22.dp)
                 ComposerField(
-                    box, if (asks) "Type your answer…" else if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…" else "Reply…",
+                    box, if (asks) "Type your answer…" else if (agent?.team == "next") "Reply to start a team…" else if (busy) "Tell it something now…"
+                        else if (planOn) (if (planNow) "What should change?" else "What should it plan?") else "Reply…",
                     Modifier.fillMaxWidth().background(C.panel, shape).border(1.dp, if (box.focused) C.accent.copy(alpha = 0.6f) else C.line, shape),
-                    pad = PaddingValues(start = 16.dp, end = 46.dp, top = 11.dp, bottom = 11.dp),
+                    pad = PaddingValues(start = 16.dp, end = if (canPlan) 100.dp else 46.dp, top = 11.dp, bottom = 11.dp),
                 )
+                if (canPlan) PlanToggle(planOn, Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 5.dp)) { planFlip = !planOn }
                 // 44 to tap, 34 to see.
                 val stop = empty && working && tray.isEmpty
                 Box(
@@ -1120,6 +1166,54 @@ private fun ReplyBox(
                         else Icon(sym("arrow.up"), null, Modifier.size(18.dp), tint = if (empty) C.dim else Color.White)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Plan by the message box: it reads the code and writes a plan for you to approve, changing nothing. */
+@Composable
+fun PlanToggle(on: Boolean, modifier: Modifier = Modifier, flip: () -> Unit) {
+    Box(
+        modifier.height(34.dp).clip(CircleShape).background(if (on) C.accent else C.raised).clickable(onClick = flip)
+            .semantics {
+                contentDescription = "Plan, ${if (on) "On" else "Off"}. " + if (on) "It reads the code and writes a plan for you to approve, changing nothing" else "Plan first: a plan to approve before it changes anything"
+            }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text("Plan", style = fs(Fs.footnote).copy(fontWeight = FontWeight.SemiBold), color = if (on) C.page else C.dim) }
+}
+
+/** @ a file: mentions as the Mac reads them (shared/mentions.ts). */
+object Mention {
+    data class Typing(val start: Int, val q: String)
+    private val res = listOf(Regex("""(^|[\s(])@("?)([^\s"@]*)$"""), Regex("""(^|[\s(])@(")([^"\n@]*)$"""))
+
+    /** The mention being typed at the end of the text: where its @ is, and what's typed after it. */
+    fun typing(text: String): Typing? {
+        for (re in res) {
+            val m = re.find(text) ?: continue
+            val lead = m.groups[1]?.value?.length ?: 0
+            return Typing(m.range.first + lead, m.groups[3]?.value ?: "")
+        }
+        return null
+    }
+    /** What goes in the box for a path. */
+    fun text(p: String): String = if (p.any { it.isWhitespace() }) "@\"$p\"" else "@$p"
+}
+
+/** The files and folders that match what's typed after @. Tap one to put it in. */
+@Composable
+fun MentionPicks(paths: List<String>, pick: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (p in paths) {
+            Row(
+                Modifier.widthIn(max = 260.dp).height(30.dp).clip(CircleShape).background(C.panel).border(1.dp, C.line, CircleShape)
+                    .clickable { pick(p) }.semantics { contentDescription = "Mention $p" }.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(sym(if (p.endsWith("/")) "folder" else "doc"), null, Modifier.size(12.dp), tint = C.dim)
+                Text(p, style = fsMono(Fs.caption), color = C.text, maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
         }
     }

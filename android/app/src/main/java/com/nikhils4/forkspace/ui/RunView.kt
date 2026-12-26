@@ -167,7 +167,8 @@ fun RunButton(cmd: String) {
     }
 }
 
-data class RunTarget(val cmd: String, val id: String = java.util.UUID.randomUUID().toString())
+/** `now`: a Run button from the project's settings: it runs at once, like the desktop's. */
+data class RunTarget(val cmd: String, val now: Boolean = false, val id: String = java.util.UUID.randomUUID().toString())
 
 /**
  * The agent's terminal on the Mac, and every other one in its project: pick one at the top, read each
@@ -287,6 +288,7 @@ fun RunSheet(agent: String, target: RunTarget, onDismiss: () -> Unit) {
 
     LaunchedEffect(Unit) {
         watch()
+        if (target.now && cmd.isNotEmpty()) run()
         if (cmd.isEmpty()) { delay(350); runCatching { typing.requestFocus() } }
         if (BuildConfig.DEBUG && DebugArgs.has("-autorun")) run()
     }
