@@ -47,6 +47,9 @@ export async function tryAgain(nodeId: string): Promise<TurnNode> {
       undefined,
       n.lookOnly,
       n.repeat && { id: n.repeat.id, quiet: n.repeat.quiet },
+      undefined,
+      undefined,
+      n.plan === 'plan' ? 'plan' : undefined,
     );
     carriedRun(n, next);
     touch(n);
@@ -94,6 +97,9 @@ export async function carryOn(nodeId: string): Promise<TurnNode> {
       undefined,
       n.lookOnly,
       n.repeat && { id: n.repeat.id, quiet: n.repeat.quiet },
+      undefined,
+      undefined,
+      n.plan === 'plan' ? 'plan' : undefined,
     );
     carriedRun(n, next);
     next.carried = (n.carried ?? 0) + 1;

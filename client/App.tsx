@@ -495,14 +495,14 @@ function Shell() {
     return () => window.removeEventListener('keydown', k);
   }, [openId, targetId, sheet, board?.id, setTargetId, page, desk]);
 
-  const submit = async (prompt: string, attachments: Attachment[] = [], parentId: string | null = targetId, fork = false) => {
+  const submit = async (prompt: string, attachments: Attachment[] = [], parentId: string | null = targetId, fork = false, plan = false) => {
     if (!board) return false;
     const { position, moves } = placement(store.nodes, board.id, parentId, { x: 0, y: 0 });
     try {
       if (moves.length) send({ type: 'move', moves });
       const team = parentId ? undefined : teamForNew(board);
       const also = parentId ? undefined : alsoForNew(board.id);
-      const { id, queued, sent } = await request<{ id: string; queued?: boolean; sent?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team, ...(also?.length ? { also } : {}) });
+      const { id, queued, sent } = await request<{ id: string; queued?: boolean; sent?: boolean }>({ type: 'send', boardId: board.id, parentId, prompt, position, attachments, fork, team, ...(also?.length ? { also } : {}), ...(plan ? { plan: 'plan' as const } : {}) });
       if (!parentId) (resetTeamForNew(board.id), resetAlsoForNew(board.id));
       // Sent to a step that's still working: it reads it straight away (it shows in the step).
       if (sent) return true;
@@ -591,7 +591,7 @@ function Shell() {
       </div>
       {/* The map has its own box, for questions about the code. */}
       {desk === 'code' && (
-        <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f) => submit(p, a, targetId, f).then(Boolean)} onClear={() => setTargetId(null)} />
+        <Composer key={board.id} target={target} board={board} onSubmit={(p, a, f, pl) => submit(p, a, targetId, f, pl).then(Boolean)} onClear={() => setTargetId(null)} />
       )}
     </div>
   ) : null;
@@ -849,9 +849,9 @@ function Shell() {
         docked
         target={t}
         board={board}
-        onSubmit={async (p, a, f) => {
+        onSubmit={async (p, a, f, pl) => {
           if (beside) pinPane(i, beside.holdAt);
-          const ok = await submit(p, a, t.id, f || fork || !!beside);
+          const ok = await submit(p, a, t.id, f || fork || !!beside, pl);
           if (ok) {
             done();
             if (t.forPr && (f || fork) && typeof ok === 'string') openBranch(rootOf(store.nodes, t.id).id, ok);
@@ -1022,7 +1022,7 @@ function Shell() {
       />
     );
   };
-  const prTalk = (at: PrHere) => <Composer key={at.pr.url} draftId={`pr:${at.pr.url}`} docked board={board!} placeholder={`Message #${at.pr.number}…`} onSubmit={(p, a) => sayPr(at, p, a)} />;
+  const prTalk = (at: PrHere) => <Composer key={at.pr.url} draftId={`pr:${at.pr.url}`} docked board={board!} placeholder={`Message #${at.pr.number}…`} onPlan={false} onSubmit={(p, a) => sayPr(at, p, a)} />;
   const cards = (root: string, i: number) => (
     <PrColumn
       key={`prs:${root}`}
@@ -1159,7 +1159,7 @@ function Shell() {
               </div>
               </div>
             ) : (
-              <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} onPickBoard={newThread} />} />
+              <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a, _f, pl) => submit(p, a, null, false, pl).then(Boolean)} onPickBoard={newThread} />} />
             )}
             {((reading && sideOpen) || todoShown) && (
               <div className={`tp-side ${reading && sideOpen ? '' : 'only-todo'}`}>

@@ -34,6 +34,8 @@ export interface Board {
   adversary?: boolean;
   /** Go mode: an agent's pull request is merged by Forkspace once GitHub says it's ready (unset: off). */
   autoMerge?: boolean;
+  /** New agents start in Plan: a plan to approve before anything changes (unset: off). */
+  planFirst?: boolean;
   name: string;
   /** The Home agent's project: your home folder, above the other projects. One at most. */
   home?: boolean;
@@ -844,6 +846,9 @@ export interface TurnNode {
   repeat?: { id: string; quiet?: boolean; fresh?: boolean; /** Failed like the run before it: you were told then. */ again?: boolean };
   /** Reads the comments on a pull request and says what it would do. It can't change anything: you decide. */
   lookOnly?: boolean;
+  /** Plan, approve, then build. 'plan': this step reads, asks and writes a plan, and changes nothing.
+   * 'build': Build it on the plan step before; it gets that plan in its message. */
+  plan?: 'plan' | 'build';
   /** Subject of this step's checkpoint commit. */
   commitMessage?: string;
   /** What happened in this step, in 2 to 4 words (shown on the thread's map). */
@@ -1023,7 +1028,7 @@ export type ClientMsg =
   | { type: 'loginCode'; reqId: string; code: string }
   | { type: 'cancelLogin' }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'planFirst' | 'adversary' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -1054,7 +1059,7 @@ export type ClientMsg =
   | { type: 'deleteBoard'; id: string }
   /** Start fresh: remove every step, note and worktree but keep the board and its settings. */
   | { type: 'clearBoard'; id: string }
-  | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean; /** A new thread: other projects it works in too. */ also?: string[] }
+  | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean; /** A new thread: other projects it works in too. */ also?: string[]; /** 'plan': this step only plans. 'build': Build it on the plan step it replies to. */ plan?: 'plan' | 'build' }
   | { type: 'teamTab'; branchId: string; on?: boolean; reviewer?: 'sonnet' | 'builder' }
   | { type: 'closeBranch'; branchId: string; closed: boolean }
   | { type: 'stop'; nodeId: string }

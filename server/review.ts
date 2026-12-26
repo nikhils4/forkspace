@@ -7,6 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import type { Board, Branch, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, TurnNode } from '../shared/types.ts';
+import { planText } from '../shared/plan.ts';
 import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
 import { HOME, getBoard, getBranch, getTurn, state } from './store.ts';
@@ -569,6 +570,10 @@ export function askedFor(node: TurnNode) {
       if (task < 0) task = out.length;
       out.push(n.prompt);
     }
+    // Build it: the plan they approved is what they asked for.
+    const parent = n.plan === 'build' && n.parentId ? getTurn(n.parentId) : undefined;
+    const plan = parent ? planText(parent) : '';
+    if (plan) out.push(`The plan the person approved:\n${plan}`);
     // In the order it happened, each on its own so a long first message can't push them past the cut.
     for (const e of n.events) {
       // An answer typed in the chat is also in the question's result: said once, there. (Chats from before
