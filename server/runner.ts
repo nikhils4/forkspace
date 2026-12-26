@@ -13,6 +13,7 @@ import { AGAIN, CARRY_ON } from '../shared/pr.ts';
 import { docsNote } from './projectdocs.ts';
 import type { AlsoIn, Attachment, Board, Branch, PendingPermission, Position, TurnEvent, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
+import { mentionNote } from './mentions.ts';
 import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
 import { capture, saveShot } from './shots.ts';
@@ -168,7 +169,7 @@ interface Running {
 const goneNote = (names: string[]) => (names.length ? `\n\n[Forkspace: also attached, but no longer on this Mac, so you can't see ${names.length === 1 ? 'it' : 'them'}: ${names.join(', ')}. Tell the person if you need ${names.length === 1 ? 'it' : 'them'}.]` : '');
 
 /** A message, with its files: small images inline, the rest as paths to read. */
-function userContent(text: string, attachments: Attachment[]) {
+function userContent(text: string, attachments: Attachment[], cwd?: string) {
   const content: any[] = [];
   const onDisk: string[] = [];
   const gone: string[] = [];
@@ -182,7 +183,7 @@ function userContent(text: string, attachments: Attachment[]) {
     }
   }
   const extra = onDisk.length ? `\n\n[Attached ${onDisk.length === 1 ? 'file' : 'files'}, read with the Read tool:\n${onDisk.map((f) => `- ${f}`).join('\n')}]` : '';
-  content.push({ type: 'text', text: text + extra + goneNote(gone) });
+  content.push({ type: 'text', text: text + (cwd ? mentionNote(cwd, text) : '') + extra + goneNote(gone) });
   return { type: 'user' as const, uuid: randomUUID(), parent_tool_use_id: null, message: { role: 'user' as const, content } };
 }
 
@@ -497,7 +498,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   if (left.length) say(node, `Your folder has ${left.length} uncommitted file${left.length === 1 ? '' : 's'}. This agent works from the last commit.`);
   if (left.length || saved || ghOld) touch(node);
 
-  let promptText = saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
+  let promptText = saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt + mentionNote(branch.cwd, node.prompt);
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);
@@ -541,7 +542,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   let need = 1;
   r.say = (text, attachments) => {
     if (ended) return false;
-    const m = userContent(text, attachments);
+    const m = userContent(text, attachments, branch.cwd);
     inbox.push(m);
     node.events.push({ t: 'you', text, at: Date.now(), ...(attachments.length ? { attachments } : {}), unread: m.uuid });
     need = results + 1;

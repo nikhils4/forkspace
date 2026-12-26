@@ -18,6 +18,7 @@ import { NoteCallout, ShotRow, beatsOf, planOf, useLearn, type Tool } from './St
 import { DiagramCard } from './Diagram.tsx';
 import { ReviewLine } from './ReviewLine.tsx';
 import { fromReview } from '../shared/review.ts';
+import { MENTION_RE } from '../shared/mentions.ts';
 import { byForkspace } from '../shared/pr.ts';
 import { PrNeed, fromGitHub, prNeeds, type PrHere } from './PrBar.tsx';
 import { PrStrip } from './PrColumn.tsx';
@@ -389,6 +390,20 @@ function PlanList({ node }: { node: TurnNode }) {
 }
 
 /** What you asked, with anything pasted folded into a small block you can open. */
+/** @file mentions as small monospace chips. Only path-looking ones, so "@sam" stays plain. */
+function chips(t: string) {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of t.matchAll(MENTION_RE)) {
+    const p = m[2] ?? m[3].replace(/[.,;:!?)\]]+$/, '');
+    if (!/[./]/.test(p)) continue;
+    const at = m.index + m[1].length;
+    out.push(t.slice(last, at), <code key={at} className="tx-mention">@{p}</code>);
+    last = at + 1 + (m[2] !== undefined ? m[2].length + 2 : p.length);
+  }
+  return last ? [...out, t.slice(last)] : t;
+}
+
 function PromptText({ text }: { text: string }) {
   const parts: ({ k: 'text'; t: string } | { k: 'paste'; t: string })[] = [];
   const re = /<([A-Za-z_][\w.-]*)(\s[^>]*)?>([\s\S]*?)<\/\1>/g;
@@ -403,7 +418,7 @@ function PromptText({ text }: { text: string }) {
     <>
       {parts.map((p, i) =>
         p.k === 'text' ? (
-          p.t.trim() && <span key={i}>{p.t.replace(/^\n+|\n+$/g, '')}</span>
+          p.t.trim() && <span key={i}>{chips(p.t.replace(/^\n+|\n+$/g, ''))}</span>
         ) : (
           <details key={i} className="tx-paste">
             <summary>

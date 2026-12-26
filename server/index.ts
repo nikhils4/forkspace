@@ -11,6 +11,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { EFFORT_LEVELS, TODO_STATUSES, type Board, type EffortLevel, type Branch, type ClientMsg, type ServerMsg, type TurnNode, type TurnEvent, type FilesResult } from '../shared/types.ts';
 import { openFolder } from './editor.ts';
 import { listFiles, readFile } from './files.ts';
+import { type MentionList, mentionList } from './mentions.ts';
 import { importSessions, listImportable } from './importer.ts';
 import { applyImport, checkFolder, exportWorkspace, lastLeftOut, readImport } from './transfer.ts';
 import { applyUpdate, checkForUpdate, clearOldApp, currentBuild } from './updater.ts';
@@ -968,6 +969,12 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       // Home is your whole home folder: there's no codebase to list.
       if (board.home) return { root: board.cwd, files: [], changed: [], truncated: false, git: false } satisfies FilesResult;
       return listFiles(board, branch);
+    }
+    case 'mentionFiles': {
+      const { board, branch } = filesOf(msg.branchId);
+      // Home is your whole home folder: too big to list.
+      if (board.home) return { paths: [], truncated: false } satisfies MentionList;
+      return mentionList(branch.cwd, typeof msg.q === 'string' ? msg.q : undefined);
     }
     case 'readFile': {
       const { board, branch } = filesOf(msg.branchId);
