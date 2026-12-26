@@ -41,7 +41,8 @@
     "release": "node scripts/release.mjs",
     "mac-app": "node scripts/mac-app.mjs",
     "check:shell-edits": "node scripts/check-shell-edits.ts",
-    "check:mentions": "node scripts/check-mentions.ts"
+    "check:mentions": "node scripts/check-mentions.ts",
+    "check:team-rounds": "node scripts/check-team-rounds.ts"
   },
   "keywords": [
     "claude",

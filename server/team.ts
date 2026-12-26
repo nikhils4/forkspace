@@ -15,8 +15,8 @@ import { WRITES, briefText, mustFix, review } from './review.ts';
 // Team mode. Every new task on a board with it on goes:
 //   understand (read only, writes a brief with numbered checks) → you approve it once →
 //   build → Forkspace runs the project's checks itself → a fresh adversary reads the diff
-//   against the brief → anything real goes back as a fix step → again, up to 3 rounds →
-//   done with evidence, or stuck and asking you.
+//   against the brief → anything real goes back as a fix step → again, with no round limit,
+//   until it's clean → done with evidence. It asks you only when it stops getting better.
 // Why it's built this way (Anthropic's harness posts, Google's agent studies, Cognition):
 // "done" is agreed before code, one agent writes, checks come from the environment and not
 // the agent's word, the reviewer has fresh context and sees only the brief and the diff, its
@@ -24,7 +24,16 @@ import { WRITES, briefText, mustFix, review } from './review.ts';
 // can't settle.
 
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
-const MAX_ROUNDS = 3;
+/** No round limit: Team keeps fixing until it's clean. Kept on the branch for the phones, which show it. */
+const MAX_ROUNDS = 0;
+/** It stops only when it isn't getting anywhere: no fewer problems than this many rounds ago. */
+const STALL_ROUNDS = 3;
+const left = (r: TeamRound) => r.checks.filter((c) => !c.ok && !c.skipped).length + r.findings.length;
+/** Going in circles: as many problems now as STALL_ROUNDS rounds ago (the round being decided is the last). */
+export function stalled(rounds: TeamRound[]) {
+  if (rounds.length <= STALL_ROUNDS) return false;
+  return left(rounds[rounds.length - 1]) >= left(rounds[rounds.length - 1 - STALL_ROUNDS]);
+}
 const CHECK_TIMEOUT = 10 * 60_000;
 /** Checks and adversaries at work, by branch, so Stop can end them. */
 const active = new Map<string, AbortController>();
@@ -395,8 +404,8 @@ async function decide(board: Board, branch: Branch, node: TurnNode, round: TeamR
       void learn(board.id, { source: 'review', items: t.prLearn.items, link: t.prLearn.link, cwd: branch.cwd, reply }).catch(() => {});
       t.prLearn = undefined;
     }
-  } else if (round.n >= t.maxRounds) {
-    set(branch, { stage: 'stuck', note: `Still ${problems(failing.length, round.findings.length)} after ${round.n} rounds. Over to you.` });
+  } else if (stalled(t.rounds)) {
+    set(branch, { stage: 'stuck', note: `Still ${problems(failing.length, round.findings.length)} after ${round.n} rounds, no fewer than ${STALL_ROUNDS} rounds ago. It's going in circles, so it's over to you.` });
     notifyNode(node, 'waiting');
   } else {
     set(branch, { stage: 'fixing' });

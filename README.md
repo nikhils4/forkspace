@@ -146,7 +146,7 @@ Every agent can also call an **adversary**: a sub-agent whose only job is to bre
 3. **Build.** The same agent builds exactly the brief.
 4. **Check.** Forkspace runs your project's checks itself: typecheck, lint and test from package.json, cargo check or go vet, or commands you set.
 5. **Challenge.** The review (above) reads the whole branch with the brief, tries every check in the brief itself, and returns a verdict with proof for each. Findings outside the brief, minor ones and guesses are set aside, so the work doesn't drift.
-6. **Fix or finish.** Failing checks and real findings go back as the next step. After 3 rounds that still don't settle, it stops and asks you. When it's clean you get the evidence: each check with its proof, every round and what was set aside.
+6. **Fix or finish.** Failing checks and real findings go back as the next step, round after round, with no limit, until it's clean. It stops and asks you only when it's going in circles: no fewer problems than 3 rounds before. When it's clean you get the evidence: each check with its proof, every round and what was set aside.
 
 Step in any time by replying. The team waits, and **Carry on** has it check again.
 

@@ -6,6 +6,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 ## 0.207.0
 
 - **Pull requests open in a window.** A line in the strip under the chat header, or a pull request in the sidebar, opens it in a window over the chat, with a tab for each of the agent's other pull requests. `Esc` closes it. The main chat never gives up its place.
+- **Team mode fixes until it's clean.** No more 3-round limit. It stops and asks you only when it's going in circles: no fewer problems than 3 rounds before.
 - **The review runs on Opus.** Not the project's model, so a project on a smaller model still gets a careful review. Still 3 rounds of fixes. `FORKSPACE_REVIEW_MODEL` picks another.
 - **Helper agents stop after 20 minutes.** A helper (sub-agent) that runs past 20 minutes is stopped and the agent carries on without it, saying so in the chat. One once ran for 12 hours while its step waited. `FORKSPACE_SUBAGENT_MAX_MS` changes the limit.
 - **Plan first.** Press **Plan** by the message box, or `Shift+Tab`, and the agent reads the code and writes a plan without changing anything. **Build it** runs the approved plan in the same chat, in your project's normal mode. **Change plan**, or any reply, gets a new plan. A project setting starts new agents in Plan. The review checks the change against the plan you approved.
