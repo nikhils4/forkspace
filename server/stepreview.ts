@@ -1,12 +1,13 @@
 import type { Board, Branch, TurnNode } from '../shared/types.ts';
 import * as g from './git.ts';
-import { lastReview } from './reviewgate.ts';
+import { defaultBaseSync, lastReview } from './reviewgate.ts';
+import { surface } from './repeats.ts';
 import { askedFor, review, type Finding } from './review.ts';
 import { emitBranch, isRunning, lastAgentText, notifyNode, startTurn, touch } from './runner.ts';
 import { getBoard, getBranch, getTurn, save } from './store.ts';
 
-// One go misses things. So after every step that changed code, in every mode, Forkspace has the
-// adversarial review (server/review.ts: reviewers that each hunt one kind of problem, then a checker
+// One go misses things. So after a step that changed code, in every mode, Forkspace has the
+// adversarial review (unless what's new since the last review is small: see smallEnough) (server/review.ts: reviewers that each hunt one kind of problem, then a checker
 // that tries to prove each finding) read the thread's whole change. What it must fix goes straight
 // back to the same agent as the next step, under the project's own mode, and the review reads it
 // again after. After 3 rounds in a row it stops and leaves what's left for you. Team mode has its
@@ -36,6 +37,43 @@ function startOf(node: TurnNode) {
   return base;
 }
 
+// Not every step is worth a review of its own: a one-line tweak costs minutes and a dollar to read.
+// What hasn't been reviewed yet is measured from the last clean review (else from where the branch
+// starts), so small steps add up: once they pass these, the next step is reviewed, whole branch and all.
+const SMALL_LINES = 15;
+const SMALL_FILES = 3;
+/** Words, not code: a review finds nothing to break in them. Not .txt in general (requirements.txt,
+ * CMakeLists.txt), not src/changelog.ts, not .mdx (compiled like code), and not the Markdown agents
+ * read as their instructions (SKILL.md, CLAUDE.md, AGENTS.md, GEMINI.md, or anything under .claude/,
+ * .cursor/, .github/ and the like). */
+const WORDS_ONLY = /\.(md|rst)$|(^|\/)(CHANGELOG|LICENSE|README)(\.(md|rst|txt))?$/i;
+const AGENT_WORDS = /(^|\/)(SKILL|CLAUDE|AGENTS|BUGBOT|GEMINI)(\.local)?\.md$|(^|\/)\.(claude|cursor|github|agents|codex|windsurf)\//i;
+const wordsOnly = (f: string) => WORDS_ONLY.test(f) && !AGENT_WORDS.test(f);
+
+/** Why the change not reviewed yet can wait for the next review, or null when it should be read now. */
+export async function smallEnough(root: string, from: string | undefined): Promise<string | null> {
+  if (!from) return null;
+  const now = await g.snapshot(root).catch(() => '');
+  const out = now ? await g.git(root, '-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', from, now).catch(() => null) : null;
+  if (out == null) return null;
+  const rows = out
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split('\t'))
+    .map(([a, d, file]) => ({ file: file ?? '', lines: a === '-' || d === '-' ? Infinity : Number(a) + Number(d) }));
+  if (!rows.length) return null;
+  if (rows.every((r) => wordsOnly(r.file))) return 'Only docs changed since the last review, so it waits for the next one.';
+  const lines = rows.reduce((n, r) => n + r.lines, 0);
+  if (lines <= SMALL_LINES && rows.length <= SMALL_FILES) return `A small change (${lines} ${lines === 1 ? 'line' : 'lines'}) since the last review, so it waits for the next one.`;
+  return null;
+}
+
+const rootTurn = (node: TurnNode) => {
+  let r = node;
+  for (let p = r.parentId ? getTurn(r.parentId) : undefined; p; p = p.parentId ? getTurn(p.parentId) : undefined) r = p;
+  return r;
+};
+
 
 /** The agent's answer to the last round of findings, when it left some and said why. */
 export const repliedTo = (node: TurnNode) => (node.fromReview ? lastAgentText(node)?.trim() || undefined : undefined);
@@ -59,6 +97,24 @@ export function fixPrompt(must: Finding[], minor: Finding[], round: number) {
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** You closed it while its review read (maybe merged it too): nothing runs behind your back. It comes
+ * back to the sidebar and its tab, saying Needs you, so you decide whether to fix and push again. One
+ * you discarded stays put, the findings waiting on its review line. True when it was closed. */
+export function foundAfterClose(node: TurnNode, branch: Branch, found: string[], minor: string[], cost: number, why?: string) {
+  const top = rootTurn(node);
+  // A repeating task's run keeps its tab closed by itself (repeats.ts): its findings go back to it as usual.
+  if (node.repeat || (!branch.closed && !top.completed)) return false;
+  // The chat moved on past this step (a newer one runs or waits): that's "found while you moved on",
+  // quietly, not a reason to bring back a tab you closed.
+  if (branch.headNodeId !== node.id || isRunning(node.id) || !!node.queued?.length) return false;
+  // Why it stops with you (rethink, rounds ran out) still leads, so Fix these isn't read as the answer.
+  set(branch, { stage: 'found', found, minor, costUsd: cost, note: why ? `${why} Found after you closed it.` : 'Found after you closed it.' });
+  if (top.discarded) return true;
+  surface(node);
+  notifyNode(node, 'waiting');
+  return true;
 }
 
 /** After a step finishes: review the thread's change, and send what must be fixed back to the agent. */
@@ -96,6 +152,16 @@ export async function reviewStep(node: TurnNode, asked = false) {
       return roundsDone();
     }
   }
+  // A small step on its own isn't worth the wait or the cost. Fix rounds and Review again always read,
+  // and so does any step while findings are still open (skipping must never clear them unfixed) or
+  // while an earlier step's review still reads (this one takes over and reads it all).
+  const open = branch.review?.stage === 'found' || branch.review?.stage === 'fixing' || !!mark?.open.length;
+  if (!asked && !node.fromReview && !open && !busy.has(branch.id)) {
+    const base = defaultBaseSync(root);
+    const from = mark ? mark.snap : (base && (await g.git(root, 'merge-base', base, 'HEAD').catch(() => ''))) || startOf(node);
+    const why = await smallEnough(root, from);
+    if (why) return set(branch, { stage: 'skipped', nodeId: node.id, rounds: 0, found: [], minor: [], note: why });
+  }
   const earlier = rounds ? (branch.review?.found ?? []) : [];
   branch.review = { stage: 'checking', nodeId: node.id, rounds, at: Date.now() };
   save();
@@ -127,10 +193,12 @@ export async function reviewStep(node: TurnNode, asked = false) {
     set(branch, { stage: 'clean', found: [], minor, costUsd: cost, note: r.summary });
     return roundsDone();
   }
+  const stops = r.verdict === 'rethink' ? 'The reviewers think the approach itself is wrong.' : rounds >= REVIEW_ROUNDS ? `Still found after ${rounds} rounds of fixes.` : undefined;
+  if (foundAfterClose(node, branch, found, minor, cost, stops)) return;
   // You moved on while it read, or the rounds ran out: it's yours to decide, so it says Needs you.
   const moved = branch.headNodeId !== node.id || isRunning(node.id) || !!node.queued?.length;
   if (moved || rounds >= REVIEW_ROUNDS || r.verdict === 'rethink') {
-    const note = r.verdict === 'rethink' ? 'The reviewers think the approach itself is wrong.' : rounds >= REVIEW_ROUNDS ? `Still found after ${rounds} rounds of fixes.` : 'Found while you moved on.';
+    const note = stops ?? 'Found while you moved on.';
     set(branch, { stage: 'found', found, minor, costUsd: cost, note });
     if (!moved) notifyNode(node, 'waiting');
     return;

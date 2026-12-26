@@ -102,6 +102,96 @@ assert.deepEqual(branch.review.found, ['Empty code throws']);
 assert.notEqual(lineStage([fix], branch), 'needs');
 ok('a fix step that changed nothing settles the review, without asking you again');
 
+// A small step waits for the next review; enough small ones together get read.
+{
+  const { smallEnough } = await import('../server/stepreview.ts');
+  const { execFileSync } = await import('node:child_process');
+  const repo = path.join(tmp, 'small');
+  fs.mkdirSync(repo);
+  const git = (...a: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  fs.writeFileSync(path.join(repo, 'cart.js'), 'export const total = 0;\n');
+  git('add', '-A');
+  git('commit', '-qm', 'start');
+  const start = git('rev-parse', 'HEAD');
+  assert.equal(await smallEnough(repo, start), null, 'nothing new: nothing to wave through');
+  fs.writeFileSync(path.join(repo, 'cart.js'), 'export const total = 1;\n');
+  assert.match((await smallEnough(repo, start))!, /small change \(2 lines\)/);
+  fs.writeFileSync(path.join(repo, 'cart.js'), 'export const total = 0;\n');
+  fs.writeFileSync(path.join(repo, 'README.md'), Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n'));
+  assert.match((await smallEnough(repo, start))!, /Only docs/);
+  fs.writeFileSync(path.join(repo, 'cart.js'), Array.from({ length: 20 }, (_, i) => `export const n${i} = ${i};`).join('\n'));
+  assert.equal(await smallEnough(repo, start), null, '20 lines of code since the last review: read now');
+  for (const f of ['a.js', 'b.js', 'c.js', 'd.js']) fs.writeFileSync(path.join(repo, f), 'x\n');
+  fs.writeFileSync(path.join(repo, 'cart.js'), 'export const total = 0;\n');
+  assert.equal(await smallEnough(repo, start), null, 'tiny edits in four code files: read now');
+  assert.equal(await smallEnough(repo, undefined), null, 'no starting point: read it');
+}
+ok('a small step or docs wait for the next review; 15+ lines or 4+ files since the last one are read now');
+{
+  const { smallEnough } = await import('../server/stepreview.ts');
+  const { execFileSync } = await import('node:child_process');
+  const repo = path.join(tmp, 'words');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  const git = (...a: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'start');
+  const start = git('rev-parse', 'HEAD');
+  const big = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
+  for (const f of ['src/changelog.ts', 'requirements.txt', 'pages/home.mdx', 'skills/plain/SKILL.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.claude/agents/reviewer.md', '.cursor/rules/x.md', '.github/copilot-instructions.md']) {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), big);
+    assert.equal(await smallEnough(repo, start), null, `${f} is code, not docs`);
+    fs.rmSync(path.join(repo, f));
+  }
+  for (const f of ['CHANGELOG.md', 'docs/guide.md', 'LICENSE']) {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), big);
+  }
+  assert.match((await smallEnough(repo, start))!, /Only docs/);
+}
+ok('only prose files count as docs: code, requirements.txt, .mdx and agent instructions (SKILL.md, CLAUDE.md) are read');
+{
+  const { foundAfterClose } = await import('../server/stepreview.ts');
+  const { setNotifier } = await import('../server/runner.ts');
+  const heard: string[] = [];
+  setNotifier((n, kind) => heard.push(`${n.id}:${kind}`));
+  const top = step({ id: 'c1', branchId: 'cb', completed: true });
+  const cb: any = { id: 'cb', boardId: 'b', cwd: tmp, headNodeId: 'c1', closed: true };
+  state.nodes.push(top);
+  state.branches.push(cb);
+  assert.equal(foundAfterClose(top, cb, ['Total can go below zero'], [], 1, 'The reviewers think the approach itself is wrong.'), true);
+  assert.equal(cb.review.stage, 'found');
+  assert.equal(cb.review.note, 'The reviewers think the approach itself is wrong. Found after you closed it.', 'why it stops with you still leads');
+  assert.deepEqual(cb.review.found, ['Total can go below zero']);
+  assert.equal(cb.closed, undefined, 'its tab comes back');
+  assert.equal(top.completed, false, 'back in the sidebar');
+  assert.deepEqual(heard, ['c1:waiting'], 'it says Needs you');
+  const gone = step({ id: 'c2', branchId: 'cb2', completed: true, discarded: 1 });
+  const cb2: any = { id: 'cb2', boardId: 'b', cwd: tmp, headNodeId: 'c2', closed: true };
+  state.nodes.push(gone);
+  state.branches.push(cb2);
+  heard.length = 0;
+  assert.equal(foundAfterClose(gone, cb2, ['x'], [], 1), true);
+  assert.equal(cb2.closed, true, 'a discarded one stays closed');
+  assert.equal(gone.completed, true);
+  assert.deepEqual(heard, []);
+  const older = step({ id: 'c5', branchId: 'cb5', completed: true });
+  const cb5: any = { id: 'cb5', boardId: 'b', cwd: tmp, headNodeId: 'c6', closed: true };
+  state.nodes.push(older);
+  state.branches.push(cb5);
+  assert.equal(foundAfterClose(older, cb5, ['x'], [], 1), false, 'a newer step came after it: no comeback for the old one');
+  assert.equal(cb5.closed, true);
+  assert.deepEqual(heard, []);
+  const run = step({ id: 'c4', branchId: 'cb4', repeat: { id: 'r', quiet: true } });
+  const cb4: any = { id: 'cb4', boardId: 'b', cwd: tmp, headNodeId: 'c4', closed: true };
+  assert.equal(foundAfterClose(run, cb4, ['x'], [], 1), false, "a repeating task's closed tab isn't you closing it: it fixes as usual");
+  const open = step({ id: 'c3', branchId: 'cb3' });
+  const cb3: any = { id: 'cb3', boardId: 'b', cwd: tmp, headNodeId: 'c3' };
+  assert.equal(foundAfterClose(open, cb3, ['x'], [], 1), false, 'still open: the findings go back to the agent as usual');
+}
+ok('findings after you close an agent bring it back as Needs you, with no fix started; a discarded one stays closed');
+
 // What the review is told was asked: the task, the follow-ups, and the answers that picked the work.
 {
   const ask = { t: 'tool', name: 'AskUserQuestion', input: { questions: [{ question: 'Which takeaways should I build?', options: [{ label: 'Docs into agents' }, { label: 'None' }] }] }, result: 'Your questions have been answered: "Which takeaways should I build?"="Docs into agents".' };
