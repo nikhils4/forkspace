@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.212.0
+
+- **Nothing to change, nothing to answer.** When an agent reads a pull request's comments and finds nothing should change, it no longer raises Needs you with "Yes, do that". The card closes and its answer in the chat says why.
+
 ## 0.211.0
 
 - **Cloudy days show in the Weather scene.** Before, overcast drew three faint clouds and looked switched off. Now a grey haze sits along the top with puffy clouds drifting at different heights, heavier when it rains or snows.

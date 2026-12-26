@@ -10,7 +10,7 @@ import path from 'node:path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forkspace-check-pr-'));
 process.env.FORKSPACE_HOME = path.join(tmp, 'home');
 const { boilPr, prKey, readPr } = await import('../server/github.ts');
-const { onPrRead, prSettled } = await import('../server/team.ts');
+const { nothingToChange, onPrRead, prSettled } = await import('../server/team.ts');
 const { layPatch } = await import('../server/git.ts');
 const { onGitHub, workIn } = await import('../server/prline.ts');
 const { state } = await import('../server/store.ts');
@@ -124,6 +124,12 @@ line.headNodeId = 'n3';
 assert.equal(await read({ at: 30, sha: 'c', comments: [said(1, 20)] }), undefined, 'answered in its chat');
 setup();
 assert.equal(await read({}), undefined, 'the comment is gone from GitHub');
+// It read the comment and nothing should change: no card, and the comment isn't read again.
+setup();
+state.nodes[1].events = [{ t: 'text', text: 'Comment 1: asks to rename it.\nFix: Nothing should change; reply that the name matches the API.\nPlan: Nothing to do.\nSuggested: Leave it.\nNeeds you: nothing' }];
+assert.equal(await read({ comments: [said(1, 20)] }), undefined, 'nothing to change: closed');
+assert.deepEqual(main.prs[0].chase.waits, [], 'and not read again');
+assert.equal(await read({ at: 30, sha: 'c', comments: [said(1, 20)] }), undefined, 'it stays closed');
 
 // Team mode: each pull request on its own, whatever the project's default is.
 const u2 = url.replace('/1', '/2');
@@ -204,6 +210,18 @@ assert.equal(await workIn(repo, squashed, fix), true);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'more\n');
   g('add', '-A'); g('commit', '-qm', 'more');
   assert.equal(await onGitHub(board, line, { url, number: 1, sha: pushed } as any, [{ baseCommit: pushed, commit: g('rev-parse', 'HEAD') }] as any), false, 'new work not pushed');
+}
+
+{
+  // Nothing should change: no card. Something should: the card stays.
+  const leave = 'Comment 1: asks to rename foo.\nFix: Nothing should change; reply that foo matches the API.\nPlan: Nothing to do.\nComment 2: asks for a test.\n**Fix:** No change needed, it is covered in a.test.ts.\nSuggested: Leave both.\nNeeds you: Post the replies?';
+  assert.equal(nothingToChange(leave), true, 'every comment leaves the code as is');
+  const one = leave.replace('Comment 2: asks for a test.\n**Fix:** No change needed, it is covered in a.test.ts.', 'Comment 2: asks for a test.\nFix: Add a test for bar.\nPlan: Add bar.test.ts.');
+  assert.equal(nothingToChange(one), false, 'one comment needs a change');
+  assert.equal(nothingToChange('Comment 1: x\nFix: Leave it as is.\nPlan: Edit a.ts to add a note.'), false, 'the plan still touches a file');
+  assert.equal(nothingToChange('All fine.\nSuggested: Nothing to change.\nNeeds you: nothing'), true, 'said so outright');
+  assert.equal(nothingToChange('Suggested: Keep the name.\nNeeds you: Keep foo or rename it to bar?'), false, 'a real question stays');
+  assert.equal(nothingToChange('Fixed the check.'), false, 'nothing said either way');
 }
 
 for (const link of process.argv.slice(2)) {
