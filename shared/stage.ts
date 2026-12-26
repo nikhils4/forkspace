@@ -42,8 +42,8 @@ export function prStage(pr?: PrInfo): Stage | undefined {
 export function lineStage(turns: TurnNode[], branch: Branch | undefined, completed = false): Stage {
   if (turns.some((t) => t.status === 'waiting')) return 'needs';
   if (turns.some((t) => t.status === 'running')) return 'working';
-  // Forkspace's review is reading the change: still at work.
-  if (branch?.review?.stage === 'checking') return 'working';
+  // Forkspace's review reading the change doesn't hold the agent: it's done, and its review line says
+  // the review is still checking. Only findings sent back start it again.
   // It found problems it left for you, on the newest step.
   if (branch?.review?.stage === 'found' && branch.review.nodeId === branch.headNodeId) return 'needs';
   const team = branch?.team?.stage;

@@ -58,10 +58,10 @@ assert.equal(fromReview({ ...step(), prompt }), undefined);
 ok('a fix step reads as what the review found, minor ones left out');
 
 const turns = [step()];
-assert.equal(lineStage(turns, { ...branch, review: { stage: 'checking', nodeId: 's', rounds: 0, at: 1 } }), 'working');
+assert.equal(lineStage(turns, { ...branch, review: { stage: 'checking', nodeId: 's', rounds: 0, at: 1 } }), 'idle');
 assert.equal(lineStage(turns, { ...branch, review: { stage: 'found', nodeId: 's', rounds: 3, at: 1, found: ['x'] } }), 'needs');
 assert.equal(lineStage(turns, { ...branch, headNodeId: 'later', review: { stage: 'found', nodeId: 's', rounds: 3, at: 1, found: ['x'] } }), 'idle');
-ok('reviewing reads as working; left for you reads as Needs you, until you move on');
+ok("reviewing doesn't hold the agent; left for you reads as Needs you, until you move on");
 
 // A fix step that changed nothing: the agent says they're already handled. Its reply says why, the
 // findings stay readable, and nothing asks you to fix them again.
@@ -69,8 +69,34 @@ const fix = step({ id: 'f', parentId: 's', fromReview: 2, diffStat: { files: 0, 
 state.nodes.push(step(), fix);
 branch.headNodeId = 'f';
 branch.review = { stage: 'fixing', nodeId: 's', rounds: 1, at: 1, found: ['Empty code throws'] };
+const { setNotifier } = await import('../server/runner.ts');
+const told: string[] = [];
+setNotifier((node, kind) => told.push(`${node.id}:${kind}`));
 await reviewStep(fix);
+assert.deepEqual(told, ['f:finished'], 'the fix rounds end with one Done');
 assert.equal(branch.review.stage, 'settled');
+{
+  const { reviewAction } = await import('../server/stepreview.ts');
+  const was = { ...branch.review };
+  const skip = async (nodeId: string, more: any = {}) => {
+    told.length = 0;
+    branch.review = { stage: 'checking', nodeId, rounds: 1, at: 1, ...more };
+    await reviewAction('br', 'skip');
+    return [...told];
+  };
+  assert.deepEqual(await skip('f'), ['f:finished'], "skipping a fix round's review ends the rounds with Done");
+  assert.deepEqual(await skip('s'), [], 'a step you started already said Done');
+  branch.headNodeId = 'later';
+  assert.deepEqual(await skip('f'), [], 'the chat moved on: that step says it');
+  branch.headNodeId = 'f';
+  told.length = 0;
+  branch.review = { stage: 'clean', nodeId: 'f', rounds: 1, at: 1 };
+  await reviewAction('br', 'skip');
+  assert.equal(branch.review.stage, 'clean', 'a review that ended just before Skip keeps its result');
+  assert.deepEqual(told, []);
+  branch.review = was;
+}
+ok('Skip says Done once, only for a fix round that is still the newest step');
 assert.equal(branch.review.nodeId, 'f');
 assert.deepEqual(branch.review.found, ['Empty code throws']);
 assert.notEqual(lineStage([fix], branch), 'needs');

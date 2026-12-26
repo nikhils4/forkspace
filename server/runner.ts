@@ -1,4 +1,3 @@
-import { willReview } from './stepreview.ts';
 import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
 import { learnHook, liveNote, taughtNote } from './journal.ts';
@@ -550,23 +549,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     wake();
     return true;
   };
-  // The first message waits (a few seconds at most) for the agent's connections (claude.ai
-  // connectors like Linear or Gmail, MCP servers) to finish connecting, so its tools are there
-  // from the start instead of the agent deciding they're broken.
-  let qRef: { mcpServerStatus: () => Promise<any[]> } | null = null;
-  async function connectionsReady() {
-    const start = Date.now();
-    while (Date.now() - start < 6000) {
-      await new Promise((r) => setTimeout(r, 250));
-      const list = await qRef?.mcpServerStatus().catch(() => null);
-      if (!list) continue;
-      const pending = list.some((x: any) => x.status === 'pending');
-      const connectors = list.some((x: any) => x.scope === 'claudeai');
-      if (!pending && (connectors || Date.now() - start > 2500)) return;
-    }
-  }
+  // The first message goes at once, as in Claude Code: connections (claude.ai connectors, MCP
+  // servers) finish connecting while the agent reads it, and their tools turn up as they're ready.
+  let qRef: { setPermissionMode: (m: string) => Promise<void> } | null = null;
   async function* withImages() {
-    await connectionsReady();
     yield { type: 'user' as const, parent_tool_use_id: null, message: { role: 'user' as const, content: [...inline, { type: 'text' as const, text: promptText }] } };
     for (;;) {
       while (inbox.length) yield inbox.shift()!;
@@ -759,8 +745,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     const goesOn = (node.status === 'done' || (node.status === 'stopped' && !!r.sendNext)) && !!node.queued?.length;
     // A step that read comments says "Needs you" instead, once the pull request is read.
     // Team steps say so themselves once the team has decided what happens next.
-    // A step the review reads next says it's finished once the review is done (stepreview.ts).
-    if (!node.teamRole && ((node.status === 'done' && !goesOn && !node.lookOnly && !willReview(node, board, branch)) || node.status === 'error')) notifyFn(node, 'finished');
+    // Finished now, even when the review reads it next (stepreview.ts): that runs beside it, and only
+    // what it must fix starts the agent again. A fix step the review started stays quiet: the review
+    // says once how its rounds ended, so one task doesn't say Done after every round.
+    if (!node.teamRole && ((node.status === 'done' && !goesOn && !node.lookOnly && !node.fromReview) || node.status === 'error')) notifyFn(node, 'finished');
     // Every finished step counts for the thread's notes, stopped or failed ones too.
     activityFn(node, true);
     if (goesOn) runQueued(node).catch(() => {});
