@@ -1,0 +1,162 @@
+/* The Preview panel: your app, right of the chat. */
+.pv {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.pv-head {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.pv-head > svg {
+  flex: none;
+  margin-right: 4px;
+}
+.pv-title {
+  color: var(--text);
+}
+.pv-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.pv-addr {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  outline: none;
+}
+.pv-addr:hover {
+  border-color: var(--border);
+}
+.pv-addr:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.pv-addr.bad {
+  border-color: var(--err);
+}
+:is(.pv, .px-head) .px-btn.on {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.pv .px-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+.pv-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  background: var(--bg);
+}
+.pv-frame {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.pv-body.phone {
+  padding: 12px 0;
+}
+.pv-body.phone .pv-frame {
+  flex: none;
+  width: min(390px, 100%);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.pv-start {
+  align-self: center;
+  width: min(320px, 100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pv-start .pv-addr {
+  height: 32px;
+  font-size: 12.5px;
+  border-color: var(--border);
+}
+.pv-start .pv-addr:focus {
+  border-color: var(--accent);
+}
+.pv-hint {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.pv-msg {
+  align-self: center;
+  max-width: 300px;
+  padding: 0 16px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.pv-msg p {
+  margin: 0 0 10px;
+}
+.pv-msg-acts {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.pv-slow {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.pv-slow span {
+  flex: 1;
+  min-width: 0;
+}
+/* The preview gets more room than the to-do list. */
+.tp-panes.with-side.with-preview {
+  grid-template-columns: minmax(0, 1fr) min(var(--sz-preview, 46%), max(320px, 100% - var(--room, 320px)));
+}
+@media (max-width: 900px) {
+  .tp-panes.with-side.with-preview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 50%);
+  }
+}
+:root:not([data-theme='terminal']) .ws .tp-side > .pv {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-theme='terminal'] .tp-side > .pv {
+  border-radius: 0;
+}

@@ -31,6 +31,7 @@ import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
+import { togglePreview, usePreviewOpen } from './Preview.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
 // thing it said or did as one line with its result under it, edits as code windows that say what changed, and
@@ -740,6 +741,7 @@ export function AgentPane({
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const previewOn = usePreviewOpen();
   const [teamAt, setTeamAt] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1126,6 +1128,11 @@ export function AgentPane({
             <span className={`px-state k-${kind}`} title={live.status === 'waiting' ? 'Needs you' : 'Working'}>
               {live.status === 'waiting' ? <span className="px-needs">Needs you</span> : <span className="tx-spin" />}
             </span>
+          )}
+          {!win?.on && (
+            <button className={`px-btn ${previewOn ? 'on' : ''}`} onClick={togglePreview} title={previewOn ? 'Hide the preview (W)' : 'Preview your app (W)'} aria-label="Preview" aria-pressed={previewOn}>
+              <Icon name="globe" size={13} />
+            </button>
           )}
           {win && (
             <button className="px-btn" onClick={() => win.toggle(tipId)} title={win.on ? 'Back to the page. The chat goes on (Esc)' : 'Open this chat in its own window'} aria-label={win.on ? 'Close the window' : 'Open in its own window'}>

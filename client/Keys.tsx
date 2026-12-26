@@ -22,6 +22,7 @@ const GROUPS: [string, [string[], string][]][] = [
       [['/'], 'Write to the agent'],
       [['B'], 'Branch from the step you have open'],
       [[']'], 'See what changed'],
+      [['W'], 'Preview your app'],
     ],
   ],
   [

@@ -1,4 +1,5 @@
 import { checkTools } from './toolcheck.ts';
+import { checkPreview } from './framecheck.ts';
 import { mergeTodos, type TodoEdits } from './todomerge.ts';
 import { forgetSent, slim } from '../shared/nodepatch.ts';
 import { listModels } from './models.ts';
@@ -1064,6 +1065,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (msg.type === 'termResize') return resizeTerminal(msg.id, msg.cols, msg.rows);
       return closeTerminal(msg.id);
     }
+    case 'previewCheck':
+      // The cloud Forkspace can't see the apps on your own computer: say nothing rather than "not running".
+      if (process.env.FORKSPACE_IN_CONTAINER === '1') return { up: true };
+      return checkPreview(String(msg.url ?? '').slice(0, 2000));
     case 'captureShot': {
       const t = getTurn(msg.nodeId);
       const board = t && getBoard(t.boardId);
