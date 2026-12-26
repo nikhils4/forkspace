@@ -304,6 +304,13 @@ try {
   assert.deepEqual(lives.map((m) => m.tail), ['line 0', 'line 4']);
   hear({ type: 'liveOut', nodeId: 'r', toolId: 'cmd1', tail: null });
   await until('the end of the output', () => phone.got.find((m) => m.op === 'live' && m.tail === null));
+  // An older app says hello without hear: it gets no live output it can't show.
+  await phone.do({ ...hello });
+  phone.got.length = 0;
+  hear({ type: 'liveOut', nodeId: 'r', toolId: 'cmd1', tail: 'old app' });
+  await wait(1300);
+  assert.equal(phone.got.filter((m) => m.op === 'live').length, 0);
+  await phone.do({ ...hello, hear: ['live', 'ring'] });
   assert.deepEqual((await phone.do({ op: 'mentions', agent: 'r', q: 'f' })).data.paths.length, 8);
   const set = await phone.do({ op: 'clockAdd', clock: { kind: 'timer', len: 600_000, label: 'tea' } });
   assert.deepEqual([set.ok, did.at(-1).clock], [true, { kind: 'timer', len: 600_000, label: 'tea' }]);
