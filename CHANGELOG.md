@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.210.0
+
+- **Phones catch up.** The iPhone and Android apps get Plan mode (a Plan pill, then Build it or Change plan), the project's Run buttons, live output from running commands, the review with its trail, @ files in the reply box, and timers, alarms and weather on Home. A timer rings on the phone too, even with the app closed.
+- **Triage on the phone.** The agent list groups into Needs you, Running and Done. Done folds away.
+- Needs this Mac version. On an older Mac the new phone parts stay hidden.
+
 ## 0.209.0
 
 - **Reviews never stall.** One once ran over an hour: a reviewer searched the whole temp folder and the review waited on it. Now each reviewer has a time budget (`FORKSPACE_REVIEW_MINUTES`, 8 by default). When it runs low, or its turns do, it's told to answer with what it found, so nothing is lost. Its commands get a minute each, and searches through the whole disk, home or temp folders are refused.
