@@ -174,9 +174,9 @@
   padding: 0;
   border: 1px solid var(--edge);
   border-radius: 18px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  /* No backdrop blur: blurring the moving dots behind every card, every frame, froze the screen.
+     A little more solid instead, so the dots still show faintly. */
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--glow) 40%, transparent),
     0 0 36px -6px var(--glow),
@@ -488,6 +488,10 @@
 /* A chat opened from here sits over the sky. */
 body:has(.sky) .prw-back {
   background: color-mix(in srgb, var(--bg) 35%, transparent);
+}
+/* Under that window the sky holds still, so the window's blur isn't redone every frame. */
+body:has(.prw-back) .sky * {
+  animation-play-state: paused;
 }
 :root[data-theme='terminal'] :is(.sky-card, .sky-ring, .sky-chip, .sky-exit, .sky-state, .sky-go, .sky-empty) {
   border-radius: 0;

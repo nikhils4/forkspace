@@ -1153,7 +1153,7 @@ function Shell() {
               </div>
               </div>
             ) : (
-              <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} />} />
+              <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a) => submit(p, a, null).then(Boolean)} onPickBoard={newThread} />} />
             )}
             {((reading && sideOpen) || todoShown) && (
               <div className={`tp-side ${reading && sideOpen ? '' : 'only-todo'}`}>

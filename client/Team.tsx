@@ -490,6 +490,13 @@ export function resetTeamForNew(boardId: string) {
   nextTeam.delete(boardId);
   nextSubs.forEach((f) => f());
 }
+/** A new task moved to another project before it started: a switch you flipped goes with it. */
+export function moveTeamForNew(from: string, to: string) {
+  if (!nextTeam.has(from)) return;
+  nextTeam.set(to, nextTeam.get(from)!);
+  nextTeam.delete(from);
+  nextSubs.forEach((f) => f());
+}
 
 /** The Team switch in the box where you start a new task. */
 export function TeamNewToggle({ board }: { board: Board }) {

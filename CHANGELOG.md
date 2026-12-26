@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.204.0
+
+- **Pick where a new agent starts.** The new-agent box shows the project it will start in, in Home too. Click it to pick Home or any project, and what you've typed goes with you
+- **The review skips small steps.** After a step, Forkspace's review now runs only when what's new since the last review is worth it: more than 15 changed lines, or more than 3 files. Docs alone never are. Small steps add up, so the next step past that is read, whole branch and all. Fix rounds and Review again always run. A skipped step says so on its review line
+- **A review that finds problems after you close the agent brings it back.** Close an agent (or merge its pull request) while its review still runs, and if the review finds something to fix, the agent comes back to the sidebar and its tab, marked Needs you, with the findings and Fix these. It doesn't start fixing by itself any more after you've closed it. A clean review leaves it closed
+- **A lighter Constellation.** Its cards no longer blur the moving dots behind them, and the sky holds still while a chat window is open over it
+
 ## 0.203.0
 
 - **Agents are done when they stop, not when the review does.** After an agent changes code, it now shows as finished (Ready, chime and banner) the moment it stops, on the Mac and the phones. Forkspace's review still reads every change, just as thoroughly, beside it on the review line. If it finds something to fix, the agent starts again on its own. Before, the agent stayed "working" for the 1 to 4 minutes the review took

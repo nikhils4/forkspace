@@ -38,6 +38,18 @@ function keep(key: string, list: Pending[]) {
   } catch {}
 }
 
+/** Moves a box's uploaded files to another box (a new agent moving to another project). Only as many
+ * as fit there; the rest stay where they were. */
+export function moveAttachments(from: string, to: string) {
+  const there = keptList(to);
+  const fresh = keptList(from).filter((a) => a.att && !there.some((x) => x.att?.id === a.att!.id));
+  const moving = fresh.slice(0, Math.max(0, MAX_FILES - there.length));
+  if (fresh.length > moving.length) toast(`At most ${MAX_FILES} files in one message. ${fresh.length - moving.length === 1 ? '1 stayed' : `${fresh.length - moving.length} stayed`} in the other box.`, 'error');
+  if (!moving.length) return;
+  keep(to, [...there, ...moving]);
+  keep(from, keptList(from).filter((a) => !moving.includes(a) && !(a.att && there.some((x) => x.att?.id === a.att!.id))));
+}
+
 /** `key`: the box's draft key, so its files stay put while it's closed. Without one they go with the box. */
 export function useAttach(key?: string) {
   const [own, setOwn] = useState<Pending[]>(() => (key ? keptList(key) : []));

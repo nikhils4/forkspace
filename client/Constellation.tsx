@@ -278,6 +278,7 @@ function Sky({ moons }: { moons: { id: string; state: AgentState }[] }) {
     let w = 0;
     let h = 0;
     let dpr = 1;
+    let resized = true;
     const css = getComputedStyle(document.documentElement);
     const col = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
     const ink1 = col('--accent', '#5ee6ff');
@@ -288,6 +289,7 @@ function Sky({ moons }: { moons: { id: string; state: AgentState }[] }) {
       h = canvas.clientHeight;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
+      resized = true;
     };
     size();
     const ro = new ResizeObserver(size);
@@ -297,7 +299,10 @@ function Sky({ moons }: { moons: { id: string; state: AgentState }[] }) {
     let last = 0;
     const draw = (ms: number) => {
       raf = requestAnimationFrame(draw);
-      if (document.hidden || ms - last < 33) return;
+      // A chat window over the sky: the dots hold still under it (see constellation.css). A resize
+      // clears the canvas, so one frame is drawn after it even then.
+      if (document.hidden || ms - last < 33 || (!resized && document.querySelector('.prw-back'))) return;
+      resized = false;
       last = ms;
       const t = still ? 0 : ms / 1000;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -320,3 +320,9 @@
 .also-row.on .also-box { border-color: var(--accent); background: var(--accent); }
 .also-foot { padding: 6px 8px 3px; font-size: 11px; line-height: 1.45; color: var(--text-3); }
 :root[data-theme='terminal'] :is(.also-btn, .also-pop, .also-row, .also-box) { border-radius: 0; }
+/* A new agent's project: the same chip and list as Also in, opening from the left. */
+.pp { position: relative; min-width: 0; display: flex; }
+.pp-btn { color: var(--text-2); }
+.pp-btn:disabled { opacity: 0.55; cursor: default; }
+.pp-pop { right: auto; left: 0; }
+.pp-on { margin-left: auto; flex: none; color: var(--accent); }

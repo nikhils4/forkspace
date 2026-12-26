@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { TeamNewToggle } from './Team.tsx';
-import { AlsoPicker } from './AlsoPicker.tsx';
+import { TeamNewToggle, moveTeamForNew } from './Team.tsx';
+import { AlsoPicker, moveAlsoForNew } from './AlsoPicker.tsx';
 import { MicButton, stopDictation } from './Mic.tsx';
 import type { Attachment, Board, TurnNode } from '../shared/types.ts';
-import { AttachButton, AttachChips, useAttach } from './Attach.tsx';
+import { AttachButton, AttachChips, moveAttachments, useAttach } from './Attach.tsx';
 import { Icon } from './icons.tsx';
+import { ProjectMark } from './marks.tsx';
+import { Pop } from './motion.tsx';
 import { branchColor } from './nodes.tsx';
 import { request, toast, useStore } from './store.ts';
 import { isLive } from './tree.ts';
@@ -48,6 +50,59 @@ const useForkFor = () =>
     () => forkFor,
   );
 
+/** Where a new agent starts: Home or one of your projects. Picking one moves to that project's box. */
+function ProjectPick({ board, onPick, uploading }: { board: Board; onPick: (boardId: string) => void; uploading: boolean }) {
+  const { boards } = useStore();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false));
+    addEventListener('mousedown', away);
+    addEventListener('keydown', esc, true);
+    return () => (removeEventListener('mousedown', away), removeEventListener('keydown', esc, true));
+  }, [open]);
+  // A file dropped in while the list is open: it closes, as the button locks until the upload is done.
+  useEffect(() => {
+    if (uploading) setOpen(false);
+  }, [uploading]);
+  // Home first, then the projects, as in the sidebar.
+  const list = [...boards.filter((b) => b.home), ...boards.filter((b) => !b.home)];
+  const name = (b: Board) => (b.home ? 'Home' : b.name);
+  return (
+    <div className="pp" ref={box}>
+      {/* A file still uploading belongs to this box: wait for it before moving. */}
+      <button type="button" className="also-btn pp-btn" aria-haspopup="listbox" aria-expanded={open} disabled={uploading} onClick={() => setOpen(!open)} title={uploading ? 'Wait for your files to finish uploading' : 'Start this agent in another project'}>
+        <ProjectMark board={board} size={13} />
+        <span className="ellipsis">{name(board)}</span>
+        <Icon name="chevronDown" size={11} />
+      </button>
+      <Pop show={open} className="also-pop pp-pop" role="listbox" aria-label="Start in">
+        <div className="also-head">Start in</div>
+        {list.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            role="option"
+            aria-selected={b.id === board.id}
+            className={`also-row ${b.id === board.id ? 'on' : ''}`}
+            onClick={() => {
+              setOpen(false);
+              // Still clickable while the list fades out after an upload starts.
+              if (b.id !== board.id && !uploading) onPick(b.id);
+            }}
+          >
+            <ProjectMark board={b} size={15} />
+            <span className="ellipsis">{name(b)}</span>
+            {b.id === board.id && <Icon name="check" size={12} className="pp-on" />}
+          </button>
+        ))}
+      </Pop>
+    </div>
+  );
+}
+
 /** The message box: under the board, and (docked) under an agent's pane for that step. */
 export function Composer({
   target,
@@ -57,6 +112,7 @@ export function Composer({
   docked = false,
   draftId,
   placeholder,
+  onPickBoard,
 }: {
   target?: TurnNode;
   board: Board;
@@ -66,8 +122,10 @@ export function Composer({
   /** Keeps what you've typed under this name, so it stays while the chat moves on to its next step. */
   draftId?: string;
   placeholder?: string;
+  /** A new agent's box: start it in another project (or Home) instead. */
+  onPickBoard?: (boardId: string) => void;
 }) {
-  const { branches } = useStore();
+  const { branches, boards } = useStore();
   const key = draftId ? `${draftKey(board.id)}:${draftId}` : docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
   const [text, setText] = useState(() => readDraft(key));
   const [busy, setBusy] = useState(false);
@@ -187,7 +245,28 @@ export function Composer({
               <span className="target-chip new">
                 <Icon name="plus" size={12} /> New thread
               </span>
-              <span className="target-text faint">{board.name}</span>
+              {onPickBoard ? (
+                <ProjectPick
+                  board={board}
+                  uploading={uploading}
+                  onPick={(id) => {
+                    // What you've typed and attached goes with you to the other project's box.
+                    moveAttachments(key, draftKey(id));
+                    if (text.trim()) {
+                      const there = readDraft(draftKey(id)).replace(/\s+$/, '');
+                      writeDraft(draftKey(id), there && there !== text.trim() ? `${there}\n\n${text}` : text);
+                      // Saved empty now: this box goes away before its own save would run.
+                      writeDraft(key, '');
+                      setText('');
+                    }
+                    moveAlsoForNew(board.id, id, !!boards.find((b) => b.id === id)?.home);
+                    moveTeamForNew(board.id, id);
+                    onPickBoard(id);
+                  }}
+                />
+              ) : (
+                <span className="target-text faint">{board.name}</span>
+              )}
               <AlsoPicker board={board} />
               <TeamNewToggle board={board} />
             </>

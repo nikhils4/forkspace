@@ -12,6 +12,15 @@ const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
 /** The projects picked for the next new agent in this project. */
 export const alsoForNew = (boardId: string) => (nextAlso.get(boardId) ?? []).filter((id) => id !== boardId);
+/** A new agent moved to another project before it started: its other projects go with it. Home has
+ * none (it reaches every project itself), so moving there leaves them where they were. */
+export function moveAlsoForNew(from: string, to: string, toHome: boolean) {
+  const picked = alsoForNew(from);
+  if (toHome || !picked.length) return;
+  nextAlso.set(to, [...new Set([...alsoForNew(to), ...picked])].filter((id) => id !== to));
+  nextAlso.delete(from);
+  tell();
+}
 export function resetAlsoForNew(boardId: string) {
   nextAlso.delete(boardId);
   tell();
