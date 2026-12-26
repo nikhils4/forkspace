@@ -13,7 +13,7 @@ const PX = 3;
 const FPS = 30;
 
 type Part = { x: number; y: number; v: number; s: number; p: number };
-type World = { w: number; h: number; drops: Part[]; flakes: Part[]; stars: Part[]; pile: Float32Array; splash: Part[]; fx: Part[]; flash: number; comet: Part | null; seeded?: boolean };
+type World = { w: number; h: number; drops: Part[]; flakes: Part[]; stars: Part[]; clouds: Part[]; pile: Float32Array; splash: Part[]; fx: Part[]; flash: number; comet: Part | null; seeded?: boolean };
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const H = 3600_000;
@@ -54,6 +54,11 @@ function makeWorld(w: number, h: number, old?: World): World {
     drops: Array.from({ length: Math.round((w * h) / 330) }, () => ({ x: rnd(0, w), y: rnd(-h, h), v: rnd(4.5, 6.5), s: rnd(2, 4), p: 0 })),
     flakes: Array.from({ length: Math.round((w * h) / 420) }, () => ({ x: rnd(0, w), y: rnd(-h, h), v: rnd(0.25, 0.6), s: Math.random() < 0.25 ? 2 : 1, p: rnd(0, 6.28) })),
     stars: Array.from({ length: Math.round((w * h) / 260) }, () => ({ x: rnd(0, w), y: rnd(0, h), v: Math.random() < 0.3 ? 0.05 : 0.02, s: Math.random() < 0.12 ? 2 : 1, p: rnd(0, 6.28) })),
+    // Clouds at every height down the top half, near ones bigger and quicker.
+    clouds: Array.from({ length: 9 }, (_, i) => {
+      const near = i / 8;
+      return { x: ((i * 0.618 + 0.1) % 1) * (w + 24) - 12, y: Math.round(4 + i * Math.min(9, h * 0.05) + rnd(-2, 2)), v: lerp(0.04, 0.14, near), s: Math.round(lerp(3, 6, near) + rnd(0, 1.5)), p: rnd(0, 1) };
+    }),
     pile: old && old.w === w ? old.pile : new Float32Array(w),
     splash: [],
     fx: Array.from({ length: 9 }, () => ({ x: rnd(0, w), y: rnd(h * 0.7, h - 8), v: rnd(0.1, 0.3), s: 1, p: rnd(0, 6.28) })),
@@ -236,14 +241,35 @@ function draw(g: CanvasRenderingContext2D, wd: World, L: Look, t: number, now: n
     }
   }
   if (L.scene !== 'space' && (sky === 'cloud' || sky === 'fog' || fall)) {
-    // Pixel clouds along the top, drifting.
-    g.fillStyle = rgba(L.dark ? '#c9d3e0' : '#8796a8', (sky === 'storm' ? 0.4 : 0.28) * A);
-    for (let i = 0; i < 3; i++) {
-      const cx = ((t * (1.2 + i * 0.5) + i * 41) % (w + 40)) - 20;
-      const cy = 6 + i * 9;
-      g.fillRect(Math.round(cx) - 9, cy, 18, 3);
-      g.fillRect(Math.round(cx) - 5, cy - 2, 9, 2);
-      g.fillRect(Math.round(cx) - 1, cy - 4, 5, 2);
+    // Overcast: a grey haze along the top, then puffy pixel clouds drifting at every height.
+    const grey = sky === 'storm' ? (L.dark ? '#8d89b0' : '#6b6790') : L.dark ? '#c9d3e0' : '#8796a8';
+    const deep = Math.round(h * 0.34);
+    const haze = g.createLinearGradient(0, 0, 0, deep);
+    haze.addColorStop(0, rgba(grey, (L.dark ? 0.6 : 1) * (fall ? 0.34 : 0.26) * A));
+    haze.addColorStop(1, rgba(grey, 0));
+    g.fillStyle = haze;
+    g.fillRect(0, 0, w, deep);
+    // Fewer when it's only fog or the meadow's own sky is busy; all of them when it's grey and wet.
+    const many = sky === 'fog' ? 4 : L.scene === 'meadow' ? 6 : wd.clouds.length;
+    for (let i = 0; i < many; i++) {
+      const c = wd.clouds[i];
+      if (!still) c.x += c.v * (fall ? 1.4 : 1);
+      const r = c.s;
+      if (c.x - r * 3 > w) {
+        c.x = -r * 3;
+        c.p = Math.random();
+      }
+      const x = Math.round(c.x);
+      const y = c.y + r;
+      const a = (L.dark ? (fall ? 0.3 : 0.24) : fall ? 0.48 : 0.4) * A * lerp(0.7, 1, i / 8);
+      // The body: three discs on a flat base, lighter on top.
+      g.fillStyle = rgba(grey, a);
+      disc(g, x - r, y, Math.max(2, r - 1));
+      disc(g, x + Math.round(r * 0.3), y - Math.round(r * 0.45), r);
+      disc(g, x + Math.round(r * 1.3), y, Math.max(2, r - 2 + Math.round(c.p * 2)));
+      g.fillRect(x - r * 2 + 1, y, r * 4, Math.max(2, Math.round(r * 0.6)));
+      g.fillStyle = rgba(L.dark ? '#ffffff' : '#c3ccd8', a * 0.5);
+      disc(g, x + Math.round(r * 0.1), y - Math.round(r * 0.75), Math.max(1, Math.round(r * 0.45)));
     }
   }
   if (sky === 'fog' && L.scene !== 'space')

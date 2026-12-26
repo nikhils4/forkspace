@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.211.0
+
+- **Cloudy days show in the Weather scene.** Before, overcast drew three faint clouds and looked switched off. Now a grey haze sits along the top with puffy clouds drifting at different heights, heavier when it rains or snows.
+
 ## 0.210.0
 
 - **Phones catch up.** The iPhone and Android apps get Plan mode (a Plan pill, then Build it or Change plan), the project's Run buttons, live output from running commands, the review with its trail, @ files in the reply box, and timers, alarms and weather on Home. A timer rings on the phone too, even with the app closed.
