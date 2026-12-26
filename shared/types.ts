@@ -1152,6 +1152,8 @@ export type ClientMsg =
 export type ServerMsg =
   /** What the map builder or a question is reading right now. */
   | { type: 'mapProgress'; boardId: string; text: string }
+  /** A running command's newest output (the end of it), or null once it ended. Not saved. */
+  | { type: 'liveOut'; nodeId: string; toolId: string; tail: string | null }
   | { type: 'state'; state: State; home: string; build: string; startCommand: string; /** Where your own styles live. */ customCss?: string; /** ~/.forkspace/keybindings.json. */ keybindings?: Record<string, string[] | null> }
   | { type: 'updateProgress'; stage: string; done?: boolean; error?: string }
   /** Pushed when a check finds something new, so every screen knows without asking. */

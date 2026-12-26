@@ -42,7 +42,8 @@
     "mac-app": "node scripts/mac-app.mjs",
     "check:shell-edits": "node scripts/check-shell-edits.ts",
     "check:mentions": "node scripts/check-mentions.ts",
-    "check:team-rounds": "node scripts/check-team-rounds.ts"
+    "check:team-rounds": "node scripts/check-team-rounds.ts",
+    "check:liveout": "node scripts/check-liveout.ts"
   },
   "keywords": [
     "claude",

@@ -31,6 +31,7 @@ import { elsewhereNote, readsElsewhere } from './recall.ts';
 import { homeNote } from './home.ts';
 import { mainNote, startNote } from './prline.ts';
 import { runSetup, setupLine, setupNote } from './scripts.ts';
+import { liveFor, type Live } from './liveout.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -65,6 +66,7 @@ export const FORKSPACE_NOTES = `
 
 # Working in Forkspace
 The person reads your messages in Forkspace, often while other agents run. Before you write to them, follow the forkspace:plain-language skill. Before you say a task is done or fixed, follow the forkspace:check-your-work skill.
+The chat shows every command and edit you make as you make them. Before each batch of commands or edits, write one short plain sentence: what you're about to do and why. Give every shell command a description in plain words; it's the line the person reads.
 Reading GitHub: use the gh command line if it is installed and signed in (gh auth status). For a pull request's conversation run \`gh pr view <number> --comments\`; for review comments on code run \`gh api repos/{owner}/{repo}/pulls/<number>/comments\`; for reviews use \`gh pr view <number> --json reviews,comments\`. Don't report GitHub as unreachable without trying gh. If gh is missing, say the user can install it and run gh auth login.
 Connected services (Linear, Gmail and others) appear as mcp__ tools. If one you need isn't among your tools, say which service isn't connected and that the user can connect it (Forkspace Settings, Connections); don't call it a broken connection.
 Changing Forkspace itself: add projects with mcp__forkspace__add_project, list them with mcp__forkspace__list_projects, rename one or change its model with mcp__forkspace__update_project. Use these; never connect to the running app or read its key in ~/.forkspace.
@@ -661,6 +663,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   };
 
   void noteAgents();
+  // A command's output as it runs, under the command in the chat (liveout.ts).
+  const out = liveFor(node.id, (toolId, tail) => emit({ type: 'liveOut', nodeId: node.id, toolId, tail }));
+  if (out) lives.set(node.id, out);
+  const withLive = (h: Record<string, any[]>) => (out ? { ...h, PreToolUse: [...(h.PreToolUse ?? []), out.hooks.pre], PostToolUse: [...(h.PostToolUse ?? []), out.hooks.post] } : h);
   const q = query({
     prompt: withImages() as any,
     options: {
@@ -672,7 +678,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       ...(resume && parent?.resumeAt ? { resumeSessionAt: parent.resumeAt } : {}),
       abortController: r.abort,
       // Forkspace does the waiting on background shells itself (SHELL_WAIT), so Claude Code needn't wait again.
-      env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '5000' },
+      env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '5000', ...out?.env },
       permissionMode: stepMode(node, board.permissionMode),
       // Team mode's first step and a plan step only read. Go mode never stops to ask a question.
       // Claude Code's own schedules end with the session: repeat_task is the one that lasts.
@@ -688,7 +694,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       extraArgs: { 'replay-user-messages': null, ...(chrome ? { chrome: null } : {}) },
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
-      hooks: readsOnly(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node))),
+      hooks: withLive(readsOnly(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node)))),
       settings: { ...NO_CREDIT, ...keepTranscripts() },
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -771,6 +777,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     if (node.status === 'error') node.error = String(err?.message ?? err);
   } finally {
     clearInterval(capHelpers);
+    out?.stop();
+    lives.delete(node.id);
     clearTimeout(rest);
     release();
     // Whatever way it ended, no sub-agent is still running.
@@ -887,6 +895,9 @@ function keepResult(ev: Extract<TurnEvent, { t: 'tool' }>, content: unknown) {
   ev.lines = { all: all.length, full: all.filter((l) => l.trim()).length };
 }
 
+/** Live command output, by step. */
+const lives = new Map<string, Live>();
+
 /** A quiet line from Forkspace in the chat. */
 /** How long one helper agent may run inside a step before it's stopped. */
 const SUB_MAX_MS = Number(process.env.FORKSPACE_SUBAGENT_MAX_MS) || 20 * 60_000;
@@ -952,6 +963,7 @@ function handleSub(node: TurnNode, msg: any) {
       const ev = findTool(sub, b.tool_use_id);
       if (ev) {
         keepResult(ev, b.content);
+        lives.get(node.id)?.ended(ev.id);
         ev.isError = !!b.is_error;
         if (ev.t === 'tool' && !ev.shots) ev.shots = toolShots(b.content);
       }
@@ -1108,6 +1120,7 @@ function handle(node: TurnNode, msg: any) {
         const ev = node.events.find((e) => e.t === 'tool' && e.id === b.tool_use_id);
         if (ev && ev.t === 'tool') {
           keepResult(ev, b.content);
+          lives.get(node.id)?.ended(ev.id);
           ev.isError = !!b.is_error;
           if (!ev.shots) ev.shots = toolShots(b.content);
           if (ev.sub) ev.subEnd = Date.now();

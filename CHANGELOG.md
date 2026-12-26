@@ -6,6 +6,8 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 ## 0.207.0
 
 - **Pull requests open in a window.** A line in the strip under the chat header, or a pull request in the sidebar, opens it in a window over the chat, with a tab for each of the agent's other pull requests. `Esc` closes it. The main chat never gives up its place.
+- **See each command as it runs.** Every command shows what it's for in plain words, the command itself, and its output streaming in under it while it runs, with a clock. When it ends, its last lines stay, and a click shows it all. A command that failed opens by itself. Nothing about the command changes: same exit code, same output for the agent, same permission check. `FORKSPACE_LIVE_OUTPUT=off` turns it off.
+- **A plain sentence before the work.** Agents now say in one short line what they're about to do and why, before each batch of commands or edits.
 - **Team mode fixes until it's clean.** No more 3-round limit. It stops and asks you only when it's going in circles: no fewer problems than 3 rounds before.
 - **The review runs on Opus.** Not the project's model, so a project on a smaller model still gets a careful review. Still 3 rounds of fixes. `FORKSPACE_REVIEW_MODEL` picks another.
 - **Helper agents stop after 20 minutes.** A helper (sub-agent) that runs past 20 minutes is stopped and the agent carries on without it, saying so in the chat. One once ran for 12 hours while its step waited. `FORKSPACE_SUBAGENT_MAX_MS` changes the limit.

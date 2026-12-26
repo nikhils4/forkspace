@@ -351,6 +351,7 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_MENTOR_MODEL` | `haiku` | Small jobs: titles, commit messages |
 | `FORKSPACE_TEACHER_MODEL` | `sonnet` | Team mode's weekly notes sweep |
 | `FORKSPACE_REVIEW_MODEL` | `opus` | The review |
+| `FORKSPACE_LIVE_OUTPUT` | on | `off`: a running command shows its output only when it ends |
 | `FORKSPACE_SUBAGENT_MAX_MS` | `1200000` (20 min) | How long one helper agent may run inside a step before it's stopped |
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
 | `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |

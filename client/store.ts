@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { setLiveOut } from './liveOut.ts';
 import { loadCustomCss } from './look.ts';
 import { setOverrides } from './keys.ts';
 import { applyPatch } from '../shared/nodepatch.ts';
@@ -233,6 +234,9 @@ function onMessage(msg: ServerMsg) {
     }
     case 'toast':
       toast(msg.text, msg.level);
+      break;
+    case 'liveOut':
+      setLiveOut(msg.toolId, msg.tail);
       break;
     case 'phoneDid':
       // The paired phone changed something here: say so, so working on both at once isn't confusing.

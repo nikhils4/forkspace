@@ -35,6 +35,7 @@ import { BUILD_IT, awaitsBuild } from '../shared/plan.ts';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
 import { hintOf, typingIn, useKeys } from './keys.ts';
+import { useLiveOut } from './liveOut.ts';
 import { togglePreview, usePreviewOpen } from './Preview.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
@@ -230,6 +231,7 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
   if (isSubagent(e)) return <SubagentBlock e={e} cwd={cwd} live={live} step={step} />;
   // A file it changed or wrote: a code window with what it did in words.
   if (editsOf(e)) return <CodeWindow e={e} cwd={cwd} branchId={step?.branchId} live={live} />;
+  if (e.name === 'Bash') return <CmdRow e={e} cwd={cwd} live={live} step={step} />;
   const arg = toolSummary(e.name, e.input);
   const shortArg = cwd ? arg.split(cwd + '/').join('').split(cwd).join('.') : arg;
   const pending = e.result == null;
@@ -270,6 +272,78 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
         <CodeWindow key={i} e={asEdit(e, f, i)} cwd={cwd} branchId={step?.branchId} live={live} />
       ))}
     </>
+  );
+}
+
+/** A shell command, in the open: what it's for in plain words, the command itself, and its output.
+ * While it runs, its newest output streams in under it (liveOut.ts); once it ends, its last lines
+ * stay, and a click shows it all. A command that failed opens by itself. */
+function CmdRow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; step?: TurnNode }) {
+  const [open, setOpen] = useState(!!e.isError);
+  const [mounted] = useState(() => Date.now());
+  const out = useLiveOut(e.id);
+  const i = (e.input ?? {}) as { command?: unknown; description?: unknown };
+  const cmd = String(i.command ?? '');
+  const what = typeof i.description === 'string' ? i.description.trim() : '';
+  const shown = cwd ? cmd.split(cwd + '/').join('').split(cwd).join('.') : cmd;
+  const pending = e.result == null;
+  const state = pending ? (live ? 'run' : 'stop') : e.isError ? 'err' : 'ok';
+  const result = (e.result ?? '').replace(/\s+$/, '');
+  const all = result ? lines(result) : [];
+  const last = all.slice(-3);
+  const row = (
+    <div className={`tx-tool tx-cmd s-${state}`}>
+      <div className="tx-tool-head">
+        <button className="tx-tool-line" onClick={() => setOpen(!open)} title={open ? 'Hide the output' : 'Show all the output'}>
+          <span className="tx-ico">{state === 'run' ? <span className="tx-spin" /> : <ToolMark e={e} size={13} />}</span>
+          <span className="tx-cmd-what">{what || 'Ran a command'}</span>
+          {state === 'run' && (
+            <span className="tx-cmd-time">
+              <Since at={out?.since ?? mounted} />
+            </span>
+          )}
+          {state === 'stop' && <span className="tx-cmd-time">stopped</span>}
+        </button>
+        {cmd.trim() && <RunButton cmd={cmd} id={e.id} className="tx-run" />}
+      </div>
+      <pre className="tx-cmd-line">{shown}</pre>
+      {state === 'run' && out?.tail && <LiveTail text={out.tail} />}
+      {!pending &&
+        (open ? (
+          <pre className={`tx-cmd-out all ${e.isError ? 'err' : ''}`}>{result || 'No output.'}</pre>
+        ) : all.length ? (
+          <button className={`tx-cmd-out ${e.isError ? 'err' : ''}`} onClick={() => setOpen(true)} title="Show all the output">
+            {all.length > last.length && <span className="tx-cmd-more">{all.length - last.length} more lines above</span>}
+            {last.join('\n')}
+          </button>
+        ) : (
+          <div className="tx-cmd-none">No output</div>
+        ))}
+    </div>
+  );
+  // A shell command that changed files (sed -i, a heredoc, a script): each file as a code window, like an edit.
+  if (!e.files?.length) return row;
+  return (
+    <>
+      {row}
+      {e.files.map((f, n) => (
+        <CodeWindow key={n} e={asEdit(e, f, n)} cwd={cwd} branchId={step?.branchId} live={live} />
+      ))}
+    </>
+  );
+}
+
+/** The newest lines of a running command, following the end. */
+function LiveTail({ text }: { text: string }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const shown = lines(text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '').replace(/\r(?!\n)/g, '\n')).slice(-12).join('\n');
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [shown]);
+  return (
+    <pre ref={ref} className="tx-cmd-live" aria-live="polite">
+      {shown}
+    </pre>
   );
 }
 
