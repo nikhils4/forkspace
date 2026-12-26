@@ -17,6 +17,7 @@ import { phoneShot } from './shots.ts';
 import { forgetJars, MAX_UPLOAD, previewFetch, previewHome, previewLabel, previewTarget } from './preview.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
 import { saveAttachment } from './attachments.ts';
+import type { CloudState } from './cloud.ts';
 import { runsFor } from './runs.ts';
 import { fitDiff, trimItems } from './phonefit.ts';
 import { answer, stop } from './runner.ts';
@@ -1365,6 +1366,19 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
         return { note: `Updating your ${MAC}. It reconnects in a minute.` };
       }
       return { data: await desk?.({ type: 'updateInfo', force: m.action === 'check' }) };
+    }
+    // The cloud server this Mac set up: its version, and Update, which the Mac runs over SSH as in Settings → Cloud.
+    case 'cloud': {
+      if (process.env.FORKSPACE_IN_CONTAINER) throw new Error('This is the cloud server. Update it from the Mac that set it up.');
+      const st = (await desk?.({ type: 'cloud', action: 'status' })) as CloudState;
+      if (m.action === 'update') {
+        if (!st.host || !st.ready) throw new Error(`No cloud server is set up on your ${MAC}.`);
+        if (st.busy) throw new Error('The cloud server is already updating.');
+        if (st.version === st.mine) return { note: `The cloud server already runs ${st.mine}.` };
+        await desk?.({ type: 'cloud', action: 'setup', host: st.host });
+        return { note: `Updating the cloud server to ${st.mine}. It takes a few minutes.` };
+      }
+      return { data: { ready: !!st.host && !!st.ready, version: st.version, mine: st.mine, busy: !!st.busy, step: st.steps?.at(-1), error: st.error } };
     }
     case 'new': {
       if (!text && !attachList(m.attachments).length) throw new Error('Say what to do first.');

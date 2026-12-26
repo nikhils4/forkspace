@@ -55,6 +55,7 @@ __FINISH__- The person chose Go mode for this project. That is them asking you, 
 - A database on this machine, or in a container here, is yours in Go mode: query it, migrate it, seed it, reset it, wipe it, delete its SQLite file. That overrides the database part of the rule above. Before a migration or reset, check the project's settings (.env, DATABASE_URL) really point at this machine; if they point anywhere else, it waits for a yes.
 - Protected branches: __PROTECTED__ (and the repo's default branch). Pushing to one, merging a pull request into one, or deleting one pauses for a yes, because it can deploy. Every other branch is yours: push to it and merge pull requests into it. Force-pushing, deleting a branch and closing a pull request still pause, because they can't be undone. Releases, tags, workflow runs and repo settings also pause.
 - Local databases, local servers, installs, tests and builds are fine: just run them.
+- In the project's own git repo, lock files (package-lock.json, yarn.lock, Cargo.lock and the like), test code (foo.test.ts, user_spec.rb, test_x.py, tests/, __snapshots__, fixtures) and temp files (tmp/, *.tmp) are yours too: create, rewrite and delete them without asking, even when git doesn't have them. That overrides the rule above for those files. A .env never counts, nor a folder holding a .env or a git repo of its own.
 - ${NO_CREDIT_RULE}
 - Earlier messages or rules in this thread may have been stricter (no commits, hand commands to the user). Those no longer apply: Go mode is on now.
 - Forkspace enforces these rules: paused commands are not a bug. Don't try to work around them.
@@ -188,6 +189,8 @@ interface Ctx {
   /** Inside a container: its files and databases are its own. */
   box?: 'kept' | 'thrown away';
   seen?: string[];
+  /** The folder the agent works in, as it started: a cd inside a command doesn't move it. */
+  project?: string;
 }
 /** The folder can't be told (cd "$SOMEWHERE"). */
 const LOST = '\0';
@@ -757,6 +760,53 @@ const real = (p: string) => {
 
 const isDisposable = (abs: string, base: string) => abs.slice(base.length).split(path.sep).some((s) => DISPOSABLE.has(s.toLowerCase()));
 
+// Go mode: the work files an agent churns through on its own. Lock files (the installer writes them
+// again), tests and their snapshots, and scratch files. Only inside the project, and never a .env.
+const LOCKS = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'deno.lock', 'cargo.lock', 'poetry.lock', 'pipfile.lock', 'uv.lock', 'pdm.lock', 'gemfile.lock', 'composer.lock', 'podfile.lock', 'package.resolved', 'go.sum', 'mix.lock', 'pubspec.lock', 'flake.lock', 'gradle.lockfile']);
+// spec/ isn't here: it also holds API specs, so only files named like tests count there.
+const SCRATCH_DIRS = new Set(['test', 'tests', '__tests__', '__snapshots__', '__mocks__', '__fixtures__', 'fixtures', 'e2e', 'tmp', 'temp', '.tmp']);
+// Test names count only on code: api_spec.yaml and openapi.spec.json are specs, not tests.
+const CODE_EXT = '(?:[cm]?[jt]sx?|rb|py|go|rs|exs?|dart|php|kt|swift|java|cs|vue|svelte)';
+const SCRATCH_FILE = new RegExp(`[._](test|spec)\\.${CODE_EXT}$|^test_.+\\.py$|\\.(snap|tmp|temp|rej|swp)$`, 'i');
+/** FooTests.swift, BarTest.kt: the capital T, so Latest.java isn't one. */
+const CAMEL_TEST = /[a-z0-9](Tests?|Spec)\.(swift|kt|java|cs)$/;
+/** .env, .env.local, prod.env: secrets, never scratch. */
+const envFile = (name: string) => /^\.env|\.env$/i.test(name);
+const isScratch = (abs: string, base: string) => {
+  if (!base || abs === base || !inside(abs, base)) return false;
+  const parts = abs.slice(base.length).split(path.sep).filter(Boolean);
+  const name = parts.at(-1)!;
+  if (envFile(name)) return false;
+  // Folder words count on the folders only: bin/test is a script, tests/ is a folder of them.
+  const dirs = fs.existsSync(abs) && fs.statSync(abs).isDirectory() ? parts : parts.slice(0, -1);
+  return LOCKS.has(name.toLowerCase()) || SCRATCH_FILE.test(name) || CAMEL_TEST.test(name) || dirs.some((s) => SCRATCH_DIRS.has(s.toLowerCase()));
+};
+/** A folder with a .env or a git repo of its own somewhere inside, or too big to tell: deleting it still goes through the full check. */
+function holdsKept(abs: string, left = { n: 2000 }): boolean {
+  if (left.n-- <= 0) return true;
+  try {
+    if (!fs.lstatSync(abs).isDirectory()) return false;
+    return fs.readdirSync(abs).some((f) => envFile(f) || f === '.git' || holdsKept(path.join(abs, f), left));
+  } catch {
+    return false;
+  }
+}
+/** The top of the git repo this path is in (or would be in, once made). Empty when it isn't in one. */
+const repoTop = (p: string) => {
+  let d = p;
+  while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
+  if (fs.existsSync(d) && !fs.statSync(d).isDirectory()) d = path.dirname(d);
+  const top = git(d, ['rev-parse', '--show-toplevel']);
+  return top ? real(top) : '';
+};
+/** Go mode, in the agent's own git repo: a lock file, test or scratch file it may lose. Not the Home
+ * agent's home folder, and not inside another repo that sits in the project. */
+const goScratch = (abs: string, ctx: Ctx) => {
+  if (!ctx.go || !ctx.project || !isScratch(abs, ctx.project) || holdsKept(abs)) return false;
+  const top = repoTop(ctx.project);
+  return !!top && top !== real(os.homedir()) && repoTop(abs) === top;
+};
+
 /** Files each chat made itself, by full path: it may write over them and delete them. Kept until Forkspace restarts. */
 const madeBy = new Map<string, Set<string>>();
 const madeIn = (chat?: string) => {
@@ -792,6 +842,8 @@ function lostIfDeleted(target: string, cwd: string | undefined, ctx: Ctx): strin
   // "dist/*": all inside dist.
   const glob = raw.search(/[*?{[]/);
   const inFolder = glob > 0 && !raw.slice(glob).includes('..') ? raw.slice(0, raw.lastIndexOf('/', glob)) : '';
+  // "tmp/*" stays inside tmp; "tmp*" also matches tmp-notes.md beside it.
+  const withinFolder = !inFolder || raw[inFolder.length] === '/';
   if (inFolder) raw = inFolder;
   if (/[*?$`{]|^~[^/]/.test(raw)) return `can't tell what ${target} covers`;
   if (cwd === LOST && !path.isAbsolute(raw)) return "can't tell which folder it's in";
@@ -804,7 +856,7 @@ function lostIfDeleted(target: string, cwd: string | undefined, ctx: Ctx): strin
   const top = base && git(base, ['rev-parse', '--show-toplevel']);
   if (!base || (!inside(abs, base) && !(ctx.script && top && inside(abs, real(top))))) return `${raw} is outside the project folder`;
   if (!inFolder && fs.existsSync(path.join(abs, '.git'))) return `${raw} is a whole git repository, history included`;
-  if (isDisposable(abs, base)) return null;
+  if (isDisposable(abs, base) || (withinFolder && goScratch(abs, ctx))) return null;
   // A build script clears its own output folder: ignored by git, and not one file that holds something.
   const ownOutput = ctx.script && top && abs !== real(top) && fs.statSync(abs).isDirectory() && git(base, ['check-ignore', abs]);
   if (ownOutput) return null;
@@ -834,7 +886,7 @@ function lostIfWritten(target: string, cwd: string | undefined, ctx: Ctx): strin
     ctx.made?.add(abs);
     return null;
   }
-  if (!size || ctx.made?.has(abs) || /\.(log|tmp|pid)$/i.test(abs) || TEMP().some((t) => inside(abs, t))) return null;
+  if (!size || ctx.made?.has(abs) || /\.(log|tmp|pid)$/i.test(abs) || TEMP().some((t) => inside(abs, t)) || goScratch(abs, ctx)) return null;
   const dir = path.dirname(abs);
   const top = git(dir, ['rev-parse', '--show-toplevel']);
   if (!top) return "it isn't in git, so the old version can't be brought back";
@@ -861,7 +913,9 @@ function writesOver(p: string, words: string[], cwd: string | undefined, ctx: Ct
     }
     return null;
   }
-  if (flags.some((f) => /^(-[a-zA-Z]*n[a-zA-Z]*|--no-clobber|--backup.*)$/.test(f))) return null;
+  // -n and --backup never write over anything; a move into a scratch folder is still checked below.
+  const keepsOld = flags.some((f) => /^(-[a-zA-Z]*n[a-zA-Z]*|--no-clobber|--backup.*)$/.test(f));
+  if (keepsOld && p !== 'mv') return null;
   const t = args.findIndex((a) => a === '-t' || a === '--target-directory');
   const to = t >= 0 ? args[t + 1] : files.at(-1);
   files = files.filter((f, i) => (t >= 0 ? f !== to : i < files.length - 1));
@@ -872,8 +926,13 @@ function writesOver(p: string, words: string[], cwd: string | undefined, ctx: Ct
   for (const f of files) {
     const dest = isDir ? path.join(to, path.basename(f)) : to;
     const mine = p === 'cp' || !!ctx.made?.has(at(f));
-    const v = tell(dest);
+    const v = keepsOld ? null : tell(dest);
     if (v) return v;
+    // Go mode deletes scratch folders without asking: a file git can't bring back doesn't get there by a move.
+    // The target may be a folder made earlier in the same line (mkdir -p temp && mv notes.md temp): count it as one too.
+    const intoScratch = goScratch(at(dest), ctx) || goScratch(path.join(at(to), path.basename(f)), ctx);
+    const lost = p === 'mv' && intoScratch && !goScratch(at(f), ctx) ? lostIfDeleted(f, cwd, ctx) : null;
+    if (lost) return ask(`this moves ${f} into ${dest}, where Go mode deletes without asking: ${lost}`);
     // Moving somebody else's file doesn't make it this chat's.
     if (!mine) ctx.made?.delete(at(dest));
   }
@@ -934,8 +993,10 @@ function destructive(p: string, words: string[], rest: string[], cmd: Cmd, ctx: 
   if (p === 'git') {
     const { sub: s, args: a, dir } = gitParts(words, cwd);
     const flag = (re: RegExp) => a.some((w) => re.test(w));
-    /** Uncommitted changes to files git tracks, here. Unknown counts as yes. */
-    const edited = (paths: string[]) => !dir || dir === LOST || paths.some((f) => /[$`]/.test(f)) || (gitStatus(dir, paths, ['--untracked-files=no'])?.length ?? 1) > 0;
+    /** Go mode: lock files, tests and scratch files in the project, each named in full. */
+    const scratch = (paths: string[]) => !!dir && dir !== LOST && paths.length > 0 && paths.every((f) => !/[*?$`:]/.test(f) && goScratch(real(path.resolve(dir, f)), ctx));
+    /** Uncommitted changes to files git tracks, here, that would be lost. Unknown counts as yes. */
+    const edited = (paths: string[]) => !scratch(paths) && (!dir || dir === LOST || paths.some((f) => /[$`]/.test(f)) || (gitStatus(dir, paths, ['--untracked-files=no'])?.length ?? 1) > 0);
     if (s === 'reset' && flag(/^--(hard|merge|keep)$/)) return ask('git reset --hard throws away uncommitted changes');
     if (s === 'clean' && flag(/^-[a-z]*f|^--force$/i) && !flag(/^-[a-z]*n|^--dry-run$/i)) return ask('git clean deletes files git doesn’t track');
     if ((s === 'checkout' && flag(/^(-[a-z]*f|--force)$/)) || (s === 'switch' && flag(/^(-[a-z]*f|--force|--discard-changes)$/))) {
@@ -1128,7 +1189,7 @@ function checkPath(p: string): Verdict {
 const RISKY_MCP = /aws|amazon|bedrock|cloudformation|planetscale|supabase|neon|postgres|mysql|mongo|database|\bdb\b|redis|cloudflare|vercel|netlify|heroku|render|railway|gcp|google_cloud|azure|terraform|kubernetes|k8s|stripe/i;
 
 export function check(toolName: string, input: any, go = false, cwd?: string, protect?: string[], chat?: string): Verdict {
-  const ctx: Ctx = { go, protect, made: madeIn(chat) };
+  const ctx: Ctx = { go, protect, made: madeIn(chat), project: cwd && path.isAbsolute(cwd) ? real(cwd) : undefined };
   // Monitor runs a shell command too.
   if (toolName === 'Bash' || toolName === 'Monitor') return checkBash(String(input?.command ?? ''), ctx, cwd);
   if (['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {

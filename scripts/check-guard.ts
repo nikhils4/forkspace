@@ -20,8 +20,25 @@ sh('git init -q -b main');
 put('src/clean.ts');
 put('src/edited.ts');
 put('.gitignore', '.env\ndist/\nnode_modules/\n');
+put('package-lock.json', '{}\n');
 sh('git add -A && git commit -qm init');
 put('src/edited.ts', 'changed\n');
+// Go mode's own work files: a changed lock file, a new test, scratch output. And look-alikes that aren't.
+put('package-lock.json', '{"changed":1}\n');
+put('src/new.test.ts');
+put('tmp/scratch.json');
+put('tests/.env', 'SECRET=1\n');
+put('src/Latest.java');
+put('spec/openapi.yaml');
+put('spec/user_spec.rb');
+put('tmp-notes.md');
+put('bin/test', '#!/bin/sh\n');
+put('e2e/config/prod.env', 'SECRET=1\n');
+put('config.bak');
+put('docs/api_spec.yaml');
+put('docs/openapi.spec.json');
+put('fixtures/sample/.git/HEAD', 'ref: refs/heads/main\n');
+put('fixtures/sample/work.ts');
 put('src/new.ts');
 put('.env', 'SECRET=1\n');
 put('dist/app.js');
@@ -63,6 +80,9 @@ fs.writeFileSync(
 );
 fs.writeFileSync(path.join(spaced, 'Makefile'), 'CC = cc\nrelease:\n\t$(CC) -O2 main.c\nship:\n\tdocker push me/app\nall:\n\techo hi\n');
 inSpaced('git init -q -b main && git add -A && git commit -qm one && git switch -qc feat && echo y >> "a b.ts" && git commit -qam two');
+// Another project's new tests: Go mode's pass for test files covers the agent's own project only.
+fs.mkdirSync(path.join(spaced, 'tests'));
+fs.writeFileSync(path.join(spaced, 'tests', 'a.ts'), 'x\n');
 fs.mkdirSync(path.join(spaced, 'lib'));
 fs.writeFileSync(path.join(spaced, 'lib/out.js'), 'x');
 fs.writeFileSync(path.join(spaced, '.env'), 'S=1\n');
@@ -288,6 +308,15 @@ const cases: Case[] = [
   // Work git can't bring back, lost without a delete.
   ...each('ask', ['git checkout src/edited.ts', 'git checkout HEAD src/edited.ts', 'git switch -f main', 'git switch --discard-changes main', 'git checkout -f', 'echo x > .env', 'echo x > src/new.ts', 'cp src/clean.ts .env', 'mv src/clean.ts src/new.ts', 'mv src/new.ts /dev/null', 'truncate -s 0 .env', 'echo x | tee .env', 'find src -name "*.ts" -delete']),
   ...each('ok', ['git checkout -- src/clean.ts', 'git restore src/clean.ts', 'git switch main', 'git checkout --theirs package-lock.json', 'echo x >> .env', 'echo x > src/clean.ts', 'npm test > test.log 2>&1', 'cmd 2>/dev/null', 'cp .env .env.example', 'mkdir -p "a b" && cp src/clean.ts "a b/c.ts"', 'rm -rf dist/*', 'find dist -name "*.js" -delete', 'sed -n 1,20p src/new.ts']),
+  // Go mode: lock files, tests and scratch files in the project go through, even when git can't bring them back.
+  ...each('ok', ['rm spec/user_spec.rb', 'mv src/new.test.ts tmp/moved.test.ts', 'rm src/new.test.ts', 'rm -rf tmp', 'rm package-lock.json', 'git checkout -- package-lock.json', 'git restore package-lock.json', 'echo x > src/new.test.ts', 'cp src/clean.ts tmp/scratch.json']),
+  ['Go: Write over a new test file', 'Write', { file_path: path.join(repo, 'src/new.test.ts'), content: 'y' }, 'ok', true],
+  ...each('ask', ['mv -n src/new.ts tmp/', 'mv --backup src/new.ts tmp/', 'mkdir -p temp && mv -n src/new.ts temp', 'mkdir -p temp && mv src/new.ts temp/', 'mkdir -p temp && mv src/new.ts temp', 'rm bin/test', 'echo x > bin/test', 'rm e2e/config/prod.env', 'rm -rf e2e', 'rm -rf tmp*', 'rm config.bak', 'rm docs/api_spec.yaml', 'rm docs/openapi.spec.json', 'mv .env tmp/x', 'mv src/new.ts tmp/', 'rm -rf spec', 'rm spec/openapi.yaml', 'rm tests/.env', 'rm -rf tests', 'rm tests/*', 'rm -rf fixtures', `cd .. && rm -rf "${path.basename(spaced)}/tests"`, `cd .. && echo x > "${path.basename(spaced)}/tests/a.ts"`, 'rm src/Latest.java', 'git checkout -- src/edited.ts', `rm ${outside}`]),
+  // Started in a folder that isn't a git repo (like Home's home folder): the pass doesn't apply there.
+  ...each('ask', [`rm -rf "${path.basename(repo)}/tmp"`, `rm "${path.basename(repo)}/src/new.test.ts"`], true, path.dirname(repo)),
+  // Outside Go mode they still ask.
+  ...each('ask', ['rm src/new.test.ts', 'rm -rf tmp', 'git checkout -- package-lock.json'], false),
+  ['Write over a new test file, outside Go', 'Write', { file_path: path.join(repo, 'src/new.test.ts'), content: 'y' }, 'ask', false],
   // Files this chat made are its own; another chat's, or yours, aren't.
   ['a chat writes a new file', 'Write', { file_path: path.join(repo, 'made.md'), content: 'y' }, 'ok', true, repo, 'one'],
   ['a chat makes a file in the shell', 'Bash', { command: 'echo x > "made too.txt"' }, 'ok', true, repo, 'one'],

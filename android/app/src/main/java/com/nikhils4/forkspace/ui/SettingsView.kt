@@ -152,6 +152,7 @@ private fun SettingsList(openLook: () -> Unit, openRepeats: () -> Unit) {
                 if (host != null) Labeled("Relay") { Value(host) }
                 Labeled("Code on this phone", last = !showUpdate && link.demo) { Value(if (link.showCode) "Shown" else "Stays on the ${Machine.noun}") }
                 if (showUpdate) MacUpdateRow(onGone = { updateGone = true }, last = link.demo)
+                if (link.status == Link.Status.online && !Machine.cloud) CloudServerRow()
                 if (!link.demo) ListRow(onClick = { macs.adding = macs.newLink() }, last = true) {
                     Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(sym("plus.circle"), null, Modifier.size(20.dp), tint = C.accent) }
                     Text("Pair another Mac", style = fs(Fs.body), color = C.accent, modifier = Modifier.weight(1f))
@@ -241,6 +242,50 @@ private fun ToggleRow(label: String, on: Boolean, last: Boolean = false, set: (B
             colors = SwitchDefaults.colors(checkedTrackColor = C.accent, checkedThumbColor = Color.White, checkedBorderColor = C.accent, uncheckedTrackColor = C.raised, uncheckedBorderColor = C.line, uncheckedThumbColor = C.dim),
         )
     }
+}
+
+/** The cloud server this Mac set up, and Update when the Mac runs a newer Forkspace: the desktop's
+ * Settings → Cloud. The Mac runs the update over SSH, so it needs to be on. Nothing when there's none. */
+@Composable
+fun CloudServerRow() {
+    val link = LocalLink.current
+    var info by remember { mutableStateOf<CloudServer?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    val busy = info?.busy == true
+    // Once, then every few seconds while it updates, so its step stays current.
+    LaunchedEffect(busy) {
+        if (info == null || busy) link.cloudServer { info = it }
+        while (busy) {
+            kotlinx.coroutines.delay(3000)
+            link.cloudServer { info = it }
+        }
+    }
+    val s = info ?: return
+    if (!s.ready) return
+    val mine = s.mine
+    Labeled("Cloud server", last = false) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (busy) Spinner()
+            Value(s.version ?: "…")
+        }
+    }
+    if (busy) {
+        ListRow(last = false) { Text(s.step?.let { "$it…" } ?: "Updating…", style = fs(Fs.footnote), color = C.dim) }
+    } else if (s.behind && mine != null) {
+        ListRow(onClick = { confirm = true }, last = false) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Update cloud server to $mine", style = fs(Fs.body).copy(fontWeight = FontWeight.SemiBold), color = C.accent)
+                s.error?.let { Text(it, style = fs(Fs.caption), color = C.del, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+    Confirm(
+        show = confirm,
+        title = "Update the cloud server to ${mine ?: ""}?",
+        message = "${Machine.Your} updates it over SSH, so keep ${Machine.your} on. Agents working there stop, and your chats there are kept. A few minutes.",
+        buttons = listOf(DialogButton("Update now") { link.updateCloudServer { link.cloudServer { info = it } } }),
+        onDismiss = { confirm = false },
+    )
 }
 
 /** The Mac's Forkspace version, and Update when a newer one is out: the desktop's Settings → Updates. */

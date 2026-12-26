@@ -950,6 +950,11 @@ class Link(private val ctx: Context, first: Pairing? = null) {
         send(mapOf("op" to "update", "action" to if (check) "check" else "info")) { r -> done(r.decode(MacUpdate.serializer()), if (r.ok) null else r.error) }
     }
     fun applyMacUpdate() = act(mapOf("op" to "update", "action" to "apply"))
+    fun cloudServer(done: (CloudServer?) -> Unit) {
+        if (demo) { done(null); return }
+        send(mapOf("op" to "cloud", "action" to "status")) { r -> done(if (r.ok) r.decode(CloudServer.serializer()) else null) }
+    }
+    fun updateCloudServer(then: () -> Unit) = act(mapOf("op" to "cloud", "action" to "update")) { then() }
     fun challenge(agent: String, focus: String = "") = act(mapOf("op" to "challenge", "agent" to agent, "text" to focus))
     fun openPr(agent: String) = act(mapOf("op" to "askPr", "agent" to agent))
     /** Stops the chat you're in. `all`: every chat of the agent (from a list, and before Mark done or Discard). */
