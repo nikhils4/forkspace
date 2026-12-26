@@ -186,6 +186,11 @@ ok('only prose files count as docs: code, requirements.txt, .mdx and agent instr
   const run = step({ id: 'c4', branchId: 'cb4', repeat: { id: 'r', quiet: true } });
   const cb4: any = { id: 'cb4', boardId: 'b', cwd: tmp, headNodeId: 'c4', closed: true };
   assert.equal(foundAfterClose(run, cb4, ['x'], [], 1), false, "a repeating task's closed tab isn't you closing it: it fixes as usual");
+  const round2 = step({ id: 'c4f', parentId: 'c4', branchId: 'cb4', fromReview: 1 });
+  state.nodes.push(run, round2);
+  cb4.headNodeId = 'c4f';
+  assert.equal(foundAfterClose(round2, cb4, ['x'], [], 1), false, "its fix rounds don't carry the repeat mark: still the repeat's, still fixing");
+  assert.equal(cb4.closed, true);
   const open = step({ id: 'c3', branchId: 'cb3' });
   const cb3: any = { id: 'cb3', boardId: 'b', cwd: tmp, headNodeId: 'c3' };
   assert.equal(foundAfterClose(open, cb3, ['x'], [], 1), false, 'still open: the findings go back to the agent as usual');
