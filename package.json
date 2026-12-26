@@ -43,7 +43,8 @@
     "check:shell-edits": "node scripts/check-shell-edits.ts",
     "check:mentions": "node scripts/check-mentions.ts",
     "check:team-rounds": "node scripts/check-team-rounds.ts",
-    "check:liveout": "node scripts/check-liveout.ts"
+    "check:liveout": "node scripts/check-liveout.ts",
+    "check:clocks": "node scripts/check-clocks.ts"
   },
   "keywords": [
     "claude",

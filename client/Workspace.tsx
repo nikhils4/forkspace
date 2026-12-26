@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, CanvasNode, PermissionMode, TerminalInfo, TurnNode } from '../shared/types.ts';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
+import { DockWidgets } from './Widgets.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useReady } from './review.ts';
 import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts';
@@ -727,6 +728,7 @@ export function Dock({
       )}
       <DockStates onPick={onPick} />
       <span className="spacer" />
+      <DockWidgets />
       {extra}
       <button className={`dock-btn ${termOpen ? 'on' : ''}`} onClick={onTerminal} aria-label="Terminal" title={`Terminal (Ctrl+\`)${busy ? `\nRunning: ${busy}` : ''}`}>
         <Icon name="terminal" size={13} />

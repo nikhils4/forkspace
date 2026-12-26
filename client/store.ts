@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { heardRing, setClocks, setWeather } from './clocks.ts';
 import { setLiveOut } from './liveOut.ts';
 import { loadCustomCss } from './look.ts';
 import { setOverrides } from './keys.ts';
 import { applyPatch } from '../shared/nodepatch.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo, WeatherNow } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -150,6 +151,13 @@ function onMessage(msg: ServerMsg) {
       return set({ instructions: msg.text });
     case 'repeats':
       return set({ repeats: msg.list });
+    case 'clocks':
+      return setClocks(msg.list);
+    case 'ring':
+      heardRing();
+      return;
+    case 'weather':
+      return setWeather(msg.now, msg.place);
     case 'customCss':
       loadCustomCss(msg.at);
       return;
@@ -180,6 +188,12 @@ function onMessage(msg: ServerMsg) {
         branches: Object.fromEntries(msg.state.branches.map((b) => [b.id, b])),
         nodes: Object.fromEntries(msg.state.nodes.map((n) => [n.id, n])),
       });
+      setClocks(msg.state.clocks ?? []);
+      setWeather(null, msg.state.weatherPlace ?? null);
+      if (msg.state.weatherPlace)
+        void request<WeatherNow | null>({ type: 'weatherGet' })
+          .then((w) => setWeather(w, msg.state.weatherPlace ?? null))
+          .catch(() => {});
       // What ran from Run buttons, here or on the phone: kept on the Mac.
       void request<RunEntry[]>({ type: 'runList' })
         .then((l) => runListeners.forEach((f) => f(l)))

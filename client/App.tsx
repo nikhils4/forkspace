@@ -20,6 +20,7 @@ import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, ViewTools, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Today } from './Today.tsx';
 import { Constellation } from './Constellation.tsx';
+import { RingBar } from './Widgets.tsx';
 import { closeTask, Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
@@ -1043,6 +1044,7 @@ function Shell() {
   return (
     <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
       <AgentPeek />
+      <RingBar />
       <div className="ws-row">
       {railOpen && (
         <Sidebar

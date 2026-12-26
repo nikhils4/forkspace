@@ -984,6 +984,52 @@ export interface State {
   repeats?: Repeat[];
   /** To-dos handed over from a task inbox, each with the thread doing it. */
   inboxJobs?: InboxJob[];
+  /** Your timers and alarms. They ring from here, with every window closed. */
+  clocks?: Clock[];
+  /** The place the weather is for. Absent means weather is off and nothing is ever looked up. */
+  weatherPlace?: WeatherPlace;
+}
+
+/** A timer or an alarm. */
+export interface Clock {
+  id: string;
+  kind: 'timer' | 'alarm';
+  label: string;
+  /** When it rings. */
+  at: number;
+  /** A timer's whole length. */
+  len?: number;
+  /** A paused timer: what's left. While paused, at means nothing. */
+  paused?: number;
+  /** An alarm that rings every day at this time. */
+  daily?: boolean;
+  /** It rang at this time and waits for you to stop it. */
+  rang?: number;
+}
+
+/** Where the weather is for. Only this is sent to the weather service (Open-Meteo), never anything else. */
+export interface WeatherPlace {
+  name: string;
+  lat: number;
+  lon: number;
+  units: 'c' | 'f';
+}
+
+/** The weather now, as the widget and the sky tint read it. */
+export interface WeatherNow {
+  place: string;
+  units: 'c' | 'f';
+  temp: number;
+  feels: number;
+  high: number;
+  low: number;
+  /** WMO weather code. */
+  code: number;
+  isDay: boolean;
+  sunrise: number;
+  sunset: number;
+  /** When it was read. */
+  at: number;
 }
 
 /** A to-do from a task inbox (an outside to-do app) and the thread doing it here. */
@@ -1100,6 +1146,20 @@ export type ClientMsg =
   /** Make a repeating task (no id) or change one. Replies with it. */
   | { type: 'saveRepeat'; reqId: string; repeat: RepeatPatch }
   | { type: 'deleteRepeat'; reqId: string; id: string }
+  /** Set a timer or alarm. Replies with it. */
+  | { type: 'clockAdd'; reqId: string; clock: { kind: 'timer'; len: number; label?: string } | { kind: 'alarm'; at: number; label?: string; daily?: boolean } }
+  /** Stop one: cancel it, or quiet it once it rang. A daily alarm that rang waits for tomorrow; stopping it again removes it. */
+  | { type: 'clockStop'; reqId: string; id: string; /** Remove it whatever it is. */ remove?: boolean }
+  /** Pause a running timer, or carry on with a paused one. */
+  | { type: 'clockPause'; reqId: string; id: string }
+  /** Ring again in this many minutes. */
+  | { type: 'clockSnooze'; reqId: string; id: string; minutes: number }
+  /** Places that match a name, for picking where the weather is for. */
+  | { type: 'weatherFind'; reqId: string; q: string }
+  /** Where the weather is for, or null to turn weather off. */
+  | { type: 'weatherSet'; reqId: string; place: WeatherPlace | null }
+  /** The weather now (read again if it's old), or null when weather is off. */
+  | { type: 'weatherGet'; reqId: string }
   /** Run it now; its schedule stays as it is. */
   | { type: 'runRepeat'; reqId: string; id: string }
   /** Link a pull request to a branch (null unlinks), or read it again from GitHub now. */
@@ -1160,6 +1220,12 @@ export type ServerMsg =
   | { type: 'updateInfo'; info: UpdateInfo }
   /** The repeating tasks changed. */
   | { type: 'repeats'; list: Repeat[] }
+  /** Timers and alarms changed. */
+  | { type: 'clocks'; list: Clock[] }
+  /** One just rang. */
+  | { type: 'ring'; clock: Clock }
+  /** The weather was read again, or turned off (null). */
+  | { type: 'weather'; now: WeatherNow | null; place: WeatherPlace | null }
   /** Every recent run changed (one started or ended). */
   | { type: 'runs'; list: RunEntry[] }
   /** A task needs you, or a team finished, without one of its steps saying so (a brief to approve, a pull request with a question). */

@@ -1,0 +1,199 @@
+/* Today's widgets: clock, sky, timers. Three cards in a row, the same height. */
+.wg-row {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1.25fr;
+  gap: 12px;
+  margin: -12px 0 26px;
+}
+@media (max-width: 720px) {
+  .wg-row { grid-template-columns: 1fr 1fr; }
+  .wg-timer { grid-column: 1 / -1; }
+}
+.wg {
+  position: relative;
+  min-width: 0;
+  height: 138px;
+  padding: 14px 16px;
+  border-radius: var(--home-card);
+  background: var(--surface);
+  box-shadow: var(--home-shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clock */
+.wg-time { display: flex; align-items: baseline; gap: 4px; color: var(--text); }
+.wg-time b { font-size: 40px; font-weight: 600; letter-spacing: -0.035em; line-height: 1; }
+.wg-ap { font-size: 13px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
+.wg-sec { font-size: 13px; color: var(--text-3); margin-left: auto; font-family: var(--mono); }
+.wg-date { margin-top: 8px; font-size: 13px; color: var(--text-2); }
+.wg-day { margin-top: auto; height: 3px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.wg-day i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.wg-foot { margin-top: 7px; font-size: 11.5px; color: var(--text-3); }
+
+/* The sky card wears the sky: its own colours in every theme, white type on top. */
+.wg-wx {
+  color: #fff;
+  background: linear-gradient(165deg, var(--wx-top), var(--wx-bottom));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.wg-wx > :not(.wx-art) { position: relative; z-index: 1; }
+.wx-top { display: flex; align-items: center; gap: 8px; }
+.wx-place {
+  border: 0; padding: 0; background: none; font: inherit; color: inherit;
+  font-size: 13px; font-weight: 600; cursor: pointer; opacity: 0.92;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wx-place:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+.wx-tint {
+  margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border: 0; border-radius: 99px; font: inherit; font-size: 11px; font-weight: 600;
+  color: #fff; background: rgba(255, 255, 255, 0.16); cursor: pointer; text-shadow: none;
+}
+.wx-tint:hover { background: rgba(255, 255, 255, 0.26); }
+.wx-tint.on { color: var(--wx-bottom); background: rgba(255, 255, 255, 0.92); }
+.wx-temp { margin-top: 6px; font-size: 40px; font-weight: 500; letter-spacing: -0.04em; line-height: 1; }
+.wx-say { margin-top: 5px; font-size: 13px; font-weight: 550; }
+.wg-wx .wx-foot { margin-top: auto; display: flex; gap: 10px; align-items: center; font-size: 11.5px; opacity: 0.88; }
+.wx-foot button {
+  border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline;
+  text-underline-offset: 2px; text-decoration-color: rgba(255, 255, 255, 0.45);
+}
+.wx-unit { margin-left: auto; text-decoration: none !important; font-weight: 600; }
+.wx-pick { display: flex; flex-direction: column; height: 100%; }
+.wx-q { display: flex; gap: 6px; margin-top: 10px; }
+.wx-q input {
+  flex: 1; min-width: 0; padding: 7px 10px; border: 0; border-radius: 9px; font: inherit; font-size: 13px;
+  color: #fff; background: rgba(255, 255, 255, 0.18); outline: none; text-shadow: none;
+}
+.wx-q input::placeholder { color: rgba(255, 255, 255, 0.72); }
+.wx-q input:focus { background: rgba(255, 255, 255, 0.26); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.wx-q button {
+  flex: none; width: 32px; border: 0; border-radius: 9px; color: #fff; background: rgba(255, 255, 255, 0.18); cursor: pointer;
+  display: grid; place-items: center;
+}
+.wx-q button:disabled { opacity: 0.5; cursor: default; }
+.wx-found { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; max-height: 58px; overflow: auto; padding: 2px; }
+.wx-found button {
+  padding: 3px 8px; border: 0; border-radius: 99px; font: inherit; font-size: 11.5px; color: #fff;
+  background: rgba(255, 255, 255, 0.18); cursor: pointer; text-shadow: none;
+}
+.wx-found button:hover { background: rgba(255, 255, 255, 0.3); }
+
+/* The sky's drawing, behind the words. Slow, quiet, and still when you ask for less motion. */
+.wx-art { position: absolute; inset: 0; pointer-events: none; }
+.wx-art i { position: absolute; display: block; }
+.wx-sun {
+  right: -22px; top: 38px; width: 84px; height: 84px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 170, 0.95) 0 34%, rgba(255, 220, 140, 0.35) 35% 58%, transparent 60%);
+  animation: wx-glow 6s ease-in-out infinite alternate;
+}
+@keyframes wx-glow { to { transform: scale(1.08); opacity: 0.85; } }
+.wx-moon {
+  right: 20px; top: 50px; width: 30px; height: 30px; border-radius: 50%;
+  box-shadow: inset -9px -3px 0 0 rgba(255, 246, 220, 0.95); transform: rotate(-20deg);
+}
+.wx-star { width: 2px; height: 2px; border-radius: 50%; background: #fff; animation: wx-twinkle 3s ease-in-out infinite alternate; }
+@keyframes wx-twinkle { from { opacity: 0.2; } to { opacity: 0.9; } }
+.wx-cloud { border-radius: 99px; background: rgba(255, 255, 255, 0.22); animation: wx-drift 18s ease-in-out infinite alternate; }
+.wx-cloud::before { content: ''; position: absolute; left: 22%; bottom: 40%; width: 46%; height: 120%; border-radius: 50%; background: inherit; }
+.wx-cloud.c1 { right: 14px; top: 58px; width: 66px; height: 18px; }
+.wx-cloud.c2 { right: 54px; top: 80px; width: 44px; height: 12px; opacity: 0.7; animation-duration: 24s; animation-direction: alternate-reverse; }
+@keyframes wx-drift { to { transform: translateX(-14px); } }
+.wx-band { left: -20%; width: 140%; height: 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.16); filter: blur(4px); animation: wx-drift 12s ease-in-out infinite alternate; }
+.wx-drop { top: -14px; width: 1.5px; height: 12px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); animation: wx-fall 0.9s linear infinite; }
+@keyframes wx-fall { to { transform: translate(-10px, 170px); } }
+.wx-flake { top: -6px; width: 4px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); animation: wx-snow 5s linear infinite; }
+@keyframes wx-snow { 50% { transform: translate(6px, 80px); } to { transform: translate(-4px, 160px); } }
+.wx-flash { inset: 0; background: #fff; opacity: 0; animation: wx-flash 7s steps(1) infinite; }
+@keyframes wx-flash { 0%, 91%, 93%, 100% { opacity: 0; } 92% { opacity: 0.22; } }
+@media (prefers-reduced-motion: reduce) {
+  .wx-art i { animation: none !important; }
+  .wx-drop, .wx-flake { display: none !important; }
+}
+
+/* Timers */
+.tm-q { display: flex; align-items: center; gap: 7px; padding: 0 2px 9px; border-bottom: 1px solid var(--border); color: var(--text-3); }
+.tm-q input { flex: 1; min-width: 0; border: 0; padding: 2px 0; background: none; font: inherit; font-size: 13.5px; color: var(--text); outline: none; }
+.tm-q input::placeholder { color: var(--text-3); }
+.tm-hint { flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; color: var(--accent); background: var(--accent-soft); }
+.tm-hint.no { color: var(--text-3); background: var(--surface-2); }
+.tm-quick { margin-top: auto; display: flex; gap: 6px; }
+.tm-quick button {
+  flex: 1; padding: 9px 0; border: 0; border-radius: 10px; font: inherit; font-size: 12.5px; font-weight: 600;
+  color: var(--text-2); background: var(--surface-2); cursor: pointer;
+}
+.tm-quick button:hover { color: var(--text); background: var(--accent-soft); }
+.tm-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.tm-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.tm-ring { flex: none; display: grid; }
+.tm-ring svg { transform: rotate(-90deg); }
+.tm-ring .bg { fill: none; stroke: var(--surface-2); stroke-width: 2.5; }
+.tm-ring .fg { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
+.tm-ring .dot { fill: var(--accent); }
+.tm-w { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 7px; }
+.tm-w b { flex: none; font-size: 14px; font-weight: 600; color: var(--text); font-family: var(--mono); font-variant-ligatures: none; }
+.tm-w span { font-size: 12px; color: var(--text-2); }
+.tm-row.paused .tm-w b { color: var(--text-3); }
+.tm-row.rang .tm-ring .fg, .tm-row.rang .tm-ring .dot { stroke: var(--warn, #e8912a); fill: none; }
+.tm-row.rang .tm-ring .dot { fill: var(--warn, #e8912a); }
+.tm-row.rang .tm-w b { color: var(--warn, #e8912a); }
+.tm-row.rang .tm-ring { animation: tm-pulse 1.2s ease-in-out infinite; }
+@keyframes tm-pulse { 50% { opacity: 0.35; } }
+.tm-btn {
+  flex: none; height: 24px; min-width: 24px; padding: 0 8px; border: 0; border-radius: 7px; font: inherit; font-size: 11.5px; font-weight: 600;
+  color: var(--text-2); background: transparent; cursor: pointer; display: grid; place-items: center;
+}
+.tm-btn.ic { padding: 0; opacity: 0; }
+.tm-row:hover .tm-btn.ic, .tm-btn.ic:focus-visible { opacity: 1; }
+.tm-btn:hover { color: var(--text); background: var(--surface-2); }
+.tm-btn.p { color: var(--accent-ink, #fff); background: var(--accent); }
+.tm-more { margin-top: 2px; padding-left: 30px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* What rang: a strip at the top of every page until you stop it. */
+.ringbar {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 900;
+  display: flex; flex-direction: column; gap: 6px; width: min(440px, calc(100vw - 24px));
+}
+.ring-one {
+  display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 12px; border-radius: 14px;
+  background: var(--surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border);
+  animation: ring-in 0.1s ease-out;
+}
+@keyframes ring-in { from { opacity: 0; transform: translateY(-6px); } }
+.ring-bell { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--warn, #e8912a); animation: ring-shake 1.2s ease-in-out infinite; }
+@keyframes ring-shake { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-12deg); } 20%, 40% { transform: rotate(12deg); } }
+.ring-one b { flex: 1; min-width: 0; font-size: 13.5px; color: var(--text); }
+.ring-at { flex: none; font-size: 12px; color: var(--text-3); }
+.ring-one button {
+  flex: none; padding: 5px 10px; border: 0; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 600;
+  color: var(--text-2); background: var(--surface-2); cursor: pointer;
+}
+.ring-one button:hover { color: var(--text); }
+.ring-one button.p { color: var(--accent-ink, #fff); background: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .ring-bell, .tm-row.rang .tm-ring { animation: none; } }
+
+
+/* Follow the sky: a breath of the sky over the top of Today. */
+:root[data-sky] .today {
+  background: radial-gradient(1100px 380px at 50% -140px, var(--accent-soft), transparent 70%);
+}
+
+:root[data-theme='terminal'] :is(.wg, .ring-one, .tm-quick button, .tm-btn, .wx-q input, .wx-q button, .wx-tint, .wx-found button, .dk-pop) { border-radius: 0; }
+
+/* The widgets, small, in the status bar. */
+.dock .dk-item { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; }
+.dk-item b { font-weight: 600; color: var(--text-2); }
+.dk-num { font-family: var(--mono); font-variant-ligatures: none; font-variant-numeric: tabular-nums; font-size: 11px; }
+.dk-sub { color: var(--text-3); min-width: 0; }
+.dk-glyph { flex: none; }
+.dock .dock-btn.dk-item.rang, .dock .dock-btn.dk-item.rang:hover { color: #fff; background: var(--warn); }
+.dock .dk-item.rang b { color: #fff; }
+.dk-pop {
+  position: fixed; z-index: 950; width: 300px;
+  border-radius: var(--home-card); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--border);
+  animation: ring-in 0.1s ease-out;
+}
+.dk-pop .wg { height: 150px; box-shadow: none; }

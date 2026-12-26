@@ -1,5 +1,6 @@
 import type { TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
+import { Widgets } from './Widgets.tsx';
 import { prNeeds } from './PrBar.tsx';
 import { prsIn, useAgentRows, type AgentRow } from './Sidebar.tsx';
 import { useStore } from './store.ts';
@@ -55,6 +56,7 @@ export function Today({ onPick, onNew, todoCount }: { onPick: (tip: TurnNode) =>
       <div className="today-in">
         <h1>{hello()}</h1>
         <p className="today-sub">{line ? `${line}.` : rows.length ? 'Nothing needs you right now.' : 'Start an agent and it shows up here.'}</p>
+        <Widgets />
 
         {needs.length > 0 && (
           <section className="today-card">

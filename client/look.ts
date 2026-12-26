@@ -6,10 +6,10 @@ import { ratio, type RGB } from './contrast.ts';
 
 export type FontChoice = 'geist' | 'system' | 'mono';
 export type Density = 'comfortable' | 'compact';
-export type LookPrefs = { accent: string | null; font: FontChoice; size: number; density: Density };
+export type LookPrefs = { accent: string | null; font: FontChoice; size: number; density: Density; /** The accent follows the time of day and the weather. */ sky: boolean };
 
 const KEY = 'forkspace:look';
-const DEFAULTS: LookPrefs = { accent: null, font: 'geist', size: 1, density: 'comfortable' };
+const DEFAULTS: LookPrefs = { accent: null, font: 'geist', size: 1, density: 'comfortable', sky: false };
 
 export const ACCENTS: { value: string | null; label: string }[] = [
   { value: null, label: 'Blue (default)' },
@@ -44,14 +44,25 @@ function inkOn(hex: string): string {
   return ratio(c, [255, 255, 255]) >= ratio(c, [10, 10, 12]) ? '#ffffff' : '#0a0a0c';
 }
 
+/** The sky's colour right now (sky.ts sets it), used as the accent while Follow the sky is on. */
+let skyAccent: string | null = null;
+export function setSkyAccent(hex: string | null) {
+  if (hex === skyAccent) return;
+  skyAccent = hex;
+  if (prefs.sky) applyLook();
+}
+
 export function applyLook(p: LookPrefs = prefs) {
   const el = document.documentElement;
   const st = el.style;
-  if (p.accent) {
-    st.setProperty('--accent', p.accent);
-    st.setProperty('--accent-2', `color-mix(in srgb, ${p.accent} 86%, #000)`);
-    st.setProperty('--accent-soft', `color-mix(in srgb, ${p.accent} 13%, transparent)`);
-    st.setProperty('--accent-ink', inkOn(p.accent));
+  const accent = (p.sky && skyAccent) || p.accent;
+  if (p.sky) el.dataset.sky = '';
+  else delete el.dataset.sky;
+  if (accent) {
+    st.setProperty('--accent', accent);
+    st.setProperty('--accent-2', `color-mix(in srgb, ${accent} 86%, #000)`);
+    st.setProperty('--accent-soft', `color-mix(in srgb, ${accent} 13%, transparent)`);
+    st.setProperty('--accent-ink', inkOn(accent));
     el.dataset.accent = 'own';
   } else {
     ['--accent', '--accent-2', '--accent-soft', '--accent-ink'].forEach((v) => st.removeProperty(v));

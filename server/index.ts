@@ -59,6 +59,8 @@ import { clearInbox, inboxState, inboxStep, setInbox, startInbox } from './inbox
 // A saved API key is in place before any agent starts.
 loadApiKey();
 import { cloudForget, cloudKey, cloudOpen, cloudSetup, cloudState } from './cloud.ts';
+import { addClock, pauseClock, setClocksEmit, snoozeClock, startClocks, stopClock } from './clocks.ts';
+import { findPlaces, getWeather, setPlace, setWeatherEmit } from './weather.ts';
 import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface, takeBack } from './repeats.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
@@ -399,6 +401,17 @@ startPhoneLink(broadcast);
 setPhoneHandler((msg) => handle(msg, null as unknown as WebSocket));
 setRunsEmit((list) => broadcast({ type: 'runs', list }));
 setRepeatsEmit((list) => broadcast({ type: 'repeats', list }));
+// A timer or alarm rang: every open window shows it, and the Mac app chimes and shows a banner.
+setClocksEmit(
+  (list) => broadcast({ type: 'clocks', list }),
+  (clock, note) => {
+    broadcast({ type: 'ring', clock });
+    const ev = `data: ${JSON.stringify({ ...note, id: `clock-${clock.id}-${clock.rang}`, kind: 'needs', url: '/' })}\n\n`;
+    for (const r of macListeners) r.write(ev);
+  },
+);
+setWeatherEmit((now, place) => broadcast({ type: 'weather', now, place }));
+startClocks();
 setAppEmit((board) => broadcast({ type: 'board', board }));
 // The Home agent is there from the start, unless you removed it.
 if (!state.noHome)
@@ -1143,6 +1156,20 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     case 'deleteRepeat':
       deleteRepeat(String(msg.id));
       return;
+    case 'clockAdd':
+      return addClock(msg.clock);
+    case 'clockStop':
+      return void stopClock(String(msg.id), !!msg.remove);
+    case 'clockPause':
+      return pauseClock(String(msg.id));
+    case 'clockSnooze':
+      return snoozeClock(String(msg.id), Number(msg.minutes));
+    case 'weatherFind':
+      return findPlaces(String(msg.q ?? ''));
+    case 'weatherSet':
+      return void setPlace(msg.place && typeof msg.place === 'object' ? msg.place : null);
+    case 'weatherGet':
+      return getWeather();
     case 'runRepeat':
       return { id: (await runRepeat(String(msg.id))).id };
     case 'setComments': {

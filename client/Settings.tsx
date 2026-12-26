@@ -114,6 +114,13 @@ function LookSection() {
       </div>
       <div className="setting-row">
         <div className="setting-text">
+          <b>Follow the sky</b>
+          <span>The accent turns with the time of day: dawn, day, dusk and night. Add your city on Today and it follows the weather too.</span>
+        </div>
+        <Switch on={look.sky} onChange={(sky) => setLook({ sky })} />
+      </div>
+      <div className="setting-row">
+        <div className="setting-text">
           <b>Font</b>
           <span>Commands and code always stay mono.</span>
         </div>
