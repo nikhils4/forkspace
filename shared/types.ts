@@ -1012,6 +1012,8 @@ export type ClientMsg =
   /** Whether agents cut off by a restart carry on by themselves. */
   | { type: 'carryMode'; on: boolean }
   | { type: 'instructions'; text: string }
+  /** Your shortcuts, saved to ~/.forkspace/keybindings.json. */
+  | { type: 'setKeybindings'; reqId: string; map: Record<string, string[] | null> }
   | { type: 'carryOn'; reqId: string; nodeId: string }
   /** Run a failed step again. With a model, the project uses that one from now on ('default' for your Claude Code setting). */
   | { type: 'tryAgain'; reqId: string; nodeId: string; model?: string }
@@ -1130,7 +1132,7 @@ export type ClientMsg =
 export type ServerMsg =
   /** What the map builder or a question is reading right now. */
   | { type: 'mapProgress'; boardId: string; text: string }
-  | { type: 'state'; state: State; home: string; build: string; startCommand: string; /** Where your own styles live. */ customCss?: string }
+  | { type: 'state'; state: State; home: string; build: string; startCommand: string; /** Where your own styles live. */ customCss?: string; /** ~/.forkspace/keybindings.json. */ keybindings?: Record<string, string[] | null> }
   | { type: 'updateProgress'; stage: string; done?: boolean; error?: string }
   /** Pushed when a check finds something new, so every screen knows without asking. */
   | { type: 'updateInfo'; info: UpdateInfo }
@@ -1165,6 +1167,8 @@ export type ServerMsg =
   | { type: 'instructions'; text: string }
   /** ~/.forkspace/custom.css was saved: load it again. */
   | { type: 'customCss'; at: number }
+  /** ~/.forkspace/keybindings.json changed (from the ? sheet or by hand). */
+  | { type: 'keybindings'; map: Record<string, string[] | null> }
   /** The phone link changed (a phone paired or went online, the relay connected). Ask again with 'phone'. */
   | { type: 'phoneStatus' };
 

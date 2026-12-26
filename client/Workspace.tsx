@@ -14,6 +14,7 @@ import { ClaudeMark } from './marks.tsx';
 import { MODES, ModePicker } from './BoardForms.tsx';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { motion, Pop, SPRING, useFlip } from './motion.tsx';
+import { useKeys } from './keys.ts';
 
 // Chrome's tab group colours, given to the left bar's groups in order.
 
@@ -223,26 +224,26 @@ export function TaskTabs({
   const peekAt = (t: ThreadRow | null) => dispatchEvent(new CustomEvent('forkspace:peek', { detail: t?.root.id ?? null }));
   useEffect(() => () => void dispatchEvent(new CustomEvent('forkspace:peek', { detail: null })), []);
   // Tabs from the keyboard, like a browser: ⌘1 to ⌘8 for a tab, ⌘9 for the last,
-  // ⌃Tab and ⌃⇧Tab (or ⌘⇧] and ⌘⇧[) for the next and previous.
-  const keyTabs = useRef({ open, currentRootId, onPick, nodes });
-  keyTabs.current = { open, currentRootId, onPick, nodes };
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      const { open, currentRootId, onPick, nodes } = keyTabs.current;
-      if (!open.length) return;
-      const go = (t: ThreadRow | undefined) => t && (e.preventDefault(), onPick(tipFrom(nodes, t.root.id)));
-      const at = open.findIndex((t) => t.root.id === currentRootId);
-      const step = (d: number) => go(open[(Math.max(at, 0) + d + open.length) % open.length]);
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
-        const n = Number(e.code.slice(5));
-        return go(n === 9 ? open[open.length - 1] : open[n - 1]);
-      }
-      if (e.ctrlKey && e.key === 'Tab') return step(e.shiftKey ? -1 : 1);
-      if (e.metaKey && e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) return step(e.code === 'BracketRight' ? 1 : -1);
-    };
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, []);
+  // ⌃Tab and ⌃⇧Tab (or ⌘⇧] and ⌘⇧[) for the next and previous. ← → in the chat view too.
+  // The keys themselves are in keys.ts.
+  const goTab = (t: ThreadRow | undefined) => (t ? void onPick(tipFrom(nodes, t.root.id)) : false);
+  const tabAt = () => open.findIndex((t) => t.root.id === currentRootId);
+  const stepTab = (d: number) => (open.length ? goTab(open[(Math.max(tabAt(), 0) + d + open.length) % open.length]) : false);
+  // Like arrows: stop at the ends, and only where the tabs are what you're looking at.
+  const slideTab = (d: number) => {
+    if (view !== 'stacks') return false;
+    const at = tabAt();
+    const next = open[Math.max(0, Math.min(open.length - 1, at + d))];
+    return next && next.root.id !== currentRootId ? goTab(next) : false;
+  };
+  useKeys({
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`tab.${n}`, () => goTab(open[n - 1])])),
+    'tab.last': () => goTab(open[open.length - 1]),
+    'tab.next': () => stepTab(1),
+    'tab.prev': () => stepTab(-1),
+    'tab.right': () => slideTab(1),
+    'tab.left': () => slideTab(-1),
+  });
   // The sidebar's History link opens the same list.
   useEffect(() => {
     const on = (e: Event) => setHistAt((cur) => (cur ? null : (e as CustomEvent<{ x: number; bottom: number }>).detail));
@@ -276,26 +277,6 @@ export function TaskTabs({
     const el = strip.current?.querySelector('.tk.on') as HTMLElement | null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [currentRootId]);
-  // ← → move between tasks, like switching browser tabs.
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      // ⌘⇧[ and ⌘⇧] : previous and next tab, from anywhere (like a browser or an editor).
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
-        e.preventDefault();
-        const at = open.findIndex((t) => t.root.id === currentRootId);
-        const next = open[(at + (e.code === 'BracketRight' ? 1 : -1) + open.length) % open.length];
-        if (next) onPick(tipFrom(nodes, next.root.id));
-        return;
-      }
-      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || view !== 'stacks') return;
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm')) return;
-      const at = open.findIndex((t) => t.root.id === currentRootId);
-      const next = open[e.key === 'ArrowRight' ? Math.min(open.length - 1, at + 1) : Math.max(0, at - 1)];
-      if (next && next.root.id !== currentRootId) (e.preventDefault(), onPick(tipFrom(nodes, next.root.id)));
-    };
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  });
   // Turns the wheel into sideways scrolling, so a mouse can move along the tabs.
   const onWheel = (e: React.WheelEvent) => {
     if (strip.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current.scrollLeft += e.deltaY;

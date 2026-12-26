@@ -4085,6 +4085,86 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   font-size: 11px;
   text-align: center;
 }
+.keys-find {
+  height: 34px;
+  width: 100%;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  outline: none;
+  font-size: 13px;
+}
+.keys-find:focus {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.keys-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.keys-clash,
+.keys-warn {
+  color: var(--warn);
+  font-size: 11.5px;
+}
+.keys-warn {
+  margin: 0;
+}
+.keys-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+  transition: border-color 0.1s;
+}
+.keys-edit:hover,
+.keys-edit:focus-visible {
+  border-color: var(--border-2);
+  outline: none;
+}
+.keys-edit.rec {
+  border-color: var(--accent);
+  padding: 2px 8px;
+}
+.keys-row.clash .keys-edit kbd {
+  border-color: var(--warn);
+}
+.keys-press {
+  color: var(--accent);
+  font-size: 11.5px;
+}
+.keys-off {
+  padding: 2px 6px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.keys-reset {
+  font-size: 11.5px;
+}
+.keys-none {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.keys-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.keys-foot code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
 
 /* Ticking a to-do: a line strikes through the text, left to right, as the check draws. */
 .td-row.closing .td-text {

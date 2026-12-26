@@ -31,6 +31,7 @@ import { childrenOf, isLive, pathTo } from './tree.ts';
 import { useTick } from './ui.tsx';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
+import { typingIn, useKeys } from './keys.ts';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
 // thing it said or did as one line with its result under it, edits as code windows that say what changed, and
@@ -932,31 +933,32 @@ export function AgentPane({
   }, []);
   // Keys for the focused pane: Esc stops a working agent (box empty), Y / A / N answer a permission.
   const keys = useRef<{ live?: TurnNode; pending?: TurnNode }>({});
-  useEffect(() => {
-    if (!focused) return;
-    const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target as HTMLElement;
-      const inField = !!el?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm');
-      const ourEmptyBox = inField && box.current?.contains(el) && el.tagName === 'TEXTAREA' && !(el as HTMLTextAreaElement).value.trim();
-      const { live, pending } = keys.current;
-      if (e.key === 'Escape' && live && live.status === 'running' && (!inField || ourEmptyBox)) {
-        e.preventDefault();
+  // In a text box they work only from this pane's own empty box. The keys are in keys.ts.
+  const freeToAnswer = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    if (!typingIn(el)) return true;
+    return !!box.current?.contains(el) && el.tagName === 'TEXTAREA' && !(el as HTMLTextAreaElement).value.trim();
+  };
+  const answer = (decision: 'allow' | 'always' | 'skip') => (e: KeyboardEvent) => {
+    const { pending } = keys.current;
+    const p = pending?.pending;
+    if (!p || p.toolName === 'AskUserQuestion' || !freeToAnswer(e) || (decision === 'always' && !p.canAlways)) return false;
+    send({ type: 'permission', nodeId: pending!.id, requestId: p.requestId, decision });
+  };
+  useKeys(
+    {
+      'agent.stop': (e) => {
+        const { live } = keys.current;
+        if (!live || live.status !== 'running' || !freeToAnswer(e)) return false;
         send({ type: 'stop', nodeId: live.id });
         toast(hasWaiting(live) ? 'Stopping. Your waiting message goes next.' : 'Stopped. Send a message to carry on.');
-        return;
-      }
-      const p = pending?.pending;
-      if (!p || p.toolName === 'AskUserQuestion' || (inField && !ourEmptyBox)) return;
-      const k = e.key.toLowerCase();
-      const decision = k === 'y' ? 'allow' : k === 'a' && p.canAlways ? 'always' : k === 'n' ? 'skip' : null;
-      if (!decision) return;
-      e.preventDefault();
-      send({ type: 'permission', nodeId: pending!.id, requestId: p.requestId, decision });
-    };
-    addEventListener('keydown', on);
-    return () => removeEventListener('keydown', on);
-  }, [focused]);
+      },
+      'question.allow': answer('allow'),
+      'question.always': answer('always'),
+      'question.skip': answer('skip'),
+    },
+    { prio: 10, on: focused },
+  );
 
   const diffAll = useMemo(() => diffTotals(nodes), [nodes]);
   if (!root || !tip) return <div className="px px-gone">This agent was deleted.</div>;

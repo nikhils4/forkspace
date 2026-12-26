@@ -44,6 +44,7 @@ import { deleteEntry, journalOf, setJournalEmit } from './journal.ts';
 import { autoMerge } from './automerge.ts';
 import { reviewAction, reviewStep } from './stepreview.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch, trackPr } from './github.ts';
+import { readKeys, watchKeys, writeKeys } from './keybindings.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
@@ -403,6 +404,7 @@ if (!state.noHome)
     .catch((e) => console.error('Could not add the Home agent:', e?.message ?? e));
 ensureCustomCss();
 watchCustomCss((at) => broadcast({ type: 'customCss', at }));
+watchKeys((map) => broadcast({ type: 'keybindings', map }));
 setNotesEmit(broadcast);
 setJournalEmit(broadcast);
 setPrEmit(broadcast);
@@ -459,7 +461,7 @@ wss.on('connection', (ws) => {
   ws.on('pong', () => alive.set(ws, Date.now()));
   ws.on('error', () => ws.terminate());
   ws.on('close', () => alive.delete(ws));
-  send(ws, { type: 'state', state, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS });
+  send(ws, { type: 'state', state, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS, keybindings: readKeys() });
   ws.on('close', () => clients.delete(ws));
   ws.on('message', async (raw) => {
     alive.set(ws, Date.now());
@@ -936,6 +938,11 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       save();
       broadcast({ type: 'instructions', text: state.instructions ?? '' });
       return { ok: true };
+    case 'setKeybindings': {
+      const map = writeKeys(msg.map);
+      broadcast({ type: 'keybindings', map });
+      return { ok: true };
+    }
     case 'carryOn':
       return { id: (await carryOn(msg.nodeId)).id };
     case 'cloud': {

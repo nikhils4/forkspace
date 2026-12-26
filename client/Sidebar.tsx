@@ -18,6 +18,7 @@ import { boardHue, ProjectMark } from './marks.tsx';
 import { Collapse, useFlip } from './motion.tsx';
 import { prLabel, prNeeds, usePrPick } from './PrBar.tsx';
 import { CloudChip } from './Cloud.tsx';
+import { typingIn, useKeys } from './keys.ts';
 
 // The left rail, in two parts. Active: every agent you're working on, from all your projects, with
 // its project's mark in front. Projects: Home aside, in a fixed order, each with its idle agents
@@ -484,37 +485,38 @@ export function Sidebar({
   const [kbSel, setKbSel] = useState<string | null>(null);
   const inbox = byState(working, groupOf).flatMap((g) => g.rows);
   const inboxKey = inbox.map((t) => t.root.id).join();
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm')) return;
-      if (!['j', 'k', 'e', 'Enter', 'Escape'].includes(e.key)) return;
-      const ids = inbox.map((t) => t.root.id);
-      if (!ids.length) return;
-      // With nothing picked yet, j/k start from the agent you're in.
-      const from = kbSel && ids.includes(kbSel) ? kbSel : null;
-      const start = from ?? (currentRootId && ids.includes(currentRootId) ? currentRootId : null);
-      if (e.key === 'j' || e.key === 'k') {
-        e.preventDefault();
-        const i = start ? ids.indexOf(start) : e.key === 'j' ? -1 : ids.length;
-        const next = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'j' ? 1 : -1)))];
-        setKbSel(next);
-        document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-      if (!from) return;
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        onPick(tipFrom(nodes, from));
-      } else if (e.key === 'e') {
-        e.preventDefault();
-        const i = ids.indexOf(from);
-        closeTask(from);
+  // The keys are in keys.ts; Esc is fixed. Mark done goes to the picked agent first, else the one you're in.
+  const ids = inbox.map((t) => t.root.id);
+  const picked = kbSel && ids.includes(kbSel) ? kbSel : null;
+  const move = (d: 1 | -1) => {
+    if (!ids.length) return false;
+    // With nothing picked yet, j/k start from the agent you're in.
+    const start = picked ?? (currentRootId && ids.includes(currentRootId) ? currentRootId : null);
+    const i = start ? ids.indexOf(start) : d === 1 ? -1 : ids.length;
+    const next = ids[Math.max(0, Math.min(ids.length - 1, i + d))];
+    setKbSel(next);
+    document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'nearest' });
+  };
+  useKeys(
+    {
+      'sidebar.down': () => move(1),
+      'sidebar.up': () => move(-1),
+      'sidebar.open': () => (picked ? void onPick(tipFrom(nodes, picked)) : false),
+      'agent.done': () => {
+        if (!picked) return false;
+        const i = ids.indexOf(picked);
+        void closeTask(picked);
         setKbSel(ids[i + 1] ?? ids[i - 1] ?? null);
-      } else if (e.key === 'Escape') setKbSel(null);
-    };
+      },
+    },
+    { prio: 10 },
+  );
+  useEffect(() => {
+    if (!picked) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target) && (e.preventDefault(), setKbSel(null));
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
-  }, [inboxKey, kbSel, nodes, currentRootId]);
+  }, [picked]);
   // Opening an agent any other way lets go of the j/k mark.
   useEffect(() => setKbSel((x) => (x === currentRootId ? x : null)), [currentRootId]);
   useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());

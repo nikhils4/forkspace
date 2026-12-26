@@ -20,11 +20,12 @@ import { WorkPage } from './Threads.tsx';
 import { Dock, TaskTabs, ViewTools, rootOf, tipFrom, type ActiveTab } from './Workspace.tsx';
 import { Today } from './Today.tsx';
 import { Constellation } from './Constellation.tsx';
-import { Sidebar } from './Sidebar.tsx';
+import { closeTask, Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
 import { AnimatePresence, QUICK, motion } from './motion.tsx';
 import { KeySheet } from './Keys.tsx';
+import { hintOf, installKeys, typingIn, useKeys } from './keys.ts';
 import { ThemeStudio } from './ThemeStudio.tsx';
 import { AgentPane, type Pick } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
@@ -422,78 +423,52 @@ function Shell() {
     addEventListener('forkspace:changes', on);
     return () => removeEventListener('forkspace:changes', on);
   }, []);
-  // Global shortcuts.
+  // Global shortcuts: the keys live in keys.ts (and your keybindings.json); these are what they do.
+  // An action that returns false has nothing to do right now, and the key goes on.
+  useEffect(installKeys, []);
+  const onBoard = () => (board && page === 'board' && desk === 'stacks' ? board : null);
+  const focusBox = () => void setTimeout(() => composerFocus.current?.focus(), 0);
+  useKeys({
+    'palette.toggle': () => setPalette((p) => !p),
+    'project.open': () => (setPalette(false), setProjectPick((v) => !v)),
+    'sidebar.toggle': () => setRailOpen((v) => !v),
+    'theme.terminal': () => void toggleTerminal(),
+    'terminal.toggle': () => (setPage('board'), setTermOpen((v) => !v)),
+    'keys.sheet': () => setSheet((v) => (v === 'keys' ? null : v ? v : 'keys')),
+    'settings.open': () => setSheet((v) => (v === 'devices' ? null : 'devices')),
+    'composer.focus': () => void composerFocus.current?.focus(),
+    'composer.reply': () => (wantFork(null), composerFocus.current?.focus()),
+    'sky.toggle': () => setSky((v) => !v),
+    'agent.new': () => (board ? newThread() : false),
+    // From the open card, or the one you're replying to.
+    'agent.branch': () => {
+      const id = openId ?? targetId;
+      if (!id) return false;
+      wantFork(id);
+      if (!openId) setTargetId(id);
+      focusBox();
+    },
+    'agent.done': () => (onBoard() && readingRoot ? void closeTask(readingRoot) : false),
+    'agent.prs': () => {
+      if (!onBoard() || !readingRoot) return false;
+      if (!prsOfRoot(readingRoot).length) return void toast('This agent has no pull requests yet.');
+      openPrModal(readingRoot, undefined, focusIdx);
+    },
+    'agent.split': () => (onBoard() ? void split() : false),
+    'todos.toggle': () => toggleTodo(),
+    'changes.toggle': () => (board && desk === 'stacks' ? setChanges((v) => (v ? null : {})) : false),
+    ...Object.fromEntries((['agents', 'code', 'map'] as const).map((v, i) => [`view.${v}`, () => (board ? (setPage('board'), pickTab((['stacks', 'code', 'map'] as const)[i])) : false)])),
+  });
+  // Esc lets go: back to the board from another page, then off the card you were replying to.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPalette((p) => !p);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setPalette(false);
-        setProjectPick((v) => !v);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
-        e.preventDefault();
-        setRailOpen((v) => !v);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyT') {
-        e.preventDefault();
-        toggleTerminal();
-        return;
-      }
-      if (e.ctrlKey && e.key === '`') {
-        e.preventDefault();
-        setPage('board');
-        setTermOpen((v) => !v);
-        return;
-      }
-      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], .cm-editor')) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === '?') {
-        e.preventDefault();
-        return setSheet((v) => (v === 'keys' ? null : v ? v : 'keys'));
-      }
-      if (e.key === '/' || e.key === 'r') {
-        e.preventDefault();
-        if (e.key === 'r') wantFork(null);
-        composerFocus.current?.focus();
-      }
-      // O: Constellation, every agent at once.
-      if (e.key === 'o') {
-        e.preventDefault();
-        return setSky((v) => !v);
-      }
-      // N: a new agent in this project.
-      if (e.key === 'n' && board) {
-        e.preventDefault();
-        return newThread();
-      }
-      // B: branch from the open card (or the one you're replying to).
-      if (e.key === 'b') {
-        const id = openId ?? targetId;
-        if (id) {
-          e.preventDefault();
-          wantFork(id);
-          if (!openId) setTargetId(id);
-          setTimeout(() => composerFocus.current?.focus(), 0);
-        }
-      }
-      if (e.key === 'Escape' && !openId && !sheet && page !== 'board') return setPage('board');
-      if (board && desk === 'stacks' && (e.key === ']' || e.key === '[')) return setChanges((v) => (v ? null : {}));
-      if (board && ['1', '2', '3'].includes(e.key)) {
-        setPage('board');
-        return pickTab((['stacks', 'code', 'map'] as const)[Number(e.key) - 1]);
-      }
-      if (e.key === 'Escape' && !openId && !sheet) setTargetId(null);
+      if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target) || openId || sheet) return;
+      if (page !== 'board') return setPage('board');
+      setTargetId(null);
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [openId, targetId, sheet, board?.id, setTargetId, page, desk]);
+  }, [openId, sheet, setTargetId, page]);
 
   const submit = async (prompt: string, attachments: Attachment[] = [], parentId: string | null = targetId, fork = false) => {
     if (!board) return false;
@@ -626,13 +601,13 @@ function Shell() {
     );
     if (board) paletteItems.push({ id: 'a-settings', group: 'Actions', label: 'Board settings', icon: 'settings', run: () => setSheet('board') });
     if (board) paletteItems.push({ id: 'a-import', group: 'Actions', label: 'Bring in Claude Code sessions', icon: 'download', run: () => setSheet('import') });
-    if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: 'Ctrl+`', icon: 'terminal', run: () => (setPage('board'), setTermOpen(!termOpen)) });
+    if (board) paletteItems.push({ id: 'a-term', group: 'Actions', label: termOpen ? 'Hide terminal' : 'Open terminal', hint: hintOf('terminal.toggle'), icon: 'terminal', run: () => (setPage('board'), setTermOpen(!termOpen)) });
     paletteItems.push({ id: 'a-update', group: 'Actions', label: 'Check for updates', icon: 'refresh', run: () => (settingsTab('updates'), setSheet('devices')) });
-    paletteItems.push({ id: 'a-keys', group: 'Actions', label: 'Keyboard shortcuts', hint: '?', icon: 'grid', run: () => setSheet('keys') });
+    paletteItems.push({ id: 'a-keys', group: 'Actions', label: 'Keyboard shortcuts', hint: hintOf('keys.sheet'), icon: 'grid', run: () => setSheet('keys') });
     paletteItems.push({ id: 't-studio', group: 'Themes', label: 'Themes…', hint: 'try every theme live', icon: 'spark', run: () => setSheet('themes') });
     for (const x of THEMES) paletteItems.push({ id: `t-${x.id}`, group: 'Themes', label: `Theme: ${x.label}`, hint: x.note, icon: x.dark ? 'moon' : 'sun', run: () => setTheme(x.id) });
     paletteItems.push({ id: 'a-notes', group: 'Actions', label: 'Notes', hint: 'Notes kept for later', icon: 'folder', run: () => setPage('notes') });
-    paletteItems.push({ id: 'a-sky', group: 'Actions', label: 'Constellation: every agent at once', hint: 'O', icon: 'agents', run: () => setSky(true) });
+    paletteItems.push({ id: 'a-sky', group: 'Actions', label: 'Constellation: every agent at once', hint: hintOf('sky.toggle'), icon: 'agents', run: () => setSky(true) });
     paletteItems.push({ id: 'a-journal', group: 'Actions', label: 'Journal: what you learned while coding', icon: 'cap', run: () => setPage('journal') });
     for (const b of store.boards) paletteItems.push({ id: `b-${b.id}`, group: 'Projects', label: b.name, hint: b.cwd.replace(store.home, '~'), icon: 'grid', run: () => setBoardId(b.id) });
     // Every agent, by the name the sidebar shows, this project's first. Found by its messages too.

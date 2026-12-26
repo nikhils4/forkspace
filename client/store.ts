@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
+import { setOverrides } from './keys.ts';
 import { applyPatch } from '../shared/nodepatch.ts';
 import type { Board, Branch, CanvasNode, ClientMsg, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
@@ -151,6 +152,9 @@ function onMessage(msg: ServerMsg) {
     case 'customCss':
       loadCustomCss(msg.at);
       return;
+    case 'keybindings':
+      setOverrides(msg.map);
+      return;
     case 'state':
       // A different build after reconnecting means Forkspace was updated: load the new app.
       if (build && msg.build && build !== msg.build) {
@@ -158,6 +162,7 @@ function onMessage(msg: ServerMsg) {
         return;
       }
       build = msg.build;
+      setOverrides(msg.keybindings ?? {});
       // Remember how to start Forkspace, for the screen shown when it is not running.
       try {
         localStorage.setItem('forkspace:start', msg.startCommand);
