@@ -82,7 +82,14 @@ data class Project(
     val app: String? = null,
     /** Where the app starts when its address has a path ("/admin/"). */
     val appHome: String? = null,
+    /** New agents start in Plan (Forkspace 0.209). */
+    val planFirst: Boolean? = null,
+    /** The project's Run buttons, when the Mac lets this phone run commands (Forkspace 0.209). */
+    val runScripts: List<RunScript>? = null,
 )
+
+/** A named command from the project's settings on the Mac: Dev, Test. */
+@Serializable data class RunScript(val name: String, val cmd: String)
 
 @Serializable
 data class PrSummary(
@@ -263,7 +270,15 @@ data class Item(
     val learn: CardLearn? = null,
     /** Screenshots this call took or images it read, fetched one by one with the "shot" op. */
     val shots: List<String>? = null,
-)
+    /** What a command is for, in plain words (Forkspace 0.209). */
+    val desc: String? = null,
+    /** An agent's own review: what it looks at hardest, and the repo when it's another one (0.209). */
+    val focus: String? = null,
+    val where: String? = null,
+) {
+    /** A shell command or an agent's own review: shown on its own, with its output as it runs. */
+    val isCommand: Boolean get() = name == "Bash" || (name ?: "").endsWith("review_changes")
+}
 
 /** A live diagram: a call flow, a data model, the files by layer, a request on the wire, or a sequence.
  * Same shape as Diagram in the Mac's shared/types.ts. */
@@ -377,6 +392,79 @@ data class Step(
     val hidden: Int? = null,
     /** The AI service is busy and it's trying again, in words. */
     val slow: String? = null,
+    /** Plan first (Forkspace 0.209): "plan" only planned, "build" built an approved plan. */
+    val plan: String? = null,
+    /** A finished plan, still the newest in its chat: Build it and Change plan show under it. */
+    val buildable: Boolean? = null,
+)
+
+/** Forkspace's own review of a chat's latest change, under the step it read (Forkspace 0.209). */
+@Serializable
+data class StepReview(
+    val step: String,
+    /** checking, clean, fixing, found, settled, failed, skipped */
+    val stage: String,
+    /** Newer steps came after it. */
+    val later: Boolean? = null,
+    val rounds: Int? = null,
+    val found: List<String>? = null,
+    val minor: List<String>? = null,
+    val note: String? = null,
+    val at: Double? = null,
+    val trail: ReviewTrail? = null,
+)
+
+/** The review in the open: the files, where it is, what its reviewers opened and ran, what they raised. */
+@Serializable
+data class ReviewTrail(
+    val files: List<String> = emptyList(),
+    val stage: String? = null,
+    @Serializable(with = LossyPeeks::class) val looks: List<Peek> = emptyList(),
+    val lookCount: Int? = null,
+    val thought: String? = null,
+    val raised: List<Raised>? = null,
+    val kept: Int? = null,
+) {
+    @Serializable data class Peek(val who: String? = null, val tool: String, val what: String, val at: Double? = null)
+    @Serializable data class Raised(val what: String, val where: String? = null, val severity: String? = null)
+}
+object LossyPeeks : Lossy<ReviewTrail.Peek>(ReviewTrail.Peek.serializer())
+
+/** A timer or an alarm, kept and rung by the Mac (Forkspace 0.209). */
+@Serializable
+data class Clock(
+    val id: String,
+    /** timer or alarm */
+    val kind: String,
+    val label: String? = null,
+    /** When it rings (ms). */
+    val at: Double,
+    /** A timer's whole length (ms). */
+    val len: Double? = null,
+    /** A paused timer: what's left (ms). */
+    val paused: Double? = null,
+    val daily: Boolean? = null,
+    /** It rang at this time and waits for you to stop it. */
+    val rang: Double? = null,
+)
+object LossyClocks : Lossy<Clock>(Clock.serializer())
+
+/** Where the weather is for. Only this goes to the weather service, from the Mac. */
+@Serializable data class WeatherPlace(val name: String, val lat: Double, val lon: Double, val units: String = "c")
+
+/** The weather now, in words and as a picture (Forkspace 0.209). */
+@Serializable
+data class WeatherNow(
+    val place: String? = null,
+    val units: String? = null,
+    val temp: Int,
+    val feels: Int? = null,
+    val high: Int? = null,
+    val low: Int? = null,
+    val label: String? = null,
+    /** sun, moon, cloud, fog, rain, snow, storm */
+    val scene: String? = null,
+    val at: Double? = null,
 )
 
 @Serializable data class SideAsk(val requestId: String, val tool: String, val what: String? = null, val canAlways: Boolean? = null)
@@ -492,6 +580,10 @@ data class Detail(
     val pendingElsewhere: Elsewhere? = null,
     /** This chat is at work or waiting for you, whatever the agent's other chats do. null: an older Mac. */
     val busy: Boolean? = null,
+    /** Plan is offered in this chat's message box (Forkspace 0.209). */
+    val canPlan: Boolean? = null,
+    /** Forkspace's review of this chat's latest change (Forkspace 0.209). */
+    val review: StepReview? = null,
 ) {
     @Serializable data class Elsewhere(val branch: String, val label: String)
     @Serializable data class BranchLine(val id: String, val label: String, val from: String? = null, val at: Double? = null, val busy: Boolean? = null)
@@ -532,6 +624,9 @@ data class Snapshot(
     val can: List<String>? = null,
     /** Finished agents it has beyond the ones in `history`. */
     val historyMore: Int? = null,
+    /** Timers and alarms, and where the weather is for (Forkspace 0.209). */
+    @Serializable(with = LossyClocks::class) val clocks: List<Clock>? = null,
+    val weatherPlace: WeatherPlace? = null,
 )
 
 /** A change as the Mac sends it. Too big: every file is still listed, the biggest ones cut short. */

@@ -119,6 +119,18 @@ fun sym(name: String): ImageVector = when (name) {
     "wand.and.stars" -> Icons.Rounded.AutoFixHigh
     "wifi.slash" -> Icons.Rounded.WifiOff
     "wrench.and.screwdriver" -> Icons.Rounded.Build
+    "timer" -> Icons.Rounded.Timer
+    "sun.max" -> Icons.Rounded.WbSunny
+    "moon.stars" -> Icons.Rounded.NightsStay
+    "cloud" -> Icons.Rounded.Cloud
+    "cloud.fog" -> Icons.Rounded.Dehaze
+    "cloud.rain" -> Icons.Rounded.WaterDrop
+    "cloud.snow" -> Icons.Rounded.AcUnit
+    "cloud.bolt.rain" -> Icons.Rounded.Thunderstorm
+    "bell.fill" -> Icons.Rounded.Notifications
+    "pause.fill" -> Icons.Rounded.Pause
+    "list.bullet.clipboard" -> Icons.AutoMirrored.Rounded.Assignment
+    "magnifyingglass" -> Icons.Rounded.Search
     "xmark" -> Icons.Rounded.Close
     "xmark.circle", "xmark.circle.fill" -> Icons.Rounded.Cancel
     "xmark.octagon" -> Icons.Rounded.Report

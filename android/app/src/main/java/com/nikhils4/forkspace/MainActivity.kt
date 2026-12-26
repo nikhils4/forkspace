@@ -109,7 +109,8 @@ class MainActivity : FragmentActivity() {
             return
         }
         val u = android.net.Uri.parse(url)
-        if (u.scheme == "forkspace" && u.host == "agent") u.getQueryParameter("id")?.let { id ->
+        // A timer or alarm (no agent): opening the app is enough.
+        if (u.scheme == "forkspace" && u.host == "agent") u.getQueryParameter("id")?.takeIf { it.isNotEmpty() }?.let { id ->
             val room = u.getQueryParameter("mac")
             if (room != null) {
                 // From a Mac that's no longer paired: the agent isn't on any Mac here.

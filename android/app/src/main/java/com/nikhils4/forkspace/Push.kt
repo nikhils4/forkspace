@@ -101,7 +101,8 @@ object Push {
             .setAutoCancel(true)
             .setCategory(if (note.kind == "needs") NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_STATUS)
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(note.agent, 1, n) }.onFailure { android.util.Log.w("Forkspace", "notify failed", it) }
+        // A timer or alarm has no agent: its notifications stack together.
+        runCatching { NotificationManagerCompat.from(ctx).notify(note.agent.ifEmpty { "clocks" }, 1, n) }.onFailure { android.util.Log.w("Forkspace", "notify failed", it) }
     }
 
     /** Opening an agent clears its notification. */

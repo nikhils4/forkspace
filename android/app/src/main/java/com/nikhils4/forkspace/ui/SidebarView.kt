@@ -90,17 +90,21 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-// The phone's home screen is the desktop's sidebar: Projects, then Agents grouped by project,
-// in the desktop's order (Needs you, Failed, Ready, Working), with running sub-agents under them.
+// The phone's home screen is the desktop's sidebar, a triage inbox: Needs you (a question or a
+// failure), Running, then Done, with running sub-agents under them.
 
 private data class HomeGroup(val id: String, val name: String, val list: List<Agent>)
 
-/** Needs you, then Active, then Idle, like the desktop's sidebar. */
-private fun grouped(rows: List<Agent>): List<HomeGroup> = listOf(
-    HomeGroup("needs", "Needs you", rows.filter { it.state == "needs" }),
-    HomeGroup("working", "Active", rows.filter { it.state != "needs" && it.active }),
-    HomeGroup("idle", "Idle", rows.filter { it.state != "needs" && !it.active }),
-).filter { it.list.isNotEmpty() }
+/** The desktop's three groups: Needs you (a question or a failure), Running, Done. Same as client/Sidebar.tsx. */
+object Triage {
+    internal fun groups(rows: List<Agent>): List<Triple<String, String, List<Agent>>> = listOf(
+        Triple("needs", "Needs you", rows.filter { it.state == "needs" || it.state == "failed" }),
+        Triple("running", "Running", rows.filter { it.state == "working" }),
+        Triple("done", "Done", rows.filter { it.state != "needs" && it.state != "failed" && it.state != "working" }),
+    ).filter { it.third.isNotEmpty() }
+}
+
+private fun grouped(rows: List<Agent>): List<HomeGroup> = Triage.groups(rows).map { HomeGroup(it.first, it.second, it.third) }
 
 /** What a search finds beyond the open agents. */
 private class Found(val projects: List<Project>, val old: List<Agent>, val todos: List<Pair<Project, Todo>>) {
@@ -118,7 +122,7 @@ fun SidebarHome() {
     var query by rememberSaveable { mutableStateOf(DebugArgs.arg("-query") ?: "") }
     /** Show one project's agents only. */
     var only by rememberSaveable { mutableStateOf<String?>(null) }
-    var idleFolded by remember { mutableStateOf(Prefs.bool("idleFolded", false)) }
+    var doneFolded by remember { mutableStateOf(Prefs.bool("doneFolded", false)) }
     var confirming by remember { mutableStateOf<Pair<Agent, String>?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -165,6 +169,7 @@ fun SidebarHome() {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (q.isEmpty()) 96.dp else 24.dp)) {
                 // Never empty: the list holds on to its first row, so what comes in under it (Needs you) is in view.
                 item("notes", "notes") { Box(Modifier.heightIn(min = 1.dp)) { StatusNotes() } }
+                if (q.isEmpty() && link.canClocks) item("today", "today") { TodayStrip(Modifier.animateItem().padding(top = 6.dp, bottom = 2.dp)) }
                 if (q.isEmpty() && busy.size > 1) item("filters", "filters") {
                     Filters(busy, only, link, Modifier.animateItem()) { Haptics.tap(ctx); only = if (only == it) null else it }
                 }
@@ -185,9 +190,9 @@ fun SidebarHome() {
                     }
                 }
                 for (g in groups) {
-                    val folded = g.id == "idle" && idleFolded && q.isEmpty()
+                    val folded = g.id == "done" && doneFolded && q.isEmpty()
                     item("h:${g.id}", "header") {
-                        if (g.id == "idle" && q.isEmpty()) GroupHeader(g.name, g.list.size, Modifier.animateItem(), folded = folded) { idleFolded = !idleFolded; Prefs.setBool("idleFolded", idleFolded) }
+                        if (g.id == "done" && q.isEmpty()) GroupHeader(g.name, g.list.size, Modifier.animateItem(), folded = folded) { doneFolded = !doneFolded; Prefs.setBool("doneFolded", doneFolded) }
                         else GroupHeader(g.name, g.list.size, Modifier.animateItem(), if (g.id == "needs") C.amber else C.dim)
                     }
                     if (!folded) itemsIndexed(g.list, { _, a -> "a:${a.id}" }, { _, _ -> "agent" }) { i, a ->
@@ -196,7 +201,6 @@ fun SidebarHome() {
                             a.id, board, modifier = Modifier.animateItem(),
                             start = listOfNotNull(
                                 if (live) SwipeAction("Stop", "stop.fill", C.amber) { link.stop(a.id, all = true) } else null,
-                                if (!live) SwipeAction(if (a.active) "Move to Idle" else "Move to Active", if (a.active) "moon.zzz.fill" else "bolt.fill", C.accent) { link.shelve(a.id, if (a.active) "idle" else "active") } else null,
                             ),
                             end = listOf(
                                 SwipeAction("Done", "checkmark", C.add) { done(a) },
@@ -560,7 +564,6 @@ fun SideAgentRow(agent: Agent, compact: Boolean = false, showProject: Boolean = 
 
     val items = buildList {
         add(MenuItem("Open", "arrow.up.right") { router.open(Route.Agent(agent.id)) })
-        if (!agent.held) add(shelfItem(link, agent))
         add(MenuItem("Adversarial review", "shield.lefthalf.filled") { link.challenge(agent.id) })
         if (live) add(MenuItem("Stop", "stop.fill", destructive = true) { link.stop(agent.id, all = true) })
         add(MenuItem("Mark done", "checkmark.circle") { if (live) confirming = "done" else link.markDone(agent.id) })

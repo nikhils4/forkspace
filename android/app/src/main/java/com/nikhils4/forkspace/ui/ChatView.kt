@@ -171,7 +171,7 @@ fun ChatList(id: String, detail: Detail?, onAsk: ((AskTarget) -> Unit)?, onQuote
                 // Step ids are unique; if a Mac ever sends the same one twice, don't let the list crash on it.
                 val unique = detail.steps.distinctBy { it.id }.size == detail.steps.size
                 itemsIndexed(detail.steps, key = { i, s -> if (unique) s.id else "$i·${s.id}" }) { i, s ->
-                    StepView(id, s, last = i == detail.steps.lastIndex, onAsk = onAsk, onQuote = onQuote, onAskHeight = { askHeights[s.id] = it })
+                    StepView(id, s, last = i == detail.steps.lastIndex, review = if (link.canReview && detail.review?.step == s.id) detail.review else null, onAsk = onAsk, onQuote = onQuote, onAskHeight = { askHeights[s.id] = it })
                 }
                 items(out, key = { "out ${it.key}" }) { TailBubble(it, Modifier.animateItem(fadeOutSpec = null), onEdit) }
                 item(key = "end") { Spacer(Modifier.height(1.dp)) }
@@ -373,7 +373,8 @@ private sealed class Part {
 private fun partsOf(step: Step): List<Part> {
     val out = mutableListOf<Part>()
     for (it in step.items) {
-        val tool = it.k !in listOf("said", "you", "think", "changed", "info") && it.sub == null && it.nk == null && it.dg == null
+        // A command stands on its own, with what it's for and its output, like the desktop's.
+        val tool = it.k !in listOf("said", "you", "think", "changed", "info") && it.sub == null && it.nk == null && it.dg == null && !it.isCommand
         val prev = out.lastOrNull()
         if (tool && prev is Part.Tools) out[out.size - 1] = Part.Tools(prev.list + it)
         else if (tool) out.add(Part.Tools(listOf(it)))
@@ -384,7 +385,7 @@ private fun partsOf(step: Step): List<Part> {
 }
 
 @Composable
-fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarget) -> Unit)? = null, onQuote: ((String) -> Unit)? = null, onAskHeight: ((Int) -> Unit)? = null) {
+fun StepView(agent: String, step: Step, last: Boolean = false, review: StepReview? = null, onAsk: ((AskTarget) -> Unit)? = null, onQuote: ((String) -> Unit)? = null, onAskHeight: ((Int) -> Unit)? = null) {
     val link = LocalLink.current
     val router = LocalRouter.current
     val stepActions = LocalStepActions.current
@@ -413,13 +414,14 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                 }
             }
             step.hidden?.takeIf { it > 0 }?.let { n -> QuietLine("$n earlier tool call${if (n == 1) "" else "s"} left out. They're on ${Machine.your}.") }
-            CompositionLocalProvider(LocalSelectionActions provides actions, LocalAgentId provides agent) {
+            CompositionLocalProvider(LocalSelectionActions provides actions, LocalAgentId provides agent, LocalStepRunning provides (step.status == "running" || step.status == "waiting")) {
                 for (p in parts) when (p) {
                     is Part.One -> ItemView(p.item)
                     is Part.Tools -> if (p.list.size == 1) ToolRow(p.list[0], Modifier.boxed()) else ToolGroup(p.list)
                     is Part.Shots -> ShotStrip(agent, p.ids)
                 }
             }
+            if (step.buildable == true && last && stepActions != null && link.canPlan) PlanActs(agent)
             if (onAsk != null) AsideMarks(step, onAsk)
             if (step.status == "running" && step.items.lastOrNull()?.open != true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -427,7 +429,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
                     val ms = maxOf(0.0, now - step.at)
-                    Text("${step.slow?.let { "Working: $it… " } ?: "Working… "}${Fmt.dur(ms) ?: ""}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
+                    Text("${step.slow?.let { "Working: $it… " } ?: (if (step.plan == "plan") "Planning… " else "Working… ")}${Fmt.dur(ms) ?: ""}", style = fs(Fs.footnote).copy(fontFeatureSettings = "tnum"), color = C.dim)
                 }
             }
             if (step.outOf != null && last && stepActions != null) OutOfUsage(agent, step.id, step.outOf)
@@ -456,6 +458,7 @@ fun StepView(agent: String, step: Step, last: Boolean = false, onAsk: ((AskTarge
                 }
             }
             Footer(agent, step, stepActions, router, last)
+            if (review != null) ReviewLine(agent, review)
         }
     }
 }
@@ -466,6 +469,13 @@ private fun Footer(agent: String, step: Step, stepActions: StepActions?, router:
     if (!finished || (step.ms == null && step.diff == null && stepActions == null)) return
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (step.plan == "plan") {
+            Text(
+                "Plan", style = fs(Fs.caption2).copy(fontWeight = FontWeight.SemiBold), color = C.accent,
+                modifier = Modifier.background(C.accent.copy(alpha = 0.12f), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp)
+                    .semantics { contentDescription = "This step only planned. It changed nothing" },
+            )
+        }
         Fmt.dur(step.ms)?.let { t ->
             Text(if (step.status == "error" || step.status == "stopped") "Stopped after $t" else "Worked for $t", style = fs(Fs.caption), color = C.dim.copy(alpha = 0.8f))
         }
@@ -576,7 +586,9 @@ fun ItemView(item: Item) {
             val dg = item.dg
             if (item.nk != null) NoteCallout(item)
             else if (dg != null) DiagramCard(dg, item)
-            else if (sub != null) SubAgentView(item, sub) else ToolRow(item, Modifier.boxed())
+            else if (sub != null) SubAgentView(item, sub)
+            else if (item.isCommand) CmdRow(item, live = LocalStepRunning.current)
+            else ToolRow(item, Modifier.boxed())
         }
     }
 }

@@ -113,6 +113,11 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
     }
     val sent = remember { booleanArrayOf(false) }
     val p = link.project(project)
+    /** Plan first (Forkspace 0.209): it writes a plan to approve before it changes anything. */
+    var planFlip by remember { mutableStateOf<Boolean?>(null) }
+    // Not for a team (it writes a brief) or a Plan only project.
+    val canPlan = link.canPlan && !team && p != null && p.permissionMode != "plan"
+    val planOn = canPlan && (planFlip ?: (p?.planFirst == true))
     val can = project.isNotEmpty() && !tray.uploading && (box.text.isNotBlank() || tray.ready.isNotEmpty())
 
     LaunchedEffect(Unit) { box.focus() }
@@ -126,7 +131,7 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
         if (sent[0] || project.isEmpty() || tray.uploading || (words.isEmpty() && tray.ready.isEmpty())) return
         Prefs.setString("lastProject", project)
         sent[0] = true
-        val id = Sending.start(project, words, tray.ready, team, link, also)
+        val id = Sending.start(project, words, tray.ready, team, link, also, plan = planOn)
         box.clear()
         Drafts.set(newDraft, "")
         tray.clear()
@@ -165,7 +170,7 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().weight(1f)) {
             ComposerField(
-                box, "What should it do?", Modifier.fillMaxWidth().weight(1f, fill = false),
+                box, if (planOn) "What should it plan? It changes nothing yet…" else "What should it do?", Modifier.fillMaxWidth().weight(1f, fill = false),
                 style = Fs.title3, maxLines = Int.MAX_VALUE, pad = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             )
             // With nothing written yet: your open to-dos, one tap from being the task.
@@ -212,6 +217,18 @@ fun NewAgentView(request: ComposeRequest, onDismiss: () -> Unit) {
                             MenuItem("Team: brief, build, then a review", if (team) "checkmark" else "person.3") { team = true },
                         ),
                     ) { open -> SetChip(if (team) "person.3" else "person", if (team) "Team" else "Solo", if (team) "Team" else "Solo", open) }
+                    if (canPlan) {
+                        Box(
+                            Modifier.height(44.dp).clip(CircleShape).clickable(role = Role.Switch) { planFlip = !planOn }
+                                .semantics(mergeDescendants = true) { contentDescription = "Plan, ${if (planOn) "On" else "Off"}. Plan first: it reads the code and writes a plan for you to approve, changing nothing" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.height(36.dp).background(if (planOn) C.accent else C.panel, CircleShape).border(1.dp, if (planOn) Color.Transparent else C.line, CircleShape).padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text("Plan", style = fs(Fs.subheadline).copy(fontWeight = FontWeight.Medium), color = if (planOn) C.page else C.text) }
+                        }
+                    }
                 }
                 val fill by animateColorAsState(if (can) C.accent else C.raised, label = "send")
                 Box(
