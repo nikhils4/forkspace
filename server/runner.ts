@@ -228,6 +228,8 @@ export const notifyNode: Notify = (node, kind) => notifyFn(node, kind);
 export const emitBranch = (branch: Branch) => emit({ type: 'branch', branch });
 export const emitBoard = (board: Board) => emit({ type: 'board', board });
 export const emitNode = (node: import('../shared/types.ts').CanvasNode) => emit({ type: 'node', node });
+/** Live lines under a running tool call (a command's output, a review's progress). Null when it ended. */
+export const emitLive = (nodeId: string, toolId: string, tail: string | null) => emit({ type: 'liveOut', nodeId, toolId, tail });
 export const emitToast = (text: string, level: 'info' | 'error' = 'info') => emit({ type: 'toast', level, text });
 
 // ---- throttled node broadcast ----

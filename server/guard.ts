@@ -365,7 +365,7 @@ function checkRun(words: string[], cmd: Cmd, ctx: Ctx, cwd: string | undefined, 
     if (sub === 'remote' && /^(add|set-url)$/.test(args[0] ?? '')) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
   }
   if (p === 'gh') return checkGh(words, ctx, cwd, text);
-  if (CLOUD_CLIS.includes(p) && !staysLocal(p, words.slice(1))) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
+  if (CLOUD_CLIS.includes(p) && !staysLocal(p, words.slice(1)) && !(go && cloudLook(words.slice(1)))) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
   if (DB_CLIS.includes(p)) {
     const flat = words.join(' ').toLowerCase();
     const host = flat.match(/(?:^|\s)(?:-h|--host)[=\s]*([^\s'"]+)/)?.[1] ?? flat.match(/:\/\/(?:[^@\s/]*@)?([^:/?\s]+)/)?.[1];
@@ -708,6 +708,21 @@ const LOCAL_CLOUD: Record<string, RegExp> = {
 const staysLocal = (p: string, args: string[]) =>
   (args.length === 1 && /^(--version|-v|version|--help|-h|help)$/.test(args[0])) ||
   (Object.hasOwn(LOCAL_CLOUD, p) && LOCAL_CLOUD[p].test(args.join(' ')) && !args.some((a) => /^--(remote|no-backup|prod)$/.test(a)));
+
+// Go mode: looking at a cloud account goes ahead (status, logs, lists, describe), like reading
+// files does. Anything that changes it, opens a shell into it or reads its secrets still asks.
+const CLOUD_LOOK = /^(status|logs?|tail|list|ls|get|describe|show|info|whoami|inspect|view|history|releases|deploys|deployments|top|events|regions|services|apps|ps|version|doctor)$|^(describe|list|get)-|^(list|ls)$/;
+const CLOUD_CHANGE = /^(create|delete|destroy|deploy|apply|rm|remove|set|unset|update|upgrade|scale|restart|stop|start|run|exec|ssh|console|import|push|publish|promote|rollback|suspend|resume|cancel|put|patch|edit|add|attach|kill|drain|cordon|uncordon|login|logout|link|unlink|init|open|cp|mv|sync|proxy|port-forward|redeploy|release|clone|move|rename|invoke|trigger|purge|reset|revoke|rotate|enable|disable|connect|sql|shell|psql|mysql)$|^(create|delete|put|update|modify|start|stop|terminate|run|invoke|attach|detach|reboot|send|copy|restore|import|export|associate|disassociate|authorize|revoke|register|deregister|tag|untag|enable|disable|reset|set)-/;
+const CLOUD_SECRET = /secret|credential|token|password|passwd|apikey|api-key|private|cert|kubeconfig|get-login|print-access|access-token|env|config|parameter|ssm|vault|kms|decrypt|output/;
+function cloudLook(args: string[]) {
+  const words = args.filter((a) => !a.startsWith('-')).flatMap((a) => a.toLowerCase().split(':'));
+  const lead = words.slice(0, 3);
+  if (!lead.some((w) => CLOUD_LOOK.test(w))) return false;
+  // A product's name can lead ("gcloud run services list"): only when a look comes after it.
+  const product = words.length >= 3 && lead.slice(1).some((w) => CLOUD_LOOK.test(w));
+  if (words.some((w, i) => CLOUD_CHANGE.test(w) && !(i === 0 && product))) return false;
+  return !CLOUD_SECRET.test(args.join(' ').toLowerCase());
+}
 
 const BOXES = ['docker', 'podman', 'docker-compose', 'nerdctl'];
 /** What "docker exec", "docker run" or "docker compose exec" runs inside the container. */

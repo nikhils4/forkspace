@@ -10,6 +10,7 @@ import type { Board, Branch, TeamBrief, TeamCheck, TeamEvidence, TeamFinding, Tu
 import { planText } from '../shared/plan.ts';
 import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
+import { emitLive } from './runner.ts';
 import { HOME, getBoard, getBranch, getTurn, state } from './store.ts';
 import { defaultBaseSync, markReviewed, workingFolder } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
@@ -227,8 +228,12 @@ async function baseOf(root: string, fallback?: string) {
 export const WRITES = /(^|[\s;&|])(rm|mv|cp|chmod|chown|truncate|dd|tee|sed\s+-i|git\s+(commit|push|reset|checkout|switch|clean|stash|add|restore|rebase|merge|rm|mv|tag))(\s|$)/;
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
+/** A search through a whole disk, the home folder or the temp folders: one once ran for 30 minutes and held a review up. */
+const WIDE = /(^|[\s;&|(])(grep|rg|ag|ack|find|fd|ls)\b[^;&|\n]*\s(\/|\/tmp|\/private\/tmp|\/var|\/private\/var|\/users|\/home|~|\$home|\/opt|\/usr)\/?(\s|$|['"])/i;
+
 const readOnly: CanUseTool = async (name, input) => {
   if (EDIT_TOOLS.includes(name)) return { behavior: 'deny', message: 'Reviewers never edit files.' };
+  if (name === 'Bash' && WIDE.test(String((input as any)?.command ?? ''))) return { behavior: 'deny', message: 'Search inside the repo only. A search through the whole disk, home or temp folders takes too long.' };
   if (check(name, input)) return { behavior: 'deny', message: 'Not allowed by Forkspace safety rules. Carry on without it.' };
   if (name === 'Bash' && WRITES.test(String((input as any)?.command ?? ''))) return { behavior: 'deny', message: 'Reviewers only read and run. Carry on without changing anything.' };
   return { behavior: 'allow', updatedInput: input };
@@ -285,12 +290,18 @@ const reviewModel = (o: ReviewOpts) => o.model || process.env.FORKSPACE_REVIEW_M
 /** A few names, and how many more. */
 const some = (l: string[], n = 20) => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`;
 
-/** One reviewer. One that stops on an error, or ends without an answer, gets a second go. */
+/** How long one reviewer reads before it's told to answer with what it has, and when it's stopped. */
+const SOFT_MS = Number(process.env.FORKSPACE_REVIEW_MINUTES || 8) * 60_000;
+const HARD_MS = SOFT_MS + 4 * 60_000;
+class OutOfTime extends Error {}
+
+/** One reviewer. One that stops on an error, or ends without an answer, gets a second go; one that ran
+ * out of time doesn't, since a second go would take as long again. */
 const ask: typeof askOnce = async (o, ...rest) => {
   try {
     return await askOnce(o, ...rest);
   } catch (e) {
-    if (o.signal?.aborted) throw e;
+    if (o.signal?.aborted || e instanceof OutOfTime) throw e;
     o.progress?.(`${rest[1]}: starting again`);
     return askOnce(o, ...rest);
   }
@@ -300,11 +311,28 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
   const ctl = new AbortController();
   const stop = () => ctl.abort();
   o.signal?.addEventListener('abort', stop, { once: true });
+  // Told to answer now when its time or its turns run short, so what it found isn't lost to a cap:
+  // from then on every tool it reaches for is refused with that, and it answers with what it has.
+  let hurry = '';
+  const nudge = (why: string) => (hurry ||= why);
+  const timeUp = {
+    hooks: [
+      async (input: any) =>
+        hurry && input?.tool_name !== 'StructuredOutput'
+          ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: `${hurry} Stop reading now. Give your answer from what you have found so far, in the required format. Leave out what you couldn't check.` } }
+          : {},
+    ],
+  };
+  const soft = setTimeout(() => nudge(`You have used your ${Math.round(SOFT_MS / 60_000)} minutes for this review.`), SOFT_MS);
+  let late = false;
+  const hard = setTimeout(() => ((late = true), ctl.abort()), HARD_MS);
   try {
     const q = query({
       prompt,
       options: {
         cwd: o.cwd,
+        // A reviewer's command gets a minute (two at most), so one slow command can't hold the review up.
+        env: { ...process.env, BASH_DEFAULT_TIMEOUT_MS: '60000', BASH_MAX_TIMEOUT_MS: '120000' },
         // A review is never resumed, and its transcript would only clutter past-work search.
         persistSession: false, settings: keepTranscripts(),
         abortController: ctl,
@@ -313,7 +341,7 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
         allowedTools: ['Read', 'Grep', 'Glob'],
         disallowedTools: EDIT_TOOLS,
         systemPrompt: { type: 'preset', preset: 'claude_code', append: `${SAFETY_RULES}${system}${o.foreign ? '' : rulesNote(o.board, 'adversary')}${PLAIN_WORDS}` },
-        hooks: safetyHooks,
+        hooks: { ...safetyHooks, PreToolUse: [timeUp, ...(safetyHooks.PreToolUse ?? [])] },
         outputFormat: { type: 'json_schema', schema },
         maxTurns,
         model: reviewModel(o),
@@ -324,7 +352,9 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
     });
     let out: any = null;
     let cost = 0;
+    let turns = 0;
     for await (const msg of q as AsyncIterable<any>) {
+      if (msg.type === 'assistant' && !msg.parent_tool_use_id && ++turns >= maxTurns - 6) nudge(`You are near your limit of ${maxTurns} turns.`);
       if (msg.type === 'assistant' && !msg.parent_tool_use_id) {
         const blocks = msg.message?.content ?? [];
         const said = blocks.filter((b: any) => b.type === 'text' && b.text?.trim()).at(-1)?.text;
@@ -345,7 +375,12 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
     }
     if (!out) throw new Error(`${label}: ended without an answer`);
     return { out, cost };
+  } catch (e) {
+    if (late) throw new OutOfTime(`${label}: ran out of time (${Math.round(HARD_MS / 60_000)} minutes)`);
+    throw e;
   } finally {
+    clearTimeout(soft);
+    clearTimeout(hard);
     o.signal?.removeEventListener('abort', stop);
   }
 }
@@ -409,7 +444,7 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
         required: briefLens ? ['findings', 'checks'] : ['findings'],
       };
       const extra = briefLens ? '\n- Also try every check in the brief yourself and report each as pass, fail or unsure with what you ran or read. Don\'t take the builder\'s word. Did it change things the brief didn\'t ask for?' : '';
-      return ask(o, root, l.title, `${COMMON}\n\n# ${big ? `Your part: ${l.title}` : 'What to hunt for'}\n${l.hunt}${extra}`, context, schema, big ? 50 : 60);
+      return ask(o, root, l.title, `${COMMON}\n\n# ${big ? `Your part: ${l.title}` : 'What to hunt for'}\n${l.hunt}${extra}`, context, schema, big ? 30 : 40);
     }),
   );
   if (o.signal?.aborted) throw new Error('stopped');
@@ -463,7 +498,7 @@ Several reviewers each looked for one kind of problem. Reviewers paid to find pr
 - Merge findings that are the same problem into one, and say which F numbers it covers.
 - Rate severity for what it does to users or data: high = wrong data, a security hole, a crash or a broken build; medium = a real bug in a narrower case; low = minor.
 - verdict: ship (nothing real left to fix), fix (real problems the builder can fix), rethink (the approach itself is wrong).`;
-    const { out, cost: c } = await ask(o, root, 'Checker', system, `${context}\n\n# The findings to check\n${list || '(none: only the disputes below)'}${disputes}`, verifySchema, 50);
+    const { out, cost: c } = await ask(o, root, 'Checker', system, `${context}\n\n# The findings to check\n${list || '(none: only the disputes below)'}${disputes}`, verifySchema, 30);
     cost += c;
     verdict = ['ship', 'fix', 'rethink'].includes(out?.verdict) ? out.verdict : 'fix';
     summary = str(out?.summary, 600);
@@ -623,8 +658,28 @@ export function reviewTool(me: TurnNode) {
       if (!board) return { content: [{ type: 'text' as const, text: 'This project is gone.' }], isError: true };
       const at = await reviewTarget(board, branch, a.folder);
       if ('error' in at) return { content: [{ type: 'text' as const, text: at.error }], isError: true };
+      // Its progress shows under the call in the chat while it reads, like a command's output.
+      const call = [...(getTurn(me.id)?.events ?? [])].reverse().find((e) => e.t === 'tool' && /review_changes$/.test(e.name) && e.result == null);
+      const said: string[] = [];
+      let shown = 0;
+      let later: NodeJS.Timeout | undefined;
+      const say = (line: string) => {
+        said.push(line);
+        if (said.length > 40) said.shift();
+        if (!call || call.t !== 'tool') return;
+        clearTimeout(later);
+        const wait = 400 - (Date.now() - shown);
+        if (wait > 0) return void (later = setTimeout(() => say(said.pop()!), wait));
+        shown = Date.now();
+        emitLive(me.id, call.id, said.join('\n'));
+      };
+      const files = (f: string[]) => say(`Reviewing ${f.length} ${f.length === 1 ? 'file' : 'files'}: ${f.slice(0, 12).join(', ')}${f.length > 12 ? ` and ${f.length - 12} more` : ''}`);
+      const raised = (l: Finding[]) => say(`Raised ${l.length}. The checker is trying each:\n${l.map((f) => `  ${f.severity}: ${f.what}`).join('\n')}`);
       try {
-        const r = await review({ board: at.board, cwd: at.cwd, foreign: at.foreign, focus: a.focus, disputes: a.disputes, asked: askedFor(me), signal: extra?.signal });
+        const r = await review({ board: at.board, cwd: at.cwd, foreign: at.foreign, focus: a.focus, disputes: a.disputes, asked: askedFor(me), signal: extra?.signal, progress: say, files, raised }).finally(() => {
+          clearTimeout(later);
+          if (call && call.t === 'tool') emitLive(me.id, call.id, null);
+        });
         let text = `Reviewed ${at.cwd}.\n\n${reviewText(r)}`;
         // Nothing here, but the task changed other repos: say which, so the agent reviews those.
         if (!r.files.length) {

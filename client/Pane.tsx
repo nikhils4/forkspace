@@ -232,6 +232,7 @@ function ToolRowNow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boole
   // A file it changed or wrote: a code window with what it did in words.
   if (editsOf(e)) return <CodeWindow e={e} cwd={cwd} branchId={step?.branchId} live={live} />;
   if (e.name === 'Bash') return <CmdRow e={e} cwd={cwd} live={live} step={step} />;
+  if (/review_changes$/.test(e.name)) return <ReviewCallRow e={e} cwd={cwd} live={live} />;
   const arg = toolSummary(e.name, e.input);
   const shortArg = cwd ? arg.split(cwd + '/').join('').split(cwd).join('.') : arg;
   const pending = e.result == null;
@@ -330,6 +331,49 @@ function CmdRow({ e, cwd, live, step }: { e: Tool; cwd?: string; live: boolean; 
         <CodeWindow key={n} e={asEdit(e, f, n)} cwd={cwd} branchId={step?.branchId} live={live} />
       ))}
     </>
+  );
+}
+
+/** An agent's own review of its branch: what it's for, then the review's progress live, like a command. */
+function ReviewCallRow({ e, cwd, live }: { e: Tool; cwd?: string; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [mounted] = useState(() => Date.now());
+  const out = useLiveOut(e.id);
+  const i = (e.input ?? {}) as { folder?: unknown; focus?: unknown };
+  const folder = typeof i.folder === 'string' ? i.folder : '';
+  const focus = typeof i.focus === 'string' ? i.focus.trim() : '';
+  const where = folder && cwd && folder !== cwd ? folder.split(cwd + '/').join('') : '';
+  const pending = e.result == null;
+  const state = pending ? (live ? 'run' : 'stop') : e.isError ? 'err' : 'ok';
+  const result = (e.result ?? '').replace(/\s+$/, '');
+  const all = result ? lines(result) : [];
+  const last = all.slice(-3);
+  return (
+    <div className={`tx-tool tx-cmd s-${state}`}>
+      <div className="tx-tool-head">
+        <button className="tx-tool-line" onClick={() => setOpen(!open)} title={open ? 'Hide what it found' : 'Show all of what it found'}>
+          <span className="tx-ico">{state === 'run' ? <span className="tx-spin" /> : <ToolMark e={e} size={13} />}</span>
+          <span className="tx-cmd-what">{state === 'run' ? 'Reviewing the branch' : 'Reviewed the branch'}{where ? ` in ${where}` : ''}</span>
+          {state === 'run' && (
+            <span className="tx-cmd-time">
+              <Since at={out?.since ?? mounted} />
+            </span>
+          )}
+          {state === 'stop' && <span className="tx-cmd-time">stopped</span>}
+        </button>
+      </div>
+      {focus && <div className="tx-cmd-focus">Looking hardest at: {focus}</div>}
+      {state === 'run' && out?.tail && <LiveTail text={out.tail} />}
+      {!pending &&
+        (open ? (
+          <pre className={`tx-cmd-out all ${e.isError ? 'err' : ''}`}>{result || 'No result.'}</pre>
+        ) : all.length ? (
+          <button className={`tx-cmd-out ${e.isError ? 'err' : ''}`} onClick={() => setOpen(true)} title="Show all of what it found">
+            {all.length > last.length && <span className="tx-cmd-more">{all.length - last.length} more lines above</span>}
+            {last.join('\n')}
+          </button>
+        ) : null)}
+    </div>
   );
 }
 
