@@ -3,6 +3,7 @@ import { Sheet } from './ui.tsx';
 // Every shortcut in one place. Press ? anywhere (outside a text box) to see it.
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const M = mac ? '⌘' : 'Ctrl';
+const A = mac ? '⌥' : 'Alt';
 
 const GROUPS: [string, [string[], string][]][] = [
   [
@@ -22,6 +23,7 @@ const GROUPS: [string, [string[], string][]][] = [
       [['/'], 'Write to the agent'],
       [['B'], 'Branch from the step you have open'],
       [[']'], 'See what changed'],
+      [[`${A}1`, '…', `${A}9`], 'Run that project script'],
     ],
   ],
   [

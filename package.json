@@ -23,6 +23,7 @@
     "check:taskgroups": "node scripts/check-taskgroups.ts",
     "check:topics": "node scripts/check-topics.ts",
     "check:latest-base": "node scripts/check-latest-base.ts",
+    "check:scripts": "node scripts/check-scripts.ts",
     "check:findagent": "node scripts/check-findagent.ts",
     "check:also": "node scripts/check-also.ts",
     "check:tools": "node scripts/check-tools.ts",

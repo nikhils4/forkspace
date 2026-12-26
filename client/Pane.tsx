@@ -3,7 +3,7 @@ import { SummaryChip } from './ThreadNotes.tsx';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addPlan, planItems } from './Todos.tsx';
 import { TeamCard, TeamModePop, TeamTabChip } from './Team.tsx';
-import type { Attachment, Branch, CanvasNode as AnyNode, TurnEvent, TurnNode } from '../shared/types.ts';
+import type { Attachment, Branch, CanvasNode as AnyNode, RunScript, TurnEvent, TurnNode } from '../shared/types.ts';
 import { composerInsert, wantFork } from './Composer.tsx';
 import { ContextMenu, type MenuItem } from './ContextMenu.tsx';
 import { Icon } from './icons.tsx';
@@ -24,7 +24,7 @@ import { PrStrip } from './PrColumn.tsx';
 import { StepError } from './StepError.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
-import { getSnapshot, request, send, toast, useSelect, useStore } from './store.ts';
+import { getSnapshot, request, runInTerminal, send, toast, useSelect, useStore } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
 import { CodeWindow } from './CodeWindow.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
@@ -740,6 +740,7 @@ export function AgentPane({
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [runAt, setRunAt] = useState<{ x: number; y: number } | null>(null);
   const [teamAt, setTeamAt] = useState<{ x: number; y: number } | null>(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [savedMenu, setSavedMenu] = useState<{ x: number; y: number } | null>(null);
@@ -931,10 +932,18 @@ export function AgentPane({
     return () => removeEventListener('forkspace:show-tool', on, true);
   }, []);
   // Keys for the focused pane: Esc stops a working agent (box empty), Y / A / N answer a permission.
-  const keys = useRef<{ live?: TurnNode; pending?: TurnNode }>({});
+  const keys = useRef<{ live?: TurnNode; pending?: TurnNode; scripts?: RunScript[]; run?: (s: RunScript) => void }>({});
   useEffect(() => {
     if (!focused) return;
     const on = (e: KeyboardEvent) => {
+      // ⌥1 to ⌥9: the project's run buttons, in this agent's terminal. Not inside a terminal or the code editor.
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+        const s = keys.current.scripts?.[Number(e.code.slice(5)) - 1];
+        if (!s || (e.target as HTMLElement)?.closest?.('.cm-editor, .xterm')) return;
+        e.preventDefault();
+        keys.current.run?.(s);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement;
       const inField = !!el?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm');
@@ -983,7 +992,9 @@ export function AgentPane({
   const diff = own ? (own.files ? { ins: own.insertions, del: own.deletions } : undefined) : diffAll.get(root.id);
   const folder = board ? (home ? board.cwd.replace(home, '~') : board.cwd) : '';
   const live = path.find(isLive);
-  keys.current = { live, pending: path.find((t) => t.pending) };
+  const scripts = board?.runScripts ?? [];
+  const runScript = (s: RunScript) => runInTerminal(tip.branchId, `run:${root.id}`, s.cmd, `script:${s.name}`);
+  keys.current = { live, pending: path.find((t) => t.pending), scripts, run: runScript };
   const kind = row ? statusKind(row) : 'ready';
   const target = (branchFrom && (nodes[branchFrom] as TurnNode | undefined)) || tip;
   const savedHere = savedFrom(nodes, rootId);
@@ -1132,6 +1143,19 @@ export function AgentPane({
               <Icon name={win.on ? 'shrink' : 'expand'} size={12} />
             </button>
           )}
+          {scripts.length > 0 && (
+            <button
+              className="px-btn"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setRunAt({ x: r.right, y: r.bottom + 4 });
+              }}
+              title="Run a project script in this agent's terminal"
+              aria-label="Run a script"
+            >
+              <Icon name="play" size={12} />
+            </button>
+          )}
           <button
             className="px-btn"
             onClick={(e) => {
@@ -1264,6 +1288,15 @@ export function AgentPane({
           {composer(target, () => (setBranchFrom(null), wantFork(null)), !!branchFrom)}
         </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} right />}
+        {runAt && (
+          <ContextMenu
+            x={runAt.x}
+            y={runAt.y}
+            right
+            onClose={() => setRunAt(null)}
+            items={scripts.map((s, i) => ({ label: s.name, icon: 'play' as const, hint: i < 9 ? `⌥${i + 1}` : undefined, onClick: () => runScript(s) }))}
+          />
+        )}
         {tabMenu &&
           (() => {
             const l = lines.find((x) => x.id === tabMenu.id);

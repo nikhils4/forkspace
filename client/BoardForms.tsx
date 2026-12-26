@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DEFAULT_PROTECTED, EFFORT_LEVELS, type Board, type EffortLevel, type Isolation, type LearnLevel, type ModelChoice, type PermissionMode } from '../shared/types.ts';
+import { DEFAULT_PROTECTED, EFFORT_LEVELS, type RunScript, type Board, type EffortLevel, type Isolation, type LearnLevel, type ModelChoice, type PermissionMode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { request, send, useStore } from './store.ts';
 import { Segmented, Sheet, Switch } from './ui.tsx';
@@ -222,14 +222,37 @@ export function NewBoard({ onClose, onCreated }: { onClose: () => void; onCreate
   );
 }
 
+/** "Name: command" per line. A line without a name is named by its command. */
+const parseRuns = (text: string): RunScript[] =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((l) => {
+      const m = /^([^:]{1,40}):\s+(.+)$/.exec(l);
+      return m ? { name: m[1].trim(), cmd: m[2].trim() } : { name: l.slice(0, 40), cmd: l };
+    });
+const runText = (list?: RunScript[]) => (list ?? []).map((r) => (r.name === r.cmd.slice(0, 40) ? r.cmd : `${r.name}: ${r.cmd}`)).join('\n');
+
 export function BoardSettings({ board, onClose }: { board: Board; onClose: () => void }) {
   const { learnOff } = useStore();
   const [name, setName] = useState(board.name);
   const [preview, setPreview] = useState(board.previewUrl ?? '');
   const [checks, setChecks] = useState((board.checks ?? []).join('\n'));
   const [told, setTold] = useState(board.instructions ?? '');
+  const [setup, setSetup] = useState((board.setupScripts ?? []).join('\n'));
+  const [runs, setRuns] = useState(runText(board.runScripts));
+  // A suggestion from the lockfile, for an empty setup. Nothing runs until you save it.
+  const [hint, setHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (board.isolation !== 'worktree' || board.setupScripts?.length) return;
+    let on = true;
+    request<string | null>({ type: 'setupHint', boardId: board.id }).then((h) => on && setHint(h), () => {});
+    return () => void (on = false);
+  }, [board.id]);
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -370,6 +393,60 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
         )}
         {/* A single tab can be a Team task here: what it learned has to be somewhere you can see it. */}
         {(board.team || !!board.rules?.length) && <TeamMemory board={board} />}
+        {board.isolation === 'worktree' && (
+          <label className="field">
+            <span className="field-label">Setup for new agents</span>
+            <textarea
+              rows={3}
+              value={setup}
+              placeholder={'One command per line, like\nnpm ci\ncp "$FORKSPACE_PROJECT/.env" .env'}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setSetup(e.target.value)}
+              onBlur={() => {
+                const list = setup.split('\n').map((c) => c.trim()).filter(Boolean);
+                if (list.join('\n') !== (board.setupScripts ?? []).join('\n')) update({ setupScripts: list });
+              }}
+            />
+            <span className="field-hint">
+              Runs in each new agent's own copy before it starts, 5 minutes per command. $FORKSPACE_PROJECT is this project's folder. If one fails, the agent is told.
+              {hint && !setup.trim() && (
+                <>
+                  {' '}
+                  <button
+                    className="link-btn"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setSetup(hint);
+                      update({ setupScripts: [hint] });
+                    }}
+                  >
+                    Use {hint}
+                  </button>
+                </>
+              )}
+            </span>
+          </label>
+        )}
+        <label className="field">
+          <span className="field-label">Run buttons</span>
+          <textarea
+            rows={3}
+            value={runs}
+            placeholder={'One per line, like\nDev: npm run dev\nTest: npm test'}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            onChange={(e) => setRuns(e.target.value)}
+            onBlur={() => {
+              const list = parseRuns(runs);
+              if (runText(list) !== runText(board.runScripts)) update({ runScripts: list });
+              setRuns(runText(list));
+            }}
+          />
+          <span className="field-hint">Shown under Run in each agent's header. They run in that agent's terminal. ⌥1 to ⌥9 run the first nine.</span>
+        </label>
         <label className="field">
           <span className="field-label">Your app's address</span>
           <input
