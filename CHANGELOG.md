@@ -5,7 +5,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.205.1
 
-- **Repeating tasks keep fixing what their review finds.** From the second round of fixes, a repeating task's run was taken for an agent you had closed: it stopped fixing and its tab came back saying "Found after you closed it". It now goes on fixing, with its tab closed, as it should
+- **Repeating tasks keep fixing what their review finds.** From the second round of fixes, a repeating task's run was taken for an agent you had closed: it stopped fixing and its tab came back saying "Found after you closed it". It now goes on fixing, with its tab closed, as it should. And when its fixes run out (3 rounds) or the review says the approach is wrong, its tab now opens and it says Needs you, where before it stayed hidden
 
 ## 0.205.0
 
