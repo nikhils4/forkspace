@@ -474,7 +474,10 @@ export function TerminalPanel({ board, branchId, openFor, onClose, docked = fals
       const t = current && current.exited === undefined && !isBusy(current) ? current : await open(branch, current?.tag);
       if (t) type(t.id, cmd);
     };
-    setMenu({ ...at, items: scripts.length ? scripts.map((x) => ({ label: x.name, icon: 'play', hint: x.cmd, onClick: () => void go(x.cmd) })) : [{ label: 'No scripts in package.json here', disabled: true, onClick: () => {} }] });
+    // Your saved run buttons first, then package.json's.
+    const saved = board.runScripts ?? [];
+    const items: MenuItem[] = [...saved.map((x) => ({ label: x.name, icon: 'play' as const, hint: x.cmd, onClick: () => void go(x.cmd) })), ...(saved.length && scripts.length ? ['sep' as const] : []), ...scripts.map((x) => ({ label: x.name, icon: 'play' as const, hint: x.cmd, onClick: () => void go(x.cmd) }))];
+    setMenu({ ...at, items: items.length ? items : [{ label: 'No scripts in package.json here', disabled: true, onClick: () => {} }] });
   };
   /** New: in the project folder. When the agent on screen has its own copy of the code, you choose. */
   const newMenu = (e: React.MouseEvent) => {

@@ -28,6 +28,7 @@ import { chromeAsked, chromeNote } from './chrome.ts';
 import { elsewhereNote, readsElsewhere } from './recall.ts';
 import { homeNote } from './home.ts';
 import { mainNote, startNote } from './prline.ts';
+import { runSetup, setupLine, setupNote } from './scripts.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -244,6 +245,9 @@ export function touch(node: TurnNode) {
 
 // ---- branches ----
 
+/** Copies made for a branch that its first step sets up (the project's setup commands), by branch id. */
+const freshCopies = new Map<string, { boardId: string; cwd: string }[]>();
+
 async function newBranch(board: Board, from: string | null): Promise<Branch> {
   const id = nanoid(8);
   const branch: Branch = { id, boardId: board.id, cwd: board.cwd };
@@ -255,10 +259,44 @@ async function newBranch(board: Board, from: string | null): Promise<Branch> {
     branch.worktree = worktree;
     branch.gitBranch = gitBranch;
     branch.cwd = board.relPath ? path.join(worktree, board.relPath) : worktree;
+    freshCopies.set(id, [{ boardId: board.id, cwd: branch.cwd }]);
   }
   state.branches.push(branch);
   emit({ type: 'branch', branch });
   return branch;
+}
+
+/** Runs each new copy's setup commands (your saved ones only) and returns what the agent is told. */
+async function setUp(node: TurnNode, branch: Branch, signal: AbortSignal) {
+  const copies = freshCopies.get(branch.id);
+  if (!copies) return '';
+  freshCopies.delete(branch.id);
+  let note = '';
+  for (const c of copies) {
+    const b = getBoard(c.boardId);
+    const cmds = b?.setupScripts ?? [];
+    if (!b || !cmds.length || signal.aborted) continue;
+    const where = c.boardId === node.boardId ? '' : b.name;
+    const line: TurnEvent = { t: 'info', text: '', at: Date.now() };
+    node.events.push(line);
+    const results = await runSetup(cmds, c.cwd, {
+      projectDir: b.cwd,
+      signal,
+      onStart: (i, cmd) => {
+        line.text = `Setting up this copy${where ? ` of ${where}` : ''}: ${cmd.split('\n')[0]}${cmds.length > 1 ? ` (${i + 1} of ${cmds.length})` : ''}`;
+        touch(node);
+      },
+    });
+    if (signal.aborted) {
+      line.text = 'Setup was stopped.';
+      touch(node);
+      break;
+    }
+    line.text = setupLine(results, cmds.length, where);
+    touch(node);
+    note += setupNote(results, cmds, where);
+  }
+  return note;
 }
 
 async function pickBranch(board: Board, parent: TurnNode | null, fork = false): Promise<Branch> {
@@ -298,7 +336,9 @@ export async function alsoFor(main: Board, branch: Branch, ids: string[]): Promi
         const gitBranch = branch.gitBranch ?? `forkspace/${branch.id}`;
         await g.addWorktree(b.repoRoot, worktree, gitBranch, (await g.latestBase(b.repoRoot)).ref);
         copies.set(b.repoRoot, worktree);
-        out.push({ boardId: b.id, cwd: b.relPath ? path.join(worktree, b.relPath) : worktree, worktree, gitBranch });
+        const cwd = b.relPath ? path.join(worktree, b.relPath) : worktree;
+        out.push({ boardId: b.id, cwd, worktree, gitBranch });
+        freshCopies.set(branch.id, [...(freshCopies.get(branch.id) ?? []), { boardId: b.id, cwd }]);
       } else out.push({ boardId: b.id, cwd: b.cwd });
     }
   } catch (e: any) {
@@ -451,6 +491,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   // A new chat gets a short name right away, so you can tell it from the others while it works.
   if (!parent && !node.title && node.prompt.trim().split(/\s+/).length > 3) void nameIt(node, branch.cwd);
 
+  // A new copy of the code: the project's setup commands run in it first (npm ci), so the agent starts
+  // ready and their output isn't counted as its changes. A failure is said, and the agent is told.
+  const setup = await setUp(node, branch, r.abort.signal);
+
   // Remember how the folder looked (a hidden snapshot: the branch and index are untouched) so
   // this step's changes can be shown.
   if (branch.worktree || board.repoRoot) {
@@ -497,7 +541,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   if (left.length) say(node, `Your folder has ${left.length} uncommitted file${left.length === 1 ? '' : 's'}. This agent works from the last commit.`);
   if (left.length || saved || ghOld) touch(node);
 
-  let promptText = saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
+  let promptText = setup + saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + node.prompt;
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);

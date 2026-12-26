@@ -34,6 +34,7 @@ export const ACTIONS: KeyAction[] = [
   { id: 'changes.toggle', label: 'See what changed', group: 'Agents', keys: [']', '['] },
   { id: 'agent.prs', label: 'Pull requests of this agent', group: 'Agents', keys: ['P'] },
   { id: 'agent.split', label: 'Open another agent beside', group: 'Agents', keys: ['S'] },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): KeyAction => ({ id: `run.${n}`, label: `Run button ${n}`, group: 'Agents', keys: [`Alt+${n}`], scope: 'agent', inFields: true })),
   { id: 'agent.stop', label: 'Stop the agent', group: 'Agents', keys: ['Escape'], scope: 'agent', inFields: true },
   { id: 'question.allow', label: 'Allow', group: 'When it asks', keys: ['Y'], scope: 'question', inFields: true },
   { id: 'question.skip', label: 'Skip', group: 'When it asks', keys: ['N'], scope: 'question', inFields: true },

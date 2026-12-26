@@ -24,6 +24,10 @@ export interface Board {
   team?: boolean;
   /** Commands Forkspace runs itself after each build (blank: found from package.json, Cargo.toml, go.mod). */
   checks?: string[];
+  /** Shell commands run in each new agent's own copy, before its first message (npm ci). Only from your settings. */
+  setupScripts?: string[];
+  /** Named commands shown as buttons for the agent you're in; they run in its terminal. */
+  runScripts?: RunScript[];
   /** Team mode: rules learned from review comments and fixed findings. Every brief, build and adversary reads the active ones. */
   rules?: TeamRule[];
   /** Team mode: the weekly read of notes, plans and CLAUDE.md against the code. */
@@ -66,6 +70,12 @@ export interface Board {
   /** Your own to-do list and notes for this project. Only you write it; agents never see it. */
   /** The to-do list. Since 0.147 it's one list for all of Forkspace: every project shows the same one (State.todos). */
   todos?: Todo[];
+}
+
+/** A run button: its name, and the command it types into the agent's terminal. */
+export interface RunScript {
+  name: string;
+  cmd: string;
 }
 
 /** Go mode's protected branches when a project hasn't set its own. */
@@ -1025,7 +1035,7 @@ export type ClientMsg =
   | { type: 'loginCode'; reqId: string; code: string }
   | { type: 'cancelLogin' }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'adversary' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }
@@ -1107,6 +1117,8 @@ export type ClientMsg =
   | { type: 'termOpen'; reqId: string; boardId: string; branchId?: string; cols: number; rows: number; tag?: string }
   | { type: 'termList'; reqId: string; boardId: string }
   | { type: 'scripts'; reqId: string; boardId: string; branchId?: string }
+  /** A setup command the project's lockfile suggests (npm ci), or null. Never run until saved. */
+  | { type: 'setupHint'; reqId: string; boardId: string }
   | { type: 'labelThread'; reqId: string; rootId: string }
   | { type: 'termAttach'; reqId: string; id: string }
   | { type: 'termInput'; id: string; data: string }

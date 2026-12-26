@@ -1,3 +1,4 @@
+import { cleanRunScripts } from './scripts.ts';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -276,6 +277,7 @@ export async function exportWorkspace(): Promise<{ file: Buffer; leftOut: string
   const leftOut: string[] = [];
   const homeRepeats = (state.repeats ?? []).filter((r) => !ids.has(r.boardId)).length;
   if (home && state.nodes.some((n) => n.boardId === home.id)) leftOut.push(`The Home agent and its chats${homeRepeats ? `, with ${plural(homeRepeats, 'repeating task')}` : ''}. Every Mac has its own.`);
+  if (boards.some((b) => b.setupScripts?.length)) leftOut.push('The setup commands for new agents. They run by themselves, so set them again on the other Mac.');
   if (boards.some((b) => b.checks?.length)) leftOut.push('The check commands you set for Team mode. They run by themselves, so set them again on the other Mac.');
   const made = [boards.some((b) => fs.existsSync(path.join(HOME, 'maps', `${b.id}.json`))) && 'Project maps', fs.existsSync(path.join(HOME, 'explains.json')) && 'Saved explanations of changes'].filter(Boolean);
   if (made.length) leftOut.push(`${made.join(' and ').replace(' and S', ' and s')}. Make them again on the other Mac when you want them.`);
@@ -525,6 +527,10 @@ function cleanSettings(old: Board, notes: string[]): Partial<Board> {
     out.rules = rules.map((r): TeamRule => ({ id: r.id, text: str(r.text, 600).trim(), why: str(r.why, 400), source: ['finding', 'review', 'sweep', 'you'].includes(r.source) ? r.source : 'you', status: 'proposed', addedAt: when(r.addedAt), expiresAt: Math.min(Number(r.expiresAt), now + 365 * DAY), hits: Number(r.hits) || 0 }));
     notes.push(`Team rules waiting for you to keep them: ${rules.length}.`);
   }
+  // Run buttons only run when you click one, so they come along. Setup runs by itself, so it doesn't.
+  const runs = cleanRunScripts(old.runScripts);
+  if (runs) out.runScripts = runs;
+  if (arr(old.setupScripts).length) notes.push('Its setup commands were not brought in, as they run by themselves. Set them again in project settings.');
   if (arr(old.checks).length) notes.push('Its check commands were not brought in, as they run by themselves. Set them again in project settings.');
   return out;
 }

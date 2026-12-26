@@ -21,9 +21,9 @@ for (const mac of [true, false]) {
   ok(`defaults have no clashes (${where})`, !conflicts({}, mac).length, conflicts({}, mac));
 }
 ok('ids are unique', new Set(ACTIONS.map((a) => a.id)).size === ACTIONS.length);
-// Left for features on their way: ⌥1 to ⌥9 (project scripts) and Shift+Tab (plan mode).
+// ⌥1 to ⌥9 belong to the run buttons only, and Shift+Tab stays free for Plan in the message box.
 const used = new Set([...effective({}, true).values()].flat());
-ok('leaves ⌥1..⌥9 and Shift+Tab free', ![1, 2, 3, 4, 5, 6, 7, 8, 9].some((n) => used.has(`Alt+${n}`)) && !used.has('Shift+Tab'));
+ok('⌥1..⌥9 are the run buttons, Shift+Tab is free', [1, 2, 3, 4, 5, 6, 7, 8, 9].every((n) => JSON.stringify(ACTIONS.filter((a) => a.keys.includes(`Alt+${n}`)).map((a) => a.id)) === `["run.${n}"]`) && !used.has('Shift+Tab'));
 
 // ---- key presses ----
 const ev = (key: string, code: string, m: { meta?: boolean; ctrl?: boolean; alt?: boolean; shift?: boolean } = {}) => ({ key, code, metaKey: !!m.meta, ctrlKey: !!m.ctrl, altKey: !!m.alt, shiftKey: !!m.shift });

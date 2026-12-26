@@ -20,6 +20,7 @@ import { installMacApp, macAppStatus, refreshMacApp, relaunchMacApp } from './ma
 import * as g from './git.ts';
 import { checkToken, getToken, isLocalRequest } from './auth.ts';
 import { capture, deleteShot, imageType, readShot, saveShot } from './shots.ts';
+import { cleanRunScripts, cleanSetup, suggestSetup } from './scripts.ts';
 import { attachTerminal, clearTerminal, closeBoardTerminals, closeTerminal, listTerminals, openTerminal, resizeTerminal, runInTerminal, runTagged, setTerminalEmitter, setTerminalPrHook, terminalSupported, writeTerminal } from './terminal.ts';
 import { runList, setRunsEmit } from './runs.ts';
 import { checkAttachments, deleteAttachment, saveAttachment } from './attachments.ts';
@@ -527,6 +528,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
           ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)
           : undefined;
       if (board.checks && !board.checks.length) board.checks = undefined;
+      // Setup runs by itself in every new agent's copy, so only ever from here (your own settings).
+      if ('setupScripts' in p) board.setupScripts = cleanSetup(p.setupScripts);
+      if ('runScripts' in p) board.runScripts = cleanRunScripts(p.runScripts);
       if (Array.isArray(p.subagents))
         board.subagents = (p.subagents as any[])
           .filter((a) => a && typeof a.name === 'string' && /^[a-z0-9][a-z0-9-]{0,31}$/.test(a.name) && a.name !== 'adversary')
@@ -1000,6 +1004,10 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       } catch {
         return [];
       }
+    }
+    case 'setupHint': {
+      const board = getBoard(msg.boardId);
+      return board ? suggestSetup(board.cwd, ...(board.repoRoot ? [board.repoRoot] : [])) : null;
     }
     case 'labelThread': {
       // Labels for the thread's map, once per step and branch, in one small call per thread.
