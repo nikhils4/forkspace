@@ -1139,7 +1139,8 @@ export type ClientMsg =
   | { type: 'setStart'; rootId: string; stepId: string | null }
   | { type: 'keep'; reqId: string; nodeId: string; mode: 'commit' | 'folder'; message?: string }
   | { type: 'files'; reqId: string; branchId: string }
-  | { type: 'readFile'; reqId: string; branchId: string; path: string };
+  | { type: 'readFile'; reqId: string; branchId: string; path: string }
+  | { type: 'mentionFiles'; reqId: string; branchId: string; q?: string };
 
 export type ServerMsg =
   /** What the map builder or a question is reading right now. */

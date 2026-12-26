@@ -39,7 +39,8 @@
     "prepublishOnly": "npm run build",
     "release": "node scripts/release.mjs",
     "mac-app": "node scripts/mac-app.mjs",
-    "check:shell-edits": "node scripts/check-shell-edits.ts"
+    "check:shell-edits": "node scripts/check-shell-edits.ts",
+    "check:mentions": "node scripts/check-mentions.ts"
   },
   "keywords": [
     "claude",

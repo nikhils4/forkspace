@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { TeamNewToggle, moveTeamForNew } from './Team.tsx';
 import { AlsoPicker, moveAlsoForNew } from './AlsoPicker.tsx';
 import { MicButton, stopDictation } from './Mic.tsx';
+import { useMention, warmMentions } from './Mention.tsx';
 import type { Attachment, Board, TurnNode } from '../shared/types.ts';
 import { AttachButton, AttachChips, moveAttachments, useAttach } from './Attach.tsx';
 import { Icon } from './icons.tsx';
@@ -203,6 +204,9 @@ export function Composer({
   };
 
   const color = target ? branchColor(target.branchId) : undefined;
+  // @file mentions: from the agent's own folder, or the project's for a new agent.
+  const folder = target?.branchId ?? `main:${board.id}`;
+  const mention = useMention({ branchId: folder, text, setText, box: ref, off: !!board.home });
 
   return (
     <div className={`composer ${docked ? 'docked' : ''}`} ref={box}>
@@ -272,6 +276,7 @@ export function Composer({
             </>
           )}
         </div>
+        {mention.pop}
         {target && queued.length > 0 && <QueuedList node={target} live={targetBusy} />}
         <AttachChips attach={attach} />
         <div className="composer-row">
@@ -281,9 +286,13 @@ export function Composer({
             value={text}
             rows={1}
             placeholder={(target?.status === 'waiting' ? (target.pending?.toolName === 'AskUserQuestion' ? 'Pick above, or type your answer here…' : 'Allow or skip above first. It reads what you send after that…') : placeholder) ?? ( targetBusy ? 'Working. It reads this now…' : target ? 'What next?' : board.home ? 'Sort my Downloads, apply to this job, start a project…' : 'Describe a task for a new agent…')}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => (setText(e.target.value), mention.sync(e.target))}
+            onSelect={(e) => mention.sync(e.currentTarget)}
+            onFocus={() => !board.home && warmMentions(folder)}
+            onBlur={mention.close}
             onPaste={attach.onPaste}
             onKeyDown={(e) => {
+              if (mention.onKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 go();
