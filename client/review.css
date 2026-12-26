@@ -59,3 +59,27 @@
 .rv-minor {
   color: var(--text-3);
 }
+
+/* The review in the open. */
+.rv-trail { margin: 8px 0 2px 20px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }
+.rv-stage { color: var(--text-2); }
+.rv-files { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rv-files code, .rv-raised code {
+  font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 5px;
+  color: var(--text-2); background: var(--surface-2); font-variant-ligatures: none;
+}
+.rv-thought { font-style: italic; color: var(--text-2); line-height: 1.45; }
+.rv-looks { margin: 0; padding: 0 0 0 10px; list-style: none; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.rv-looks.past { max-height: 180px; overflow-y: auto; }
+.rv-looks li { display: flex; gap: 8px; align-items: baseline; min-width: 0; font-family: var(--mono); font-size: 11px; font-variant-ligatures: none; color: var(--text-3); }
+.rv-looks li.now { color: var(--text); }
+.rv-looks li.now .rv-tool { color: var(--accent); }
+.rv-tool { flex: none; width: 58px; color: var(--text-3); font-family: var(--font); font-size: 11.5px; }
+.rv-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-ago { flex: none; color: var(--text-3); }
+.rv-raised ul { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.rv-raised li { line-height: 1.45; }
+.rv-raised code { margin-left: 6px; }
+.rv-sev { display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 0 5px; border-radius: 4px; color: var(--text-3); background: var(--surface-2); }
+.rv-sev.high { color: #fff; background: var(--err); }
+.rv-sev.medium { color: #fff; background: var(--warn); }

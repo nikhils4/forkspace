@@ -75,6 +75,14 @@ export interface ReviewOpts {
   model?: string;
   signal?: AbortSignal;
   progress?: (line: string) => void;
+  /** The files under review, once known. */
+  files?: (files: string[]) => void;
+  /** A reviewer opened, searched or ran something. */
+  look?: (who: string, tool: string, what: string) => void;
+  /** A reviewer said what it's checking. */
+  think?: (who: string, text: string) => void;
+  /** What the reviewers raised, before the checker. */
+  raised?: (list: Finding[]) => void;
 }
 
 /** Fix before it goes up: about this change, shown or likely, and not trivial (a proven small one counts). */
@@ -318,10 +326,15 @@ async function askOnce(o: ReviewOpts, root: string, label: string, system: strin
     let cost = 0;
     for await (const msg of q as AsyncIterable<any>) {
       if (msg.type === 'assistant' && !msg.parent_tool_use_id) {
-        const tool = (msg.message?.content ?? []).filter((b: any) => b.type === 'tool_use').at(-1);
-        if (tool) {
+        const blocks = msg.message?.content ?? [];
+        const said = blocks.filter((b: any) => b.type === 'text' && b.text?.trim()).at(-1)?.text;
+        if (said) o.think?.(label, String(said).replace(/\s+/g, ' ').trim().slice(0, 240));
+        // What it opened, searched or ran: not its own answer (StructuredOutput) or other plumbing.
+        for (const tool of blocks.filter((b: any) => b.type === 'tool_use' && ['Read', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch'].includes(b.name))) {
           const arg = tool.input?.file_path ?? tool.input?.pattern ?? tool.input?.command ?? '';
-          o.progress?.(`${label}: ${tool.name} ${String(arg).replace(root + '/', '')}`.slice(0, 160));
+          const what = String(arg).split(root + '/').join('').replace(/\s+/g, ' ').slice(0, 160);
+          o.look?.(label, tool.name, what);
+          o.progress?.(`${label}: ${tool.name} ${what}`.slice(0, 160));
         }
       }
       if (msg.type === 'result') {
@@ -355,6 +368,7 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
     return { verdict: 'ship', summary: skipped.length ? `Only files the review doesn't read have changed since ${base.ref}.` : `Nothing has changed since ${base.ref}.`, mustFix: [], setAside: [], evidence: [], costUsd: 0, base: base.ref, files: [], unread: [], skipped };
   }
 
+  o.files?.(files);
   let diff = [await g.diffOf(root, base.at, snap, src), await g.diffOf(root, base.at, snap, built)].filter(Boolean).join('\n');
   const cut = diff.length > DIFF_BUDGET;
   if (cut) diff = diff.slice(0, DIFF_BUDGET);
@@ -422,6 +436,7 @@ export async function review(o: ReviewOpts): Promise<ReviewResult> {
   let summary = '';
   let checked: Finding[] = [];
   if (raw.length || o.disputes?.length) {
+    o.raised?.(raw);
     o.progress?.(`Checking ${raw.length} ${raw.length === 1 ? 'finding' : 'findings'}`);
     const list = raw.map((f, i) => `F${i + 1} [${f.lens}, ${f.severity}, ${f.sure}${f.inScope ? '' : ', out of scope'}] ${f.what}${f.where ? ` (${f.where})` : ''}${f.trigger ? `\n   Trigger: ${f.trigger}` : ''}${f.fix ? `\n   Fix: ${f.fix}` : ''}`).join('\n');
     const disputes = o.disputes?.length ? `\n\nThe builder disputes these earlier findings. Judge each on the evidence. A dispute that holds drops it; one that doesn't stays, say why:\n${o.disputes.map((d) => `- "${d.finding}": ${d.why}`).join('\n')}` : '';

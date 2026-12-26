@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Branch, TurnNode } from '../shared/types.ts';
+import type { Branch, ReviewTrail, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { request, toast } from './store.ts';
 import type { ReactNode } from 'react';
@@ -11,6 +11,7 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
   const rv = branch?.review;
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [how, setHow] = useState(false);
   if (!branch || !rv || rv.nodeId !== node.id) return null;
   const act = (action: 'skip' | 'fix' | 'again') => {
     setBusy(true);
@@ -64,6 +65,11 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
               {open ? 'Hide' : 'What it found'}
             </button>
           )}
+          {stage !== 'checking' && !!rv.trail?.lookCount && (
+            <button className="pn-link" aria-expanded={how} onClick={() => setHow(!how)}>
+              {how ? 'Hide' : 'How it reviewed'}
+            </button>
+          )}
           {stage === 'found' && found.length > 0 && (
             <button className="pn-yes" disabled={busy} onClick={() => act('fix')}>
               Fix these
@@ -76,6 +82,8 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
           )}
         </span>
       </div>
+      {stage === 'checking' && rv.trail && <Trail t={rv.trail} live />}
+      {stage !== 'checking' && how && rv.trail && <Trail t={rv.trail} />}
       {list && (
         <ul className="rv-list">
           {found.map((f, i) => (
@@ -87,6 +95,70 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+const TOOL: Record<string, string> = { Read: 'Read', Grep: 'Searched', Glob: 'Listed', Bash: 'Ran' };
+const ago = (at: number) => {
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
+};
+
+/** The review in the open: the files, where it is, what it just opened or ran, and what it raised. */
+function Trail({ t, live }: { t: ReviewTrail; live?: boolean }) {
+  const [all, setAll] = useState(false);
+  const files = all ? t.files : t.files.slice(0, 6);
+  const looks = live ? t.looks.slice(-5) : t.looks;
+  const raised = t.raised ?? [];
+  return (
+    <div className={`rv-trail ${live ? 'live' : ''}`}>
+      {live && t.stage && t.stage !== 'Done' && <div className="rv-stage">{t.stage}</div>}
+      {!live && (
+        <div className="rv-stage">
+          Read {t.files.length} {t.files.length === 1 ? 'file' : 'files'} with {t.lookCount} {t.lookCount === 1 ? 'lookup' : 'lookups'}.
+          {raised.length ? ` The reviewers raised ${raised.length}; the checker kept ${t.kept ?? 0} and dropped ${Math.max(0, raised.length - (t.kept ?? 0))}.` : ' The reviewers raised nothing.'}
+        </div>
+      )}
+      {t.files.length > 0 && (
+        <div className="rv-files">
+          {files.map((f) => (
+            <code key={f} title={f}>
+              {f.split('/').pop()}
+            </code>
+          ))}
+          {t.files.length > 6 && (
+            <button className="pn-link" onClick={() => setAll(!all)}>
+              {all ? 'fewer' : `+${t.files.length - 6} more`}
+            </button>
+          )}
+        </div>
+      )}
+      {live && t.thought && <div className="rv-thought">“{t.thought}”</div>}
+      {looks.length > 0 && (
+        <ul className={`rv-looks ${live ? '' : 'past'}`}>
+          {looks.map((l, i) => (
+            <li key={`${l.at}-${i}`} className={live && i === looks.length - 1 ? 'now' : ''}>
+              <span className="rv-tool">{TOOL[l.tool] ?? l.tool}</span>
+              <span className="rv-what">{l.what}</span>
+              {live && <span className="rv-ago">{ago(l.at)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {raised.length > 0 && (
+        <div className="rv-raised">
+          <div className="rv-stage">{live ? `Raised ${raised.length}. The checker is trying each one before anything goes back.` : 'What the reviewers raised'}</div>
+          <ul>
+            {raised.map((f, i) => (
+              <li key={i}>
+                <span className={`rv-sev ${f.severity}`}>{f.severity}</span> {f.what}
+                {f.where && <code>{f.where}</code>}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import type { Board, Branch, TurnNode } from '../shared/types.ts';
+import type { Board, Branch, ReviewTrail, TurnNode } from '../shared/types.ts';
 import * as g from './git.ts';
 import { defaultBaseSync, lastReview } from './reviewgate.ts';
 import { surface } from './repeats.ts';
@@ -186,18 +186,54 @@ export async function reviewStep(node: TurnNode, asked = false) {
   busy.get(branch.id)?.abort();
   const ctl = new AbortController();
   busy.set(branch.id, ctl);
+  // The review in the open: what it reads and raises goes to the chat as it happens, a few times a second at most.
+  const trail: ReviewTrail = { files: [], stage: 'Starting', looks: [], lookCount: 0 };
+  branch.review.trail = trail;
+  let shown = 0;
+  let later: NodeJS.Timeout | undefined;
+  const show = () => {
+    if (busy.get(branch.id) !== ctl || branch.review?.stage !== 'checking') return;
+    clearTimeout(later);
+    const wait = 500 - (Date.now() - shown);
+    if (wait > 0) return void (later = setTimeout(show, wait));
+    shown = Date.now();
+    emitBranch(branch);
+  };
   let r;
   try {
-    r = await review({ board, cwd, fallbackBase: startOf(node), earlier, asked: askedFor(node), replied: rounds ? repliedTo(node) : undefined, signal: ctl.signal });
+    r = await review({
+      board,
+      cwd,
+      fallbackBase: startOf(node),
+      earlier,
+      asked: askedFor(node),
+      replied: rounds ? repliedTo(node) : undefined,
+      signal: ctl.signal,
+      progress: (l) => {
+        if (!/^[^:]+: (Read|Grep|Glob|Bash) /.test(l)) (trail.stage = l), show();
+      },
+      files: (f) => ((trail.files = f), show()),
+      look: (who, tool, what) => {
+        trail.looks = [...trail.looks.slice(-29), { who, tool, what, at: Date.now() }];
+        trail.lookCount++;
+        show();
+      },
+      think: (_who, text) => ((trail.thought = text), show()),
+      raised: (list) => ((trail.raised = list.map((f) => ({ what: f.what, where: f.where, severity: f.severity }))), show()),
+    });
   } catch (e: any) {
     if (busy.get(branch.id) === ctl) busy.delete(branch.id);
     if (ctl.signal.aborted) return;
     set(branch, { stage: 'failed', note: `The review couldn't finish: ${String(e?.message ?? e).slice(0, 300)}` });
     return roundsDone();
   }
+  clearTimeout(later);
   if (busy.get(branch.id) !== ctl) return;
   busy.delete(branch.id);
   if (ctl.signal.aborted) return;
+  trail.kept = r.mustFix.length + r.setAside.length;
+  trail.thought = undefined;
+  trail.stage = 'Done';
   const found = r.mustFix.map(line);
   const minor = r.setAside.map(line);
   const cost = (branch.review?.costUsd ?? 0) + r.costUsd;

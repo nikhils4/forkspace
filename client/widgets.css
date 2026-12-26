@@ -154,15 +154,15 @@
 
 /* What rang: a strip at the top of every page until you stop it. */
 .ringbar {
-  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 900;
-  display: flex; flex-direction: column; gap: 6px; width: min(440px, calc(100vw - 24px));
+  position: fixed; bottom: 34px; right: 12px; z-index: 900;
+  display: flex; flex-direction: column; gap: 6px; width: min(380px, calc(100vw - 24px));
 }
 .ring-one {
   display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 12px; border-radius: 14px;
   background: var(--surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border);
   animation: ring-in 0.1s ease-out;
 }
-@keyframes ring-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes ring-in { from { opacity: 0; transform: translateY(6px); } }
 .ring-bell { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--warn, #e8912a); animation: ring-shake 1.2s ease-in-out infinite; }
 @keyframes ring-shake { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-12deg); } 20%, 40% { transform: rotate(12deg); } }
 .ring-one b { flex: 1; min-width: 0; font-size: 13.5px; color: var(--text); }

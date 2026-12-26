@@ -292,27 +292,30 @@ function ClockRow({ c }: { c: Clock }) {
   );
 }
 
-/** What rang, at the top of every page, until you stop it. */
+/** What just rang, in the corner by the status bar's timer. Several fold into one line. */
 export function RingBar() {
   useTick(1000);
   const { clocks } = useClocks();
-  const rang = clocks.filter((c) => c.rang);
+  // A minute in the corner, then it folds into the status bar's orange chip, out of the way of your work.
+  const rang = clocks.filter((c) => c.rang && Date.now() - c.rang < 60_000).sort((a, b) => (b.rang ?? 0) - (a.rang ?? 0));
   if (!rang.length) return null;
+  const c = rang[0];
+  const name = (x: Clock) => x.label || (x.kind === 'timer' ? `${lenText(x.len ?? 0)} timer` : 'Alarm');
   return (
     <div className="ringbar" role="alert">
-      {rang.slice(0, 3).map((c) => (
-        <div key={c.id} className="ring-one">
-          <span className="ring-bell">
-            <Icon name="bell" size={14} />
-          </span>
-          <b className="ellipsis">{c.label || (c.kind === 'timer' ? `${lenText(c.len ?? 0)} timer` : 'Alarm')}</b>
-          <span className="ring-at">{c.kind === 'timer' ? 'done' : timeText(c.at)}</span>
-          <button onClick={() => snooze(c)}>+5 min</button>
-          <button className="p" onClick={() => stop(c)}>
-            Stop
-          </button>
-        </div>
-      ))}
+      <div className="ring-one">
+        <span className="ring-bell">
+          <Icon name="bell" size={14} />
+        </span>
+        <b className="ellipsis" title={rang.map(name).join(', ')}>
+          {rang.length > 1 ? `${name(c)} and ${rang.length - 1} more` : name(c)}
+        </b>
+        <span className="ring-at">{c.kind === 'timer' ? 'done' : timeText(c.at)}</span>
+        {rang.length === 1 && <button onClick={() => snooze(c)}>+5 min</button>}
+        <button className="p" onClick={() => rang.forEach((x) => void stop(x))}>
+          {rang.length > 1 ? 'Stop all' : 'Stop'}
+        </button>
+      </div>
     </div>
   );
 }

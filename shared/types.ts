@@ -382,6 +382,25 @@ export interface StepReview {
   note?: string;
   at: number;
   costUsd?: number;
+  /** What the review read and raised, as it went: shown live while it reads, kept after. */
+  trail?: ReviewTrail;
+}
+
+/** A review in the open: the files, where it is, what its reviewers opened and ran, what they raised. */
+export interface ReviewTrail {
+  files: string[];
+  /** Where it is now, in words. */
+  stage: string;
+  /** The newest things the reviewers opened, searched or ran (the last 30). */
+  looks: { who: string; tool: string; what: string; at: number }[];
+  /** How many in all. */
+  lookCount: number;
+  /** What a reviewer last said it's checking, in its words. */
+  thought?: string;
+  /** What the reviewers raised, before the checker tried each. */
+  raised?: { what: string; where?: string; severity: string }[];
+  /** How many of those the checker kept. */
+  kept?: number;
 }
 
 export interface PrInfo {
