@@ -107,6 +107,7 @@ struct RootView: View {
             Drawer()
         }
         .overlay(alignment: .top) { AlertBanner() }
+        .overlay(alignment: .top) { RingBanner() }
         .sheet(item: $router.compose) { req in
             NewAgentView(request: req).fsLook()
         }

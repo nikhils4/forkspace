@@ -41,7 +41,7 @@ struct ChatList: View {
                             .frame(maxWidth: .infinity)
                         }
                         ForEach(detail.steps) { s in
-                            StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, onAsk: onAsk, onQuote: onQuote).equatable()
+                            StepView(agent: id, step: s, last: s.id == detail.steps.last?.id, review: link.canReview && detail.review?.step == s.id ? detail.review : nil, onAsk: onAsk, onQuote: onQuote).equatable()
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: StepMarks.self, value: [s.id: StepMark(top: g.frame(in: .named("chat")).minY)])
                             })
@@ -306,7 +306,7 @@ enum ListItems {
 struct StepView: View, Equatable {
     /// A finished step whose words haven't changed isn't drawn again when the page updates.
     static func == (a: StepView, b: StepView) -> Bool {
-        a.agent == b.agent && a.step == b.step && a.last == b.last && (a.onAsk == nil) == (b.onAsk == nil)
+        a.agent == b.agent && a.step == b.step && a.last == b.last && a.review == b.review && (a.onAsk == nil) == (b.onAsk == nil)
     }
 
     @Environment(Router.self) private var router
@@ -315,6 +315,8 @@ struct StepView: View, Equatable {
     let agent: String
     let step: Step
     var last = false
+    /// Forkspace's review of this step's change, when it's the one it read.
+    var review: StepReview? = nil
     var onAsk: ((AskTarget) -> Void)?
     var onQuote: ((String) -> Void)?
 
@@ -331,7 +333,8 @@ struct StepView: View, Equatable {
     private var parts: [Part] {
         var out: [Part] = []
         for it in step.items {
-            let tool = !["said", "you", "think", "changed", "info"].contains(it.k) && it.sub == nil && it.nk == nil && it.dg?.drawable != true
+            // A command stands on its own, with what it's for and its output, like the desktop's.
+            let tool = !["said", "you", "think", "changed", "info"].contains(it.k) && it.sub == nil && it.nk == nil && it.dg?.drawable != true && !it.isCommand
             let shots = it.shots ?? []
             if tool, shots.isEmpty, case let .tools(list)? = out.last { out[out.count - 1] = .tools(list + [it]) }
             else if tool { out.append(.tools([it])) }
@@ -367,13 +370,15 @@ struct StepView: View, Equatable {
             }
             .environment(\.selectionActions, actions)
             .environment(\.agentId, agent)
+            .environment(\.stepRunning, step.status == "running" || step.status == "waiting")
+            if step.buildable == true, last, stepActions != nil, link.canPlan { PlanActs(agent: agent) }
             if let onAsk { AsideMarks(step: step, open: onAsk) }
             if step.status == "running" && !(step.items.last.map { $0.open == true } ?? false) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         let ms = max(0, ctx.date.timeIntervalSince1970 * 1000 - step.at)
-                        (Text(step.slow.map { "Working: \($0)… " } ?? "Working… ") + Text(Fmt.dur(ms) ?? "")).font(.fs(.footnote)).foregroundStyle(Color.fsDim).monospacedDigit()
+                        (Text(step.slow.map { "Working: \($0)… " } ?? (step.plan == "plan" ? "Planning… " : "Working… ")) + Text(Fmt.dur(ms) ?? "")).font(.fs(.footnote)).foregroundStyle(Color.fsDim).monospacedDigit()
                     }
                 }
             }
@@ -401,6 +406,7 @@ struct StepView: View, Equatable {
                 .background(Color.fsDel.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
             footer
+            if let review { ReviewLine(agent: agent, rv: review) }
         }
         .padding(.bottom, 6)
         .environment(\.runSince, step.at)
@@ -416,6 +422,11 @@ struct StepView: View, Equatable {
         if finished && (step.ms != nil || step.diff != nil || stepActions != nil) {
           VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
+                if step.plan == "plan" {
+                    Text("Plan").font(.fs(.caption2).weight(.semibold)).foregroundStyle(Color.fsAccent)
+                        .padding(.horizontal, 7).padding(.vertical, 2).background(Color.fsAccent.opacity(0.12), in: Capsule())
+                        .accessibilityLabel("This step only planned. It changed nothing")
+                }
                 if let t = Fmt.dur(step.ms) { Text(step.status == "error" || step.status == "stopped" ? "Stopped after \(t)" : "Worked for \(t)").font(.fs(.caption)).foregroundStyle(Color.fsDim.opacity(0.8)) }
                 if let a = stepActions { more(a) }
                 Spacer()
@@ -504,6 +515,7 @@ struct ItemView: View {
     let item: Item
     @State private var open = false
     @Environment(\.prLink) private var prLink
+    @Environment(\.stepRunning) private var stepRunning
 
     var body: some View {
         switch item.k {
@@ -532,7 +544,9 @@ struct ItemView: View {
         default:
             if item.nk != nil { NoteCallout(item: item) }
             else if let d = item.dg, d.drawable { DiagramCard(d: d, item: item.id, learn: item.learn).equatable() }
-            else if let sub = item.sub { SubAgentView(item: item, sub: sub) } else { ToolRow(item: item).boxed() }
+            else if let sub = item.sub { SubAgentView(item: item, sub: sub) }
+            else if item.isCommand { CmdRow(item: item, live: stepRunning) }
+            else { ToolRow(item: item).boxed() }
         }
     }
 }

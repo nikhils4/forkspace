@@ -13,7 +13,7 @@ final class NotificationService: UNNotificationServiceExtension {
         if let blob = c.userInfo["f"] as? String, let note = NoteOpener.open(blob) {
             c.title = note.title
             c.body = note.body
-            c.threadIdentifier = note.agent
+            c.threadIdentifier = note.agent.isEmpty ? "clocks" : note.agent
             c.categoryIdentifier = note.kind == "needs" ? "needs" : "agent"
             // Paired with more than one Mac: say which one.
             if let mac = note.mac, Keychain.notifyKeys().count > 1 { c.subtitle = mac }

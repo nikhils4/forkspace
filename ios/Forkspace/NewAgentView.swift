@@ -30,12 +30,17 @@ struct NewAgentView: View {
     /// Other projects it works in too. Tapping a project in the list adds or removes it; the first stays the main one.
     @State private var also: [String] = []
     @State private var team = false
+    /// Plan first (Forkspace 0.209): it writes a plan to approve before it changes anything.
+    @State private var planFlip: Bool?
     @State private var text = ""
     @State private var tray = Tray()
     @State private var typing = false
     @State private var sent = false
 
     private var p: Project? { link.project(project) }
+    /// Not for a team (it writes a brief) or a Plan only project.
+    private var canPlan: Bool { link.canPlan && !team && p != nil && p?.permissionMode != "plan" }
+    private var planOn: Bool { canPlan && (planFlip ?? (p?.planFirst == true)) }
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var can: Bool { !project.isEmpty && !tray.uploading && (!words.isEmpty || !tray.ready.isEmpty) }
     private var todos: [Todo] {
@@ -46,7 +51,7 @@ struct NewAgentView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ComposerField(text: $text, focused: $typing, placeholder: "What should it do?", style: .title3, maxLines: 11)
+                ComposerField(text: $text, focused: $typing, placeholder: planOn ? "What should it plan? It changes nothing yet…" : "What should it do?", style: .title3, maxLines: 11)
                     .padding(.horizontal, 20).padding(.top, 12)
                 if text.isEmpty { ideas.transition(.opacity) }
                 // Anywhere on the empty page is the box.
@@ -122,6 +127,18 @@ struct NewAgentView: View {
                             }
                         } label: { chip(team ? "person.3" : "person", team ? "Team" : "Solo") }
                             .accessibilityLabel(team ? "Team" : "Solo")
+                        if canPlan {
+                            Button { planFlip = !planOn } label: {
+                                Text("Plan").font(.fs(.subheadline).weight(.medium)).foregroundStyle(planOn ? Color.fsPage : Color.fsText)
+                                    .padding(.horizontal, 14).frame(height: 36)
+                                    .background(planOn ? Color.fsAccent : Color.fsPanel, in: Capsule())
+                                    .overlay(Capsule().stroke(planOn ? .clear : Color.fsLine))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Plan")
+                            .accessibilityValue(planOn ? "On" : "Off")
+                            .accessibilityHint("Plan first: it reads the code and writes a plan for you to approve, changing nothing")
+                        }
                     }
                 }
                 Button(action: start) {
@@ -178,7 +195,7 @@ struct NewAgentView: View {
         guard can else { return }
         last = project
         sent = true
-        let id = Sending.shared.start(project: project, words, tray.ready, team: team, also: also, link: link)
+        let id = Sending.shared.start(project: project, words, tray.ready, team: team, also: also, plan: planOn, link: link)
         text = ""
         Drafts.set(Self.draft, "")
         tray.clear()

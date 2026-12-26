@@ -111,7 +111,14 @@ struct AgentView: View {
         .navigationTitle(agent?.title ?? "Agent")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { titleMenu }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 2) {
+                    if let scripts = runScripts { runMenu(scripts) }
+                    menu
+                }
+            }
+        }
         .toolbar(.hidden, for: .tabBar)
         .fsBars()
         .onAppear {
@@ -333,6 +340,28 @@ struct AgentView: View {
         Button { withAnimation(.snappy) { router.drawer = true } } label: { Label("All agents", systemImage: "sidebar.left") }
     }
 
+    /// The project's Run buttons (Dev, Test), when the Mac lets this phone run commands.
+    private var runScripts: [RunScript]? {
+        guard link.allowRun == true, agent?.live != false, let list = agent.flatMap({ link.project($0.project)?.runScripts }), !list.isEmpty else { return nil }
+        return list
+    }
+
+    /// Play: each saved command runs in this agent's terminal on the Mac, and the terminal opens.
+    private func runMenu(_ scripts: [RunScript]) -> some View {
+        Menu {
+            Section("Run in this agent's terminal") {
+                ForEach(scripts, id: \.self) { r in
+                    Button { running = RunTarget(cmd: r.cmd, now: true) } label: { Label(r.name, systemImage: "play.fill") }
+                }
+            }
+        } label: {
+            Image(systemName: "play.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 30, height: 30)
+        }
+        .accessibilityLabel("Run")
+    }
+
     private var menu: some View {
         Menu {
             if agent?.live != false {
@@ -393,7 +422,6 @@ struct AgentView: View {
                 if agent?.live == false {
                     if agent?.discarded != true && agent?.closedBy == nil { Button { link.reopen(id) } label: { Label("Reopen", systemImage: "arrow.uturn.backward") } }
                 } else {
-                    if let agent, !agent.held { ShelfButton(agent: agent) }
                     Button { if anyBusy { confirmDone = true } else { link.markDone(id) } } label: { Label("Mark done", systemImage: "checkmark.circle") }
                 }
                 if busy { Button(role: .destructive) { link.stop(id) } label: { Label("Stop", systemImage: "stop.fill") } }
@@ -538,7 +566,11 @@ struct AgentView: View {
     }
 
     private var composer: some View {
-        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), asks: d?.pending?.questions?.isEmpty == false && d?.busy != nil, tray: tray, quoted: quoted, onTyping: { on in withAnimation(.snappy(duration: 0.2)) { writing = on } })
+        ReplyBox(id: id, agent: agent, busy: busy, working: d?.pending == nil && (d?.busy ?? (agent?.state == "working")), asks: d?.pending?.questions?.isEmpty == false && d?.busy != nil, tray: tray, quoted: quoted,
+                 // Plan: not while it works (what you send goes into it), not for a team task or a Plan only project.
+                 canPlan: link.canPlan && d?.canPlan == true && !busy && !teamOn && agent?.team != "next",
+                 planNow: d?.steps.last?.plan == "plan",
+                 onTyping: { on in withAnimation(.snappy(duration: 0.2)) { writing = on } })
     }
 }
 
@@ -562,24 +594,45 @@ struct ReplyBox: View {
     var asks = false
     let tray: Tray
     let quoted: Quote?
+    /// Plan is offered here (Forkspace 0.209).
+    var canPlan = false
+    /// The latest step planned: Plan starts on, so a reply changes the plan.
+    var planNow = false
     var onTyping: (Bool) -> Void = { _ in }
     @State private var text = ""
     @State private var saving: Task<Void, Never>?
     @State private var typing = false
+    /// You flipped Plan in this box.
+    @State private var planFlip: Bool?
+    @State private var picks: [String] = []
+    @State private var looking: Task<Void, Never>?
 
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.ready.isEmpty }
+    private var planOn: Bool { canPlan && (planFlip ?? planNow) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !picks.isEmpty { MentionPicks(paths: picks) { put($0) } }
             TrayRow(tray: tray)
             HStack(alignment: .bottom, spacing: 4) {
                 AttachButton(tray: tray).padding(.bottom, 5)
-                ComposerField(text: $text, focused: $typing, placeholder: asks ? "Type your answer…" : agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : "Reply…")
-                    .padding(.leading, 16).padding(.trailing, 44).padding(.vertical, 11)
+                ComposerField(text: $text, focused: $typing, placeholder: asks ? "Type your answer…" : agent?.team == "next" ? "Reply to start a team…" : busy ? "Tell it something now…" : planOn ? (planNow ? "What should change?" : "What should it plan?") : "Reply…")
+                    .padding(.leading, 16).padding(.trailing, canPlan ? 100 : 44).padding(.vertical, 11)
                     .background(Color.fsPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(typing ? Color.fsAccent.opacity(0.6) : Color.fsLine))
-                    .overlay(alignment: .bottomTrailing) { send.padding(5) }
+                    .overlay(alignment: .bottomTrailing) {
+                        HStack(spacing: 6) {
+                            if canPlan { PlanToggle(on: planOn) { planFlip = !planOn } }
+                            send
+                        }
+                        .padding(5)
+                    }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PlanActs.change)) { n in
+            guard n.object as? String == id else { return }
+            planFlip = true
+            typing = true
         }
         .onAppear { if text.isEmpty { text = Drafts.get(id) } }
         .onChange(of: typing) { _, on in onTyping(on) }
@@ -593,6 +646,7 @@ struct ReplyBox: View {
                 try? await Task.sleep(for: .milliseconds(500))
                 if !Task.isCancelled { Drafts.set(id, t) }
             }
+            lookUp(t)
         }
         .onChange(of: quoted) { _, q in
             guard let q else { return }
@@ -634,7 +688,89 @@ struct ReplyBox: View {
         text = ""
         Drafts.set(id, "")
         tray.clear()
-        Sending.shared.reply(id, t, files, detail: link.detail?.agent.id == id ? link.detail : nil, link: link)
+        Sending.shared.reply(id, t, files, plan: planOn, detail: link.detail?.agent.id == id ? link.detail : nil, link: link)
+        planFlip = nil
+        picks = []
+    }
+
+    /// An @ being typed at the end: the agent's files that match, from the Mac.
+    private func lookUp(_ t: String) {
+        looking?.cancel()
+        guard link.canMentions, let q = Mention.typing(t) else { if !picks.isEmpty { picks = [] }; return }
+        looking = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            if link.demo { picks = Demo.mentions(q.q); return }
+            link.mentions(id, q.q) { got in if Mention.typing(text)?.q == q.q { picks = got } }
+        }
+    }
+
+    private func put(_ path: String) {
+        guard let q = Mention.typing(text) else { return }
+        text = String(text.prefix(q.start)) + Mention.text(path) + (path.hasSuffix("/") ? "" : " ")
+        picks = []
+        typing = true
+    }
+}
+
+/// Plan by the message box: it reads the code and writes a plan for you to approve, changing nothing.
+struct PlanToggle: View {
+    let on: Bool
+    let flip: () -> Void
+    var body: some View {
+        Button(action: flip) {
+            Text("Plan").font(.fs(.footnote).weight(.semibold)).foregroundStyle(on ? Color.fsPage : Color.fsDim)
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(on ? Color.fsAccent : Color.fsRaised, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Plan")
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityHint(on ? "It reads the code and writes a plan for you to approve, changing nothing" : "Plan first: a plan to approve before it changes anything")
+    }
+}
+
+/// @ a file: mentions as the Mac reads them (shared/mentions.ts).
+enum Mention {
+    /// The mention being typed at the end of the text: where its @ is, and what's typed after it.
+    static func typing(_ text: String) -> (start: Int, q: String)? {
+        for p in [#"(^|[\s(])@("?)([^\s"@]*)$"#, #"(^|[\s(])@(")([^"\n@]*)$"#] {
+            guard let re = try? NSRegularExpression(pattern: p), let m = re.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) else { continue }
+            let ns = text as NSString
+            let lead = m.range(at: 1).length
+            guard let start = Range(NSRange(location: m.range.location + lead, length: 0), in: text)?.lowerBound else { continue }
+            return (text.distance(from: text.startIndex, to: start), ns.substring(with: m.range(at: 3)))
+        }
+        return nil
+    }
+    /// What goes in the box for a path.
+    static func text(_ p: String) -> String { p.contains(where: \.isWhitespace) ? "@\"\(p)\"" : "@\(p)" }
+}
+
+/// The files and folders that match what's typed after @. Tap one to put it in.
+struct MentionPicks: View {
+    let paths: [String]
+    let pick: (String) -> Void
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(paths, id: \.self) { p in
+                    Button { pick(p) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: p.hasSuffix("/") ? "folder" : "doc").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.fsDim)
+                            Text(p).font(.fsMono(.caption)).foregroundStyle(Color.fsText).lineLimit(1).truncationMode(.head)
+                        }
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(Color.fsPanel, in: Capsule())
+                        .overlay(Capsule().stroke(Color.fsLine))
+                        .frame(maxWidth: 260)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Mention \(p)")
+                }
+            }
+        }
+        .scrollClipDisabled()
     }
 }
 
