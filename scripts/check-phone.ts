@@ -70,6 +70,9 @@ remote.setPhoneHandler(async (msg: any) => {
   if (msg.type === 'send' && msg.prompt === 'refuse') throw new Error('No room.');
   if (msg.type === 'send') return { id: 'r', sent: true };
   if (msg.type === 'diff') return bigDiff;
+  if (msg.type === 'clockAdd') return { id: 'c1', ...msg.clock, at: msg.clock.at ?? Date.now() + msg.clock.len };
+  if (msg.type === 'mentionFiles') return { paths: Array.from({ length: 20 }, (_, i) => `src/f${i}.ts`) };
+  if (msg.type === 'weatherGet') return { place: 'Here', units: 'c', temp: 4, feels: 1, high: 6, low: -2, code: 71, isDay: true, sunrise: 0, sunset: 0, at: Date.now() };
   if (msg.type === 'updateBoard' && msg.patch.todoEdits) {
     state.todos = mergeTodos(state.todos!, msg.patch.todoEdits);
     for (const b of state.boards) b.todos = state.todos;
@@ -262,6 +265,58 @@ try {
   assert.ok(many.diff.length < 650_000 && many.moreFiles! > 0);
   assert.equal(many.diff.match(/^diff --git /gm)!.length + many.moreFiles!, 9000);
   ok('A big diff lists every file with its real counts, and says which are cut');
+
+  // ---- plan first ----
+  state.boards[0].planFirst = true;
+  state.boards[0].runScripts = [{ name: 'Test', cmd: 'npm test' }, { name: ' ', cmd: 'x' }];
+  let sn = (await phone.do({ ...hello, hear: ['live', 'ring'] })).data;
+  assert.ok(['plan', 'review', 'clocks', 'mentions'].every((c) => sn.can.includes(c)));
+  assert.deepEqual([sn.projects[0].planFirst, sn.projects[0].runScripts], [true, [{ name: 'Test', cmd: 'npm test' }]]);
+  r.events = [{ t: 'text', text: 'the plan' }];
+  Object.assign(r, { status: 'done', plan: 'plan' });
+  for (const b of state.branches) if (b.id === 'main') b.headNodeId = 'r';
+  d = (await phone.do({ op: 'watch', agent: 'r', branch: 'main', elsewhere: true })).data;
+  assert.deepEqual([d.steps.at(-1).plan, d.steps.at(-1).buildable, d.canPlan], ['plan', true, true]);
+  await phone.do({ op: 'send', agent: 'r', branch: 'main', text: 'smaller', plan: 'plan' });
+  assert.equal(did.at(-1).plan, 'plan');
+  await phone.do({ op: 'build', agent: 'r', branch: 'main' });
+  assert.deepEqual([did.at(-1).plan, did.at(-1).prompt, did.at(-1).parentId], ['build', 'Build it.', 'r']);
+  await phone.do({ op: 'send', agent: 'r', branch: 'main', text: 'plain' });
+  assert.equal(did.at(-1).plan, undefined);
+  r.plan = undefined;
+  assert.match((await phone.do({ op: 'build', agent: 'r', branch: 'main' })).error, /no longer the latest/);
+  ok('Plan reaches the Mac only when asked, and Build it only builds the latest plan');
+
+  // ---- the review, live output, timers ----
+  const main = state.branches.find((b) => b.id === 'main')!;
+  main.review = { stage: 'checking', nodeId: 'r', rounds: 0, at: Date.now(), trail: { files: ['a.ts'], stage: 'Reading', looks: [{ who: 'logic', tool: 'Read', what: 'a.ts', at: Date.now() }], lookCount: 1 } };
+  d = (await phone.do({ op: 'watch', agent: 'r', branch: 'main', elsewhere: true })).data;
+  assert.deepEqual([d.review.step, d.review.stage, d.review.trail.files, d.review.later], ['r', 'checking', ['a.ts'], undefined]);
+  await phone.do({ op: 'review', agent: 'r', branch: 'main', action: 'skip' });
+  assert.deepEqual(did.at(-1), { type: 'reviewAction', branchId: 'main', action: 'skip' });
+  Object.assign(r, { status: 'running', events: [{ t: 'tool', id: 'cmd1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }] });
+  d = (await phone.do({ op: 'watch', agent: 'r', branch: 'main', elsewhere: true })).data;
+  assert.equal(d.steps.at(-1).items[0].desc, 'Run the tests');
+  phone.got.length = 0;
+  for (let i = 0; i < 5; i++) hear({ type: 'liveOut', nodeId: 'r', toolId: 'cmd1', tail: `line ${i}` });
+  await wait(1300);
+  const lives = phone.got.filter((m) => m.op === 'live');
+  assert.deepEqual(lives.map((m) => m.tail), ['line 0', 'line 4']);
+  hear({ type: 'liveOut', nodeId: 'r', toolId: 'cmd1', tail: null });
+  await until('the end of the output', () => phone.got.find((m) => m.op === 'live' && m.tail === null));
+  assert.deepEqual((await phone.do({ op: 'mentions', agent: 'r', q: 'f' })).data.paths.length, 8);
+  const set = await phone.do({ op: 'clockAdd', clock: { kind: 'timer', len: 600_000, label: 'tea' } });
+  assert.deepEqual([set.ok, did.at(-1).clock], [true, { kind: 'timer', len: 600_000, label: 'tea' }]);
+  assert.equal((await phone.do({ op: 'weatherGet' })).data.now.label, 'Snow');
+  hear({ type: 'ring', clock: { id: 'c1', kind: 'timer', label: 'tea', at: Date.now(), len: 600_000, rang: Date.now() } });
+  assert.equal((await until('the ring', () => phone.got.find((m) => m.op === 'ring'))).title, 'tea · timer');
+  await phone.close();
+  pushes.length = 0;
+  hear({ type: 'ring', clock: { id: 'c2', kind: 'alarm', label: '', at: Date.now(), rang: Date.now() } });
+  await until('a timer notification', () => pushes.length === 1);
+  const [rn, rc] = pushes[0].d.split('.');
+  assert.deepEqual([unseal(inn, rn, rc).agent, pushes[0].thread], ['', 'clocks']);
+  ok('The review, live output, @ files and timers reach the phones that know them');
 
   // ---- the merge and the trim on their own ----
   const t = (x: string, text = x) => ({ id: x, text, at: 1, status: 'todo' }) as any;

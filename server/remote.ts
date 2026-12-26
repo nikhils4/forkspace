@@ -9,10 +9,12 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { prOwner } from './prline.ts';
 import { fromReview } from '../shared/review.ts';
+import { awaitsBuild, BUILD_IT } from '../shared/plan.ts';
+import { ringText } from '../shared/clock.ts';
 import { byForkspace, fromGitHub, prLabel, prNeeds, prsHere } from '../shared/pr.ts';
 import { lineStage, prsOf, worst } from '../shared/stage.ts';
 import { isQuiet, repeatAsk, standing, whenText } from '../shared/repeat.ts';
-import { learnOn, type Board, type Diagram, type Repeat, type ServerMsg, type TurnEvent, type TurnNode } from '../shared/types.ts';
+import { learnOn, type Board, type Clock, type Diagram, type Repeat, type ServerMsg, type StepReview, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { phoneShot } from './shots.ts';
 import { forgetJars, MAX_UPLOAD, previewFetch, previewHome, previewLabel, previewTarget } from './preview.ts';
 import { applyAwake, awakeStatus, removeAwake, setupAwake } from './awake.ts';
@@ -56,6 +58,8 @@ export interface PhoneDevice {
   fcm?: string;
   /** Which notifications it wants when the app is closed. */
   notify?: { needs: boolean; done: boolean };
+  /** What this phone's app knows how to hear (phones from 0.209): 'ring' for a timer's notification. */
+  hears?: string[];
 }
 
 interface Saved {
@@ -292,6 +296,8 @@ interface Peer {
   more?: number;
   /** The phone knows 'pendingElsewhere'. */
   elsewhere?: boolean;
+  /** What the phone's app knows how to hear (0.209): 'live' for a running command's output. */
+  hears?: Set<string>;
 }
 const peers = new Map<string, Peer>();
 
@@ -372,7 +378,7 @@ function tell(peer: string, body: Record<string, unknown>) {
 /** Commands that only look: asking twice is harmless, and answers can be big. */
 /** What the phone calls this machine: a cloud copy runs on a server, not a Mac. */
 const MAC = process.env.FORKSPACE_IN_CONTAINER ? 'server' : 'Mac';
-const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot', 'history', 'peek', 'terms'];
+const LOOKS = ['hello', 'watch', 'diff', 'models', 'shot', 'history', 'peek', 'terms', 'mentions', 'weatherFind', 'weatherGet'];
 /** Commands running now: a second copy of one waits for the first one's answer. */
 const inFlight = new Set<string>();
 const answerTo = new Map<string, string>();
@@ -518,6 +524,7 @@ const PHONE_DID: Record<string, string> = {
   discard: 'discarded',
   keep: 'kept the work from',
   rename: 'renamed',
+  build: 'started building the plan in',
   memo: 'changed the note on',
   run: 'ran a command in',
   termRestart: 'restarted a terminal in',
@@ -875,6 +882,10 @@ function projectRow(b: Board) {
     effort: b.effort ?? '',
     team: !!b.team,
     autoFix: !!b.autoFix,
+    /** New agents start in Plan (phones from 0.209). */
+    planFirst: b.planFirst === true || undefined,
+    /** The project's Run buttons, when the phone may run commands (0.209). */
+    runScripts: cfg.allowRun !== false ? b.runScripts?.filter((r) => r.name?.trim() && r.cmd?.trim()).slice(0, 9).map((r) => ({ name: r.name.trim().slice(0, 40), cmd: r.cmd.slice(0, 8000) })) : undefined,
     /** Where the project's app runs on this Mac ("localhost:3000"), when the phone may open it. */
     app: cfg.allowPreview === true ? previewLabel(b.previewUrl) : undefined,
     /** Where the app starts, when its address has a path ("/admin/"). */
@@ -902,6 +913,46 @@ const repeatRows = () =>
     failed: r.last?.how === 'failed' || !!r.offWhy || undefined,
   }));
 
+/** Timers and alarms, as the Mac keeps them. */
+const clockRows = (): Clock[] => (state.clocks ?? []).map((c) => ({ ...c }));
+
+/** The weather in words and as a picture, so the phones need no table of codes (same as client/sky.ts). */
+function weatherRow(w: any) {
+  if (!w || typeof w !== 'object') return null;
+  const c = Number(w.code) || 0;
+  const label = c === 0 ? 'Clear' : c === 1 ? 'Mostly clear' : c === 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c === 45 || c === 48 ? 'Fog' : c >= 51 && c <= 57 ? 'Drizzle' : c === 66 || c === 67 ? 'Freezing rain' : c >= 61 && c <= 65 ? 'Rain' : c >= 71 && c <= 77 ? 'Snow' : c >= 80 && c <= 82 ? 'Showers' : c === 85 || c === 86 ? 'Snow showers' : c >= 95 ? 'Thunderstorm' : 'Clear';
+  const scene = c >= 95 ? 'storm' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 51 && c <= 82 ? 'rain' : c === 45 || c === 48 ? 'fog' : c === 3 ? 'cloud' : w.isDay === false ? 'moon' : 'sun';
+  return { place: w.place, units: w.units, temp: w.temp, feels: w.feels, high: w.high, low: w.low, code: c, isDay: !!w.isDay, sunrise: w.sunrise, sunset: w.sunset, at: w.at, label, scene };
+}
+
+/** The review of a chat's latest change, as the phone shows it under that step (0.209). */
+function reviewRow(rv: StepReview | undefined, headId: string | undefined) {
+  if (!rv) return undefined;
+  const t = rv.trail;
+  return {
+    step: rv.nodeId,
+    stage: rv.stage,
+    /** Newer steps came after it: what it asked for is history now. */
+    later: headId !== rv.nodeId || undefined,
+    rounds: rv.rounds,
+    found: rv.found?.slice(0, 20).map((f) => clip(f, 600)),
+    minor: rv.minor?.slice(0, 20).map((f) => clip(f, 600)),
+    note: rv.note ? clip(rv.note, 600) : undefined,
+    at: rv.at,
+    trail: t
+      ? {
+          files: t.files.slice(0, 200),
+          stage: clip(t.stage ?? '', 200),
+          looks: t.looks.slice(-30).map((l) => ({ who: clip(String(l.who ?? ''), 40), tool: l.tool, what: clip(String(l.what ?? ''), 300), at: l.at })),
+          lookCount: t.lookCount,
+          thought: t.thought ? clip(t.thought, 400) : undefined,
+          raised: t.raised?.slice(0, 30).map((f) => ({ what: clip(String(f.what ?? ''), 400), where: f.where ? clip(f.where, 200) : undefined, severity: f.severity })),
+          kept: t.kept,
+        }
+      : undefined,
+  };
+}
+
 /** History, newest first. */
 const finishedRoots = () =>
   state.nodes
@@ -922,13 +973,16 @@ function snapshot(count = HISTORY) {
     /** What this Mac speaks. The app tells you to update the Mac when it's older than the app expects. */
     proto: 2,
     /** What newer phones may ask of this Mac: a chat named in each command, to-do changes, and older history. */
-    can: ['line', 'todos', 'history', 'tour', 'login', ...(process.env.FORKSPACE_IN_CONTAINER ? ['cloud'] : [])],
+    can: ['line', 'todos', 'history', 'tour', 'login', 'plan', 'review', 'clocks', 'mentions', ...(process.env.FORKSPACE_IN_CONTAINER ? ['cloud'] : [])],
     mac: macName(),
     showCode: cfg.showCode !== false,
     allowRun: cfg.allowRun !== false,
     allowPreview: cfg.allowPreview === true,
     projects: state.boards.map(projectRow),
     repeats: repeatRows(),
+    /** Timers and alarms, and where the weather is for (phones from 0.209; ask with weatherGet). */
+    clocks: clockRows(),
+    weatherPlace: state.weatherPlace ?? null,
     agents: live.map((r) => agentRow(r, kids)),
     history: old.slice(0, count).map((r) => agentRow(r, kids)),
     /** Finished agents not sent: the phone can ask for them, or search them here. */
@@ -960,6 +1014,15 @@ function toolItem(e: Extract<TurnEvent, { t: 'tool' }>, cwd: string, full: boole
   const item: Record<string, unknown> = { k: 'tool', id: e.id, name: e.name, what: clip(what, full || e.name === NOTE_TOOL ? 2000 : 300), err: e.isError || undefined, open: e.result === undefined || undefined };
   // A long command arrives cut short, and Run would send the cut copy: the whole one comes with it.
   if (e.name === 'Bash' && full && what.length > 2000 && what.length <= 8000) item.cmd = what;
+  // What a command is for, in plain words: the phone shows it over the command, as the desktop does (0.209).
+  if (e.name === 'Bash' && typeof i.description === 'string' && i.description.trim()) item.desc = clip(oneLine(i.description, 200), 200);
+  // An agent's own review of its branch: what it looks at hardest, and which repo when it's another one.
+  if (/review_changes$/.test(e.name)) {
+    item.what = '';
+    if (typeof i.focus === 'string' && i.focus.trim()) item.focus = clip(i.focus.trim(), 400);
+    const where = typeof i.folder === 'string' && i.folder && i.folder !== cwd ? rel(i.folder) : '';
+    if (where) item.where = where;
+  }
   // A live note: the phone shows it as a coloured callout (older apps show a plain tool row).
   if (e.name === NOTE_TOOL) {
     item.nk = ['why', 'concept', 'decision', 'look'].includes(i.kind) ? i.kind : 'why';
@@ -1131,6 +1194,10 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
       hidden: kept.hidden || undefined,
       /** The AI service is busy and it's trying again. */
       slow: s.slow || undefined,
+      /** Plan, approve, then build (0.209): 'plan' only planned, 'build' built an approved plan. */
+      plan: s.plan,
+      /** A finished plan, still the newest in its chat: the phone shows Build it and Change plan. */
+      buildable: awaitsBuild(s, getBranch(s.branchId)?.headNodeId) || undefined,
       asides: (s.asides ?? []).slice(-30).map((a) => ({
         id: a.id,
         quote: clip(a.quote, 1500),
@@ -1194,6 +1261,10 @@ function buildDetail(rootId: string, branchId?: string, more = 0, elsewhere = fa
     // What ran from this task's Run buttons (desktop or phone) or was typed in its project's shells.
     runs: full ? runsFor(root.id, root.boardId, root.createdAt).slice(-80).map((e) => ({ cmd: e.cmd, at: e.at, state: e.state, code: e.code })) : undefined,
     teamTab: { on: !!branch?.team || !!branch?.teamNext, reviewer: branch?.reviewer ?? 'builder' },
+    /** Plan is offered in this chat's message box: not a team task or a Plan only project (0.209). */
+    canPlan: (getBoard(root.boardId)?.permissionMode !== 'plan' && !getBranch(tip.branchId)?.team) || undefined,
+    /** Forkspace's review of this chat's latest change, shown under the step it read (0.209). */
+    review: reviewRow(getBranch(tip.branchId)?.review, getBranch(tip.branchId)?.headNodeId),
   };
 }
 
@@ -1211,11 +1282,12 @@ const CHALLENGE =
 const PR_PROMPT =
   'Open a pull request for this work: make a new git branch, commit the changes with a clear message, push it, and open a PR with gh. Give it a short title and a description of what changed and why.';
 
-async function sendTo(root: TurnNode, text: string, branchId?: string, attachments: unknown[] = []): Promise<string> {
+async function sendTo(root: TurnNode, text: string, branchId?: string, attachments: unknown[] = [], plan?: 'plan' | 'build'): Promise<string> {
   // The latest step on the phone's branch, whatever the phone last saw: a stale screen can't fork by accident.
   const tip = headOf(root, branchId);
-  const r = (await desk?.({ type: 'send', boardId: tip.boardId, parentId: tip.id, prompt: text, position: { x: tip.position.x, y: tip.position.y + 300 }, attachments })) as { sent?: boolean; queued?: boolean } | undefined;
-  return r?.sent ? 'Sent. It reads it now.' : r?.queued ? 'It is busy. Your message runs next.' : 'Sent.';
+  if (plan === 'build' && !awaitsBuild(tip, getBranch(tip.branchId)?.headNodeId)) throw new Error('That plan is no longer the latest in this chat.');
+  const r = (await desk?.({ type: 'send', boardId: tip.boardId, parentId: tip.id, prompt: text, position: { x: tip.position.x, y: tip.position.y + 300 }, attachments, ...(plan ? { plan } : {}) })) as { sent?: boolean; queued?: boolean } | undefined;
+  return plan === 'build' ? 'Building the plan.' : r?.sent ? (plan ? 'Sent. It plans and changes nothing.' : 'Sent. It reads it now.') : r?.queued ? 'It is busy. Your message runs next.' : 'Sent.';
 }
 
 /** Files the phone sent up first, by what saveAttachment handed back. */
@@ -1272,9 +1344,12 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
         if (typeof m.fcm === 'string' && FCM_TOKEN.test(m.fcm)) dev.fcm = m.fcm;
         if (m.notify && typeof m.notify === 'object') dev.notify = { needs: m.notify.needs !== false, done: m.notify.done !== false };
         if (typeof m.name === 'string' && m.name.trim()) dev.name = m.name.trim().slice(0, 60);
+        // What the app knows how to hear (phones from 0.209). Older ones say nothing and get nothing new.
+        if (Array.isArray(m.hear)) dev.hears = m.hear.filter((x: unknown): x is string => typeof x === 'string').slice(0, 20);
         persist();
         sawTodos(dev.id, m.at);
       }
+      p.hears = new Set(Array.isArray(m.hear) ? m.hear.map(String) : []);
       return { data: snapshot(historyCount(m.history)) };
     case 'history': {
       const kids = kidsIndex();
@@ -1303,7 +1378,48 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       return;
     case 'send':
       if (!text && !attachList(m.attachments).length) throw new Error('Type a message first.');
-      return { note: await sendTo(needRoot(), text, line, attachList(m.attachments)) };
+      // Plan (phones from 0.209): this step only reads and writes a plan.
+      return { note: await sendTo(needRoot(), text, line, attachList(m.attachments), m.plan === 'plan' ? 'plan' : undefined) };
+    // Build it: the approved plan, in the same chat, in the project's own mode.
+    case 'build':
+      return { note: await sendTo(needRoot(), BUILD_IT, line, [], 'build') };
+    // The review of this chat's latest change: skip it while it reads, fix what it found, or read again.
+    case 'review': {
+      const action = m.action === 'skip' || m.action === 'fix' || m.action === 'again' ? m.action : null;
+      if (!action) throw new Error('Unknown review action.');
+      await desk?.({ type: 'reviewAction', branchId: headOf(needRoot(), line).branchId, action });
+      return { note: action === 'skip' ? 'Review skipped.' : action === 'fix' ? 'Sent back to fix.' : 'Reviewing again.' };
+    }
+    // @ a file: paths in the agent's folder that match what's typed after the @.
+    case 'mentions': {
+      const r = needRoot();
+      const got = (await desk?.({ type: 'mentionFiles', branchId: headOf(r, line).branchId, q: typeof m.q === 'string' ? m.q.slice(0, 200) : '' })) as { paths?: string[] } | undefined;
+      return { data: { paths: (got?.paths ?? []).slice(0, 8) } };
+    }
+    // Timers and alarms, run by the Mac like the desktop's.
+    case 'clockAdd': {
+      const c = m.clock && typeof m.clock === 'object' ? m.clock : null;
+      if (!c || (c.kind !== 'timer' && c.kind !== 'alarm')) throw new Error('A timer or an alarm.');
+      const clock = c.kind === 'timer' ? { kind: 'timer' as const, len: Number(c.len), label: String(c.label ?? '') } : { kind: 'alarm' as const, at: Number(c.at), label: String(c.label ?? ''), daily: c.daily === true };
+      return { note: clock.kind === 'timer' ? 'Timer set.' : 'Alarm set.', data: await desk?.({ type: 'clockAdd', clock }) };
+    }
+    case 'clockStop':
+      await desk?.({ type: 'clockStop', id: needItem(), remove: m.remove === true });
+      return { note: 'Stopped.' };
+    case 'clockPause':
+      return { data: await desk?.({ type: 'clockPause', id: needItem() }) };
+    case 'clockSnooze':
+      return { note: 'Rings again in 5 minutes.', data: await desk?.({ type: 'clockSnooze', id: needItem(), minutes: 5 }) };
+    // The weather: off until a place is picked. Only the place goes to the weather service.
+    case 'weatherFind':
+      return { data: await desk?.({ type: 'weatherFind', q: text.slice(0, 80) }) };
+    case 'weatherSet': {
+      const pl = m.place && typeof m.place === 'object' ? m.place : null;
+      await desk?.({ type: 'weatherSet', place: pl ? { name: String(pl.name ?? ''), lat: Number(pl.lat), lon: Number(pl.lon), units: pl.units === 'f' ? 'f' : 'c' } : null });
+      return { note: pl ? undefined : 'Weather is off.' };
+    }
+    case 'weatherGet':
+      return { data: { now: weatherRow(await desk?.({ type: 'weatherGet' })), place: state.weatherPlace ?? null } };
     case 'challenge':
       return { note: await sendTo(needRoot(), text ? `${CHALLENGE}\nFocus on: ${text}` : CHALLENGE, line) };
     case 'askPr':
@@ -1385,7 +1501,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
       const board = getBoard(String(m.project));
       if (!board) throw new Error(`That project is gone from your ${MAC}.`);
       const low = state.nodes.filter((n) => n.boardId === board.id).reduce((y, n) => Math.max(y, n.position.y), 0);
-      const made = (await desk?.({ type: 'send', boardId: board.id, parentId: null, prompt: text, position: { x: 0, y: low + 400 }, attachments: attachList(m.attachments), team: typeof m.team === 'boolean' ? m.team : undefined, also: alsoList(m.also, board.id) })) as { id?: string } | undefined;
+      const made = (await desk?.({ type: 'send', boardId: board.id, parentId: null, prompt: text, position: { x: 0, y: low + 400 }, attachments: attachList(m.attachments), team: typeof m.team === 'boolean' ? m.team : undefined, also: alsoList(m.also, board.id), ...(m.plan === 'plan' ? { plan: 'plan' } : {}) })) as { id?: string } | undefined;
       return { note: m.team ? 'Started a team.' : 'Started.', data: { agent: made?.id } };
     }
     case 'stop': {
@@ -1722,7 +1838,18 @@ const anyPhone = () => [...peers.values()].some((p) => p.keys);
 /** Called with everything the server broadcasts; phones get the parts that matter to them, batched. */
 export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
   emitOut = broadcast;
+  // A timer that rings reaches a closed app too, so this comes before "is a phone here".
+  if (msg.type === 'ring') return void ringPhones(msg.clock);
   if (!relayUp || !anyPhone()) return;
+  if (msg.type === 'liveOut') return void liveHear(msg.nodeId, msg.toolId, msg.tail);
+  if (msg.type === 'clocks') {
+    for (const [peer, p] of peers) if (p.keys) tell(peer, { op: 'clocks', list: clockRows() });
+    return;
+  }
+  if (msg.type === 'weather') {
+    for (const [peer, p] of peers) if (p.keys) tell(peer, { op: 'weather', now: weatherRow(msg.now), place: msg.place ?? null });
+    return;
+  }
   if (msg.type === 'node' && msg.node.kind === 'turn') {
     let r: TurnNode | undefined = msg.node;
     while (r?.parentId) r = getTurn(r.parentId);
@@ -1751,6 +1878,79 @@ export function phoneHear(msg: ServerMsg, broadcast: (m: ServerMsg) => void) {
   }
   if (!['node', 'branch', 'nodesDeleted', 'board', 'boardDeleted', 'learnMode', 'runs', 'repeats'].includes(msg.type)) return;
   if (!flushTimer) flushTimer = setTimeout(flush, 300);
+}
+
+// ---- a running command's output ----
+// The desktop gets the end of a running command's output a few times a second. A phone watching that
+// agent gets it too, at most once a second per command, and only phones that said they show it.
+// Command output is code: it stays on the Mac when Show code is off. A review's progress is words.
+
+const LIVE_EVERY = 1000;
+const liveWaiting = new Map<string, { peer: string; body: Record<string, unknown> }>();
+const liveSent = new Map<string, number>();
+let liveTimer: NodeJS.Timeout | null = null;
+
+function liveHear(nodeId: string, toolId: string, tail: string | null) {
+  const node = getTurn(nodeId);
+  if (!node) return;
+  let root: TurnNode | undefined = node;
+  while (root?.parentId) root = getTurn(root.parentId);
+  if (!root) return;
+  const call = node.events.find((e) => e.t === 'tool' && e.id === toolId) as Extract<TurnEvent, { t: 'tool' }> | undefined;
+  const review = !!call && /review_changes$/.test(call.name);
+  if (!review && cfg.showCode === false) return;
+  // The newest 2,000 characters are plenty for the 12 lines a phone shows.
+  const body = { op: 'live', agent: root.id, step: nodeId, tool: toolId, tail: tail === null ? null : tail.slice(-2000) };
+  for (const [peer, p] of peers) {
+    if (!p.keys || p.watching !== root.id || !p.hears?.has('live')) continue;
+    const key = `${peer}:${toolId}`;
+    if (tail === null) {
+      liveWaiting.delete(key);
+      liveSent.delete(key);
+      tell(peer, body);
+      continue;
+    }
+    if (Date.now() - (liveSent.get(key) ?? 0) >= LIVE_EVERY) {
+      liveSent.set(key, Date.now());
+      tell(peer, body);
+    } else {
+      liveWaiting.set(key, { peer, body });
+      liveTimer ??= setTimeout(liveFlush, LIVE_EVERY);
+    }
+  }
+}
+
+function liveFlush() {
+  liveTimer = null;
+  for (const [key, w] of liveWaiting) {
+    liveWaiting.delete(key);
+    liveSent.set(key, Date.now());
+    if (peers.get(w.peer)?.watching === w.body.agent) tell(w.peer, w.body);
+  }
+  if (liveSent.size > 500) for (const [k, at] of liveSent) if (Date.now() - at > 60_000) liveSent.delete(k);
+}
+
+// ---- timers and alarms ----
+
+/** A timer or alarm rang: an open app shows it, a closed one gets a notification (apps that know how). */
+function ringPhones(clock: Clock) {
+  if (!cfg.on) return;
+  const { title, body } = ringText(clock);
+  const online = new Set<string>();
+  if (relayUp)
+    for (const [peer, p] of peers) {
+      if (!p.keys || !p.dev) continue;
+      online.add(p.dev);
+      tell(peer, { op: 'ring', clock, title, body });
+    }
+  for (const dev of cfg.devices) {
+    if (online.has(dev.id) || !dev.hears?.includes('ring')) continue;
+    const key = `${dev.id}:clock:${clock.id}:${clock.rang ?? clock.at}`;
+    if (lastPush.has(key)) continue;
+    // No agent: tapping it opens the app's home. Timers ring whatever you chose for agents.
+    const note: Owed = { dev: dev.id, key, kind: 'done', title, body, agent: '', at: Date.now(), always: true };
+    if (!push(dev, note)) owed.set(key, note);
+  }
 }
 
 function flush() {
@@ -1846,18 +2046,21 @@ interface Owed {
   /** The question it's about: not sent late once it's answered. */
   step?: string;
   request?: string;
+  /** A timer or alarm: sent whatever the phone chose for agents' notifications. */
+  always?: boolean;
 }
 /** Notifications that couldn't go because the relay was away. They go when it's back, up to an hour late. */
 const owed = new Map<string, Owed>();
 
 /** False: the relay isn't there right now. */
 function push(dev: PhoneDevice, n: Owed): boolean {
-  if (!(dev.apns || dev.fcm) || (n.kind === 'needs' ? dev.notify?.needs === false : dev.notify?.done === false)) return true;
+  if (!(dev.apns || dev.fcm) || (!n.always && (n.kind === 'needs' ? dev.notify?.needs === false : dev.notify?.done === false))) return true;
   if (ws?.readyState !== WebSocket.OPEN) return false;
-  const sealed = seal(linkKeys(dev.pk).out, { title: n.title, body: n.body, agent: n.agent, kind: n.kind, at: n.at });
+  const sealed = seal(linkKeys(dev.pk).out, { title: n.title, body: n.body, agent: n.agent, kind: n.kind, at: n.at, ...(n.always ? { clock: true } : {}) });
   const d = `${sealed.n}.${sealed.c}`;
-  if (dev.apns) ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: n.kind, d, thread: n.agent }));
-  if (dev.fcm) ws.send(JSON.stringify({ t: 'push', fcm: dev.fcm, kind: n.kind, d, thread: n.agent }));
+  const thread = n.agent || 'clocks';
+  if (dev.apns) ws.send(JSON.stringify({ t: 'push', tok: dev.apns, env: dev.apnsEnv ?? 'production', kind: n.kind, d, thread }));
+  if (dev.fcm) ws.send(JSON.stringify({ t: 'push', fcm: dev.fcm, kind: n.kind, d, thread }));
   lastPush.set(n.key, Date.now());
   for (const [k, at] of lastPush) if (Date.now() - at > 24 * 3_600_000) lastPush.delete(k);
   return true;
