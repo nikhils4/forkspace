@@ -55,7 +55,7 @@ import { clearInbox, inboxState, inboxStep, setInbox, startInbox } from './inbox
 // A saved API key is in place before any agent starts.
 loadApiKey();
 import { cloudForget, cloudKey, cloudOpen, cloudSetup, cloudState } from './cloud.ts';
-import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface } from './repeats.ts';
+import { deleteRepeat, repeatEnded, runRepeat, saveRepeat, setRepeatsEmit, startRepeats, surface, takeBack } from './repeats.ts';
 import { isQuiet } from '../shared/repeat.ts';
 import { noteAgents, stopLeftovers } from './leftovers.ts';
 import { startTopics } from './topics.ts';
@@ -619,6 +619,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const parent = msg.parentId ? getTurn(msg.parentId) : undefined;
       if (parent && (parent.status === 'running' || parent.status === 'waiting')) {
         if (msg.fork) throw new Error('Wait for that step to finish before branching from it.');
+        takeBack(parent);
         // It reads it straight away, so a step waiting on you ("tell me when you've logged in") can go on.
         if (sayTo(parent, prompt, attachments)) {
           prSettled(parent.branchId, undefined, true);
@@ -631,6 +632,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         return { id: parent.id, queued: true };
       }
       const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined, undefined, undefined, undefined, undefined, !msg.parentId && Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string') : undefined);
+      if (parent) takeBack(node);
       prSettled(node.branchId, undefined, true);
       saveNow();
       return { id: node.id };
@@ -675,6 +677,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!prompt) throw new Error('Empty prompt');
       const r = await sayPr(msg.branchId, msg.url, prompt, attachments);
       if ('started' in r) {
+        takeBack(r.started);
         prSettled(r.started.branchId, undefined, true);
         saveNow();
         return { id: r.started.id };
