@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { loadCustomCss } from './look.ts';
 import { applyPatch } from '../shared/nodepatch.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, ConceptDoc, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -22,8 +22,6 @@ export interface Snapshot {
   boards: Board[];
   branches: Record<string, Branch>;
   nodes: Record<string, CanvasNode>;
-  /** Thread notes kept in Concepts. */
-  concepts: ConceptDoc[];
   toasts: { id: number; level: 'info' | 'error' | 'ready' | 'needs'; text: string; action?: { label: string; run: () => void } }[];
   /** The journal, newest first (loaded when you open it; new entries arrive by themselves). */
   journal: JournalEntry[] | null;
@@ -31,7 +29,7 @@ export interface Snapshot {
   update?: { stage: string; done?: boolean; error?: string };
 }
 
-let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, instructions: '', repeats: [], boards: [], branches: {}, nodes: {}, concepts: [], toasts: [], journal: null };
+let snap: Snapshot = { auth: 'checking', connected: false, loaded: false, home: '', customCss: '', learnOff: false, carryOff: false, instructions: '', repeats: [], boards: [], branches: {}, nodes: {}, toasts: [], journal: null };
 const listeners = new Set<() => void>();
 let later: number | undefined;
 const tell = () => {
@@ -175,15 +173,12 @@ function onMessage(msg: ServerMsg) {
         boards: msg.state.boards,
         branches: Object.fromEntries(msg.state.branches.map((b) => [b.id, b])),
         nodes: Object.fromEntries(msg.state.nodes.map((n) => [n.id, n])),
-        concepts: msg.state.concepts ?? [],
       });
       // What ran from Run buttons, here or on the phone: kept on the Mac.
       void request<RunEntry[]>({ type: 'runList' })
         .then((l) => runListeners.forEach((f) => f(l)))
         .catch(() => {});
       break;
-    case 'concepts':
-      set({ concepts: msg.concepts });
       break;
     case 'journal':
       if (snap.journal) set({ journal: snap.journal.some((e) => e.id === msg.entry.id) ? snap.journal.map((e) => (e.id === msg.entry.id ? msg.entry : e)) : [msg.entry, ...snap.journal] });

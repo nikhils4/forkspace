@@ -270,8 +270,8 @@ function toFinding(f: any, lens?: string): Finding {
   };
 }
 
-/** The builder's model by default: the review is what stands between the work and the pull request. */
-const reviewModel = (o: ReviewOpts) => o.model || process.env.FORKSPACE_REVIEW_MODEL || o.board.model || undefined;
+/** Sonnet by default: fast, and precise enough for a diff. FORKSPACE_REVIEW_MODEL picks another. */
+const reviewModel = (o: ReviewOpts) => o.model || process.env.FORKSPACE_REVIEW_MODEL || 'sonnet';
 
 /** A few names, and how many more. */
 const some = (l: string[], n = 20) => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`;

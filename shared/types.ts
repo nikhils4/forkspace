@@ -1036,8 +1036,6 @@ export type ClientMsg =
   /** Rewrite a thread's note now. */
   | { type: 'refreshNote'; reqId: string; branchId: string; mode?: 'sync' | 'rewrite' }
   /** Keep a thread's note in Concepts (updates it if it's already there). */
-  | { type: 'keepNote'; reqId: string; branchId: string }
-  | { type: 'deleteConcept'; reqId: string; id: string }
   /** Fix what speech recognition misheard, using the board's file names and recent prompts. */
   | { type: 'tidyDictation'; reqId: string; boardId: string; text: string; before?: string }
   | { type: 'listSessions'; reqId: string; boardId: string }
@@ -1130,7 +1128,6 @@ export type ClientMsg =
   | { type: 'readFile'; reqId: string; branchId: string; path: string };
 
 export type ServerMsg =
-  | { type: 'concepts'; concepts: ConceptDoc[] }
   /** What the map builder or a question is reading right now. */
   | { type: 'mapProgress'; boardId: string; text: string }
   | { type: 'state'; state: State; home: string; build: string; startCommand: string; /** Where your own styles live. */ customCss?: string }

@@ -15,7 +15,6 @@ import type { AlsoIn, Attachment, Board, Branch, PendingPermission, Position, Tu
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import * as g from './git.ts';
 import { explainCommand, threadTitle } from './tutor.ts';
-import { archiveNote } from './threadnotes.ts';
 import { capture, saveShot } from './shots.ts';
 import { ensureSessionAt, keepTranscripts, TranscriptGone } from './sessions.ts';
 import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
@@ -672,6 +671,19 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   };
   const kinds = new Map<string, string>();
   const isAgent = (id: string, type?: string) => (type ?? kinds.get(id)) === 'local_agent';
+  // A helper agent gets SUB_MAX_MS. Past that it's stopped, and the agent goes on with what it has:
+  // one helper once ran for 12 hours while the step waited on it.
+  const helpers = new Map<string, number>();
+  const capHelpers = setInterval(() => {
+    for (const [id, at] of helpers) {
+      if (Date.now() - at < SUB_MAX_MS) continue;
+      helpers.delete(id);
+      say(node, `A helper agent ran for over ${Math.round(SUB_MAX_MS / 60_000)} minutes, so Forkspace stopped it. The agent carries on without it.`);
+      touch(node);
+      void (q as any).stopTask?.(id)?.catch?.(() => {});
+    }
+  }, 30_000);
+  capHelpers.unref?.();
   try {
     for await (const msg of q) {
       handle(node, msg as any);
@@ -679,6 +691,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       if (m.type === 'system' && m.subtype === 'init') void noteAgents();
       if (m.type === 'system') {
         if (m.subtype === 'task_started' && m.task_type) kinds.set(m.task_id, m.task_type);
+        if (m.subtype === 'task_started' && isAgent(m.task_id, m.task_type)) helpers.set(m.task_id, Date.now());
+        if (m.subtype === 'task_notification' || (m.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(m.patch?.status))) helpers.delete(m.task_id);
         if (m.subtype === 'task_started' && m.is_backgrounded === true && isAgent(m.task_id, m.task_type)) background.add(m.task_id);
         if (m.subtype === 'task_updated' && m.patch?.is_backgrounded === true && isAgent(m.task_id)) background.add(m.task_id);
         if (m.subtype === 'task_notification' || (m.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(m.patch?.status))) background.delete(m.task_id);
@@ -707,6 +721,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     node.status = r.abort.signal.aborted ? 'stopped' : 'error';
     if (node.status === 'error') node.error = String(err?.message ?? err);
   } finally {
+    clearInterval(capHelpers);
     clearTimeout(rest);
     release();
     // Whatever way it ended, no sub-agent is still running.
@@ -823,6 +838,8 @@ function keepResult(ev: Extract<TurnEvent, { t: 'tool' }>, content: unknown) {
 }
 
 /** A quiet line from Forkspace in the chat. */
+/** How long one helper agent may run inside a step before it's stopped. */
+const SUB_MAX_MS = Number(process.env.FORKSPACE_SUBAGENT_MAX_MS) || 20 * 60_000;
 const say = (node: TurnNode, text: string) => void node.events.push({ t: 'info', text, at: Date.now() });
 
 /** What the first step of a separate copy hears about work that isn't in it. */
@@ -1155,8 +1172,6 @@ async function prune() {
     if (used.has(b.id)) continue;
     const i = state.branches.indexOf(b);
     if (i < 0) continue;
-    // The thread is gone; its note, if one was written, moves to Concepts.
-    archiveNote(b);
     state.branches.splice(i, 1);
     const board = getBoard(b.boardId);
     if (b.worktree && board?.repoRoot) await g.removeWorktree(board.repoRoot, b.worktree, b.gitBranch).catch(() => {});

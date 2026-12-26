@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.207.0
+
+- **Pull requests open in a window.** A line in the strip under the chat header, or a pull request in the sidebar, opens it in a window over the chat, with a tab for each of the agent's other pull requests. `Esc` closes it. The main chat never gives up its place.
+- **A faster review.** The review runs on Sonnet by default, not the project's model. Still 3 rounds of fixes. `FORKSPACE_REVIEW_MODEL` picks another.
+- **Helper agents stop after 20 minutes.** A helper (sub-agent) that runs past 20 minutes is stopped and the agent carries on without it, saying so in the chat. One once ran for 12 hours while its step waited. `FORKSPACE_SUBAGENT_MAX_MS` changes the limit.
+- **Concepts is gone.** No more **Keep in Concepts** on a chat's summary, and a deleted chat's summary isn't kept. Moving to another Mac no longer carries them.
+
 ## 0.206.0
 
 - **New agents start from the newest code.** Before, a new agent's copy started from your folder's last commit, so anything merged on GitHub that you hadn't pulled was missing and its pull request started out of date. Forkspace now fetches first (10 seconds at most, never asking for a password) and starts from the remote's latest commit when your folder is behind it. Your folder isn't touched. With unpushed commits in your folder, or no way to reach the remote, it starts from your folder as before. Copies in other projects (**Also in**) do the same.

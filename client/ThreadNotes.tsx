@@ -13,9 +13,8 @@ import { isTurn } from './tree.ts';
 // Thread notes: one summary per thread, of its big ideas, written like a PRD (the problem, what changes
 // for people, key decisions, how it ended, learnings, then technical details with diagrams and the work
 // in numbers), brought up to date when you open it. Code in it, and boxes in its diagrams, link to the file.
-// When a thread is deleted, its note (if one was written) moves to Concepts.
 
-type Open = { branchId: string } | { conceptId: string } | null;
+type Open = { branchId: string } | null;
 let openState: Open = null;
 const subs = new Set<(o: Open) => void>();
 const setOpen = (o: Open) => {
@@ -23,7 +22,6 @@ const setOpen = (o: Open) => {
   subs.forEach((f) => f(o));
 };
 export const openThreadNote = (branchId: string) => setOpen({ branchId });
-export const openConcept = (conceptId: string) => setOpen({ conceptId });
 
 let codeOpener: (boardId: string, path: string, line?: number) => void = () => {};
 /** How a `path:line` in a note opens: set once by the app. */
@@ -121,7 +119,7 @@ export function SummaryChip({ branchId }: { branchId: string }) {
 export function NoteSheet() {
   useTick();
   const [o, setO] = useState<Open>(openState);
-  const { branches, concepts, boards } = useStore();
+  const { boards } = useStore();
   const thread = useThreadNote(o && 'branchId' in o ? o.branchId : '');
   // Opening notes that are behind brings them up to date on its own (once per open).
   const autoSynced = useRef<string | null>(null);
@@ -151,15 +149,13 @@ export function NoteSheet() {
   }, [!!o]);
   if (!o) return null;
 
-  const branch = 'branchId' in o ? thread.branch : undefined;
-  const doc = 'conceptId' in o ? concepts.find((c) => c.id === o.conceptId) : undefined;
-  const kept = branch ? concepts.find((c) => c.branchId === branch.id) : undefined;
+  const branch = thread.branch;
   const note = branch?.note;
-  const boardId = branch?.boardId ?? doc?.boardId ?? '';
-  const boardName = boards.find((b) => b.id === boardId)?.name ?? doc?.boardName ?? '';
-  const markdown = note?.markdown ?? doc?.markdown ?? '';
-  const title = note?.title || doc?.title || 'Summary';
-  if (!branch && !doc) return null;
+  const boardId = branch?.boardId ?? '';
+  const boardName = boards.find((b) => b.id === boardId)?.name ?? '';
+  const markdown = note?.markdown ?? '';
+  const title = note?.title || 'Summary';
+  if (!branch) return null;
 
   const openCode = (path: string, line?: number) => {
     setOpen(null);
@@ -171,7 +167,7 @@ export function NoteSheet() {
       <article className="note-sheet" onClick={(e) => e.stopPropagation()}>
         <header className="ns-head">
           <div className="ns-kicker">
-            <Icon name={doc ? 'spark' : 'note'} size={13} /> {doc ? 'Concept' : 'Summary of this chat'}
+            <Icon name="note" size={13} /> Summary of this chat
             {boardName && <span>· {boardName}</span>}
           </div>
           <div className="ns-actions">
@@ -185,36 +181,9 @@ export function NoteSheet() {
                 Rewrite
               </button>
             )}
-            {branch && markdown && (
-              <button
-                className={`btn sm ${kept ? 'ghost' : ''}`}
-                onClick={() =>
-                  request({ type: 'keepNote', branchId: branch.id }).then(
-                    () => toast(kept ? 'Concepts copy updated' : 'Kept in Concepts. It stays in sync while the chat lives'),
-                    (e: Error) => toast(e.message, 'error'),
-                  )
-                }
-              >
-                <Icon name={kept ? 'check' : 'bookmark'} size={13} /> {kept ? 'In Concepts' : 'Keep in Concepts'}
-              </button>
-            )}
             {markdown && (
               <button className="icon-btn sm" onClick={() => copy(markdown)} title="Copy as markdown" aria-label="Copy">
                 <Icon name="copy" size={14} />
-              </button>
-            )}
-            {doc && (
-              <button
-                className="icon-btn sm"
-                title="Delete from Concepts"
-                aria-label="Delete"
-                onClick={() => {
-                  if (!confirm('Delete this from Concepts?')) return;
-                  request({ type: 'deleteConcept', id: doc.id }).catch(() => {});
-                  setOpen(null);
-                }}
-              >
-                <Icon name="trash" size={14} />
               </button>
             )}
             <button className="icon-btn sm" onClick={() => setOpen(null)} aria-label="Close" title="Close (Esc)">
@@ -229,9 +198,7 @@ export function NoteSheet() {
               ? thread.behind
                 ? `${thread.behind} of ${thread.total} steps aren't in the summary yet · updated ${timeAgo(note.updatedAt)}`
                 : `Up to date with all ${thread.total} step${thread.total === 1 ? '' : 's'} · updated ${timeAgo(note.updatedAt)}`
-              : doc
-                ? `${doc.steps} step${doc.steps === 1 ? '' : 's'} · kept ${timeAgo(doc.at)}${branches[doc.branchId] ? '' : ' · the thread was deleted'}`
-                : ''}
+              : ''}
           {note?.error && <span className="ns-error"> · Last update failed: {note.error}</span>}
         </div>
         <div className="ns-body">
@@ -259,7 +226,7 @@ export function NoteSheet() {
                         )}
                       </div>
                     )}
-                    <NoteBody text={rest.slice(h1.length)} diagrams={note?.diagrams ?? doc?.diagrams ?? []} stats={note?.stats ?? doc?.stats} src={branch ? { branchId: branch.id, cwd: branch.cwd } : undefined} />
+                    <NoteBody text={rest.slice(h1.length)} diagrams={note?.diagrams ?? []} stats={note?.stats} src={branch ? { branchId: branch.id, cwd: branch.cwd } : undefined} />
                   </>
                 );
               })()}

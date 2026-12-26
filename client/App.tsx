@@ -29,7 +29,7 @@ import { ThemeStudio } from './ThemeStudio.tsx';
 import { AgentPane, type Pick } from './Pane.tsx';
 import { SubagentsSheet } from './Subagents.tsx';
 import { prsOf, taskName, threadsOf } from './status.ts';
-import { prsHere, showPr, usePrPick, type PrHere } from './PrBar.tsx';
+import { prNeeds, prsHere, showPr, usePrPick, type PrHere } from './PrBar.tsx';
 import { PrWindow, ThreadWindow } from './PrWindow.tsx';
 import { PrChat, PrColumn } from './PrColumn.tsx';
 import { ImportSessions } from './Import.tsx';
@@ -122,7 +122,7 @@ function Shell() {
     return () => (removeEventListener('forkspace:repeats', list), removeEventListener('forkspace:repeat', one));
   }, []);
   // Desktop: the main area shows a board, or the Concepts page.
-  const [page, setPage] = useState<'board' | 'concepts' | 'notes' | 'work' | 'journal' | 'today'>('today');
+  const [page, setPage] = useState<'board' | 'notes' | 'work' | 'journal' | 'today'>('today');
   const filedCount = Object.values(store.nodes).filter((n) => n.kind === 'note' && n.filed).length;
   const [termOpen, setTermOpen] = useState(false);
   // A card's "Terminal here": show the panel and open a terminal in that card's folder.
@@ -555,9 +555,6 @@ function Shell() {
   const wasOpened = (v: View) => v === view || (board ? (visited[board.id] ?? []).includes(v) : false);
   const openNode = openId && isTurn(store.nodes[openId]) ? (store.nodes[openId] as TurnNode) : null;
 
-  // Concepts: thread notes kept.
-  const lessonCount = store.concepts.length;
-
   const boardView = board ? (
     <div className="stage" key={board.id}>
       <div className="view">
@@ -928,6 +925,14 @@ function Shell() {
     if (at.line) setOpenId(at.line.id);
   };
   const closePrWindow = useCallback(() => setPrWin(null), []);
+  /** A pull request from the strip or the sidebar: opens in a window over the chat. No url: the one that needs you most. */
+  const openPrModal = (root: string, url?: string, pane?: number) => {
+    const list = prsOfRoot(root);
+    const at = list.find((p) => p.pr.url === url) ?? list.find(prNeeds) ?? list.find((p) => p.pr.state === 'OPEN') ?? list[0];
+    if (!at) return;
+    if (pane != null && board) setFocusBy((x) => ({ ...x, [board.id]: pane }));
+    openPrWindow(root, at);
+  };
   const winIdx = paneWin && board && paneWin.board === board.id && page === 'board' && desk === 'stacks' && reading ? panes.indexOf(paneWin.pane) : -1;
   // Whatever hides the window (another project, page or view, another agent in its pane) also closes it,
   // so it never pops back up later.
@@ -985,7 +990,7 @@ function Shell() {
         canClose={!inWin && panes.length > 1}
         solo={!inWin && panes.length === 1 && !prCol}
         onFocus={(tipId) => (showPr(paneRoot(id)), setFocusBy((x) => ({ ...x, [board!.id]: i })), setOpenId(tipId))}
-        prs={{ shown: prCol === paneRoot(id), list: prLists.get(paneRoot(id)) ?? [], open: out((url?: string) => openPr(paneRoot(id), url)) }}
+        prs={{ shown: prCol === paneRoot(id), list: prLists.get(paneRoot(id)) ?? [], open: out((url?: string) => openPrModal(paneRoot(id), url, i)) }}
         win={{ on: inWin, toggle: (tip) => (inWin ? closePaneWindow(tip) : openPaneWindow(id, tip)), tip: inWin ? (t) => (winTip.current = t) : undefined }}
         startTip={carry && carry.pane === id && carry.inWin === inWin ? carry.tip : undefined}
         onClose={() => closePane(i)}
@@ -1046,8 +1051,8 @@ function Shell() {
 
   // ---------------- desktop ----------------
   // Like a browser: tabs on top, the page in the middle, the terminal under it, a status bar below.
-  const pageTitle = { concepts: 'Work', work: 'Work', notes: 'Notes', journal: 'Journal' } as const;
-  const togglePage = (p: 'work' | 'notes' | 'concepts' | 'journal' | 'today') => setPage(p === 'today' ? 'today' : page === p ? 'board' : p);
+  const pageTitle = { work: 'Work', notes: 'Notes', journal: 'Journal' } as const;
+  const togglePage = (p: 'work' | 'notes' | 'journal' | 'today') => setPage(p === 'today' ? 'today' : page === p ? 'board' : p);
   return (
     <div className={`app ws ${railOpen ? '' : 'no-rail'}`}>
       <AgentPeek />
@@ -1066,7 +1071,7 @@ function Shell() {
           onPick={(t) => openTip(t)}
           onPickPr={(tip, root, url) => {
             openTip(tip);
-            openPr(root, url);
+            openPrModal(root, url);
           }}
           onPickPrWindow={(tip, root, url) => {
             openTip(tip);

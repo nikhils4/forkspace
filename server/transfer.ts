@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { nanoid } from 'nanoid';
 import { cleanWhen } from '../shared/repeat.ts';
-import { EFFORT_LEVELS, TODO_STATUSES, type Attachment, type Board, type Branch, type CanvasNode, type ConceptDoc, type ImportPlan, type ImportResult, type JournalEntry, type Repeat, type TeamRule, type ThreadNote, type Todo, type TurnEvent, type TurnNode } from '../shared/types.ts';
+import { EFFORT_LEVELS, TODO_STATUSES, type Attachment, type Board, type Branch, type CanvasNode, type ImportPlan, type ImportResult, type JournalEntry, type Repeat, type TeamRule, type ThreadNote, type Todo, type TurnEvent, type TurnNode } from '../shared/types.ts';
 import { ATTACH, attachmentPath } from './attachments.ts';
 import * as g from './git.ts';
 import { cleanEntry, importEntries, journalOf } from './journal.ts';
@@ -18,7 +18,7 @@ import { HOME, saveNow, state } from './store.ts';
 //
 // The file is gzipped JSON holding:
 //   - boards with their settings, branches with their thread notes, steps and notes
-//   - the to-do list, the journal, concepts and repeating tasks
+//   - the to-do list, the journal and repeating tasks
 //   - the Claude Code transcripts those steps resume, so conversations continue
 //   - attached files and images
 //   - per board, a git bundle of every branch's code as it is now, uncommitted work included, and
@@ -68,7 +68,8 @@ interface Payload {
   files?: { id: string; kind: 'image' | 'file'; name?: string; data: string }[];
   todos?: Todo[];
   journal?: JournalEntry[];
-  concepts?: ConceptDoc[];
+  /** From Forkspace before 0.206: no longer read. */
+  concepts?: unknown[];
   repeats?: Repeat[];
   leftOut?: string[];
 }
@@ -296,7 +297,6 @@ export async function exportWorkspace(): Promise<{ file: Buffer; leftOut: string
     todos: state.todos ?? [],
     // Home has another id on every Mac: its entries find the other one by this mark.
     journal: journalOf().map((e) => (e.boardId === home?.id ? { ...e, boardId: HOME_MARK, nodeId: undefined } : e)),
-    concepts: (state.concepts ?? []).filter((c) => c.boardId !== home?.id),
     repeats: (state.repeats ?? []).filter((r) => ids.has(r.boardId)),
     leftOut,
   };
@@ -582,7 +582,7 @@ async function dropRefs(root: string, under: string) {
 }
 
 /** Bring in the chosen boards. `folders` maps board id to its folder on this machine; `extras`: the to-do list and journal too. */
-export async function applyImport(id: string, folders: Record<string, string>, extras = true): Promise<{ results: ImportResult[]; boards: Board[]; branches: Branch[]; nodes: CanvasNode[]; repeats: boolean; concepts: boolean; todos: boolean }> {
+export async function applyImport(id: string, folders: Record<string, string>, extras = true): Promise<{ results: ImportResult[]; boards: Board[]; branches: Branch[]; nodes: CanvasNode[]; repeats: boolean; todos: boolean }> {
   const entry = pending.get(id);
   if (!entry) throw new Error('That import expired. Choose the file again.');
   // One at a time: a second press must not bring everything in twice.
@@ -787,16 +787,6 @@ export async function applyImport(id: string, folders: Record<string, string>, e
     }
   }
 
-  // Thread notes kept in Concepts: for projects that are here now, and for ones that were removed long ago.
-  const inFile = new Set(payload.boards.map((b) => b.id));
-  const belongs = (boardId: string) => state.boards.some((b) => b.id === boardId) || !inFile.has(boardId);
-  let concepts = 0;
-  for (const c of arr(payload.concepts)) {
-    if (!c || !ID.test(c.id) || !ID.test(c.boardId) || !ID.test(c.branchId) || !str(c.markdown, 1) || !belongs(c.boardId) || (!extras && !added.boards.some((b) => b.id === c.boardId))) continue;
-    if ((state.concepts ??= []).some((x) => x.id === c.id)) continue;
-    state.concepts.push({ id: c.id, boardId: c.boardId, boardName: str(c.boardName, 80), branchId: c.branchId, title: str(c.title, 200), markdown: str(c.markdown, 200_000), steps: Number(c.steps) || 0, createdAt: when(c.createdAt), at: when(c.at) });
-    concepts++;
-  }
 
   let todos: Todo[] = [];
   if (extras) {
@@ -807,6 +797,9 @@ export async function applyImport(id: string, folders: Record<string, string>, e
     todos = todos.slice(0, space);
     if (over) results.push({ name: 'To-dos', ok: false, note: `${plural(over, 'to-do')} did not fit: the list holds 500.` });
     if (todos.length) state.todos = [...(state.todos ?? []), ...todos];
+    // Journal entries for projects that are here now, and for ones that were removed long ago.
+    const inFile = new Set(payload.boards.map((b) => b.id));
+    const belongs = (boardId: string) => state.boards.some((b) => b.id === boardId) || !inFile.has(boardId);
     const home = state.boards.find((b) => b.home)?.id;
     const entries = arr(payload.journal)
       .map((e) => cleanEntry(e?.boardId === HOME_MARK ? { ...e, boardId: home ?? HOME_MARK } : e))
@@ -816,5 +809,5 @@ export async function applyImport(id: string, folders: Record<string, string>, e
       results.push({ name: 'To-dos and journal', ok: true, note: `${[todos.length && plural(todos.length, 'to-do'), learned && plural(learned, 'journal entry', 'journal entries')].filter(Boolean).join(' and ')} added to what was here.` });
   }
   saveNow();
-  return { results, ...added, repeats: repeats > 0, concepts: concepts > 0, todos: todos.length > 0 };
+  return { results, ...added, repeats: repeats > 0, todos: todos.length > 0 };
 }

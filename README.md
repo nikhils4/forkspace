@@ -59,7 +59,7 @@ Projects are for code. **Home**, at the top of the left bar, is for the rest. It
 
 ## Summary of a chat
 
-Click **Summary** in the chat's header (the button with the colour ring) for the chat written up like a PRD: in short, the problem, what changes for people using it, every decision and why, how it ended, learnings, open questions, then the technical details for engineers. Anyone can read it, technical or not. Fable writes it when you open it and new steps have finished since (Opus if Fable can't). It's also written once when you mark the chat done, and kept current after each step once you keep it in Concepts; otherwise nothing runs in the background. Set `FORKSPACE_SUMMARY_MODEL` to use another model.
+Click **Summary** in the chat's header (the button with the colour ring) for the chat written up like a PRD: in short, the problem, what changes for people using it, every decision and why, how it ended, learnings, open questions, then the technical details for engineers. Anyone can read it, technical or not. Fable writes it when you open it and new steps have finished since (Opus if Fable can't). It's also written once when you mark the chat done; otherwise nothing runs in the background. Set `FORKSPACE_SUMMARY_MODEL` to use another model.
 
 ## Know what needs you
 
@@ -142,7 +142,7 @@ Forkspace watches each pull request, and its row on the right shows where it sta
 
 **Comments are always your call, in every mode.** When a reviewer or a bug finder comments, the agent reads the comment and the code, says whether it's right and what it suggests, and changes nothing. The pull request shows **Needs you** and you get a notification. Needs you lists each comment with three parts: **Comment** (what the reviewer said, in plain words), **Fix** (what solves it, or the reply to post when nothing should change) and **Plan** (what the agent will do once you say yes). The phones show the same. Answer in the chat ("1 yes, 2 leave it") and it does only that. **Do what it suggests** says yes to all of it.
 
-**An agent's pull requests sit in a thin strip under its chat header**, one line each, the ones that need you first: the number, the title and where it stands, with ↗ for GitHub. Click one and its own chat, with its own reply box, takes the main chat's place, full width; **Main chat** (or `Esc`) goes back. The card says what it needs from you, shows the open comments and failing checks, and has the button that moves it on. Click a row's name to fold it. All of them take messages at any time, whatever the others are doing, and a message to a pull request without a chat starts one. With more than one, the rest are listed at the top of the open one.
+**An agent's pull requests sit in a thin strip under its chat header**, one line each, the ones that need you first: the number, the title and where it stands, with ↗ for GitHub. Click one and it opens in a window over the chat, with its own chat and reply box, and a tab for each of the agent's other pull requests; `Esc` closes it. The card says what it needs from you, shows the open comments and failing checks, and has the button that moves it on. Click a row's name to fold it. All of them take messages at any time, whatever the others are doing, and a message to a pull request without a chat starts one. With more than one, the rest are listed at the top of the open one.
 
 It never posts on GitHub for you; it drafts the reply for you to post. Outside Go mode a finished fix shows **Push it** until GitHub has your push, and the commands cover every fix you haven't pushed yet. After 3 fixes in a row on a pull request, or with **Fix pull requests on their own** off in project settings, the pull request shows **Needs you** with the reason.
 
@@ -322,7 +322,8 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_EDITOR` | | Command for **Open in editor**. Without it, Forkspace tries VS Code, Cursor, then Finder. |
 | `FORKSPACE_MENTOR_MODEL` | `haiku` | Small jobs: titles, commit messages |
 | `FORKSPACE_TEACHER_MODEL` | `sonnet` | Team mode's weekly notes sweep |
-| `FORKSPACE_REVIEW_MODEL` | the project's model | The review |
+| `FORKSPACE_REVIEW_MODEL` | `sonnet` | The review |
+| `FORKSPACE_SUBAGENT_MAX_MS` | `1200000` (20 min) | How long one helper agent may run inside a step before it's stopped |
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
 | `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |
 | `FORKSPACE_RECALL` | on | `off`: agents don't see or search your other folders' notes and chats |

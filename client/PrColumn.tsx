@@ -187,7 +187,7 @@ export function PrStrip({ list, onOpen }: { list: PrHere[]; onOpen: (url?: strin
         const k = s.kind || 'plain';
         return (
           <div key={p.pr.url} role="listitem" className={`prs-row k-${k} ${p.pr.state !== 'OPEN' ? 'past' : ''}`}>
-            <button className="prs-main" onClick={() => onOpen(p.pr.url)} title={`${p.pr.title ?? 'Pull request'} #${p.pr.number}\n${s.label}${p.pr.chase?.need ? `\n${p.pr.chase.need}` : ''}\nClick for its chat, here`}>
+            <button className="prs-main" onClick={() => onOpen(p.pr.url)} title={`${p.pr.title ?? 'Pull request'} #${p.pr.number}\n${s.label}${p.pr.chase?.need ? `\n${p.pr.chase.need}` : ''}\nClick to open it in a window`}>
               <i className={`pr-dot k-${k} ${s.working ? 'busy' : ''}`} aria-hidden />
               <span className="prs-n">#{p.pr.number}</span>
               <span className="prs-t ellipsis">{p.pr.title ?? 'Pull request'}</span>

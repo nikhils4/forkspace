@@ -77,7 +77,6 @@ if (role === 'export') {
   state.branches[0].note = { title: 'Cart', markdown: '# Cart\nwhere it stands', updatedAt: now, steps: 1, stepIds: ['s1'] };
   state.nodes.push({ kind: 'note', id: 'n1', boardId: 'board1', text: 'remember', color: '#fff', position: pos, createdAt: now, images: [image], filed: true });
   state.todos = [{ id: 't1', text: 'Buy milk', at: now, status: 'todo', priority: 1 }];
-  state.concepts = [{ id: 'c1', boardId: 'board1', boardName: 'Shop', branchId: 'one', title: 'C', markdown: 'kept', steps: 1, createdAt: now, at: now }];
   state.repeats = [{ id: 'rep1', boardId: 'board1', rootId: 's1', branchId: 'one', prompt: 'check the logs', when: { kind: 'every', minutes: 30 }, notify: true, on: true, createdAt: now, nextAt: now }];
   importEntries([
     { id: 'j1', at: now, boardId: 'board1', nodeId: 's1', kind: 'concept', title: 'Debounce', text: 'wait', files: ['a.txt'] },
@@ -167,7 +166,6 @@ if (role === 'export') {
   assert.ok(fs.existsSync(path.join(projectDir(at('one')), 'sess-s1.jsonl')));
   assert.deepEqual(state.todos!.map((t) => t.id), ['t0', 't1']);
   assert.deepEqual(state.repeats!.map((x) => [x.id, x.on, x.nextAt, x.rootId]), [['rep1', false, undefined, 's1']]);
-  assert.equal(state.concepts!.length, 1);
   assert.deepEqual(journalOf().map((e) => e.boardId).sort(), ['board1', 'homeB']);
   // What an old step changed can still be shown, from its snapshots.
   const world = { nodes: state.nodes, branches: state.branches, running: () => false };

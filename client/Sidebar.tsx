@@ -37,7 +37,7 @@ const age = (at: number) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-type Page = 'board' | 'concepts' | 'notes' | 'work' | 'journal' | 'today';
+type Page = 'board' | 'notes' | 'work' | 'journal' | 'today';
 const OPEN_KEY = 'forkspace:sb-open';
 
 /** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */

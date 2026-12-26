@@ -1,6 +1,5 @@
-import { nanoid } from 'nanoid';
 import { z } from 'zod';
-import type { Branch, ConceptDoc, Diagram, NoteStats, ServerMsg, ThreadNote, TurnNode } from '../shared/types.ts';
+import type { Branch, Diagram, NoteStats, ServerMsg, ThreadNote, TurnNode } from '../shared/types.ts';
 import { NOTE_SHAPE } from '../shared/types.ts';
 import { DIAGRAM_SHAPE, diagramProblem, unlinkWrongRefs } from './journal.ts';
 import * as g from './git.ts';
@@ -28,7 +27,6 @@ const FALLBACK_MODEL = 'opus';
 let emit: (m: ServerMsg) => void = () => {};
 export const setNotesEmit = (fn: (m: ServerMsg) => void) => (emit = fn);
 const pushBranch = (b: Branch) => emit({ type: 'branch', branch: b });
-const pushConcepts = () => emit({ type: 'concepts', concepts: state.concepts ?? [] });
 
 const DIAGRAM = z.object(DIAGRAM_SHAPE);
 /** The diagram's JSON schema without length and count limits: those are checked after, and a diagram
@@ -136,16 +134,16 @@ async function writeWith(prompt: string, cwd: string): Promise<Written | null> {
   return ask<Written>(prompt, SYSTEM, SCHEMA, cwd, FALLBACK_MODEL);
 }
 
-/** A step finished: a summary you kept in Concepts stays in sync, as Keep promises, and so does a done chat's. Others wait to be opened. */
+/** A step finished: a done chat's summary stays in sync. Others wait to be opened. */
 export function noteAfterStep(node: TurnNode) {
   if (node.forPr || node.repeat || !getBoard(node.boardId)) return;
   const id = threadBranchId(node.branchId);
   const root = threadTurns(id)[0];
-  // Kept in Concepts, or already marked done (a step that was still running when you closed it).
-  if (state.concepts?.some((c) => c.branchId === id) || (root?.completed && !root.discarded)) void update(id, false);
+  // Already marked done (a step that was still running when you closed it).
+  if (root?.completed && !root.discarded) void update(id, false);
 }
 
-/** A chat marked done: its summary is written once, so it's complete if the chat later goes to Concepts. */
+/** A chat marked done: its summary is written once. */
 export function noteWhenDone(root: TurnNode) {
   if (root.forPr || root.repeat || !getBoard(root.boardId)) return;
   void update(threadBranchId(root.branchId), false);
@@ -262,14 +260,9 @@ async function write(branchId: string, force: boolean) {
     const stats = await statsOf(turns, branch);
     const note: ThreadNote = { title: res.title.trim() || 'Summary', markdown: placeDiagrams(res.markdown.trim(), diagrams.length), updatedAt: Date.now(), steps: ids.length, stepIds: ids, shape: SHAPE, diagrams, stats };
     const now = getBranch(branchId);
-    if (!now) {
-      // Deleted while writing: the note still goes to Concepts.
-      keepDoc({ ...branch, note }, board.name);
-      return;
-    }
+    // Deleted while writing: nothing to keep it on.
+    if (!now) return;
     now.note = note;
-    // Already kept in Concepts: keep that copy current too.
-    if (state.concepts?.some((c) => c.branchId === branchId)) keepDoc(now, board.name);
   } catch (err) {
     const now = getBranch(branchId);
     if (now?.note) now.note = { ...now.note, busy: false, error: (err as Error).message };
@@ -353,33 +346,3 @@ async function statsOf(turns: TurnNode[], branch: Branch): Promise<NoteStats> {
   };
 }
 
-function keepDoc(branch: Branch, boardName: string): ConceptDoc | null {
-  const n = branch.note;
-  if (!n?.markdown) return null;
-  state.concepts ??= [];
-  const had = state.concepts.find((c) => c.branchId === branch.id);
-  const doc: ConceptDoc = { id: had?.id ?? nanoid(10), boardId: branch.boardId, boardName, branchId: branch.id, title: n.title, markdown: n.markdown, diagrams: n.diagrams, stats: n.stats, steps: n.steps, createdAt: had?.createdAt ?? Date.now(), at: Date.now() };
-  state.concepts = [doc, ...state.concepts.filter((c) => c !== had)];
-  save();
-  pushConcepts();
-  return doc;
-}
-
-/** Keep a thread's note in Concepts now (it stays in sync while the thread lives). */
-export function keepNote(branchId: string) {
-  const branch = getBranch(threadBranchId(branchId));
-  if (!branch) throw new Error('Thread not found');
-  if (!branch.note?.markdown) throw new Error('This thread has no notes yet.');
-  return keepDoc(branch, getBoard(branch.boardId)?.name ?? '');
-}
-
-/** A thread is going away: its note, if one was written, moves to Concepts. */
-export function archiveNote(branch: Branch) {
-  keepDoc(branch, getBoard(branch.boardId)?.name ?? '');
-}
-
-export function deleteConcept(id: string) {
-  state.concepts = (state.concepts ?? []).filter((c) => c.id !== id);
-  save();
-  pushConcepts();
-}
