@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.202.1
+
+- **Writing to a finished agent brings it back.** Send a message (from the Mac, a phone or your to-do app, in its chat or its pull request's chat) to an agent you had marked done or discarded, and it reopens: back in the sidebar, under Working while it runs. Before, it ran but stayed hidden, in no group at all, until you pressed Reopen
+
 ## 0.202.0
 
 - **Update your cloud server from your phone.** Settings on iPhone and Android now shows your cloud server's version under your Mac. When your Mac runs a newer Forkspace, **Update cloud server** has your Mac update it over SSH, just like Settings → Cloud, with each step showing as it goes. Your Mac needs to be on. Update your Mac first (the row above), then the server

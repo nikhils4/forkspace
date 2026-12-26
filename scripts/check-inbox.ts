@@ -135,8 +135,14 @@ ok('an answer ending "NEEDS YOU:" goes to the inbox as needs_you with the questi
 
 // ---- a reply from the inbox ----
 listed = [job('j1', { status: 'needs_you', thread: first.id, answer: 'yes send', answeredAt: '2026-12-20T10:00:00Z' })];
+// Discarded in Forkspace meanwhile: the reply makes it work again, so it's back in the sidebar.
+const firstNode = state.nodes.find((x) => x.id === first.id) as any;
+firstNode.completed = true;
+firstNode.discarded = Date.now();
 await tick();
 await settle();
+assert.equal(firstNode.completed, false);
+assert.equal(firstNode.discarded, undefined);
 assert.equal(started.length, 2);
 assert.equal(started[1].parentId, first.id);
 assert.match(started[1].prompt, /yes send/);
@@ -144,7 +150,7 @@ assert.equal(posts.findLast((p) => p.id === 'j1')!.body.status, 'working');
 await tick();
 await settle();
 assert.equal(started.length, 2);
-ok('a new reply carries on the same thread, once; the inbox hears "working" again');
+ok('a new reply carries on the same thread, once, and reopens it if it was done or discarded; the inbox hears "working" again');
 
 // a reply while it works goes straight in
 listed = [job('j1', { status: 'working', thread: first.id, answer: 'also cc me', answeredAt: '2026-12-20T10:05:00Z' })];

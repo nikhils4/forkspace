@@ -147,6 +147,13 @@ export function surface(node: TurnNode) {
   }
 }
 
+/** You wrote to an agent you'd marked done or discarded: it's work again, so it's back in the sidebar
+ * (and its tab), the same as pressing Reopen. */
+export function takeBack(step: TurnNode) {
+  rootOf(step).discarded = undefined;
+  surface(step);
+}
+
 function trim(r: Repeat) {
   const runs = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && n.repeat?.id === r.id).sort((a, b) => b.createdAt - a.createdAt);
   for (const n of runs.slice(WHOLE_RUNS)) {

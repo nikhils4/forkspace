@@ -20,6 +20,7 @@ import path from 'node:path';
 import type { Board, InboxJob, TurnNode } from '../shared/types.ts';
 import { answer, emitToast, isRunning, queueMessage, sayTo, startTurn, stop } from './runner.ts';
 import { getBoard, getTurn, HOME, save, saveNow, state } from './store.ts';
+import { takeBack } from './repeats.ts';
 
 const FILE = path.join(HOME, 'inbox.json');
 const TICK = Number(process.env.FORKSPACE_INBOX_TICK_MS) || 30_000;
@@ -271,6 +272,8 @@ async function relay(j: InboxJob, text: string) {
   } else {
     await ops.startTurn(tip.boardId, tip.id, said, { x: tip.position.x, y: tip.position.y + 300 });
   }
+  // Marked done or discarded here meanwhile: your reply makes it work again.
+  takeBack(tip);
   j.status = 'working';
   save();
   await report(j.id, { status: 'working', note: 'Got your reply' });
