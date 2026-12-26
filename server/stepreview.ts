@@ -104,8 +104,11 @@ export function fixPrompt(must: Finding[], minor: Finding[], round: number) {
  * you discarded stays put, the findings waiting on its review line. True when it was closed. */
 export function foundAfterClose(node: TurnNode, branch: Branch, found: string[], minor: string[], cost: number, why?: string) {
   const top = rootTurn(node);
-  // A repeating task's run keeps its tab closed by itself (repeats.ts): its findings go back to it as usual.
-  if (node.repeat || (!branch.closed && !top.completed)) return false;
+  // A repeating task's run keeps its tab closed by itself (repeats.ts): its findings go back to it as
+  // usual. Its fix rounds don't carry the repeat mark, so look past them to the step they started from.
+  let started: TurnNode | undefined = node;
+  while (started?.fromReview && started.parentId) started = getTurn(started.parentId);
+  if (started?.repeat || (!branch.closed && !top.completed)) return false;
   // The chat moved on past this step (a newer one runs or waits): that's "found while you moved on",
   // quietly, not a reason to bring back a tab you closed.
   if (branch.headNodeId !== node.id || isRunning(node.id) || !!node.queued?.length) return false;
