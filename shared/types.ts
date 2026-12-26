@@ -818,6 +818,8 @@ export interface TurnNode {
   teamRole?: 'brief' | 'build' | 'fix' | 'join';
   /** Started by Forkspace's review to fix what it found: which round. */
   fromReview?: number;
+  /** That fix step was yours: you pressed Fix these, so it and the rounds after it belong to you, not to the repeating task it grew from. */
+  fixAsked?: boolean;
   /** Your comments on this card. */
   comments?: CardComment[];
   /** Quick side questions about this card's answer. */

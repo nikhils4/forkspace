@@ -99,16 +99,30 @@ export function fixPrompt(must: Finding[], minor: Finding[], round: number) {
     .join('\n\n');
 }
 
+/** The step a run of fix rounds started from. Fix steps don't carry a repeating task's mark, so this is
+ * where to look for it. It stops at a fix you started with Fix these: from there the rounds are yours. */
+const startedFrom = (node: TurnNode) => {
+  let n: TurnNode | undefined = node;
+  while (n?.fromReview && !n.fixAsked && n.parentId) n = getTurn(n.parentId);
+  return n;
+};
+
+/** The rounds ran out or the approach is wrong: it's yours to decide, so it says Needs you. A repeating
+ * task's tab stays closed until there's something to tell you (repeats.ts), and this is that, so it opens. */
+export function leftForYou(node: TurnNode, branch: Branch, found: string[], minor: string[], cost: number, note: string, moved: boolean) {
+  set(branch, { stage: 'found', found, minor, costUsd: cost, note });
+  if (moved) return;
+  if (startedFrom(node)?.repeat) surface(node);
+  notifyNode(node, 'waiting');
+}
+
 /** You closed it while its review read (maybe merged it too): nothing runs behind your back. It comes
  * back to the sidebar and its tab, saying Needs you, so you decide whether to fix and push again. One
  * you discarded stays put, the findings waiting on its review line. True when it was closed. */
 export function foundAfterClose(node: TurnNode, branch: Branch, found: string[], minor: string[], cost: number, why?: string) {
   const top = rootTurn(node);
-  // A repeating task's run keeps its tab closed by itself (repeats.ts): its findings go back to it as
-  // usual. Its fix rounds don't carry the repeat mark, so look past them to the step they started from.
-  let started: TurnNode | undefined = node;
-  while (started?.fromReview && started.parentId) started = getTurn(started.parentId);
-  if (started?.repeat || (!branch.closed && !top.completed)) return false;
+  // A repeating task's run keeps its tab closed by itself (repeats.ts): its findings go back to it as usual.
+  if (startedFrom(node)?.repeat || (!branch.closed && !top.completed)) return false;
   // The chat moved on past this step (a newer one runs or waits): that's "found while you moved on",
   // quietly, not a reason to bring back a tab you closed.
   if (branch.headNodeId !== node.id || isRunning(node.id) || !!node.queued?.length) return false;
@@ -200,12 +214,7 @@ export async function reviewStep(node: TurnNode, asked = false) {
   if (foundAfterClose(node, branch, found, minor, cost, stops)) return;
   // You moved on while it read, or the rounds ran out: it's yours to decide, so it says Needs you.
   const moved = branch.headNodeId !== node.id || isRunning(node.id) || !!node.queued?.length;
-  if (moved || rounds >= REVIEW_ROUNDS || r.verdict === 'rethink') {
-    const note = stops ?? 'Found while you moved on.';
-    set(branch, { stage: 'found', found, minor, costUsd: cost, note });
-    if (!moved) notifyNode(node, 'waiting');
-    return;
-  }
+  if (moved || rounds >= REVIEW_ROUNDS || r.verdict === 'rethink') return leftForYou(node, branch, found, minor, cost, stops ?? 'Found while you moved on.', moved);
   set(branch, { stage: 'fixing', found, minor, costUsd: cost, note: r.summary });
   await sendBack(node, fixPrompt(r.mustFix, r.setAside, rounds + 1), rounds + 1).catch((e) => {
     set(branch, { stage: 'found', note: `Couldn't send it back to the agent: ${String(e?.message ?? e).slice(0, 200)}` });
@@ -213,9 +222,10 @@ export async function reviewStep(node: TurnNode, asked = false) {
   });
 }
 
-async function sendBack(node: TurnNode, prompt: string, round: number) {
+async function sendBack(node: TurnNode, prompt: string, round: number, byYou = false) {
   const next = await startTurn(node.boardId, node.id, prompt, { x: node.position.x, y: node.position.y + 300 });
   next.fromReview = round;
+  if (byYou) next.fixAsked = true;
   touch(next);
   return next;
 }
@@ -246,7 +256,7 @@ export async function reviewAction(branchId: string, action: 'skip' | 'fix' | 'a
   if (!rv.found?.length) throw new Error('Nothing to fix.');
   const prompt = [`Forkspace's adversarial review found these to fix:`, rv.found.map((f, i) => `${i + 1}. [to fix] ${f}`).join('\n'), 'Fix each one in the code, run what checks the project has, then say in a few lines what you changed. If you are sure one is wrong, leave it and say why. Forkspace reviews the change again when you finish.'].join('\n\n');
   set(branch, { stage: 'fixing' });
-  await sendBack(head, prompt, 1).catch((e) => {
+  await sendBack(head, prompt, 1, true).catch((e) => {
     set(branch, { stage: 'found' });
     throw e;
   });
