@@ -146,7 +146,7 @@
   opacity: 0;
 }
 .sb-caret svg {
-  transition: transform 0.16s ease;
+  transition: transform 0.1s ease;
 }
 .sb-caret.open svg {
   transform: rotate(90deg);
@@ -894,82 +894,53 @@
   margin-left: 0;
 }
 
-/* ---- Topic: one word under an agent's name for what it's about (checkout, auth), named by Forkspace.
-   Its underline is the agent's state in colour: amber needs you, red failed, blue working, green ready,
-   grey resting. The word fades as you leave the agent alone (--fresh, 1 to 0 over a few hours). Nothing
-   moves, except a slow breath on the underline of one that needs you. */
-.sb-agent-tx {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.sb-agent-tx > .sb-agent-t {
-  flex: none;
-}
-.sb-agent.has-topic,
-.sb-agent-wrap.up > .sb-agent.has-topic,
-.sb-proj-body .sb-agent.has-topic {
-  height: auto;
-  min-height: var(--sb-row);
-  padding-top: 3px;
-  padding-bottom: 2px;
-}
-.sb-topic {
-  --ink: var(--text-3);
-  align-self: flex-start;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* Room under the word, so its underline isn't cut off by the ellipsis box. */
-  padding-bottom: 3px;
-  font-size: 10.5px;
-  line-height: 12px;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.07em;
-  font-weight: 560;
+/* ---- Triage inbox rows: a state glyph, the name, the time. Nothing else moves or glows. ---- */
+.sb-glyph {
   color: var(--text-3);
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 3px;
-  text-decoration-color: color-mix(in srgb, var(--ink) calc(35% + var(--fresh, 0) * 65%), transparent);
-  opacity: calc(0.55 + var(--fresh, 0) * 0.45);
 }
-.st-needs .sb-topic {
-  --ink: var(--st-needs);
-  opacity: 1;
-  animation: sb-topic-breathe 3.2s ease-in-out infinite;
+.sb-glyph.st-needs {
+  color: var(--st-needs);
 }
-.st-failed .sb-topic {
-  --ink: var(--st-failed);
-  opacity: 1;
+.sb-glyph.st-failed {
+  color: var(--st-failed);
 }
-.st-working .sb-topic {
-  --ink: var(--st-working);
-  opacity: 1;
+.sb-glyph.st-working {
+  color: var(--st-working);
 }
-.st-ready .sb-topic {
-  --ink: var(--st-ready);
-  opacity: 1;
+.sb-glyph.st-checks {
+  color: var(--st-checks);
 }
-.st-checks .sb-topic {
-  --ink: var(--st-checks);
+.sb-glyph.st-ready {
+  color: var(--st-ready);
 }
-.sb-agent.on .sb-topic,
-.sb-agent-wrap:hover .sb-topic {
-  color: var(--text-2);
+/* Finished and not looked at yet: its name stands out until you open it. */
+.sb-agent.unseen .sb-agent-t {
+  color: var(--text);
+  font-weight: 560;
 }
-@keyframes sb-topic-breathe {
-  50% {
-    text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
-  }
+.sb-agent .sb-age {
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sb-topic {
-    animation: none !important;
-  }
+/* Where j/k is: a plain outline, so it never fights the row you're in. */
+.sb-agent.kb {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+/* A pull request on the row: one small glyph in the colour of the one that needs you most. */
+.sb-agent .sb-prmark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--tag, var(--text-3));
+}
+.sb-agent .sb-prmark:hover {
+  background: var(--surface-3);
 }
 
 /* On your desk and Earlier take a dragged agent. */
@@ -1065,7 +1036,7 @@
   gap: 4px;
 }
 .sb-sec-fold svg {
-  transition: transform 0.15s ease;
+  transition: transform 0.1s ease;
 }
 .sb-sec-fold.open svg {
   transform: rotate(90deg);

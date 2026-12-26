@@ -174,10 +174,10 @@ a {
   font-weight: 500;
   white-space: nowrap;
   transition:
-    background 0.15s,
-    border-color 0.15s,
+    background 0.1s,
+    border-color 0.1s,
     transform 0.1s,
-    opacity 0.15s;
+    opacity 0.1s;
   user-select: none;
 }
 .btn:hover:not(:disabled) {
@@ -261,8 +261,8 @@ a.btn {
   background: transparent;
   color: var(--text-2);
   transition:
-    background 0.15s,
-    color 0.15s;
+    background 0.1s,
+    color 0.1s;
   flex-shrink: 0;
 }
 .icon-btn:hover {
@@ -289,7 +289,7 @@ a.btn {
   border-radius: 999px;
   padding: 5px 12px;
   background: var(--surface-2);
-  transition: all 0.15s;
+  transition: all 0.1s;
 }
 .chip.on {
   background: var(--accent-grad);
@@ -348,7 +348,7 @@ a.btn {
   background: var(--surface-3);
   padding: 3px;
   flex-shrink: 0;
-  transition: background 0.2s;
+  transition: background 0.1s;
 }
 .switch span {
   display: block;
@@ -357,7 +357,7 @@ a.btn {
   border-radius: 50%;
   background: #fff;
   box-shadow: var(--shadow-sm);
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.1s var(--ease);
 }
 .switch.on {
   background: var(--ok);
@@ -389,7 +389,7 @@ a.btn {
   background: transparent;
   color: var(--text-2);
   font-weight: 500;
-  transition: all 0.15s;
+  transition: all 0.1s;
 }
 .segmented button.on {
   background: var(--surface);
@@ -526,7 +526,7 @@ a.btn {
   border-radius: 50%;
   background: var(--err);
   margin-left: auto;
-  transition: background 0.3s;
+  transition: background 0.1s;
 }
 .conn.on {
   background: var(--ok);
@@ -662,7 +662,7 @@ a.btn {
   box-shadow: var(--shadow);
   font-size: 12.5px;
   font-weight: 500;
-  animation: drop-in 0.3s var(--ease);
+  animation: drop-in 0.12s var(--ease);
 }
 @keyframes drop-in {
   from {
@@ -736,7 +736,7 @@ a.btn {
   width: 9px;
   height: 9px;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
 }
 .react-flow__node:hover .react-flow__handle,
 .react-flow__handle.connectingfrom {
@@ -789,9 +789,9 @@ a.btn {
   overflow: hidden;
   position: relative;
   transition:
-    box-shadow 0.2s,
-    border-color 0.2s;
-  animation: card-in 0.35s var(--ease);
+    box-shadow 0.1s,
+    border-color 0.1s;
+  animation: card-in 0.12s var(--ease);
 }
 @keyframes card-in {
   from {
@@ -807,7 +807,7 @@ a.btn {
   height: 3px;
   background: var(--branch);
   opacity: 0;
-  transition: opacity 0.6s var(--ease);
+  transition: opacity 0.1s var(--ease);
 }
 .turn.status-running::before,
 .turn.status-waiting::before {
@@ -1014,7 +1014,7 @@ pre.code,
   flex-direction: column;
   gap: 9px;
   cursor: default;
-  animation: card-in 0.3s var(--ease);
+  animation: card-in 0.12s var(--ease);
 }
 .perm-label {
   display: flex;
@@ -1114,7 +1114,7 @@ pre.code,
   display: flex;
   flex-direction: column;
   color: #23201a;
-  animation: card-in 0.3s var(--ease);
+  animation: card-in 0.12s var(--ease);
 }
 .note.selected {
   box-shadow:
@@ -1126,7 +1126,7 @@ pre.code,
   gap: 6px;
   padding: 9px 10px 2px;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
   cursor: grab;
   min-height: 24px;
 }
@@ -1188,8 +1188,8 @@ pre.code,
   box-shadow: var(--shadow-lg);
   padding: 8px 8px 8px 14px;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color 0.1s,
+    box-shadow 0.1s;
 }
 .composer-box:focus-within {
   border-color: color-mix(in srgb, var(--branch, var(--accent)) 70%, transparent);
@@ -1260,9 +1260,9 @@ pre.code,
   flex-shrink: 0;
   box-shadow: 0 4px 12px -3px rgba(106, 92, 255, 0.6);
   transition:
-    transform 0.12s,
-    opacity 0.15s,
-    filter 0.15s;
+    transform 0.1s,
+    opacity 0.1s,
+    filter 0.1s;
 }
 .send-btn:hover:not(:disabled) {
   filter: brightness(1.1);
@@ -1363,7 +1363,7 @@ pre.code,
   display: flex;
   flex-direction: column;
   min-height: 0;
-  animation: slide-left 0.3s var(--ease);
+  animation: slide-left 0.12s var(--ease);
 }
 @keyframes slide-left {
   from {
@@ -1467,7 +1467,7 @@ pre.code,
   display: grid;
   place-items: center;
   padding: 20px;
-  animation: fade 0.2s ease;
+  animation: fade 0.12s ease;
 }
 @keyframes fade {
   from {
@@ -1484,7 +1484,7 @@ pre.code,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: pop 0.28s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 .sheet.wide {
   width: min(680px, 100%);
@@ -1545,8 +1545,8 @@ pre.code,
   width: 100%;
   min-width: 0;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color 0.1s,
+    box-shadow 0.1s;
 }
 .field input:focus,
 .row input:focus {
@@ -1573,7 +1573,7 @@ pre.code,
   display: flex;
   flex-direction: column;
   gap: 5px;
-  transition: all 0.15s;
+  transition: all 0.1s;
 }
 .choice button b {
   display: flex;
@@ -1620,7 +1620,7 @@ pre.code,
   border-radius: 50%;
   border: 1.5px solid var(--border-2);
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition: all 0.1s;
 }
 .mode-row.on .radio {
   border: 5.5px solid var(--accent);
@@ -1672,7 +1672,7 @@ pre.code,
   text-align: center;
   margin-right: 4px;
   color: var(--text-3);
-  transition: transform 0.15s;
+  transition: transform 0.1s;
 }
 .model-more[open] > summary::before {
   transform: rotate(90deg);
@@ -1853,7 +1853,7 @@ pre.code,
   padding: 9px 16px;
   box-shadow: var(--shadow-lg);
   font-weight: 500;
-  animation: pop 0.25s var(--ease);
+  animation: pop 0.12s var(--ease);
   text-align: center;
 }
 .toast.error {
@@ -1874,7 +1874,7 @@ pre.code,
     border-radius: 22px 22px 0 0;
     border-bottom: 0;
     padding-bottom: var(--sab);
-    animation: sheet-up 0.32s var(--ease);
+    animation: sheet-up 0.12s var(--ease);
   }
   @keyframes sheet-up {
     from {
@@ -1904,7 +1904,7 @@ pre.code,
     border-left: 0;
     padding-top: var(--sat);
     padding-bottom: var(--sab);
-    animation: sheet-up 0.3s var(--ease);
+    animation: sheet-up 0.12s var(--ease);
   }
   .choice {
     grid-template-columns: 1fr;
@@ -1976,8 +1976,8 @@ kbd {
   font-weight: 500;
   min-width: 190px;
   transition:
-    border-color 0.15s,
-    color 0.15s;
+    border-color 0.1s,
+    color 0.1s;
 }
 .kbar-btn:hover {
   border-color: var(--border-2);
@@ -2028,7 +2028,7 @@ kbd {
   border: 1px solid var(--border);
   background: var(--surface);
   text-align: left;
-  transition: border-color 0.15s;
+  transition: border-color 0.1s;
 }
 .branch-pick:hover {
   border-color: var(--border-2);
@@ -2065,7 +2065,7 @@ kbd {
   padding: 4px;
   max-height: 320px;
   overflow: auto;
-  animation: pop 0.18s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 .branch-menu-item {
   width: 100%;
@@ -2161,7 +2161,7 @@ kbd {
 .tree-chev {
   flex-shrink: 0;
   color: var(--text-3);
-  transition: transform 0.15s var(--ease);
+  transition: transform 0.1s var(--ease);
 }
 .tree-chev.open {
   transform: rotate(90deg);
@@ -2450,7 +2450,7 @@ kbd {
   border-radius: 16px;
   box-shadow: var(--shadow-lg);
   overflow: hidden;
-  animation: pop 0.18s var(--ease);
+  animation: pop 0.12s var(--ease);
   display: flex;
   flex-direction: column;
   max-height: 70vh;
@@ -2645,7 +2645,7 @@ kbd {
   background: linear-gradient(180deg, color-mix(in srgb, var(--k) 9%, var(--surface)), var(--surface));
   border: 1px solid color-mix(in srgb, var(--k) 26%, var(--border));
   overflow: hidden;
-  animation: lesson-in 0.5s var(--ease);
+  animation: lesson-in 0.12s var(--ease);
 }
 @keyframes lesson-in {
   from {
@@ -2698,7 +2698,7 @@ kbd {
 }
 .lesson-chev {
   color: var(--text-3);
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.1s var(--ease);
   flex-shrink: 0;
 }
 .lesson-chev.open {
@@ -2767,8 +2767,8 @@ kbd {
   border-radius: 10px;
   padding: 8px 11px;
   transition:
-    border-color 0.15s,
-    background 0.15s,
+    border-color 0.1s,
+    background 0.1s,
     transform 0.1s;
 }
 .check-opt:hover:not(:disabled) {
@@ -2791,7 +2791,7 @@ kbd {
 .check-result {
   font-size: 13px;
   color: var(--text-2);
-  animation: lesson-in 0.35s var(--ease);
+  animation: lesson-in 0.12s var(--ease);
 }
 .check-result.right b {
   color: var(--ok);
@@ -2860,7 +2860,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: pop 0.35s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 .mentor-dock-head {
   display: flex;
@@ -2886,7 +2886,7 @@ kbd {
   display: grid;
   place-items: center;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
 }
 .dock-item:hover .dock-x {
   opacity: 1;
@@ -3031,7 +3031,7 @@ kbd {
   font-size: 12.5px;
   border-radius: 999px;
   padding: 5px 12px;
-  transition: transform 0.12s;
+  transition: transform 0.1s;
 }
 .check-open svg {
   color: var(--k);
@@ -3059,7 +3059,7 @@ kbd {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 8%, var(--surface)), var(--surface));
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
   overflow: hidden;
-  animation: lesson-in 0.5s var(--ease);
+  animation: lesson-in 0.12s var(--ease);
 }
 .concept-head {
   width: 100%;
@@ -3082,7 +3082,7 @@ kbd {
 .concept-chev {
   color: var(--text-3);
   flex-shrink: 0;
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.1s var(--ease);
 }
 .concept.open .concept-chev {
   transform: rotate(180deg);
@@ -3240,8 +3240,8 @@ kbd {
   text-align: left;
   min-width: 0;
   transition:
-    background 0.15s,
-    border-color 0.15s;
+    background 0.1s,
+    border-color 0.1s;
 }
 .concept-chip:hover {
   background: var(--accent-soft);
@@ -3274,7 +3274,7 @@ kbd {
   color: var(--text);
 }
 .steps-toggle svg {
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.1s var(--ease);
 }
 .steps-toggle svg.open {
   transform: rotate(90deg);
@@ -3343,14 +3343,14 @@ kbd {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 0.16s ease,
-    visibility 0s linear 0.16s;
+    opacity 0.1s ease,
+    visibility 0s linear 0.1s;
 }
 .pane.on {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.1s ease;
 }
 .chat {
   scroll-behavior: auto;
@@ -3364,10 +3364,10 @@ kbd {
 }
 .turn.fresh,
 .note.fresh {
-  animation: card-in 0.45s var(--ease);
+  animation: card-in 0.12s var(--ease);
 }
 .concept.fresh {
-  animation: lesson-in 0.45s var(--ease);
+  animation: lesson-in 0.12s var(--ease);
 }
 @keyframes lesson-in {
   from {
@@ -3382,14 +3382,14 @@ kbd {
   }
 }
 .mentor-dock {
-  animation: lesson-in 0.3s var(--ease);
+  animation: lesson-in 0.12s var(--ease);
 }
 
 /* Smooth open/close without measuring heights. */
 .fold {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.28s var(--ease);
+  transition: grid-template-rows 0.1s var(--ease);
 }
 .concept.open > .fold,
 .fold.open {
@@ -3401,7 +3401,7 @@ kbd {
 }
 .concept-body {
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.1s ease;
 }
 .concept.open .concept-body {
   opacity: 1;
@@ -3516,8 +3516,8 @@ kbd {
   background: var(--surface-2);
   text-align: left;
   transition:
-    border-color 0.15s,
-    background 0.15s;
+    border-color 0.1s,
+    background 0.1s;
 }
 .import-row:hover:not(:disabled) {
   border-color: var(--border-2);
@@ -3539,7 +3539,7 @@ kbd {
   place-items: center;
   flex-shrink: 0;
   color: #fff;
-  transition: all 0.15s;
+  transition: all 0.1s;
 }
 .import-row.on .check-box {
   background: var(--accent);
@@ -3778,7 +3778,7 @@ kbd {
   background: var(--surface);
   border: 1px solid var(--border-2);
   box-shadow: var(--shadow-lg);
-  animation: lesson-in 0.3s var(--ease);
+  animation: lesson-in 0.12s var(--ease);
 }
 .conn-card-head {
   display: flex;
@@ -3882,7 +3882,7 @@ kbd {
   border: 1px solid var(--border-2);
   border-radius: var(--r);
   box-shadow: var(--shadow-lg);
-  animation: ctx-in 0.14s var(--ease);
+  animation: ctx-in 0.12s var(--ease);
   transform-origin: top left;
   user-select: none;
   -webkit-user-select: none;
@@ -4143,7 +4143,7 @@ kbd {
   gap: 14px;
   margin: 0 calc(-1 * var(--sheet-pad, 20px));
   padding: 2px var(--sheet-pad, 20px) 20px;
-  animation: settings-in 0.18s ease-out;
+  animation: settings-in 0.12s ease-out;
 }
 @media (max-width: 767px) {
   .settings-sheet {
@@ -4306,10 +4306,10 @@ kbd {
   font-size: 12.5px;
   cursor: pointer;
   transition:
-    opacity 0.25s,
-    border-color 0.2s,
-    background 0.2s,
-    transform 0.2s var(--ease);
+    opacity 0.1s,
+    border-color 0.1s,
+    background 0.1s,
+    transform 0.1s var(--ease);
 }
 .cmap-pill:hover {
   transform: translateY(-1px);
@@ -4396,7 +4396,7 @@ kbd {
   width: 2px;
   height: 22px;
   background: var(--border-2);
-  transition: background 0.3s;
+  transition: background 0.1s;
 }
 .thread-done.on .thread-done-line {
   background: var(--ok);
@@ -4405,7 +4405,7 @@ kbd {
   background: var(--ok);
   border-color: var(--ok);
   color: #fff;
-  animation: complete-pop 0.35s var(--ease);
+  animation: complete-pop 0.12s var(--ease);
 }
 .thread-done:not(.on) .complete-circle:hover {
   color: color-mix(in srgb, var(--ok) 70%, transparent);
@@ -4423,10 +4423,10 @@ kbd {
   padding: 0;
   cursor: pointer;
   transition:
-    background 0.25s var(--ease),
-    border-color 0.2s,
-    color 0.2s,
-    transform 0.25s var(--ease);
+    background 0.1s var(--ease),
+    border-color 0.1s,
+    color 0.1s,
+    transform 0.1s var(--ease);
 }
 .complete-circle:hover {
   border-color: var(--ok);
@@ -4437,7 +4437,7 @@ kbd {
   background: var(--ok);
   border-color: var(--ok);
   color: #fff;
-  animation: complete-pop 0.35s var(--ease);
+  animation: complete-pop 0.12s var(--ease);
 }
 @keyframes complete-pop {
   40% {
@@ -4446,7 +4446,7 @@ kbd {
 }
 .turn.completed,
 .turn.faded {
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.1s var(--ease);
 }
 .turn.completed {
   opacity: 0.62;
@@ -4557,9 +4557,9 @@ kbd {
   color: var(--text);
   cursor: pointer;
   transition:
-    border-color 0.2s,
-    transform 0.2s var(--ease),
-    background 0.2s;
+    border-color 0.1s,
+    transform 0.1s var(--ease),
+    background 0.1s;
 }
 .concept-tile:hover {
   border-color: var(--border-2);
@@ -4683,7 +4683,7 @@ kbd {
   position: absolute;
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--area) 20%, transparent), color-mix(in srgb, var(--area) 7%, transparent) 70%, transparent);
-  transition: opacity 0.35s var(--ease);
+  transition: opacity 0.1s var(--ease);
 }
 .island.far {
   opacity: 0.35;
@@ -4724,8 +4724,8 @@ kbd {
   stroke-width: 1.4;
   stroke-opacity: 0.35;
   transition:
-    stroke-opacity 0.3s,
-    stroke 0.3s;
+    stroke-opacity 0.1s,
+    stroke 0.1s;
 }
 .island-links path.on {
   stroke: var(--accent);
@@ -4757,10 +4757,10 @@ kbd {
   cursor: pointer;
   box-shadow: var(--shadow-sm);
   transition:
-    transform 0.25s var(--ease),
-    opacity 0.3s,
-    box-shadow 0.25s,
-    border-color 0.2s;
+    transform 0.1s var(--ease),
+    opacity 0.1s,
+    box-shadow 0.1s,
+    border-color 0.1s;
   z-index: 2;
 }
 .idea i {
@@ -4803,7 +4803,7 @@ kbd {
   flex-direction: column;
   gap: 4px;
   pointer-events: none;
-  animation: pop 0.18s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 .idea-tip.below {
   transform: translate(-50%, 26px);
@@ -4897,7 +4897,7 @@ kbd {
   content: '›';
   display: inline-block;
   margin-right: 6px;
-  transition: transform 0.2s;
+  transition: transform 0.1s;
 }
 .drawer-tech[open] summary::before {
   transform: rotate(90deg);
@@ -4920,7 +4920,7 @@ kbd {
   min-height: 0;
   border-top: 1px solid var(--border-2);
   background: var(--bg-2);
-  animation: term-up 0.25s var(--ease);
+  animation: term-up 0.12s var(--ease);
 }
 @keyframes term-up {
   from {
@@ -5173,7 +5173,7 @@ kbd {
   color: var(--accent-ink);
   background: var(--accent);
   cursor: pointer;
-  animation: pop 0.25s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 
 /* ---------- copy button on code ---------- */
@@ -5195,8 +5195,8 @@ kbd {
   cursor: pointer;
   opacity: 0;
   transition:
-    opacity 0.15s,
-    color 0.15s;
+    opacity 0.1s,
+    color 0.1s;
 }
 .code-wrap:hover .code-copy,
 .code-copy:focus-visible,
@@ -5261,7 +5261,7 @@ kbd {
   filter: blur(22px) saturate(1.2);
   opacity: 0.32;
   animation: watercolour 14s ease-in-out infinite alternate;
-  transition: opacity 0.5s var(--ease);
+  transition: opacity 0.1s var(--ease);
 }
 /* a thin moving rim of the same colours */
 .composer-box::after {
@@ -5276,7 +5276,7 @@ kbd {
   mask-composite: exclude;
   opacity: 0.35;
   animation: rim 10s linear infinite;
-  transition: opacity 0.4s;
+  transition: opacity 0.1s;
 }
 .composer-box:focus-within::before {
   opacity: 0.52;
@@ -5338,8 +5338,8 @@ kbd {
   box-shadow: var(--shadow-sm);
   cursor: text;
   transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+    border-color 0.1s,
+    box-shadow 0.1s;
 }
 .thread-title:hover {
   border-color: color-mix(in srgb, var(--branch, var(--accent)) 50%, var(--border-2));
@@ -5371,8 +5371,8 @@ input.thread-title.editing {
     linear-gradient(170deg, var(--paper), color-mix(in srgb, var(--paper) 88%, #b08d3c));
   transform: rotate(var(--tilt, 0deg));
   transition:
-    transform 0.3s var(--ease),
-    box-shadow 0.3s var(--ease);
+    transform 0.1s var(--ease),
+    box-shadow 0.1s var(--ease);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.4) inset,
     0 18px 32px -16px rgba(0, 0, 0, 0.5),
@@ -5494,7 +5494,7 @@ input.thread-title.editing {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.1s;
 }
 .note-task input:checked {
   background: #23201a;
@@ -5532,7 +5532,7 @@ input.thread-title.editing {
   display: block;
   height: 100%;
   background: rgba(35, 32, 26, 0.7);
-  transition: width 0.3s var(--ease);
+  transition: width 0.1s var(--ease);
 }
 .note textarea {
   padding: 4px 14px 12px;
@@ -5600,7 +5600,7 @@ input.thread-title.editing {
   padding: 64px 72px 32px;
   background: rgba(6, 7, 10, 0.86);
   backdrop-filter: blur(6px);
-  animation: aw-in 0.2s var(--ease);
+  animation: aw-in 0.12s var(--ease);
 }
 .shot-viewer > img {
   max-width: 100%;
@@ -5677,7 +5677,7 @@ input.thread-title.editing {
   background: color-mix(in srgb, var(--paper) 82%, #fff);
   box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.35);
   color: #23201a;
-  animation: pop 0.2s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 .note-ask img {
   max-width: 100%;
@@ -5770,8 +5770,8 @@ input.thread-title.editing {
     box-shadow: var(--shadow);
     overflow: hidden;
     transition:
-      margin 0.35s var(--ease),
-      opacity 0.25s;
+      margin 0.1s var(--ease),
+      opacity 0.1s;
   }
   .app.side-closed .sidebar {
     margin-left: -272px;
@@ -5858,8 +5858,8 @@ input.thread-title.editing {
     0 2px 5px rgba(0, 0, 0, 0.12);
   cursor: pointer;
   transition:
-    transform 0.25s var(--ease),
-    box-shadow 0.25s;
+    transform 0.1s var(--ease),
+    box-shadow 0.1s;
 }
 .note-tile:nth-child(3n + 1) {
   transform: rotate(-0.6deg);
@@ -5902,7 +5902,7 @@ input.thread-title.editing {
   padding: 24px;
   background: rgba(8, 8, 10, 0.5);
   backdrop-filter: blur(4px);
-  animation: aw-in 0.2s var(--ease);
+  animation: aw-in 0.12s var(--ease);
 }
 .note-editor {
   --paper: #fde68a;
@@ -5921,7 +5921,7 @@ input.thread-title.editing {
     linear-gradient(170deg, var(--paper), color-mix(in srgb, var(--paper) 88%, #b08d3c));
   box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.6);
   overflow: hidden;
-  animation: pop 0.22s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 /* Where it came from, and close: never squeezed by the text below. */
 .note-editor-head {
@@ -6077,8 +6077,8 @@ input.thread-title.editing {
   color: var(--text-2);
   cursor: pointer;
   transition:
-    background 0.2s,
-    color 0.2s;
+    background 0.1s,
+    color 0.1s;
 }
 .mic-btn:hover {
   background: var(--surface-2);
@@ -6144,9 +6144,9 @@ input.thread-title.editing {
   color: var(--text-3);
   cursor: pointer;
   transition:
-    background 0.2s,
-    color 0.2s,
-    border-color 0.2s;
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
 }
 .concept-got:hover {
   background: var(--ok);
@@ -6293,7 +6293,7 @@ input.thread-title.editing {
 /* Details panel open: the message box sits in the space left of it */
 .composer {
   padding-right: calc(16px + var(--drawer-cover, 0px));
-  transition: padding-right 0.3s var(--ease);
+  transition: padding-right 0.1s var(--ease);
 }
 
 /* ---------- attachments in the message box ---------- */
@@ -6311,8 +6311,8 @@ input.thread-title.editing {
   cursor: pointer;
   margin-left: -6px;
   transition:
-    background 0.2s,
-    color 0.2s;
+    background 0.1s,
+    color 0.1s;
 }
 .attach-btn:hover {
   background: var(--surface-2);
@@ -6475,7 +6475,7 @@ input.thread-title.editing {
   background: transparent;
   color: var(--bg);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.1s, border-color 0.1s;
 }
 .cmt-tick:hover {
   background: color-mix(in srgb, #f5c542 25%, transparent);
@@ -6525,7 +6525,7 @@ input.thread-title.editing {
   box-shadow: var(--shadow-sm, 0 4px 12px rgba(0, 0, 0, 0.2));
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
 }
 .cmt:hover .cmt-tools,
 .cmt:focus-within .cmt-tools {
@@ -6664,8 +6664,8 @@ input.thread-title.editing {
   opacity: 0;
   transform: scale(0.85);
   transition:
-    opacity 0.15s,
-    transform 0.15s;
+    opacity 0.1s,
+    transform 0.1s;
   z-index: 3;
 }
 .react-flow__node:hover .cmt-plus,
@@ -6733,8 +6733,8 @@ input.thread-title.editing {
 /* ---------- the path you're on, and selecting several cards ---------- */
 .react-flow__edge-path {
   transition:
-    stroke-width 0.3s var(--ease),
-    stroke-opacity 0.3s var(--ease);
+    stroke-width 0.1s var(--ease),
+    stroke-opacity 0.1s var(--ease);
 }
 .react-flow__selection {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -6759,15 +6759,15 @@ input.thread-title.editing {
 }
 .turn {
   transition:
-    box-shadow 0.25s var(--ease),
-    border-color 0.25s var(--ease),
-    transform 0.2s var(--ease),
-    opacity 0.3s var(--ease);
+    box-shadow 0.1s var(--ease),
+    border-color 0.1s var(--ease),
+    transform 0.1s var(--ease),
+    opacity 0.1s var(--ease);
 }
 
 /* ---------- pages ease in ---------- */
 .page-enter {
-  animation: page-in 0.32s var(--ease) both;
+  animation: page-in 0.12s var(--ease) both;
 }
 @keyframes page-in {
   from {
@@ -6780,7 +6780,7 @@ input.thread-title.editing {
   }
 }
 .pane.on {
-  animation: pane-in 0.26s var(--ease);
+  animation: pane-in 0.12s var(--ease);
 }
 @keyframes pane-in {
   from {
@@ -6789,11 +6789,11 @@ input.thread-title.editing {
   }
 }
 .drawer {
-  animation: slide-left 0.32s var(--ease);
+  animation: slide-left 0.12s var(--ease);
 }
 .notes-grid > *,
 .lib-grid > * {
-  animation: page-in 0.35s var(--ease) both;
+  animation: page-in 0.12s var(--ease) both;
 }
 .notes-grid > *:nth-child(2),
 .lib-grid > *:nth-child(2) {
@@ -6846,7 +6846,7 @@ input.thread-title.editing {
   --orbit-c: var(--warn);
 }
 .turn.status-waiting::after {
-  animation-duration: 1.5s;
+  animation-duration: 0.12s;
 }
 /* zoomed out, the light stays a readable width on screen */
 .turn.far.status-running::after,
@@ -6867,7 +6867,7 @@ input.thread-title.editing {
   overflow: hidden;
   font-size: 12px;
   color: var(--text-2);
-  animation: live-in 0.35s var(--ease);
+  animation: live-in 0.12s var(--ease);
 }
 .live-line b {
   font-weight: 600;
@@ -6959,8 +6959,8 @@ input.thread-title.editing {
   box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.5);
   color: var(--text);
   cursor: pointer;
-  transition: box-shadow 0.2s;
-  animation: beacon-in 0.3s var(--ease);
+  transition: box-shadow 0.1s;
+  animation: beacon-in 0.12s var(--ease);
 }
 .beacon:hover {
   box-shadow:
@@ -7031,8 +7031,8 @@ input.thread-title.editing {
   color: var(--text-2, var(--text));
   opacity: 0.4;
   transition:
-    opacity 0.15s,
-    background 0.15s;
+    opacity 0.1s,
+    background 0.1s;
 }
 .beacon.note-pin:hover {
   opacity: 1;
@@ -7101,7 +7101,7 @@ input.thread-title.editing {
   padding: 12px 0 10px;
   overflow-y: auto;
   overflow-x: hidden;
-  animation: rail-in 0.28s var(--ease);
+  animation: rail-in 0.12s var(--ease);
 }
 @keyframes rail-in {
   from {
@@ -7123,8 +7123,8 @@ input.thread-title.editing {
   color: var(--text-2);
   cursor: pointer;
   transition:
-    background 0.15s,
-    color 0.15s;
+    background 0.1s,
+    color 0.1s;
 }
 .rail-btn:hover {
   background: var(--surface-2);
@@ -7225,7 +7225,7 @@ input.thread-title.editing {
 .fr-caret {
   flex: none;
   color: var(--text-3);
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.1s var(--ease);
 }
 .fr-tag {
   flex: none;
@@ -7241,7 +7241,7 @@ input.thread-title.editing {
   gap: 26px;
 }
 .shelf {
-  animation: page-in 0.35s var(--ease) both;
+  animation: page-in 0.12s var(--ease) both;
 }
 .shelf-head {
   display: flex;
@@ -7301,9 +7301,9 @@ input.thread-title.editing {
   cursor: pointer;
   overflow: hidden;
   transition:
-    transform 0.18s var(--ease),
-    border-color 0.18s,
-    box-shadow 0.18s;
+    transform 0.1s var(--ease),
+    border-color 0.1s,
+    box-shadow 0.1s;
 }
 .idea-card::before {
   content: '';
@@ -7373,7 +7373,7 @@ input.thread-title.editing {
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  animation: beacon-in 0.2s var(--ease);
+  animation: beacon-in 0.12s var(--ease);
 }
 .idea-sheet,
 .practice {
@@ -7385,7 +7385,7 @@ input.thread-title.editing {
   border: 1px solid var(--border-2);
   background: var(--surface);
   box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.6);
-  animation: page-in 0.3s var(--ease);
+  animation: page-in 0.12s var(--ease);
 }
 .is-top {
   display: flex;
@@ -7463,7 +7463,7 @@ input.thread-title.editing {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width 0.35s var(--ease);
+  transition: width 0.1s var(--ease);
 }
 .flashcard {
   display: flex;
@@ -7472,7 +7472,7 @@ input.thread-title.editing {
   gap: 12px;
   padding: 28px 8px 8px;
   text-align: center;
-  animation: page-in 0.3s var(--ease);
+  animation: page-in 0.12s var(--ease);
 }
 .fc-name {
   font-size: 30px;
@@ -7604,10 +7604,10 @@ input.thread-title.editing {
   box-shadow: 0 6px 16px -12px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   transition:
-    opacity 0.25s,
-    transform 0.2s var(--ease),
-    border-color 0.2s,
-    box-shadow 0.2s;
+    opacity 0.1s,
+    transform 0.1s var(--ease),
+    border-color 0.1s,
+    box-shadow 0.1s;
 }
 .map-item:hover {
   transform: translateY(-1px);
@@ -7693,7 +7693,7 @@ input.thread-title.editing {
   border: 1px solid var(--border-2);
   background: var(--surface);
   box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55);
-  animation: slide-left 0.3s var(--ease);
+  animation: slide-left 0.12s var(--ease);
 }
 .map-side h3 {
   margin: 0;
@@ -7879,7 +7879,7 @@ input.thread-title.editing {
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--lane) 35%, var(--border));
   background: color-mix(in srgb, var(--lane) 6%, transparent);
-  animation: page-in 0.5s var(--ease) both;
+  animation: page-in 0.12s var(--ease) both;
 }
 .map-hero-art i {
   width: 54px;
@@ -7930,7 +7930,7 @@ input.thread-title.editing {
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
-  transition: transform 0.25s var(--ease), background 0.15s, color 0.15s;
+  transition: transform 0.1s var(--ease), background 0.1s, color 0.1s;
 }
 .mi-open:hover {
   background: var(--surface-2);
@@ -7941,14 +7941,14 @@ input.thread-title.editing {
 }
 .map-item {
   transition:
-    opacity 0.25s,
-    transform 0.2s var(--ease),
-    border-color 0.2s,
-    box-shadow 0.25s,
-    height 0.3s var(--ease);
+    opacity 0.1s,
+    transform 0.1s var(--ease),
+    border-color 0.1s,
+    box-shadow 0.1s,
+    height 0.1s var(--ease);
 }
 .react-flow__node-item {
-  transition: transform 0.35s var(--ease);
+  transition: transform 0.1s var(--ease);
 }
 .mi-fields {
   margin: 0 8px 8px;
@@ -7981,7 +7981,7 @@ input.thread-title.editing {
   margin: 0 8px 8px;
   padding-top: 6px;
   border-top: 1px dashed color-mix(in srgb, var(--lane) 40%, var(--border-2));
-  animation: fade 0.3s var(--ease);
+  animation: fade 0.12s var(--ease);
   cursor: default;
 }
 .mi-loading {
@@ -8278,7 +8278,7 @@ input.thread-title.editing {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width 0.4s var(--ease);
+  transition: width 0.1s var(--ease);
 }
 .tr-steps {
   list-style: none;
@@ -8295,7 +8295,7 @@ input.thread-title.editing {
   border-radius: 10px;
   cursor: pointer;
   opacity: 0.55;
-  transition: opacity 0.25s, background 0.25s;
+  transition: opacity 0.1s, background 0.1s;
 }
 .tr-step::before {
   content: '';
@@ -8435,7 +8435,7 @@ input.thread-title.editing {
   border-radius: 10px;
   background: var(--bg-2);
   overflow: hidden;
-  animation: fade 0.35s var(--ease);
+  animation: fade 0.12s var(--ease);
 }
 .tr-data-head {
   display: flex;
@@ -8567,7 +8567,7 @@ input.thread-title.editing {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width 0.4s var(--ease);
+  transition: width 0.1s var(--ease);
 }
 .tr-stage.on {
   color: var(--text);
@@ -8638,7 +8638,7 @@ input.thread-title.editing {
   flex-direction: column;
   gap: 12px;
   margin-top: 4px;
-  animation: fade 0.3s var(--ease);
+  animation: fade 0.12s var(--ease);
 }
 .tr-body p.tr-does {
   font-size: 14px !important;
@@ -9075,7 +9075,7 @@ input.thread-title.editing {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.2s var(--ease), border-color 0.2s;
+  transition: transform 0.1s var(--ease), border-color 0.1s;
 }
 .tnote-tab:hover {
   transform: translateY(-1px);
@@ -9107,7 +9107,7 @@ input.thread-title.editing {
   text-align: left;
   color: var(--text-2);
   cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
+  transition: border-color 0.1s, background 0.1s;
 }
 .tnote-bar:hover {
   border-color: var(--accent);
@@ -9143,7 +9143,7 @@ input.thread-title.editing {
   padding: 5vh 16px;
   background: rgba(8, 9, 14, 0.55);
   backdrop-filter: blur(4px);
-  animation: fade 0.2s var(--ease);
+  animation: fade 0.12s var(--ease);
   overflow-y: auto;
 }
 .note-sheet {
@@ -9156,7 +9156,7 @@ input.thread-title.editing {
   border: 1px solid var(--border-2);
   background: var(--surface);
   box-shadow: 0 40px 100px -40px rgba(0, 0, 0, 0.7);
-  animation: pop 0.25s var(--ease);
+  animation: pop 0.12s var(--ease);
 }
 .ns-head {
   position: sticky;
@@ -9330,7 +9330,7 @@ code.code-ref:hover {
   text-align: left;
   color: var(--text-2);
   cursor: pointer;
-  transition: transform 0.2s var(--ease), border-color 0.2s, box-shadow 0.2s;
+  transition: transform 0.1s var(--ease), border-color 0.1s, box-shadow 0.1s;
 }
 .cdoc-card:hover {
   transform: translateY(-2px);
@@ -9438,7 +9438,7 @@ code.code-ref:hover {
   z-index: 6;
   overflow: hidden;
   cursor: default;
-  animation: cmtp-in 0.18s ease-out;
+  animation: cmtp-in 0.12s ease-out;
 }
 @keyframes cmtp-in {
   from {
@@ -10151,7 +10151,7 @@ code.code-ref:hover {
 .th-main:hover, .th-branch:hover, .th-fold:hover { background: var(--surface-2); }
 .th-title { flex: 1; min-width: 0; font-size: 13px; }
 .th-caret { display: inline-grid; place-items: center; width: 14px; height: 14px; margin: 0 -3px; color: var(--text-3); }
-.th-caret svg, .th-fold svg { transition: transform 0.15s; }
+.th-caret svg, .th-fold svg { transition: transform 0.1s; }
 .th-caret.open svg, .th-fold svg.open { transform: rotate(90deg); }
 .th-branch { height: 28px; padding: 0 10px 0 16px; font-size: 12.5px; }
 .th-branch .ellipsis { flex: 1; min-width: 0; }
@@ -10246,7 +10246,7 @@ code.code-ref:hover {
   border: 1px solid var(--border-2);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-lg);
-  animation: aside-in 0.16s var(--ease);
+  animation: aside-in 0.12s var(--ease);
 }
 .aside-pop.wide {
   width: min(440px, calc(100% - 24px));
@@ -10431,7 +10431,7 @@ code.code-ref:hover {
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: var(--shadow-sm);
   opacity: 0.72;
-  transition: opacity 0.2s;
+  transition: opacity 0.1s;
 }
 .canvas-bar:hover,
 .canvas-bar:focus-within {
@@ -10698,11 +10698,11 @@ code.code-ref:hover {
 }
 .nn-add {
   fill: color-mix(in srgb, var(--add, var(--ok)) 70%, transparent);
-  transition: fill 0.12s;
+  transition: fill 0.1s;
 }
 .nn-del {
   fill: color-mix(in srgb, var(--del, var(--err)) 60%, transparent);
-  transition: fill 0.12s;
+  transition: fill 0.1s;
 }
 .nn-none {
   fill: var(--border-2);

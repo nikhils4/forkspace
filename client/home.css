@@ -29,7 +29,7 @@
 }
 .sb-head .sb-icon {
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
 }
 .sb:hover .sb-head .sb-icon,
 .sb-head .sb-icon:focus-visible {
@@ -689,7 +689,7 @@
   color: color-mix(in srgb, var(--tag) 80%, var(--text));
   background: color-mix(in srgb, var(--tag) 14%, transparent);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.1s ease, color 0.1s ease;
 }
 .sb-prmark:hover,
 .sb-prmark.open {
@@ -768,11 +768,11 @@
 .pc-col,
 .tp-side,
 .cp {
-  animation: home-drawer-in 0.32s var(--ease) both;
+  animation: home-drawer-in 0.12s var(--ease) both;
 }
 /* Today: each part rises in turn. */
 .today-in > * {
-  animation: home-rise 0.4s var(--ease) both;
+  animation: home-rise 0.12s var(--ease) both;
 }
 .today-in > :nth-child(2) { animation-delay: 0.03s; }
 .today-in > :nth-child(3) { animation-delay: 0.06s; }
@@ -780,11 +780,11 @@
 .today-in > :nth-child(5) { animation-delay: 0.12s; }
 .today-in > :nth-child(6) { animation-delay: 0.15s; }
 .rd-new-inner {
-  animation: home-rise 0.36s var(--ease) both;
+  animation: home-rise 0.12s var(--ease) both;
 }
 /* A chat you open fades in rather than snapping. */
 .px-doc {
-  animation: home-fade 0.24s ease both;
+  animation: home-fade 0.12s ease both;
 }
 /* Hover and press, everywhere in the new layout, ease instead of jumping. */
 .td-item,
@@ -796,7 +796,7 @@
 .pc-head,
 .px-prs,
 .px-diff {
-  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.2s ease, transform 0.16s ease;
+  transition: background-color 0.1s ease, color 0.1s ease, box-shadow 0.1s ease, transform 0.1s ease;
 }
 .today-new:hover {
   transform: translateY(-1px);
@@ -808,7 +808,7 @@
 }
 .px .px-input .composer-box,
 .rd-new-inner .composer-box {
-  transition: box-shadow 0.2s ease !important;
+  transition: box-shadow 0.1s ease !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .pc-col,
@@ -895,4 +895,129 @@
 .tx-you-mid {
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   font-weight: 500;
+}
+
+/* ---- The pull request strip: under the chat header, one thin line per pull request ---- */
+.pr-strip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.prs-row {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  border-radius: 6px;
+}
+.prs-row:hover {
+  background: var(--surface-2);
+}
+.prs-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.prs-row:hover .prs-main {
+  color: var(--text);
+}
+.prs-n {
+  flex: none;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.prs-t {
+  flex: 1;
+  min-width: 0;
+}
+.prs-s {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 540;
+  color: var(--text-3);
+}
+.prs-s.k-warn {
+  color: var(--st-needs);
+}
+.prs-s.k-bad {
+  color: var(--st-failed);
+}
+.prs-s.k-fix {
+  color: var(--st-working);
+}
+.prs-s.k-run {
+  color: var(--st-checks);
+}
+.prs-s.k-ok {
+  color: var(--st-ready);
+}
+.prs-s.k-done {
+  color: var(--st-merged);
+}
+.prs-row.past .prs-t {
+  color: var(--text-3);
+}
+.prs-gh {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--text-3);
+  opacity: 0;
+}
+.prs-row:hover .prs-gh,
+.prs-gh:focus-visible {
+  opacity: 1;
+}
+.prs-gh:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.prs-more {
+  align-self: flex-start;
+  margin: 2px 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.prs-more:hover {
+  color: var(--text);
+}
+/* A pull request open in its agent's place: the way back sits first in its header. */
+.pc-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-right: 6px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.pc-back:hover {
+  color: var(--text);
+  background: var(--surface-3);
 }

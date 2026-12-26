@@ -8,7 +8,7 @@
   background:
     radial-gradient(120% 80% at 50% 60%, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 70%);
   color: var(--text);
-  animation: sky-in 0.35s var(--ease, ease) both;
+  animation: sky-in 0.12s var(--ease, ease) both;
   overflow: hidden;
 }
 @keyframes sky-in {
@@ -129,7 +129,7 @@
   font: inherit;
   font-size: 12.5px;
   color: var(--text);
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.1s, border-color 0.1s;
 }
 .sky-exit:hover {
   background: var(--surface-2);
@@ -186,7 +186,7 @@
   text-align: left;
   cursor: pointer;
   overflow: hidden;
-  transition: border-color 0.4s, box-shadow 0.4s, background 0.2s;
+  transition: border-color 0.1s, box-shadow 0.1s, background 0.1s;
 }
 /* Each card drifts on its own, slowly, so the whole sky breathes. */
 .sky-card > .sky-in {
@@ -219,7 +219,7 @@
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(400px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--text) 7%, transparent), transparent 60%);
-  transition: opacity 0.25s;
+  transition: opacity 0.1s;
 }
 .sky-card:hover .sky-shine {
   opacity: 1;
@@ -316,7 +316,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  animation: sky-now-in 0.4s var(--ease, ease) both;
+  animation: sky-now-in 0.12s var(--ease, ease) both;
 }
 @keyframes sky-now-in {
   from {
@@ -387,7 +387,7 @@
   color: #1b1300;
   font-size: 12.5px;
   font-weight: 650;
-  transition: transform 0.15s;
+  transition: transform 0.1s;
 }
 .sky-card.st-failed .sky-go {
   background: var(--err);
@@ -457,7 +457,7 @@
   border-radius: 20px;
   pointer-events: none;
   box-shadow: 0 0 0 2px var(--edge), 0 0 80px 10px var(--glow);
-  animation: sky-flare 2.2s ease-out both;
+  animation: sky-flare 0.12s ease-out both;
 }
 @keyframes sky-flare {
   0% {
@@ -534,7 +534,7 @@ body:has(.prw-back) .sky * {
   gap: 8px;
   min-width: 0;
   opacity: calc(1 - var(--k, 0) * 0.16);
-  animation: sky-now-in 0.35s var(--ease, ease) both;
+  animation: sky-now-in 0.12s var(--ease, ease) both;
 }
 .sky-tr i {
   flex: none;
@@ -583,7 +583,7 @@ body:has(.prw-back) .sky * {
   animation: sky-drift2 var(--drift, 9s) ease-in-out var(--delay, 0s) infinite;
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transform-style: preserve-3d;
-  transition: transform 0.25s var(--ease, ease);
+  transition: transform 0.1s var(--ease, ease);
 }
 @keyframes sky-drift2 {
   0%,

@@ -7,7 +7,7 @@ import { seenAt, useReady } from './review.ts';
 import { prsOf, threadsOf, type ThreadRow } from './status.ts';
 import { request, send, toast, useStore } from './store.ts';
 import { useTick } from './ui.tsx';
-import { isFinished, rootOf, statusKind, tipFrom } from './Workspace.tsx';
+import { isFinished, rootOf, statusKind, StatusIcon, tipFrom } from './Workspace.tsx';
 import { isLive, isTurn } from './tree.ts';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
 import { subagentsIn, subRunning } from './Pane.tsx';
@@ -83,11 +83,6 @@ const offDesk = (id: string) => {
   } catch {}
 };
 const touchedAt = (t: AgentRow) => Math.max(touchedTimes[t.root.id] ?? 0, Number.isFinite(t.seen) ? (t.seen ?? 0) : 0);
-/** 1 when it just happened, falling toward 0 over a few hours: how strongly its topic word shows. */
-const freshOf = (t: AgentRow, now: number) => {
-  const last = Math.max(touchedAt(t), t.at);
-  return Math.round(Math.exp(-Math.max(0, now - last) / (100 * 60_000)) * 100) / 100;
-};
 export const STATE_ORDER: AgentState[] = ['needs', 'failed', 'ready', 'working', 'checks', 'idle'];
 export const STATE_LABEL: Record<AgentState, string> = { needs: 'Needs you', failed: 'Failed', ready: 'Ready', checks: 'Checks', working: 'Working', idle: 'Idle' };
 /** `seen` is when you first saw what it last did. Infinity while there's a result you haven't seen.
@@ -485,6 +480,43 @@ export function Sidebar({
       return n;
     });
   const idle = (b: Board) => ordered(b.id).filter((t) => !underWay(t));
+  // j/k move down and up the inbox, Enter opens, e marks done, Esc lets go. Not while you type.
+  const [kbSel, setKbSel] = useState<string | null>(null);
+  const inbox = byState(working, groupOf).flatMap((g) => g.rows);
+  const inboxKey = inbox.map((t) => t.root.id).join();
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm')) return;
+      if (!['j', 'k', 'e', 'Enter', 'Escape'].includes(e.key)) return;
+      const ids = inbox.map((t) => t.root.id);
+      if (!ids.length) return;
+      // With nothing picked yet, j/k start from the agent you're in.
+      const from = kbSel && ids.includes(kbSel) ? kbSel : null;
+      const start = from ?? (currentRootId && ids.includes(currentRootId) ? currentRootId : null);
+      if (e.key === 'j' || e.key === 'k') {
+        e.preventDefault();
+        const i = start ? ids.indexOf(start) : e.key === 'j' ? -1 : ids.length;
+        const next = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'j' ? 1 : -1)))];
+        setKbSel(next);
+        document.querySelector(`.sb .sb-agent[data-root="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (!from) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onPick(tipFrom(nodes, from));
+      } else if (e.key === 'e') {
+        e.preventDefault();
+        const i = ids.indexOf(from);
+        closeTask(from);
+        setKbSel(ids[i + 1] ?? ids[i - 1] ?? null);
+      } else if (e.key === 'Escape') setKbSel(null);
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [inboxKey, kbSel, nodes, currentRootId]);
+  // Opening an agent any other way lets go of the j/k mark.
+  useEffect(() => setKbSel((x) => (x === currentRootId ? x : null)), [currentRootId]);
   useFlip(agentsBox, [...working, ...boards.flatMap(idle)].map((t) => t.root.id).join());
   // Home is also where Today lives: what needs you, what's ready, and a box for the next agent.
   const openHome = () => {
@@ -593,7 +625,7 @@ export function Sidebar({
               return (
                 <div
                   key={t.root.id}
-                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)', '--fresh': freshOf(t, Date.now()) } as React.CSSProperties}
+                  style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)' } as React.CSSProperties}
                   className={`sb-agent-wrap ${up ? 'up' : ''} ${linked === t.root.id && trackedPrs.some((x) => x.t.root.id === t.root.id) ? 'linked' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
                   onMouseEnter={() => setLinked(t.root.id)}
@@ -621,7 +653,7 @@ export function Sidebar({
                   onDragEnd={() => (setDrag(null), setDropAt(null), setOver(null))}
                 >
                 <button
-                  className={`sb-agent ${t.root.topic ? 'has-topic' : ''} ${on ? 'on' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.own}`}
+                  className={`sb-agent ${on ? 'on' : ''} ${kbSel === t.root.id ? 'kb' : ''} ${peek === t.root.id ? 'peek' : ''} st-${t.state} ${t.seen === Infinity ? 'unseen' : ''}`}
                   data-root={t.root.id}
                   onClick={(e) => renaming !== t.root.id && (e.metaKey || e.ctrlKey || e.altKey ? onPickBeside : onPick)(tipFrom(nodes, t.root.id))}
                   onDoubleClick={() => setRenaming(t.root.id)}
@@ -629,17 +661,11 @@ export function Sidebar({
                   data-peek={renaming === t.root.id ? undefined : t.root.id}
                   title={`${t.title}\n${own?.name ?? ''} · ${STATE_LABEL[t.own]}${t.prWaits ? ' · its pull request needs you' : ''}`}
                 >
-                  {/* Which project it's from: its icon or first letter, with a small spinner on the corner
-                      while it works, so a working row never looks like a resting one. */}
-                  <span className="sb-slot">
-                    {mark(own, 14)}
-                    {t.own === 'working' && <span className="tx-spin sb-st sb-badge" role="img" aria-label="Working" />}
+                  {/* One glyph for where it stands. The group above says the rest; the project is in the tooltip. */}
+                  <span className={`sb-slot sb-glyph st-${t.state}`}>
+                    <StatusIcon kind={t.state} size={13} />
                   </span>
-                  {/* Its name, and under it one word for what it's about, underlined in its state's colour. */}
-                  <span className="sb-agent-tx">
-                    {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
-                    {t.root.topic && renaming !== t.root.id && <span className="sb-topic">{t.root.topic}</span>}
-                  </span>
+                  {renaming === t.root.id ? nameBox(t, 'sb-agent-t') : <span className="sb-agent-t ellipsis">{t.title}</span>}
                   {prs.length > 0 && (
                     <span
                       className={`sb-prmark k-${prWorst} ${prOpen.has(t.root.id) ? 'open' : ''}`}
@@ -652,13 +678,12 @@ export function Sidebar({
                         togglePrs(t.root.id);
                       }}
                     >
-                      <Icon name="branch" size={11} />
-                      {prs.length}
+                      <Icon name="branch" size={12} />
                     </span>
                   )}
                   <span className="sb-tail">
                   <span className="sb-tail-st">
-                  {isPinned(t) ? <Icon name="pin" size={11} /> : <span className={`sb-fact st-${t.own}`}>{fact(t)}</span>}
+                  {isPinned(t) ? <Icon name="pin" size={11} /> : <span className="sb-age">{age(t.at)}</span>}
                   </span>
                   <span className="sb-tail-acts">
                   <span className="sb-more" role="button" tabIndex={-1} title="More: pin, open beside, mark done, discard" aria-label={`More for ${t.title}`} onClick={(e) => more(e, agentMenu(t))}>
@@ -788,13 +813,12 @@ export function Sidebar({
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
             {byState(working, groupOf, !!drag && ['desk', 'idle'].includes(groupOf(rows.find((x) => x.root.id === drag) ?? working[0]))).map((g) => (
-              <div className={`sb-group g-${g.key} ${over === 'g-' + g.key ? 'drop-in' : ''}`} key={g.key} {...deskZone(g.key)}>
+              <div className={`sb-group g-${g.key}`} key={g.key}>
                 <div className="sb-sec">
                   <span>{g.name}</span>
                   <span className="sb-count-n">{g.rows.length}</span>
                 </div>
                 {g.rows.map((t) => agentRow(t))}
-                {!g.rows.length && <div className="sb-drop-hint">Drop here</div>}
               </div>
             ))}
           </div>
@@ -961,18 +985,16 @@ function fact(t: AgentRow): string {
 /** Active agents, by what they need from you. */
 type Group = AgentState | 'desk';
 function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group, dragging = false) {
-  // Working holds several states: those that need you first, by the agent's own state (a pull request
-  // waiting on you doesn't lift it). Ties keep their order: pins and your own arrangement.
-  const lead = (t: AgentRow) => STATE_ORDER.indexOf(t.own);
+  // A triage inbox: what needs you (its own question, a failure, or a pull request waiting on you),
+  // what's running, and what's done. Ties keep their order: pins and your own arrangement.
+  void groupOf;
+  void dragging;
   const groups = [
-    // No group of its own for "needs you": those agents lead Working, with their mark.
-    { key: 'working', name: 'Working', rows: rows.filter((t) => ['needs', 'failed', 'working', 'checks'].includes(groupOf(t))).sort((a, b) => lead(a) - lead(b)) },
-    { key: 'ready', name: 'Ready', rows: rows.filter((t) => groupOf(t) === 'ready') },
-    { key: 'desk', name: 'On your desk', rows: rows.filter((t) => groupOf(t) === 'desk') },
-    { key: 'idle', name: 'Earlier', rows: rows.filter((t) => groupOf(t) === 'idle') },
+    { key: 'needs', name: 'Needs you', rows: rows.filter((t) => t.state === 'needs' || t.state === 'failed') },
+    { key: 'running', name: 'Running', rows: rows.filter((t) => t.state === 'working' || t.state === 'checks') },
+    { key: 'done', name: 'Done', rows: rows.filter((t) => t.state === 'ready' || t.state === 'idle') },
   ];
-  // While a desk or Earlier row is held, both show, so the empty one is somewhere to drop it.
-  return groups.filter((g) => g.rows.length || (dragging && (g.key === 'desk' || g.key === 'idle')));
+  return groups.filter((g) => g.rows.length);
 }
 
 /** A running sub-agent's tool count and clock, ticking every second. */

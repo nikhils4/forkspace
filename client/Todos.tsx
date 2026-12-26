@@ -100,7 +100,7 @@ type Group = { key: GroupKey; label: string; icon: React.ReactNode; items: Todo[
 function StatusIcon({ s, fresh = false }: { s: TodoStatus; fresh?: boolean }) {
   // Ticked just now: the dot fills with a little bounce, then the check draws itself.
   const grow = fresh ? { initial: { scale: 0.2 }, animate: { scale: 1 }, transition: { type: 'spring' as const, stiffness: 700, damping: 18 } } : {};
-  const draw = fresh ? { initial: { pathLength: 0 }, animate: { pathLength: 1 }, transition: { delay: 0.1, duration: 0.22, ease: 'easeOut' as const } } : {};
+  const draw = fresh ? { initial: { pathLength: 0 }, animate: { pathLength: 1 }, transition: { delay: 0.03, duration: 0.12, ease: 'easeOut' as const } } : {};
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" className={`td-st st-${s === 'done' ? 'done' : 'todo'}`} aria-hidden>
       {s !== 'done' && <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />}
@@ -228,7 +228,7 @@ function Row({
       data-id={t.id}
       data-flip={t.id}
       initial={false}
-      exit={{ opacity: 0, x: 28, height: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, transition: { opacity: { duration: 0.16 }, x: { duration: 0.22, ease: [0.4, 0, 1, 1] }, default: { ...SOFT, delay: 0.06 } } }}
+      exit={{ opacity: 0, x: 28, height: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, transition: { opacity: { duration: 0.08 }, x: { duration: 0.1, ease: [0.4, 0, 1, 1] }, default: { ...SOFT, delay: 0.02 } } }}
       className={`td-row s-${s} ${closing ? 'closing' : ''} ${flash ? 'flash' : ''} ${drag.on ? 'lifted' : ''} ${menu ? 'menu-open' : ''}`}
       tabIndex={0}
       onPointerDown={(e) => !editing && drag.down(e)}

@@ -11,11 +11,11 @@ html.theme-fade *,
 html.theme-fade *::before,
 html.theme-fade *::after {
   transition:
-    background-color 0.4s ease,
-    border-color 0.4s ease,
-    color 0.3s ease,
-    fill 0.3s ease,
-    box-shadow 0.4s ease !important;
+    background-color 0.1s ease,
+    border-color 0.1s ease,
+    color 0.1s ease,
+    fill 0.1s ease,
+    box-shadow 0.1s ease !important;
 }
 
 /* ---------- Midnight: deep blue, cyan light, an aurora along the top ---------- */
@@ -296,8 +296,8 @@ html.theme-fade *::after {
   padding: 8px;
   background: var(--surface);
   transition:
-    border-color 0.15s,
-    transform 0.15s var(--ease);
+    border-color 0.1s,
+    transform 0.1s var(--ease);
 }
 .theme-card:hover {
   border-color: var(--border-2);
@@ -1077,7 +1077,7 @@ html.theme-fade *::after {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.1s, box-shadow 0.1s;
 }
 .ts-card:hover {
   border-color: var(--border-2);

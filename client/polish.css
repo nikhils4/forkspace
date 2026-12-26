@@ -88,7 +88,7 @@
 }
 /* The moment an agent becomes ready, needs you or fails: one soft flash. */
 .sb-agent-wrap.flash {
-  animation: sb-flash 1.4s var(--ease);
+  animation: sb-flash 0.12s var(--ease);
 }
 @keyframes sb-flash {
   0%,
@@ -183,7 +183,7 @@
 }
 .tx-fold-line > svg:last-child {
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity 0.1s;
 }
 .tx-fold-line:is(:hover, :focus-visible) {
   color: var(--text);

@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.205.0
+
+- **The sidebar is a triage inbox.** Three groups: **Needs you** (a question, a failure, or a pull request waiting on you), **Running** and **Done**. Each line is one state glyph, the name and how long ago. No topic words, no counts, no glow. `j`/`k` move through it, `Enter` opens, `e` marks done, `Esc` lets go.
+- **Pull requests live in the chat, not beside it.** A thin strip under the agent's header has one line per pull request, the ones that need you first, with ↗ for GitHub. Click one and its chat takes the main chat's place at full width; **Main chat** or `Esc` goes back. Nothing opens on the right anymore.
+- **Everything moves fast.** Every transition is a tenth of a second or less, with no slow springs. Folding, sliding and opening are near instant.
+- Topic words are off, since the sidebar doesn't show them, so Forkspace no longer spends a Haiku call naming agents.
+
 ## 0.204.0
 
 - **Pick where a new agent starts.** The new-agent box shows the project it will start in, in Home too. Click it to pick Home or any project, and what you've typed goes with you

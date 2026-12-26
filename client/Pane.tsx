@@ -20,6 +20,7 @@ import { ReviewLine } from './ReviewLine.tsx';
 import { fromReview } from '../shared/review.ts';
 import { byForkspace } from '../shared/pr.ts';
 import { PrNeed, fromGitHub, prNeeds, type PrHere } from './PrBar.tsx';
+import { PrStrip } from './PrColumn.tsx';
 import { StepError } from './StepError.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
@@ -1088,7 +1089,7 @@ export function AgentPane({
           <SummaryChip branchId={root.branchId} />
           <span className="spacer" />
           {/* What it changed: the lines, then its pull requests. One chip, two doors. */}
-          {(diff || (prs && !prs.shown && prs.list.length > 0)) && (
+          {diff && (
             <span className="px-work">
               {diff && (
                 <button className="px-diff" onClick={() => dispatchEvent(new CustomEvent('forkspace:changes'))} title="See what changed (])">
@@ -1096,13 +1097,7 @@ export function AgentPane({
                   {diff.del > 0 && <span className="del">−{diff.del}</span>}
                 </button>
               )}
-              {prs && !prs.shown && prs.list.length > 0 && (
-                <button className="px-prs" onClick={() => prs.open()} title="Show its pull requests beside this chat, each with its own chat">
-                  <Icon name="branch" size={11} />
-                  {prCount || prs.list.length} <span className="px-lbl">{prCount ? `PR${prCount === 1 ? '' : 's'}` : 'merged'}</span>
-                  {prs.list.some(prNeeds) && <span className="px-line-dot" title="Needs you" />}
-                </button>
-              )}
+
             </span>
           )}
           {held && (
@@ -1155,6 +1150,7 @@ export function AgentPane({
           )}
         </header>
         )}
+        {!card && prs && !prs.shown && <PrStrip list={prs.list} onOpen={prs.open} />}
         {!card && branchCount > 1 && (
           <nav className="px-lines" aria-label="Main thread and branches">
             {lines.map((l) => (

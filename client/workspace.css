@@ -229,8 +229,8 @@
   background: var(--surface-2);
   border: 1px solid var(--border-2);
   transition:
-    background 0.2s,
-    color 0.2s;
+    background 0.1s,
+    color 0.1s;
 }
 .ss.on .ss-num {
   color: #fff;
@@ -294,7 +294,7 @@
   border: 1px solid transparent;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
 }
 .ss:hover .ss-branch,
 .ss.on .ss-branch {
@@ -1205,7 +1205,7 @@
   flex-wrap: wrap;
   gap: 4px;
   opacity: 0.55;
-  transition: opacity 0.15s;
+  transition: opacity 0.1s;
 }
 .ss:hover .ss-acts,
 .ss.on .ss-acts,
@@ -1571,7 +1571,7 @@
 .sv-doc {
   max-width: 760px;
   padding-top: 30px;
-  animation: sv-in 0.18s ease-out;
+  animation: sv-in 0.12s ease-out;
 }
 .sv-doc.go-next {
   animation-name: sv-from-right;
@@ -2099,9 +2099,9 @@
   font: 500 11.5px var(--font, inherit);
   cursor: pointer;
   transition:
-    color 0.12s,
-    border-color 0.12s,
-    opacity 0.12s;
+    color 0.1s,
+    border-color 0.1s,
+    opacity 0.1s;
 }
 .sv-run {
   flex: none;

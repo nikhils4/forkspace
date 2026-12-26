@@ -5,7 +5,7 @@
 .ex-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--text-2); }
 .ex-head b { font-size: 12px; font-weight: 600; color: var(--text); }
 .ex-head svg { color: var(--accent); }
-.ex-body { display: grid; gap: 10px; transition: opacity 0.15s; }
+.ex-body { display: grid; gap: 10px; transition: opacity 0.1s; }
 .ex-body.dim { opacity: 0.5; }
 .ex-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .ex-link:hover { text-decoration: underline; }

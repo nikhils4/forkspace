@@ -1372,7 +1372,8 @@ server.once('listening', () => {
     startInbox();
     // Task groups (taskgroups.ts) are off since 0.190: the sidebar groups by state, so naming them would only spend.
     void noteAgents();
-    startTopics();
+    // Topic words (topics.ts) are off since 0.205: the sidebar is a triage inbox and doesn't show them.
+    void startTopics;
   }, 3000);
 });
 

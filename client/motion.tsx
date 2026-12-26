@@ -16,9 +16,10 @@ import { AnimatePresence, MotionConfig, animate, motion, type Transition } from 
 // Entering is handled by CSS in many places already; these add what CSS can't do: leaving,
 // sliding into a new place, and growing to an unknown height.
 
-export const SPRING: Transition = { type: 'spring', stiffness: 560, damping: 40, mass: 0.7 };
-export const SOFT: Transition = { type: 'spring', stiffness: 380, damping: 38 };
-export const QUICK: Transition = { duration: 0.14, ease: [0.4, 0, 1, 1] };
+// Everything moves fast: a tenth of a second, no springs that settle slowly.
+export const SPRING: Transition = { duration: 0.1, ease: [0.2, 0.8, 0.2, 1] };
+export const SOFT: Transition = { duration: 0.1, ease: [0.2, 0.8, 0.2, 1] };
+export const QUICK: Transition = { duration: 0.07, ease: [0.4, 0, 1, 1] };
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -39,8 +40,8 @@ export function Collapse({ open, children, className }: { open: boolean; childre
           className={className}
           style={{ overflow: 'hidden' }}
           initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1, transition: { height: SOFT, opacity: { duration: 0.18 } } }}
-          exit={{ height: 0, opacity: 0, transition: { height: { ...SOFT, stiffness: 460 }, opacity: { duration: 0.1 } } }}
+          animate={{ height: 'auto', opacity: 1, transition: { height: SOFT, opacity: { duration: 0.08 } } }}
+          exit={{ height: 0, opacity: 0, transition: { height: { duration: 0.08 }, opacity: { duration: 0.06 } } }}
         >
           {children}
         </motion.div>
@@ -104,7 +105,7 @@ export function useFlip(ref: RefObject<HTMLElement | null>, key: string) {
       const now = to.get(id)!;
       const was = from.get(id);
       if (!was) {
-        if (from.size) animate(el, { opacity: [0, 1], scale: [0.97, 1] }, { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] });
+        if (from.size) animate(el, { opacity: [0, 1], scale: [0.97, 1] }, { duration: 0.1, ease: [0.2, 0.8, 0.2, 1] });
         return;
       }
       const dx = was.x - now.x;

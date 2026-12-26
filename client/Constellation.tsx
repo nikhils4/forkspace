@@ -156,7 +156,7 @@ export function Constellation({ onOpen, onExit }: { onOpen: (tip: TurnNode, prUr
                   style={{ gridColumn: `span ${box.c}`, gridRow: `span ${box.r}`, '--hue': hue, '--drift': `${8 + d * 7}s`, '--delay': `${-d * 9}s`, '--tilt': `${(d - 0.5) * 1.4}deg` } as CSSProperties}
                   initial={{ opacity: 0, scale: 0.55, rotate: (d - 0.5) * 40, y: 60 }}
                   animate={{ opacity: 1, scale: 1, rotate: 0, y: 0, transition: { type: 'spring', stiffness: 200, damping: 22, delay: Math.min(i, 12) * 0.05 } }}
-                  exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.2 } }}
+                  exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.1 } }}
                   onClick={(e) => start(t, e.currentTarget)}
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), start(t, e.currentTarget))}
                   onMouseMove={(e) => {

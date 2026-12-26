@@ -76,22 +76,30 @@ export function PrColumn({
   useEffect(() => {
     list.current?.querySelector('.pr-row.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [sel]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable], .cm-editor, .xterm, [role=dialog]')) return;
+      onClose();
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [onClose]);
   const st = at && prLabel(at.pr, at.line);
   const own = at?.line && branches[at.line.branchId]?.changes;
 
   return (
     <section className="pc-col" aria-label="Pull requests">
       <header className="pc-top">
-        <Icon name="branch" size={13} />
+        <button className="pc-back" onClick={onClose} title="Back to the agent's main chat (Esc). The pull requests keep going">
+          <Icon name="chevronLeft" size={13} />
+          Main chat
+        </button>
         <b>Pull requests</b>
         <span className="pc-count">
           {openOnes ? `${openOnes} open` : ''}
           {openOnes && mergedOnes ? ' · ' : ''}
           {mergedOnes ? `${mergedOnes} merged` : ''}
         </span>
-        <button className="px-btn" onClick={onClose} title="Hide the pull requests. They keep going" aria-label="Hide the pull requests">
-          <Icon name="x" size={12} />
-        </button>
       </header>
       {rows.length > 1 && (
         <nav className="pr-rows" ref={list} aria-label="This agent's pull requests">
@@ -155,5 +163,47 @@ export function PrColumn({
         </footer>
       )}
     </section>
+  );
+}
+
+/** Merged ones stay on the strip this long. */
+const STRIP_MERGED_MS = 24 * 3600_000;
+/** The most rows the strip shows; the rest are one click away. */
+const STRIP_ROWS = 3;
+
+/** Under an agent's chat header: one thin line per pull request, the ones that need you first.
+ * A row opens that pull request's own chat in the same place; ↗ opens it on GitHub. */
+export function PrStrip({ list, onOpen }: { list: PrHere[]; onOpen: (url?: string) => void }) {
+  const since = Date.now() - STRIP_MERGED_MS;
+  const shown = list.filter((p) => p.pr.state === 'OPEN' || (p.pr.state === 'MERGED' && (p.pr.mergedAt ?? p.pr.checkedAt ?? 0) > since) || prLabel(p.pr, p.line).live);
+  if (!shown.length) return null;
+  const rank = (p: PrHere) => (p.pr.state !== 'OPEN' ? 5 : prNeeds(p) ? 0 : p.pr.checks?.failing || p.pr.conflicts ? 1 : prLabel(p.pr, p.line).working ? 2 : 3);
+  const rows = [...shown].sort((a, b) => rank(a) - rank(b) || a.pr.number - b.pr.number);
+  const more = rows.length - STRIP_ROWS;
+  return (
+    <div className="pr-strip" role="list" aria-label="Pull requests">
+      {rows.slice(0, STRIP_ROWS).map((p) => {
+        const s = prLabel(p.pr, p.line);
+        const k = s.kind || 'plain';
+        return (
+          <div key={p.pr.url} role="listitem" className={`prs-row k-${k} ${p.pr.state !== 'OPEN' ? 'past' : ''}`}>
+            <button className="prs-main" onClick={() => onOpen(p.pr.url)} title={`${p.pr.title ?? 'Pull request'} #${p.pr.number}\n${s.label}${p.pr.chase?.need ? `\n${p.pr.chase.need}` : ''}\nClick for its chat, here`}>
+              <i className={`pr-dot k-${k} ${s.working ? 'busy' : ''}`} aria-hidden />
+              <span className="prs-n">#{p.pr.number}</span>
+              <span className="prs-t ellipsis">{p.pr.title ?? 'Pull request'}</span>
+              <span className={`prs-s k-${k}`}>{s.label}</span>
+            </button>
+            <a className="prs-gh" href={p.pr.url} target="_blank" rel="noreferrer" title="Open on GitHub" aria-label={`Open #${p.pr.number} on GitHub`}>
+              <Icon name="external" size={11} />
+            </a>
+          </div>
+        );
+      })}
+      {more > 0 && (
+        <button className="prs-more" onClick={() => onOpen()}>
+          +{more} more
+        </button>
+      )}
+    </div>
   );
 }

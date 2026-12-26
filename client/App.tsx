@@ -887,9 +887,9 @@ function Shell() {
     setTodoOpen(!todoShown);
   };
   // Chats side by side, each arrangement with its own widths: "2" is two chats, "2p1" the same with pull requests after the first.
-  const prAt = prCol ? panes.findIndex((e) => paneRoot(e) === prCol) : -1;
-  const cols = panes.length + (prCol ? 1 : 0);
-  const colKey = `${panes.length}${prCol ? `p${prAt + 1}` : ''}`;
+  // Pull requests open in their agent's place, so they never add a column.
+  const cols = panes.length;
+  const colKey = `${panes.length}`;
   // The side panel never takes more than leaves every chat readable.
   const room = cols > 1 ? cols * 240 : 320;
   const picked = usePrPick(prCol ?? '')?.url;
@@ -1137,18 +1137,19 @@ function Shell() {
           <div className={`tp-panes ${(reading && sideOpen) || todoShown ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoShown) ? 'solo' : ''}`} style={{ '--room': `${room}px` } as CSSProperties}>
             {reading && panes.length ? (
               <div className="px-wrap">
-              <div className={`px-grid ${prCol ? 'with-prs' : ''}`} style={{ gridTemplateColumns: columns(colKey, cols) }}>
-                {panes.flatMap((id, i) => [
+              <div className="px-grid" style={{ gridTemplateColumns: columns(colKey, cols) }}>
+                {panes.map((id, i) =>
                   i === winIdx ? (
                     <section key={`${i}:away`} className="px">
                       <p className="pc-away">Open in its own window.</p>
                     </section>
+                  ) : // A pull request you opened from the strip takes its agent's place, full width, until you go back.
+                  prCol === paneRoot(id) && panes.findIndex((e) => paneRoot(e) === prCol) === i ? (
+                    cards(prCol, i)
                   ) : (
                     chatPane(id, i, false)
                   ),
-                  // Two panes can show the same agent: its pull requests go next to the first.
-                  ...(prCol === paneRoot(id) && panes.findIndex((e) => paneRoot(e) === prCol) === i ? [cards(prCol, i)] : []),
-                ])}
+                )}
                 <ColumnGrips key={colKey} id={colKey} n={cols} />
               </div>
               </div>

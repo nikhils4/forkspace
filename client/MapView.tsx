@@ -314,7 +314,7 @@ function MapCanvas({ map, sel, setSel, answer, walk, search, ctx }: { map: CodeM
     const zoom = Math.max(minZoom, fit);
     const cx = (left + right) / 2;
     const cy = (top + bottom) / 2;
-    rf.setViewport({ x: cx - ((x0 + x1) / 2) * zoom, y: cy - ((y0 + y1) / 2) * zoom, zoom }, { duration: 650 });
+    rf.setViewport({ x: cx - ((x0 + x1) / 2) * zoom, y: cy - ((y0 + y1) / 2) * zoom, zoom }, { duration: 200 });
   };
   // An answer arrives: bring the parts it's about into view.
   useEffect(() => {
