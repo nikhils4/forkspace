@@ -1,3 +1,31 @@
+| `Enter` | Send (`Shift+Enter` for a new line) |
+| `/` | Focus the message box |
+| `Shift+Tab` | Plan on or off, in the message box |
+| `@` | Mention a file or folder, in the message box |
+| `N` | New agent |
+| `E` | Mark the agent done |
+| `P` | The agent's pull requests |
+| `W` | Preview your app |
+| `⌥1` to `⌥9` | Run buttons |
+| `⌘K` | Search projects, agents, files and actions |
+| `⌘P` | Open a project: pick one and start an agent in it |
+| `1` `2` `3` | Agents, Code, Map |
+| `←` `→` | Previous or next tab |
+| `Y` `N` `A` | Allow, skip, always (on a question) |
+| `Esc` | Stop the agent. A message you had waiting is sent next |
+| `]` | Open or close Changes |
+| `⌘\` | Show or hide the sidebar |
+| `` Ctrl+` `` | Terminal |
+| `?` | Every shortcut |
+
+Change any of them in the `?` sheet: click one and press new keys. They're saved in `~/.forkspace/keybindings.json`.
+
+## Plan, setup and run buttons
+
+**Plan** (by the message box, or `Shift+Tab`) has the agent read and write a plan without changing anything. **Build it** runs that plan in the same chat.
+
+In a project's settings, **Setup for new agents** runs commands like `npm ci` in each new agent's copy before it starts. `$FORKSPACE_PROJECT` is the project's own folder, so `cp "$FORKSPACE_PROJECT/.env" .env` brings your env file along. **Run buttons** (`Name: command`, one per line) show under the play button on the agent's header.
+
 # Forkspace
 
 **Run a team of agents. Stay on top of all of them.**
