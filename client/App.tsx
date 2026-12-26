@@ -23,6 +23,7 @@ import { Constellation } from './Constellation.tsx';
 import { closeTask, Sidebar } from './Sidebar.tsx';
 import { ChangesPane, NewThreadPane } from './Reader.tsx';
 import { openTodos, TodoPanel } from './Todos.tsx';
+import { PreviewPanel, setPreviewOpen, togglePreview, usePreviewOpen } from './Preview.tsx';
 import { AnimatePresence, QUICK, motion } from './motion.tsx';
 import { KeySheet } from './Keys.tsx';
 import { hintOf, installKeys, typingIn, useKeys } from './keys.ts';
@@ -455,6 +456,7 @@ function Shell() {
       openPrModal(readingRoot, undefined, focusIdx);
     },
     'agent.split': () => (onBoard() ? void split() : false),
+    'preview.toggle': () => (onBoard() ? void togglePreview() : false),
     'todos.toggle': () => toggleTodo(),
     'changes.toggle': () => (board && desk === 'stacks' ? setChanges((v) => (v ? null : {})) : false),
     ...Object.fromEntries((['agents', 'code', 'map'] as const).map((v, i) => [`view.${v}`, () => (board ? (setPage('board'), pickTab((['stacks', 'code', 'map'] as const)[i])) : false)])),
@@ -852,12 +854,22 @@ function Shell() {
   useEffect(() => {
     if (paneCount > 1) setPrSide((x) => (Object.values(x).some(Boolean) ? {} : x));
   }, [paneCount]);
-  // One drawer on the right at a time: pull requests, or the to-do list.
-  const todoShown = todoOpen && !prCol;
+  // One drawer on the right at a time: pull requests, the to-do list, or the preview of your app.
+  const previewOn = usePreviewOpen();
+  const previewShown = previewOn && !prCol;
+  const todoShown = todoOpen && !prCol && !previewShown;
   const toggleTodo = () => {
     if (!todoShown && prCol) setPrSide((x) => ({ ...x, [prCol]: false }));
+    if (!todoShown) setPreviewOpen(false);
     setTodoOpen(!todoShown);
   };
+  // Opening the preview puts the other drawers away.
+  useEffect(() => {
+    if (!previewOn) return;
+    setTodoOpen(false);
+    if (prCol) setPrSide((x) => ({ ...x, [prCol]: false }));
+  }, [previewOn]);
+  const sideShown = (reading && sideOpen) || todoShown || previewShown;
   // Chats side by side, each arrangement with its own widths: "2" is two chats, "2p1" the same with pull requests after the first.
   // Pull requests open in their agent's place, so they never add a column.
   const cols = panes.length;
@@ -1114,7 +1126,7 @@ function Shell() {
           {boardView}
         </div>
         {board && page === 'board' && desk === 'stacks' && (
-          <div className={`tp-panes ${(reading && sideOpen) || todoShown ? 'with-side' : ''} ${reading && panes.length === 1 && !prCol && !((reading && sideOpen) || todoShown) ? 'solo' : ''}`} style={{ '--room': `${room}px` } as CSSProperties}>
+          <div className={`tp-panes ${sideShown ? 'with-side' : ''} ${previewShown ? 'with-preview' : ''} ${reading && panes.length === 1 && !prCol && !sideShown ? 'solo' : ''}`} style={{ '--room': `${room}px` } as CSSProperties}>
             {reading && panes.length ? (
               <div className="px-wrap">
               <div className="px-grid" style={{ gridTemplateColumns: columns(colKey, cols) }}>
@@ -1136,13 +1148,14 @@ function Shell() {
             ) : (
               <NewThreadPane home={!!board.home} count={leaves(store.nodes, board.id).length} composer={<Composer key={`new-${board.id}`} board={board} onSubmit={(p, a, _f, pl) => submit(p, a, null, false, pl).then(Boolean)} onPickBoard={newThread} />} />
             )}
-            {((reading && sideOpen) || todoShown) && (
+            {sideShown && (
               <div className={`tp-side ${reading && sideOpen ? '' : 'only-todo'}`}>
                 {reading && sideOpen && <ChangesPane node={tipFrom(store.nodes, reading.id)} />}
                 {todoShown && <TodoPanel board={board} onClose={() => setTodoOpen(false)} />}
+                {previewShown && <PreviewPanel key={board.id} board={board} />}
               </div>
             )}
-            {((reading && sideOpen) || todoShown) && <SizeGrip name="side" dir={-1} className="grip-side" label="Width of the side panel" of={(g) => g.parentElement?.querySelector(':scope > .tp-side')} min={260} max={(el) => el.parentElement!.clientWidth - room} />}
+            {sideShown && <SizeGrip key={previewShown ? 'pv' : 'side'} name={previewShown ? 'preview' : 'side'} dir={-1} className="grip-side" label={previewShown ? 'Width of the preview' : 'Width of the side panel'} of={(g) => g.parentElement?.querySelector(':scope > .tp-side')} min={previewShown ? 320 : 260} max={(el) => el.parentElement!.clientWidth - room} />}
           </div>
         )}
         {!board && (page === 'board' || page === 'today') && <Welcome onNew={() => setSheet('new')} />}

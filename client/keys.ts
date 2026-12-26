@@ -56,6 +56,7 @@ export const ACTIONS: KeyAction[] = [
   { id: 'project.open', label: 'Open a project', group: 'Views', keys: ['Mod+P'] },
   { id: 'sidebar.toggle', label: 'Show or hide the left bar', group: 'Views', keys: ['Mod+\\'] },
   { id: 'terminal.toggle', label: 'Terminal', group: 'Views', keys: ['Ctrl+`'] },
+  { id: 'preview.toggle', label: 'Preview your app', group: 'Views', keys: ['W'] },
   { id: 'todos.toggle', label: 'To-do list', group: 'Views', keys: ['T'] },
   { id: 'settings.open', label: 'Settings', group: 'Views', keys: ['Mod+,'] },
   { id: 'theme.terminal', label: 'Terminal theme on or off', group: 'Views', keys: ['Mod+Alt+T'] },

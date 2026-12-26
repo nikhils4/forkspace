@@ -1091,6 +1091,8 @@ export type ClientMsg =
   | { type: 'listModels'; reqId: string }
   | { type: 'ping'; reqId: string }
   | { type: 'captureShot'; reqId: string; nodeId: string }
+  /** Is anything answering at this address, and does it allow being shown in a frame? (the Preview panel) */
+  | { type: 'previewCheck'; reqId: string; url: string }
   | { type: 'removeShot'; nodeId: string; shotId: string }
   | { type: 'setTitle'; nodeId: string; title: string }
   /** Move an agent to Active or Idle in the sidebar. */
