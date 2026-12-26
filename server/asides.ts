@@ -14,6 +14,7 @@ import { getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { THREAD_TOOLS, linesNote, threadTools } from './threads.ts';
 import { RECALL_TOOLS, elsewhereNote, readsElsewhere } from './recall.ts';
 import { ROOT } from './updater.ts';
+import { asidesNote } from './context.ts';
 
 // Quick side questions: select part of a card's answer, ask "what is this?", read the answer
 // beside it, move on. The question runs on a throwaway copy of the card's conversation (so it
@@ -201,7 +202,10 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
   const ask = aside.question || 'Look at what I attached and tell me what it shows, in relation to this.';
   const asked = node.prompt.replace(/\s+/g, ' ').trim();
   const from = asked ? ` to "${asked.length > 200 ? asked.slice(0, 200) + '…' : asked}"` : '';
-  const text = `${context}About this part of your answer${from}:\n"""\n${aside.quote}\n"""${before}\n\n${ask}${disk}`;
+  // Side conversations of their own, on this chat: a new one knows what the others already settled.
+  const convId = first?.id ?? aside.id;
+  const others = asidesNote(node, 0, (a) => a.id === convId || a.root === convId);
+  const text = `${others}${context}About this part of your answer${from}:\n"""\n${aside.quote}\n"""${before}\n\n${ask}${disk}`;
   // With images the question goes in as one message holding them; without, as plain text. The
   // message stream stays open until the answer is done, as it does for a normal step.
   let ended = false;

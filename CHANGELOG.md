@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.213.0
+
+- **The chat knows what happened beside it.** With your next message the agent now hears what it didn't see: side questions you asked in Ask and their answers, commands you ran in its terminal or with Run buttons and how they ended, review findings left to you, and your note on the task when it changes. Each goes once.
+- **Side questions know each other.** A new side question hears what the others on that chat already settled.
+- **A pull request's own chat hears the main chat moved on**, as the main chat already heard about work on its pull requests.
+
 ## 0.212.0
 
 - **Nothing to change, nothing to answer.** When an agent reads a pull request's comments and finds nothing should change, it no longer raises Needs you with "Yes, do that". The card closes and its answer in the chat says why.

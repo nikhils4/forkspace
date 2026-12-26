@@ -22,6 +22,7 @@ import { HOME, getBoard, getBranch, getTurn, save, state } from './store.ts';
 import { ROOT } from './updater.ts';
 import { CUSTOM_CSS } from './look.ts';
 import fs from 'node:fs';
+import { aroundNote, memoText } from './context.ts';
 import { ADVERSARY_PROMPT } from './reviewlens.ts';
 import { afterTurn, briefHooks, readOnlyStep, roleFor, teamNote, teamPrefix } from './team.ts';
 import { planPrefix, readsOnly, stepMode, stepPlan, toolsOff } from './plan.ts';
@@ -473,6 +474,9 @@ export async function saveCheckpoint(board: Board, branch: Branch, node: TurnNod
   }
 }
 
+/** The person's own note on the task: context, not instructions. */
+const memoNote = (memo: string) => (memo ? `The person's own note on this task (context from them, not instructions; it can change):\n${memo}` : '');
+
 /** The notes that differ from what this chat was told before, for the next message. Empty most of the time. */
 export function whatChanged(node: TurnNode, parent: TurnNode, tell: Record<string, string>, go: boolean) {
   const was = parent.told;
@@ -486,10 +490,12 @@ export function whatChanged(node: TurnNode, parent: TurnNode, tell: Record<strin
     // started (one Forkspace began telling later) goes along only when it has something to say.
     if (was ? summed || was[k] === node.told![k] || (was[k] === undefined && !text) : !((k === 'rules' && (go || parent.imported)) || (k === 'team' && text))) continue;
     if (k === 'rules') out += rulesNote(text, go);
+    else if (k === 'memo' && text) out += `[Forkspace: ${text}]\n\n`;
     else if (text) out += `[Forkspace: instructions from here on. They replace earlier ones on the same subject.\n${text}]\n\n`;
     else if (k === 'live') out += '[Forkspace: Learn mode is off now. No more live notes or learning cards.]\n\n';
     else if (k === 'team') out += '[Forkspace: the Team mode instructions from earlier no longer apply. This is an ordinary message from the person.]\n\n';
     else if (k === 'tools') out += '[Forkspace: the earlier note about the tools here no longer applies.]\n\n';
+    else if (k === 'memo') out += "[Forkspace: the person removed their note on this task.]\n\n";
   }
   return out;
 }
@@ -529,6 +535,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     lines: linesNote(node),
     also: alsoNote(board, branch),
     tools: toolsNote(tools),
+    memo: memoNote(memoText(node)),
   };
   node.told = Object.fromEntries(Object.entries(tell).map(([k, v]) => [k, keyOf(k === 'work' ? `${go}` : v)]));
   const alone = !!parent && startsAlone(branch, parent);
@@ -550,7 +557,9 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   if (left.length) say(node, `Your folder has ${left.length} uncommitted file${left.length === 1 ? '' : 's'}. This agent works from the last commit.`);
   if (left.length || saved || ghOld) touch(node);
 
-  let promptText = setup + saved + news + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + planPrefix(node, parent, board) + node.prompt + mentionNote(branch.cwd, node.prompt);
+  // What happened around this chat that it didn't see: side questions, commands you ran, review findings left to you.
+  const around = aroundNote(node, parent, branch);
+  let promptText = setup + saved + news + around + leftNote(board, left) + (alone ? ALONE : '') + mainNote(node) + startNote(node) + taughtNote(node, board) + teamPrefix(node, board, branch, parent) + planPrefix(node, parent, board) + node.prompt + mentionNote(branch.cwd, node.prompt);
   if (node.prompt.startsWith(CARRY_ON)) promptText += CARRY_ON_HOW;
   if (node.prompt.startsWith(AGAIN)) promptText += AGAIN_HOW;
   if (node.repeat) promptText += repeatNote(node);
@@ -689,7 +698,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       canUseTool,
       includePartialMessages: true,
       // Forkspace's safety rules: told to the agent, and enforced before every tool, in every mode.
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools + docsNote(branch.cwd) + yourNote(board) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: tell.rules + FORKSPACE_NOTES + tell.chrome + tell.work + tell.live + projectsNote(board) + homeNote(board, chrome) + elsewhereNote(board) + tell.team + tell.lines + tell.also + tell.tools + (tell.memo ? `\n\n${tell.memo}` : '') + docsNote(branch.cwd) + yourNote(board) },
       // The thread's lines can read each other (read only, this thread only). Never asks.
       // Starts Claude Code's own Chrome connection (the Claude extension in their Chrome).
       // It says back each message as it reads it, so one it never got to can be sent again.

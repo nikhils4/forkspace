@@ -128,9 +128,14 @@ export async function lineNote(board: Board, line: Branch, pr: PrInfo) {
 
 /** Told to the main chat after work was done on one of its pull requests elsewhere. */
 export function mainNote(node: TurnNode) {
-  if (node.forPr) return '';
   const before = node.parentId ? getTurn(node.parentId)?.createdAt : undefined;
   if (!before) return '';
+  // The other way: a pull request's own chat hears that its main chat moved on.
+  if (node.forPr) {
+    const of = getBranch(node.branchId)?.prLine?.of;
+    const moved = of && state.nodes.some((n) => n.kind === 'turn' && n.branchId === of && (n.finishedAt ?? 0) > before);
+    return moved ? `[Forkspace: since the last message here, the main chat this pull request came from did more work (read it with mcp__forkspace__read_line, line "Main"). Check it before you decide something it may have settled.]\n\n` : '';
+  }
   const lines = state.branches.filter((b) => b.prLine?.of === node.branchId && state.nodes.some((n) => n.kind === 'turn' && n.branchId === b.id && !n.lookOnly && (n.finishedAt ?? 0) > before));
   if (!lines.length) return '';
   return `[Forkspace: since the last message here, work was done on ${lines.map((b) => `pull request #${b.prLine!.number}`).join(' and ')} in its own chat and its own copy of the code (read it with mcp__forkspace__read_line, line ${lines.map((b) => b.id).join(', ')}). Its branch on GitHub can have commits this folder doesn't: git fetch and compare before you commit to or push that branch.]\n\n`;
