@@ -362,7 +362,7 @@ function checkRun(words: string[], cmd: Cmd, ctx: Ctx, cwd: string | undefined, 
     if (sub === 'push')
       return { decision: 'deny', reason: 'Safety rule: agents never push. Give the user the exact push command to run instead, starting with cd and the full path of this folder.' };
     if (sub === 'commit' && !go) return { decision: 'ask', reason: 'Safety rule: agents don’t commit on their own. Allow this commit?' };
-    if (sub === 'remote' && /^(add|set-url)$/.test(args[0] ?? '')) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
+    if (sub === 'remote' && (go ? args[0] === 'set-url' : /^(add|set-url)$/.test(args[0] ?? ''))) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
   }
   if (p === 'gh') return checkGh(words, ctx, cwd, text);
   if (CLOUD_CLIS.includes(p) && !staysLocal(p, words.slice(1)) && !(go && cloudLook(words.slice(1)))) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
@@ -399,7 +399,6 @@ function checkGh(words: string[], ctx: Ctx, cwd: string | undefined, text: strin
   if (go && /^(pr (edit|comment|review|reopen|update-branch)|run (rerun|cancel))/.test(sub)) return null;
   // Merging goes ahead unless the pull request lands on a protected branch.
   if (go && sub === 'pr merge') {
-    if (orig.some((w) => /^(-[a-z]*d[a-z]*|--delete-branch)$/.test(w))) return ask('this merges the pull request and deletes its branch');
     const all = words.slice(1);
     const repoAt = all.findIndex((w) => w === '-R' || w === '--repo');
     const repo = repoAt >= 0 ? ['-R', all[repoAt + 1]] : [];
@@ -438,6 +437,8 @@ function checkGh(words: string[], ctx: Ctx, cwd: string | undefined, text: strin
   if (!GH_PARTS.test(rest[0] ?? '') || !rest[1] || GH_READS.test(rest[1])) return null;
   // Words posted as the person: theirs to allow each time.
   if (/^(pr (comment|review)|issue (create|new|comment))/.test(sub)) return { decision: 'ask', reason: `Safety rule: this posts on GitHub as you (gh ${sub}). Allow it?` };
+  // Go mode: labels, an issue's details and a private repo of your own can all be undone. Closing an issue tells everyone watching it, so that still asks.
+  if (go && (/^(issue (edit|develop)|label (create|edit|clone))$/.test(sub) || (sub === 'repo create' && rest.includes('--private')) || (sub === 'repo sync' && !rest.includes('--force')))) return null;
   if (go) return { decision: 'ask', reason: `Go mode: this changes GitHub beyond working on a pull request (gh ${sub}). Allow it?` };
   return { decision: 'deny', reason: 'Safety rule: agents never push or change GitHub. Give the user the exact gh command to run instead.' };
 }
@@ -1203,6 +1204,15 @@ function checkPath(p: string): Verdict {
 // Tools from connected services (MCP) that reach clouds or databases.
 const RISKY_MCP = /aws|amazon|bedrock|cloudformation|planetscale|supabase|neon|postgres|mysql|mongo|database|\bdb\b|redis|cloudflare|vercel|netlify|heroku|render|railway|gcp|google_cloud|azure|terraform|kubernetes|k8s|stripe/i;
 
+// Go mode: looking at a connected cloud or database service (list, get, describe) goes ahead. SQL,
+// anything that runs or changes, and anything that hands back a secret (a connection string) still asks.
+const MCP_LOOK = new Set(['get', 'list', 'read', 'search', 'fetch', 'find', 'count', 'describe', 'view', 'lookup', 'show', 'inspect', 'status', 'check']);
+const MCP_LOOK_NOT = /sql|query|execute|exec|run|connection|connect|secret|credential|password|token|key|env|migrat|create|update|insert|upsert|delete|drop|reset|restore|apply|deploy|provision|write|set|put|patch/i;
+function mcpLook(tool: string) {
+  const words = toolWords(tool);
+  return MCP_LOOK.has(words[0] ?? '') && !MCP_LOOK_NOT.test(tool);
+}
+
 export function check(toolName: string, input: any, go = false, cwd?: string, protect?: string[], chat?: string): Verdict {
   const ctx: Ctx = { go, protect, made: madeIn(chat), project: cwd && path.isAbsolute(cwd) ? real(cwd) : undefined };
   // Monitor runs a shell command too.
@@ -1221,7 +1231,7 @@ export function check(toolName: string, input: any, go = false, cwd?: string, pr
     const tool = more.join('__');
     if (outwardTool(tool, input)) return { decision: 'ask', reason: `Safety rule: ${toolWords(tool).join(' ')} in ${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')} can't be undone. Go ahead?` };
   }
-  if (toolName.startsWith('mcp__') && RISKY_MCP.test(toolName)) return { decision: 'ask', reason: `Safety rule: this uses a connected cloud or database service (${toolName.split('__')[1]}). Allow it this time?` };
+  if (toolName.startsWith('mcp__') && RISKY_MCP.test(toolName) && !(go && mcpLook(toolName.split('__').slice(2).join('__')))) return { decision: 'ask', reason: `Safety rule: this uses a connected cloud or database service (${toolName.split('__')[1]}). Allow it this time?` };
   return null;
 }
 

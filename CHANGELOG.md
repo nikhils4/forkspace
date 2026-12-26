@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.209.0
+
+- **Reviews never stall.** One once ran over an hour: a reviewer searched the whole temp folder and the review waited on it. Now each reviewer has a time budget (`FORKSPACE_REVIEW_MINUTES`, 8 by default). When it runs low, or its turns do, it's told to answer with what it found, so nothing is lost. Its commands get a minute each, and searches through the whole disk, home or temp folders are refused.
+- **An agent's own review shows its progress.** `review_changes` in the chat says which files it reads, what it opens and runs, and what it raised, as it goes.
+- **Go mode asks less.** Looking at a cloud account goes ahead: `fly status`, `render logs`, `kubectl get`, `aws … describe`, and lists and lookups in connected cloud and database services. So do labels, editing an issue, a private repo of your own, adding a git remote, and merging a pull request with its branch deleted when it doesn't land on a protected branch. Secrets, SQL, deploys, anything that posts as you and anything that can't be undone still ask.
+
 ## 0.208.0
 
 - **Widgets.** Today shows the time, the weather and your timers and alarms. They sit small in the status bar too: hover one and it opens as a card, click it to keep it open.

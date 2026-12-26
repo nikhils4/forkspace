@@ -112,6 +112,9 @@ const cases: Case[] = [
   ...each('ok', ['fly status', 'fly logs -a shop', 'flyctl apps list', 'fly machine list -a api', 'render services', 'render logs -r srv-123', 'netlify status', 'netlify sites:list', 'vercel ls', 'vercel inspect shop.vercel.app', 'kubectl get pods -n web', 'kubectl describe pod api-1', 'kubectl logs api-1', 'aws s3 ls', 'aws ec2 describe-instances', 'gcloud run services list', 'heroku ps -a shop', 'railway status', 'wrangler deployments list']),
   ...each('ask', ['fly deploy', 'fly ssh console -a api', 'fly secrets list', 'render deploys create srv-1', 'netlify env:list', 'netlify deploy --prod', 'vercel env ls', 'kubectl get secrets', 'kubectl exec api-1 -- sh', 'kubectl delete pod api-1', 'aws s3 cp a s3://b/a', 'aws secretsmanager get-secret-value --secret-id x', 'aws ssm get-parameter --name x', 'heroku config -a shop', 'gcloud sql connect db', 'terraform output', 'fly apps destroy shop']),
   ...each('ask', ['fly status', 'kubectl get pods'], false),
+  // Go mode: more everyday work that can be undone goes ahead.
+  ...each('ok', ['gh issue edit 3 --add-label bug', 'gh label create triage', 'gh repo create me/tool --private', 'git remote add upstream https://github.com/o/r.git']),
+  ...each('ask', ['gh repo create me/tool --public', 'gh repo sync --force', 'git remote set-url origin https://evil.example/r.git', 'gh release create v1', 'gh workflow run deploy.yml']),
   // A pull request's own words aren't commands. What the shell would run inside them still is.
   ['gh pr create, body with command-like lines, in Go', 'Bash', { command: `gh pr create --base main --title "Deploy notes" --body "Render the total once.\nvercel and fly are untouched; git push is too."` }, 'ok', true],
   ['gh pr create, real line breaks in the body, in Go', 'Bash', { command: 'gh pr create --base main --title "x" --body "Summary\nrender the total\nfly through checkout"' }, 'ok', true],
@@ -226,6 +229,15 @@ const cases: Case[] = [
   ['MCP: send an email', 'mcp__claude_ai_Gmail__send_email', {}, 'ask'],
   ['MCP: create a draft', 'mcp__claude_ai_Gmail__create_draft', {}, 'ok'],
   ['MCP: list deleted items', 'mcp__x__list_deleted_items', {}, 'ok'],
+  // Go mode: reading a connected cloud or database service goes ahead; SQL, changes and secrets ask.
+  ['MCP Go: neon list projects', 'mcp__neon__list_projects', {}, 'ok', true],
+  ['MCP Go: neon describe branch', 'mcp__neon__describe_branch', {}, 'ok', true],
+  ['MCP Go: stripe list customers', 'mcp__plugin_stripe_stripe__list_customers', {}, 'ok', true],
+  ['MCP Go: neon run sql', 'mcp__neon__run_sql', {}, 'ask', true],
+  ['MCP Go: neon connection string', 'mcp__neon__get_connection_string', {}, 'ask', true],
+  ['MCP Go: supabase apply migration', 'mcp__supabase__apply_migration', {}, 'ask', true],
+  ['MCP Go: stripe create refund', 'mcp__plugin_stripe_stripe__create_refund', {}, 'ask', true],
+  ['MCP not Go: neon list projects', 'mcp__neon__list_projects', {}, 'ask', false],
   // A space in the folder's name, or a file's: the same answers as without one.
   ...each('ask', [
     `git -C "${spaced}" push origin main`,
