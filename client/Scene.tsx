@@ -86,7 +86,7 @@ function draw(g: CanvasRenderingContext2D, wd: World, L: Look, t: number, now: n
   const part = sun.day ? (sun.f < 0.08 ? 'dawn' : sun.f > 0.92 ? 'dusk' : 'day') : 'night';
   const fall = L.sky.scene === 'rain' || L.sky.scene === 'storm' ? 'rain' : L.sky.scene === 'snow' ? 'snow' : null;
   // How strong the scene is over the sidebar: enough to feel, never enough to fight the words.
-  const A = L.dark ? 1 : 0.85;
+  const A = L.dark ? 0.5 : 0.45;
 
   // ---- the ground: meadow hills, or a planet ----
   const ground = L.scene === 'meadow' ? Math.min(64, Math.round(h * 0.2)) : 0;
@@ -330,6 +330,16 @@ function draw(g: CanvasRenderingContext2D, wd: World, L: Look, t: number, now: n
   }
 }
 
+/** The sidebar's icons take the scene's colour: green in the meadow, icy in snow, the planet's in space. */
+function inkOf(L: Look, now: number) {
+  const sun = sunAt(now, L);
+  const part = sun.day ? (sun.f < 0.08 ? 'dawn' : sun.f > 0.92 ? 'dusk' : 'day') : 'night';
+  if (L.scene === 'meadow') return L.dark ? (part === 'night' ? '#7fae8f' : HILLS[part][0]) : HILLS[part === 'night' ? 'night' : part][2];
+  if (L.scene === 'space') return !sun.day ? (L.dark ? '#8f99ee' : '#5e6bd8') : L.sky.accent;
+  const a = L.sky.accent;
+  return a;
+}
+
 /** The scene layer: put it first inside the sidebar. */
 export function SidebarScene() {
   const look = useLook();
@@ -364,6 +374,15 @@ export function SidebarScene() {
     let raf = 0;
     let last = 0;
     let slow: number | undefined;
+    const aside = cv.parentElement!;
+    aside.dataset.scene = look.scene;
+    let ink = '';
+    const tint = () => {
+      const next = inkOf(live.current, Date.now());
+      if (next !== ink) aside.style.setProperty('--scene-ink', (ink = next));
+    };
+    tint();
+    const tinter = window.setInterval(tint, 5000);
     const frame = (ms: number) => {
       raf = requestAnimationFrame(frame);
       if (ms - last < 1000 / FPS || document.hidden) return;
@@ -379,6 +398,9 @@ export function SidebarScene() {
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(slow);
+      clearInterval(tinter);
+      delete aside.dataset.scene;
+      aside.style.removeProperty('--scene-ink');
       ro.disconnect();
       mo.disconnect();
       g.clearRect(0, 0, cv.width, cv.height);

@@ -204,3 +204,6 @@
   position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
   pointer-events: none; image-rendering: pixelated;
 }
+/* With a scene on, the sidebar's icons wear its colour. Words and state dots keep theirs. */
+.sb[data-scene] :is(.sb-head, .sb-new, .sb-pick, .sb-home-mark, .sb-foot) svg { color: var(--scene-ink); }
+.sb[data-scene] .sb-link:hover svg, .sb[data-scene] .sb-link.on svg { color: color-mix(in srgb, var(--scene-ink) 70%, var(--text)); }
