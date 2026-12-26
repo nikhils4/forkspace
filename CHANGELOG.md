@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.208.0
+
+- **Widgets.** Today shows the time, the weather and your timers and alarms. They sit small in the status bar too: hover one and it opens as a card, click it to keep it open.
+- **Timers and alarms in a few words.** Type `10m tea`, `1h30m` or `7:30 standup daily`. Forkspace rings them, so a closed window still chimes and shows a banner in the Mac app. Pause, snooze 5 minutes or stop.
+- **Weather, off until you add a city.** It comes from Open-Meteo, free with no account. Only the city you type and its position are sent.
+- **Follow the sky.** The accent turns with dawn, day, dusk and night, and with the weather once you add a city. Settings → Colour and type.
+- **Sidebar scenes.** Big pixels behind the sidebar. Weather: rain runs down it and snow piles up along the bottom. Meadow: hills that turn with the sun. Space: a planet lit from where the sun is now. The sidebar's icons take the scene's colour. Off unless you pick one, and still when you ask for less motion.
+- **The review in the open.** While it reads you see the files, what each reviewer opens and runs, and what it says it's checking. After, **How it reviewed** shows what it read, what the reviewers raised and how many the checker kept.
+
 ## 0.207.0
 
 - **Pull requests open in a window.** A line in the strip under the chat header, or a pull request in the sidebar, opens it in a window over the chat, with a tab for each of the agent's other pull requests. `Esc` closes it. The main chat never gives up its place.
