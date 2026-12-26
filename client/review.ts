@@ -112,9 +112,9 @@ export function useWatchFinishes(nodes: Record<string, CanvasNode>, loaded: bool
         next.delete(n.id);
       } else if (wasLive.current?.has(n.id) && (n.status === 'done' || n.status === 'error')) {
         if (isQuiet(n)) continue;
-        // A team's steps, and reading a pull request's comments, aren't news one by one: Forkspace says
-        // when the team is done or it needs you.
-        const step = (!!n.teamRole || !!n.lookOnly) && n.status === 'done';
+        // A team's steps, a review's fix rounds and reading a pull request's comments aren't news one by
+        // one: Forkspace says when the team or the rounds are done, or it needs you.
+        const step = (!!n.teamRole || !!n.lookOnly || !!n.fromReview) && n.status === 'done';
         if (!step) chime ??= 'done';
         if (seen(n.id)) continue;
         // A pull request's own line tells you, but never marks the agent Ready: its tag shows the rest.

@@ -66,16 +66,23 @@ export async function reviewStep(node: TurnNode, asked = false) {
   const board = getBoard(node.boardId);
   const branch = node.branchId ? getBranch(node.branchId) : undefined;
   if (!board || !branch) return;
+  // A step you started said Done when it stopped. A fix step the review started stays quiet
+  // (runner.ts), so the rounds end with one Done here, or with Needs you when something is left.
+  // Not when your next message waits behind it or the chat moved on: that step says it. A review you
+  // asked for again (Review again) tells you when it ends, too.
+  const roundsDone = () => {
+    if ((node.fromReview || asked) && node.status === 'done' && !node.queued?.length && branch.headNodeId === node.id) notifyNode(node, 'finished');
+  };
   // A fix step that changed nothing: the agent read them and says they're already handled or wrong.
   // Its reply says why. Nothing waits on you, and the card doesn't ask you to fix them again.
   if (node.fromReview && branch.review?.stage === 'fixing' && node.status === 'done' && branch.headNodeId === node.id && !willReview(node, board, branch)) {
     set(branch, { stage: 'settled', nodeId: node.id, rounds: node.fromReview, note: undefined });
-    return notifyNode(node, 'finished');
+    return roundsDone();
   }
-  if (!willReview(node, board, branch, asked)) return;
+  if (!willReview(node, board, branch, asked)) return roundsDone();
   const cwd = branch.worktree ?? branch.cwd;
   const root = await g.repoRoot(cwd);
-  if (!root) return notifyNode(node, 'finished');
+  if (!root) return roundsDone();
   const rounds = asked ? 0 : (node.fromReview ?? 0);
   // The agent reviewed this exact state itself and it came back clean: nothing new to read.
   const mark = lastReview(root);
@@ -86,7 +93,7 @@ export async function reviewStep(node: TurnNode, asked = false) {
       branch.review = { stage: 'clean', nodeId: node.id, rounds, at: Date.now(), note: 'The agent ran the review itself on this change: nothing to fix.' };
       save();
       emitBranch(branch);
-      return notifyNode(node, 'finished');
+      return roundsDone();
     }
   }
   const earlier = rounds ? (branch.review?.found ?? []) : [];
@@ -103,7 +110,7 @@ export async function reviewStep(node: TurnNode, asked = false) {
     if (busy.get(branch.id) === ctl) busy.delete(branch.id);
     if (ctl.signal.aborted) return;
     set(branch, { stage: 'failed', note: `The review couldn't finish: ${String(e?.message ?? e).slice(0, 300)}` });
-    return notifyNode(node, 'finished');
+    return roundsDone();
   }
   if (busy.get(branch.id) !== ctl) return;
   busy.delete(branch.id);
@@ -111,26 +118,27 @@ export async function reviewStep(node: TurnNode, asked = false) {
   const found = r.mustFix.map(line);
   const minor = r.setAside.map(line);
   const cost = (branch.review?.costUsd ?? 0) + r.costUsd;
+  // The review line says how this went; a step you started already said Done.
   if (r.unread.length && !found.length) {
     set(branch, { stage: 'failed', minor, costUsd: cost, note: `Not checked: ${r.unread.join(', ')}. The reviewers couldn't finish.` });
-    return notifyNode(node, 'finished');
+    return roundsDone();
   }
   if (!found.length) {
     set(branch, { stage: 'clean', found: [], minor, costUsd: cost, note: r.summary });
-    return notifyNode(node, 'finished');
+    return roundsDone();
   }
-  // You moved on while it read, or the rounds ran out: it's yours to decide.
+  // You moved on while it read, or the rounds ran out: it's yours to decide, so it says Needs you.
   const moved = branch.headNodeId !== node.id || isRunning(node.id) || !!node.queued?.length;
   if (moved || rounds >= REVIEW_ROUNDS || r.verdict === 'rethink') {
     const note = r.verdict === 'rethink' ? 'The reviewers think the approach itself is wrong.' : rounds >= REVIEW_ROUNDS ? `Still found after ${rounds} rounds of fixes.` : 'Found while you moved on.';
     set(branch, { stage: 'found', found, minor, costUsd: cost, note });
-    if (!moved) notifyNode(node, 'finished');
+    if (!moved) notifyNode(node, 'waiting');
     return;
   }
   set(branch, { stage: 'fixing', found, minor, costUsd: cost, note: r.summary });
   await sendBack(node, fixPrompt(r.mustFix, r.setAside, rounds + 1), rounds + 1).catch((e) => {
     set(branch, { stage: 'found', note: `Couldn't send it back to the agent: ${String(e?.message ?? e).slice(0, 200)}` });
-    notifyNode(node, 'finished');
+    notifyNode(node, 'waiting');
   });
 }
 
@@ -146,12 +154,15 @@ export async function reviewAction(branchId: string, action: 'skip' | 'fix' | 'a
   const branch = getBranch(branchId);
   const rv = branch?.review;
   if (!branch || !rv) throw new Error('No review here.');
-  const node = getTurn(rv.nodeId);
   if (action === 'skip') {
+    // Finished just before the click got here: its result stands.
+    if (rv.stage !== 'checking') return;
     busy.get(branch.id)?.abort();
     busy.delete(branch.id);
     set(branch, { stage: 'skipped', note: undefined });
-    if (node) notifyNode(node, 'finished');
+    // A fix round's step stayed quiet for its review: skipping that review is where its rounds end.
+    const node = getTurn(rv.nodeId);
+    if (node?.fromReview && node.status === 'done' && branch.headNodeId === node.id && !node.queued?.length) notifyNode(node, 'finished');
     return;
   }
   const head = branch.headNodeId ? getTurn(branch.headNodeId) : undefined;

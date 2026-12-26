@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.203.0
+
+- **Agents are done when they stop, not when the review does.** After an agent changes code, it now shows as finished (Ready, chime and banner) the moment it stops, on the Mac and the phones. Forkspace's review still reads every change, just as thoroughly, beside it on the review line. If it finds something to fix, the agent starts again on its own. Before, the agent stayed "working" for the 1 to 4 minutes the review took
+- **Messages start right away.** A new message no longer waits up to 6 seconds for your connected services (claude.ai connectors, MCP servers) to finish connecting. They connect while the agent reads your message, the way Claude Code does
+
 ## 0.202.1
 
 - **Writing to a finished agent brings it back.** Send a message (from the Mac, a phone or your to-do app, in its chat or its pull request's chat) to an agent you had marked done or discarded, and it reopens: back in the sidebar, under Working while it runs. Before, it ran but stayed hidden, in no group at all, until you pressed Reopen

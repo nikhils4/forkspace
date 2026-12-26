@@ -451,7 +451,7 @@ setNotifier((node, kind) => {
   const ev = `data: ${JSON.stringify({ ...note, id: node.id, kind: kind === 'waiting' ? 'needs' : node.status === 'error' ? 'failed' : 'done' })}\n\n`;
   for (const r of macListeners) r.write(ev);
   phoneNotify(node, kind);
-  if (kind === 'waiting' ? node.status !== 'waiting' : node.teamRole && node.status !== 'error') broadcast({ type: 'notice', id: node.id, kind: kind === 'waiting' ? 'needs' : 'done' });
+  if (kind === 'waiting' ? node.status !== 'waiting' : (node.teamRole || node.fromReview) && node.status !== 'error') broadcast({ type: 'notice', id: node.id, kind: kind === 'waiting' ? 'needs' : 'done' });
 });
 
 wss.on('connection', (ws) => {
