@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.206.0
+
+- **New agents start from the newest code.** Before, a new agent's copy started from your folder's last commit, so anything merged on GitHub that you hadn't pulled was missing and its pull request started out of date. Forkspace now fetches first (10 seconds at most, never asking for a password) and starts from the remote's latest commit when your folder is behind it. Your folder isn't touched. With unpushed commits in your folder, or no way to reach the remote, it starts from your folder as before. Copies in other projects (**Also in**) do the same.
+
 ## 0.205.1
 
 - **Repeating tasks keep fixing what their review finds.** From the second round of fixes, a repeating task's run was taken for an agent you had closed: it stopped fixing and its tab came back saying "Found after you closed it". It now goes on fixing, with its tab closed, as it should. And when its fixes run out (3 rounds) or the review says the approach is wrong, its tab now opens and it says Needs you, where before it stayed hidden

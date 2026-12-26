@@ -73,7 +73,7 @@ Click **Summary** in the chat's header (the button with the colour ring) for the
 
 Reply to continue. Branch from any earlier step to try another idea; the agent remembers the conversation up to that step and nothing after.
 
-For git repos, each branch works in its own git worktree under `~/.forkspace/worktrees/`, on a branch named `forkspace/<id>`. Forkspace never commits. After every step it saves a hidden snapshot so the step's changes can be shown. Branching from a step lays that step's code on top, so the branch sees the code exactly as it was.
+For git repos, each branch works in its own git worktree under `~/.forkspace/worktrees/`, on a branch named `forkspace/<id>`. A new agent starts from the newest code: Forkspace fetches first, and if your folder is behind GitHub (you haven't pulled what was merged), the agent's copy starts at the remote's latest commit. Your folder isn't touched. If your folder has commits the remote doesn't, or the fetch fails (offline, signed out), it starts from your folder's commit. Forkspace never commits. After every step it saves a hidden snapshot so the step's changes can be shown. Branching from a step lays that step's code on top, so the branch sees the code exactly as it was.
 
 **Keep** is the only thing that commits, and only when you press it: **commit it** (as you, just the task's files), **leave the changes in your folder**, or **open a pull request**.
 

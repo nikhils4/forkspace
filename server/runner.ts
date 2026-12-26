@@ -251,7 +251,8 @@ async function newBranch(board: Board, from: string | null): Promise<Branch> {
   if (board.isolation === 'worktree' && board.repoRoot) {
     const worktree = path.join(HOME, 'worktrees', board.id, id);
     const gitBranch = `forkspace/${id}`;
-    await g.addWorktree(board.repoRoot, worktree, gitBranch, from ?? 'HEAD');
+    // A brand new agent starts from the newest code on the remote; a branch of a step starts from that step.
+    await g.addWorktree(board.repoRoot, worktree, gitBranch, from ?? (await g.latestBase(board.repoRoot)).ref);
     branch.worktree = worktree;
     branch.gitBranch = gitBranch;
     branch.cwd = board.relPath ? path.join(worktree, board.relPath) : worktree;
@@ -296,7 +297,7 @@ export async function alsoFor(main: Board, branch: Branch, ids: string[]): Promi
         }
         const worktree = path.join(HOME, 'worktrees', b.id, branch.id);
         const gitBranch = branch.gitBranch ?? `forkspace/${branch.id}`;
-        await g.addWorktree(b.repoRoot, worktree, gitBranch, 'HEAD');
+        await g.addWorktree(b.repoRoot, worktree, gitBranch, (await g.latestBase(b.repoRoot)).ref);
         copies.set(b.repoRoot, worktree);
         out.push({ boardId: b.id, cwd: b.relPath ? path.join(worktree, b.relPath) : worktree, worktree, gitBranch });
       } else out.push({ boardId: b.id, cwd: b.cwd });
