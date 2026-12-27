@@ -13,6 +13,10 @@ export interface ReviewMark {
   open: string[];
   /** Reviews run on this repo since the last clean one. */
   rounds: number;
+  /** Reviews run on this branch (same merge base), clean or not. */
+  reviews: number;
+  /** The last review asked for fixes: the next change is that fix round. */
+  fixing: boolean;
   at: number;
 }
 
@@ -22,10 +26,15 @@ export const MAX_REVIEW_ROUNDS = 2;
 
 export const reviewGateOn = () => process.env.FORKSPACE_PR_REVIEW !== 'off';
 
-export function markReviewed(root: string, m: Omit<ReviewMark, 'rounds' | 'at'>) {
+export function markReviewed(root: string, m: Omit<ReviewMark, 'rounds' | 'reviews' | 'fixing' | 'at'>) {
   const prev = marks.get(root);
-  marks.set(root, { ...m, rounds: m.open.length ? (prev?.open.length ? prev.rounds : 0) + 1 : 0, at: Date.now() });
+  const same = prev?.base === m.base;
+  marks.set(root, { ...m, rounds: m.open.length ? (prev?.open.length ? prev.rounds : 0) + 1 : 0, reviews: (same ? prev!.reviews : 0) + 1, fixing: m.open.length > 0, at: Date.now() });
 }
+
+/** How many reviews a branch gets before the agent stops reviewing and pushes: one, then its fix round
+ * and one look at the fixes. More rounds mostly found problems in their own fixes. */
+export const MAX_REVIEWS = 2;
 
 export const lastReview = (root: string) => marks.get(root);
 
@@ -75,12 +84,15 @@ export function pushGate(dir: string | undefined): Verdict {
   if (!m)
     return {
       decision: 'deny',
-      reason: `Forkspace rule: review before you push. Run ${TOOL} with folder set to ${root}, fix what it says must be fixed, and run it again until it's clean. Then push.`,
+      reason: `Forkspace rule: review before you push. Run ${TOOL} with folder set to ${root}, fix what it says must be fixed, then push. Don't run it again for the fixes.`,
     };
   // Everything being pushed must be what the review read. Files it read but you aren't pushing don't matter.
   const differ = git(root, ['-c', 'core.quotepath=off', '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'HEAD', m.snap, '--', ...changed.slice(0, 400)])
     .split('\n')
     .filter(Boolean);
+  // Changed after a review that asked for fixes: that's the fix round, and it goes up. Changed after a
+  // clean review: new work, read once more, unless the branch has had its reviews already.
+  if (differ.length && (m.fixing || m.reviews >= MAX_REVIEWS)) return null;
   if (differ.length)
     return {
       decision: 'deny',

@@ -130,7 +130,7 @@ export function workNote(node: TurnNode, board: Board) {
   const review = node.teamRole
     ? ''
     : `
-- After every step that changes code, Forkspace runs its adversarial review of the whole change itself and sends you what must be fixed as your next message. So don't stop to review small changes yourself. Before a push or a pull request, always run mcp__forkspace__review_changes, fix what it says must be fixed, and run it again until it's clean.`;
+- Forkspace reviews the whole branch itself when it's pushed or a pull request opens, and sends you what must be fixed as your next message. So don't stop to review small changes yourself. Before a push or a pull request, run mcp__forkspace__review_changes once, fix what it says must be fixed, then push. Don't run it again to check your fixes.`;
   return `
 
 # How good work is done here

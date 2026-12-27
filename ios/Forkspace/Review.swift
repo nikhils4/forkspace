@@ -220,7 +220,7 @@ struct ReviewLine: View {
                 Text("Reviewing the change for what it missed… (\(Fmt.dur(max(0, ctx.date.timeIntervalSince1970 * 1000 - (rv.at ?? ctx.date.timeIntervalSince1970 * 1000))) ?? "0s"))")
             }
         case "clean": Text("Reviewed: nothing to fix\(minor.isEmpty ? "" : ", \(minor.count) minor")")
-        case "fixing": Text("The review found \(things). Sent back to fix\((rv.rounds ?? 0) > 0 ? " (round \((rv.rounds ?? 0) + 1) of 3)" : "")")
+        case "fixing": Text("The review found \(things). Sent back to fix")
         case "found": Text("The review found \(things) to fix.").bold() + Text(rv.note.map { " \($0)" } ?? "")
         case "skipped": Text(rv.note ?? "Review skipped")
         default: Text(rv.note ?? "The review couldn’t finish.")

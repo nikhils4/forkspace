@@ -1,6 +1,6 @@
 import type { Board, Branch, ReviewTrail, TurnNode } from '../shared/types.ts';
 import * as g from './git.ts';
-import { defaultBaseSync, lastReview } from './reviewgate.ts';
+import { defaultBaseSync, lastReview, MAX_REVIEWS } from './reviewgate.ts';
 import { surface } from './repeats.ts';
 import { askedFor, review, type Finding } from './review.ts';
 import { emitBranch, isRunning, lastAgentText, notifyNode, startTurn, touch } from './runner.ts';
@@ -172,6 +172,18 @@ export async function reviewStep(node: TurnNode, asked = false) {
     const same = now && (await g.git(root, 'diff', '--quiet', mark.snap, now).then(() => true, () => false));
     if (same) {
       branch.review = { stage: 'clean', nodeId: node.id, rounds, at: Date.now(), note: 'The agent ran the review itself on this change: nothing to fix.' };
+      save();
+      emitBranch(branch);
+      return roundsDone();
+    }
+  }
+  // The agent reviewed this branch itself and fixed what it found (or has had its reviews): reading it
+  // again mostly finds problems in the fixes, so it ends here. Review now still reads.
+  if (mark && !asked && (mark.fixing || mark.reviews >= MAX_REVIEWS)) {
+    const base = defaultBaseSync(root);
+    const mb = base ? await g.git(root, 'merge-base', base, 'HEAD').catch(() => '') : '';
+    if (mb && mb === mark.base) {
+      branch.review = { stage: 'skipped', nodeId: node.id, rounds: 0, found: [], minor: [], at: Date.now(), note: `The agent ran the review itself (${mark.reviews === 1 ? 'once' : `${mark.reviews} times`}) and fixed what it said must be fixed.` };
       save();
       emitBranch(branch);
       return roundsDone();

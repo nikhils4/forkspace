@@ -131,7 +131,7 @@ Every agent has a **review** tool. It reads everything on the branch against the
 
 **Forkspace runs this review itself, once, at the end of a thread.** When a step pushes the work or opens a pull request, the review reads the whole thread's change. Before that, the latest step says it isn't reviewed yet, with **Review now** to read it any time. A line under the step shows it reading, then what it found. What it must fix goes back to the same agent once, under the project's own mode, and the review reads the fix when that step ends. Whatever is still found after that waits for you, with **Fix these** and **Review again**; the thread says Needs you. If the agent reads what was found and changes nothing (it's already fixed, say), the review settles: its reply says why, and nothing asks you again. Team mode has its own adversary and isn't reviewed here. **Skip** stops a review that's running. Each review uses a few dollars of usage. In a project's settings, **Review the work** turns it off, and **When it reads** can switch it to after every step that changes code.
 
-Agents also run it before any push. In Go mode Forkspace holds a push or a new pull request until the review has read everything being pushed and nothing it must fix is left. A finding the agent thinks is wrong goes back with its evidence, and the checker judges it. After 3 rounds that still find problems, the push is your call. Set `FORKSPACE_PR_REVIEW=off` to turn the hold off.
+Agents also run it once before a push. In Go mode Forkspace holds a push or a new pull request until the review has read the branch. Then the agent fixes what must be fixed and pushes, without reviewing its fixes again. Must-fix means a real bug, high or medium, not a guess. Low findings, like a missing test, go in the agent's report for you. A branch gets 2 reviews at most, unless you ask for another. Set `FORKSPACE_PR_REVIEW=off` to turn the hold off.
 
 Every agent can also call an **adversary**: a sub-agent whose only job is to break the work, for a quick look mid-task. It checks each claim, runs the tests, tries nasty inputs and reports what breaks, most serious first, with a verdict. It never edits files. Press **Adversarial review** on an agent and it writes an instruction to run the review into the message box. Add what to focus on, change anything you like, then send.
 
@@ -266,7 +266,7 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 | Auto | Safe steps run; unsure ones ask |
 | Plan only | Reads and plans, changes nothing |
 | Full access | Asks only before something that can't be undone. Only for throwaway folders. |
-| Go | Runs on its own, up to opening the pull request: commits, gets a clean review, pushes its branch and opens it. Choosing Go counts as asking for that, also where a CLAUDE.md says not to push unless asked. Protected branches, tags, releases, repo settings and anything that can't be undone wait for you |
+| Go | Runs on its own, up to opening the pull request: commits, reviews once and fixes what it must, pushes its branch and opens it. Choosing Go counts as asking for that, also where a CLAUDE.md says not to push unless asked. Protected branches, tags, releases, repo settings and anything that can't be undone wait for you |
 
 **Nothing destructive without your yes, in any mode.** Every agent, Home included, stops and asks before something that can't be undone or that others will see:
 
@@ -354,7 +354,7 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_LIVE_OUTPUT` | on | `off`: a running command shows its output only when it ends |
 | `FORKSPACE_SUBAGENT_MAX_MS` | `1200000` (20 min) | How long one helper agent may run inside a step before it's stopped |
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
-| `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a clean review |
+| `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a review |
 | `FORKSPACE_RECALL` | on | `off`: agents don't see or search your other folders' notes and chats |
 | `FORKSPACE_UPDATE_CHECK` | on | `off`: don't fetch release tags from GitHub every 15 minutes. Settings can still check. |
 

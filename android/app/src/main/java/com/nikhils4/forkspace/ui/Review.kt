@@ -238,7 +238,7 @@ fun ReviewLine(agent: String, rv: StepReview) {
                     "Reviewing the change for what it missed… (${Fmt.dur(maxOf(0.0, now - (rv.at ?: now.toDouble()))) ?: "0s"})"
                 }
                 "clean" -> "Reviewed: nothing to fix${if (minor.isEmpty()) "" else ", ${minor.size} minor"}"
-                "fixing" -> "The review found $things. Sent back to fix${if ((rv.rounds ?: 0) > 0) " (round ${(rv.rounds ?: 0) + 1} of 3)" else ""}"
+                "fixing" -> "The review found $things. Sent back to fix"
                 "found" -> null
                 "skipped" -> rv.note ?: "Review skipped"
                 else -> rv.note ?: "The review couldn’t finish."

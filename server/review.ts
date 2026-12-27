@@ -12,7 +12,7 @@ import { SAFETY_RULES, check, safetyHooks } from './guard.ts';
 import * as g from './git.ts';
 import { emitLive } from './runner.ts';
 import { HOME, getBoard, getBranch, getTurn, state } from './store.ts';
-import { defaultBaseSync, markReviewed, workingFolder } from './reviewgate.ts';
+import { defaultBaseSync, lastReview, markReviewed, MAX_REVIEWS, workingFolder } from './reviewgate.ts';
 import { rulesNote } from './teamlearn.ts';
 import { docsForReview } from './projectdocs.ts';
 import { LENSES, type Lens } from './reviewlens.ts';
@@ -87,7 +87,9 @@ export interface ReviewOpts {
 }
 
 /** Fix before it goes up: about this change, shown or likely, and not trivial (a proven small one counts). */
-export const mustFix = (f: TeamFinding) => f.inScope && f.sure !== 'possible' && (f.severity !== 'low' || f.sure === 'certain');
+// Must-fix is a real bug: high or medium, and not a guess. Low ones (a missing test, a tidy-up, a narrow
+// timing gap) are set aside for the person: holding a push for them looped agents for an hour.
+export const mustFix = (f: TeamFinding) => f.inScope && f.sure !== 'possible' && f.severity !== 'low';
 
 const COMMON = `
 # You are a pull request reviewer
@@ -548,12 +550,12 @@ export function reviewText(r: ReviewResult) {
     `${i + 1}. [${f.severity}, ${f.sure}] ${f.what}${f.where ? `\n   Where: ${f.where}` : ''}${f.trigger ? `\n   How it breaks: ${f.trigger}` : ''}${f.fix ? `\n   Fix: ${f.fix}` : ''}${f.rule ? `\n   Breaks project rule ${f.rule}` : ''}`;
   const parts = [`Review of ${r.files.length} changed ${r.files.length === 1 ? 'file' : 'files'} against ${r.base}. Verdict: ${r.verdict}. ${r.summary}`];
   if (r.mustFix.length) parts.push(`Fix before this goes up:\n${r.mustFix.map(one).join('\n')}`);
-  if (r.setAside.length) parts.push(`Set aside (minor, a guess, or not about this change). Mention them to the person; fix only if it's quick and clearly right:\n${r.setAside.map(one).join('\n')}`);
+  if (r.setAside.length) parts.push(`Set aside (minor, a guess, or not about this change). Mention them to the person in your report. Don't fix them now and don't review again for them:\n${r.setAside.map(one).join('\n')}`);
   if (r.skipped.length) parts.push(`Changed but not read (lockfiles, images, generated files): ${some(r.skipped)}.`);
   if (r.unread.length) parts.push(`Not reviewed: ${r.unread.join(', ')}. The reviewer couldn't finish, twice. This is not a clean review: run review_changes again before you push, and if it still can't finish, tell the person what wasn't checked.`);
   if (r.verdict === 'rethink') parts.push('The reviewers think the approach itself is wrong. Stop and tell the person before building more.');
   else if (r.mustFix.length)
-    parts.push('Fix each one, then run review_changes again. If you think one is wrong, run it again with that finding in disputes and your evidence (what you ran or read).');
+    parts.push("Fix each one, then push or open the pull request. Don't run review_changes again to check your fixes: Forkspace lets the fix round go up. If you think one is wrong, say why in your report instead of fixing it.");
   else if (!r.unread.length) parts.push('Clean. You can push or open the pull request.');
   return parts.join('\n\n');
 }
@@ -639,11 +641,18 @@ export function askedFor(node: TurnNode) {
   return [...keep, ...out.slice(-(8 - keep.length))];
 }
 
+/** This step is the person's own, and their message asks for a review. */
+function personAsked(node: TurnNode) {
+  if (node.fromReview || node.forPr || node.teamRole) return false;
+  const typed = [node.prompt, ...node.events.filter((e) => e.t === 'you').map((e) => (e as any).text ?? '')].join('\n');
+  return /\breview/i.test(typed);
+}
+
 /** The tool every agent has: review the whole branch the way the pull request's reviewers will. */
 export function reviewTool(me: TurnNode) {
   return tool(
     'review_changes',
-    'Review everything on this branch against the branch a pull request would merge into, before it goes up: several reviewers at once (logic and data, security and access, screens and state, running it for real, the repo\'s review rules and tests), each finding then checked. Takes a few minutes. Run it before you push or open a pull request, and before you report a bigger change as done. It never edits files. It reviews one git repo: the folder you give, else the one you are working in now. In a task across several repos, review each one you changed, and push each only after its own review is clean.',
+    'Review everything on this branch against the branch a pull request would merge into, before it goes up: several reviewers at once (logic and data, security and access, screens and state, running it for real, the repo\'s review rules and tests), each finding then checked. Takes a few minutes. Run it once before you push or open a pull request. After it, fix what it says must be fixed and push. Do not run it again to check your fixes. It never edits files. It reviews one git repo: the folder you give, else the one you are working in now. In a task across several repos, review each one you changed, and push each only after its own review is clean.',
     {
       folder: z.string().optional().describe('The repo to review, as a path (any folder inside it). Leave out to review the folder you are working in now.'),
       focus: z.string().optional().describe('What to look at hardest, if anything (a risky part, what the person is worried about)'),
@@ -658,6 +667,12 @@ export function reviewTool(me: TurnNode) {
       if (!board) return { content: [{ type: 'text' as const, text: 'This project is gone.' }], isError: true };
       const at = await reviewTarget(board, branch, a.folder);
       if ('error' in at) return { content: [{ type: 'text' as const, text: at.error }], isError: true };
+      // Enough reviews on this branch: another one mostly finds problems in the last fixes. Unless the
+      // person asked for a review in this step.
+      const root = (await g.repoRoot(at.cwd).catch(() => undefined)) ?? at.cwd;
+      const mark = lastReview(root);
+      if (mark && mark.reviews >= MAX_REVIEWS && mark.base === (await baseOf(root).catch(() => undefined))?.at && !personAsked(me))
+        return { content: [{ type: 'text' as const, text: `Not run: this branch has had ${mark.reviews} reviews already, and more rounds mostly find problems in their own fixes. Push or open the pull request now. In your report, list anything from the last review you didn't fix so the person can decide.` }] };
       // Its progress shows under the call in the chat while it reads, like a command's output.
       const call = [...(getTurn(me.id)?.events ?? [])].reverse().find((e) => e.t === 'tool' && /review_changes$/.test(e.name) && e.result == null);
       const said: string[] = [];

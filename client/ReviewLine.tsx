@@ -43,7 +43,7 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
           <span>Reviewed: nothing to fix{minor.length ? `, ${minor.length} minor` : ''}</span>
         ) : stage === 'fixing' ? (
           <span>
-            The review found {things}. Sent back to fix{rv.rounds ? ` (round ${rv.rounds + 1} of 3)` : ''}
+            The review found {things}. Sent back to fix
           </span>
         ) : stage === 'found' ? (
           <span>

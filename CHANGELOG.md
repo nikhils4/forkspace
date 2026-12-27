@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.216.0
+
+- **The review stops looping.** An agent ran the review, fixed what it found, then reviewed its fixes, over and over: one thread spent 66 minutes on 20 reviews after 23 minutes of building. Now an agent reviews once, fixes what must be fixed and pushes. Go mode lets the fix round go up without another review. A branch gets 2 reviews at most, unless you ask for one.
+- **Must-fix means a real bug.** Only high or medium findings that aren't a guess hold a push. Low ones, like a missing test or a narrow timing gap, go in the agent's report for you to decide.
+- **No third look at the end.** When the agent already reviewed and fixed, Forkspace's own end review doesn't read it again. **Review now** still does.
+
 ## 0.215.0
 
 - **Go mode stops less for local Terraform and OpenTofu.** `fmt`, `validate`, `version`, `providers`, `graph`, `get` and `init -backend=false` run without a stop in every mode, also after `-chdir=`. `plan` runs in Go mode. `apply`, `destroy`, `output` and a plain `init` still ask.
