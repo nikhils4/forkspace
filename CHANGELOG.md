@@ -5,6 +5,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.214.0
 
+- **Go mode doesn't stop to throw away uncommitted changes.** `git checkout` of a file, `git restore`, `git reset --hard`, `git switch --discard-changes` and `git clean` go ahead, because Forkspace first saves the whole folder, new files too, as a hidden commit. The chat says how to get it back. Dropping a stash and `git clean -x` still ask, and so does every other mode.
 - **Says why a model declined.** When Opus declines a step and another model carries on, the line now says what its safety check flagged (security work, say) and its own reason when it gives one. It says when the rest of the chat stays on the other model. Side questions say it too.
 
 ## 0.213.0

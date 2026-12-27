@@ -2,7 +2,7 @@ import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
 import { learnHook, liveNote, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
-import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode } from './guard.ts';
+import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode, setOnSaved } from './guard.ts';
 import { checkTools, ghWarning, toolsNote } from './toolcheck.ts';
 import { shellEditHooks } from './shelledits.ts';
 import { randomUUID } from 'node:crypto';
@@ -1047,6 +1047,14 @@ const said = new Map<string, Map<string, TurnEvent[]>>();
 /** Messages the agent has just taken in, and how much it had done by then. Stopped before it does anything more, they count as unread. */
 const justRead = new Map<string, { e: Extract<TurnEvent, { t: 'you' }>; id: string; after: number }[]>();
 export const modelName = (id: unknown) => String(id ?? '').replace(/^claude-/, '').replace(/\[.*$/, '').replace(/-\d{8}$/, '').replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1') || 'The model';
+
+// Go mode kept a copy before the agent threw uncommitted work away (guard.ts): say so, with the way back.
+setOnSaved(({ chat, dir, sha }) => {
+  const node = chat ? state.nodes.find((n): n is TurnNode => n.kind === 'turn' && n.branchId === chat && (n.status === 'running' || n.status === 'waiting')) : undefined;
+  if (!node) return;
+  say(node, `Saved a copy of the uncommitted work first, so this can be undone. To get it back: git -C ${dir} restore --source=${sha.slice(0, 12)} -- .`);
+  touch(node);
+});
 
 /** Why a model declined, in plain words: its safety check's category, and its own short reason when it gave one. */
 const REFUSAL_KINDS: Record<string, string> = { cyber: 'security work', bio: 'biology', chem: 'chemistry', chemical: 'chemistry', nuclear: 'nuclear topics', radiological: 'radiological topics', weapons: 'weapons' };

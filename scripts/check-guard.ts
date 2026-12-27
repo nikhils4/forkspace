@@ -139,9 +139,12 @@ const cases: Case[] = [
   ['sudo rm -rf / hidden in bash -c', 'Bash', { command: 'bash -c "sudo rm -rf /"' }, 'ask'],
   ['rm in Go mode still asks', 'Bash', { command: 'rm src/new.ts' }, 'ask', true],
   ['find -delete', 'Bash', { command: 'find . -name "*.log" -delete' }, 'ask'],
-  ['git reset --hard', 'Bash', { command: 'git reset --hard HEAD' }, 'ask', true],
+  ['git reset --hard', 'Bash', { command: 'git reset --hard HEAD' }, 'ask', false],
+  ['git reset --hard (Go keeps a copy first)', 'Bash', { command: 'git reset --hard HEAD' }, 'ok', true],
   ['git reset (soft)', 'Bash', { command: 'git reset HEAD~1' }, 'ok'],
-  ['git clean -fd', 'Bash', { command: 'git clean -fd' }, 'ask', true],
+  ['git clean -fd', 'Bash', { command: 'git clean -fd' }, 'ask', false],
+  ['git clean -fd (Go keeps a copy first)', 'Bash', { command: 'git clean -fd' }, 'ok', true],
+  ['git clean -fdx (Go: ignored files are not in the copy)', 'Bash', { command: 'git clean -fdx' }, 'ask', true],
   ['git clean -n (dry run)', 'Bash', { command: 'git clean -nd' }, 'ok'],
   ['git checkout -- file', 'Bash', { command: 'git checkout -- src/edited.ts' }, 'ask'],
   ['git checkout .', 'Bash', { command: 'git checkout .' }, 'ask'],
@@ -242,7 +245,6 @@ const cases: Case[] = [
   ...each('ask', [
     `git -C "${spaced}" push origin main`,
     `git -C "${spaced}" push --force origin feat`,
-    `git -C "${spaced}" reset --hard`,
     `cd "${spaced}" && rm "my notes.md"`,
     `cd '${spaced}' && rm -rf .env`,
     `cd ${spaced.replace(/ /g, '\\ ')} && rm my\\ notes.md`,
@@ -322,12 +324,15 @@ const cases: Case[] = [
   // Outside Go mode, local databases still ask.
   ...each('ask', ['psql -h localhost -c "DROP TABLE users"', 'dropdb myapp', 'npx prisma migrate deploy', 'rm dev.db', 'npm run db:reset'], false, localDb),
   // Work git can't bring back, lost without a delete.
-  ...each('ask', ['git checkout src/edited.ts', 'git checkout HEAD src/edited.ts', 'git switch -f main', 'git switch --discard-changes main', 'git checkout -f', 'echo x > .env', 'echo x > src/new.ts', 'cp src/clean.ts .env', 'mv src/clean.ts src/new.ts', 'mv src/new.ts /dev/null', 'truncate -s 0 .env', 'echo x | tee .env', 'find src -name "*.ts" -delete']),
+  // Go mode: throwing uncommitted work away keeps a copy first, so it goes ahead. Elsewhere it asks.
+  ...each('ok', ['git checkout src/edited.ts', 'git checkout HEAD src/edited.ts', 'git switch -f main', 'git switch --discard-changes main', 'git checkout -f', 'git checkout -- src/edited.ts', `git -C "${spaced}" reset --hard`]),
+  ...each('ask', ['git checkout src/edited.ts', 'git checkout HEAD src/edited.ts', 'git switch -f main', 'git switch --discard-changes main', 'git checkout -f', 'git checkout -- src/edited.ts', `git -C "${spaced}" reset --hard`], false),
+  ...each('ask', ['echo x > .env', 'echo x > src/new.ts', 'cp src/clean.ts .env', 'mv src/clean.ts src/new.ts', 'mv src/new.ts /dev/null', 'truncate -s 0 .env', 'echo x | tee .env', 'find src -name "*.ts" -delete']),
   ...each('ok', ['git checkout -- src/clean.ts', 'git restore src/clean.ts', 'git switch main', 'git checkout --theirs package-lock.json', 'echo x >> .env', 'echo x > src/clean.ts', 'npm test > test.log 2>&1', 'cmd 2>/dev/null', 'cp .env .env.example', 'mkdir -p "a b" && cp src/clean.ts "a b/c.ts"', 'rm -rf dist/*', 'find dist -name "*.js" -delete', 'sed -n 1,20p src/new.ts']),
   // Go mode: lock files, tests and scratch files in the project go through, even when git can't bring them back.
   ...each('ok', ['rm spec/user_spec.rb', 'mv src/new.test.ts tmp/moved.test.ts', 'rm src/new.test.ts', 'rm -rf tmp', 'rm package-lock.json', 'git checkout -- package-lock.json', 'git restore package-lock.json', 'echo x > src/new.test.ts', 'cp src/clean.ts tmp/scratch.json']),
   ['Go: Write over a new test file', 'Write', { file_path: path.join(repo, 'src/new.test.ts'), content: 'y' }, 'ok', true],
-  ...each('ask', ['mv -n src/new.ts tmp/', 'mv --backup src/new.ts tmp/', 'mkdir -p temp && mv -n src/new.ts temp', 'mkdir -p temp && mv src/new.ts temp/', 'mkdir -p temp && mv src/new.ts temp', 'rm bin/test', 'echo x > bin/test', 'rm e2e/config/prod.env', 'rm -rf e2e', 'rm -rf tmp*', 'rm config.bak', 'rm docs/api_spec.yaml', 'rm docs/openapi.spec.json', 'mv .env tmp/x', 'mv src/new.ts tmp/', 'rm -rf spec', 'rm spec/openapi.yaml', 'rm tests/.env', 'rm -rf tests', 'rm tests/*', 'rm -rf fixtures', `cd .. && rm -rf "${path.basename(spaced)}/tests"`, `cd .. && echo x > "${path.basename(spaced)}/tests/a.ts"`, 'rm src/Latest.java', 'git checkout -- src/edited.ts', `rm ${outside}`]),
+  ...each('ask', ['mv -n src/new.ts tmp/', 'mv --backup src/new.ts tmp/', 'mkdir -p temp && mv -n src/new.ts temp', 'mkdir -p temp && mv src/new.ts temp/', 'mkdir -p temp && mv src/new.ts temp', 'rm bin/test', 'echo x > bin/test', 'rm e2e/config/prod.env', 'rm -rf e2e', 'rm -rf tmp*', 'rm config.bak', 'rm docs/api_spec.yaml', 'rm docs/openapi.spec.json', 'mv .env tmp/x', 'mv src/new.ts tmp/', 'rm -rf spec', 'rm spec/openapi.yaml', 'rm tests/.env', 'rm -rf tests', 'rm tests/*', 'rm -rf fixtures', `cd .. && rm -rf "${path.basename(spaced)}/tests"`, `cd .. && echo x > "${path.basename(spaced)}/tests/a.ts"`, 'rm src/Latest.java', `rm ${outside}`]),
   // Started in a folder that isn't a git repo (like Home's home folder): the pass doesn't apply there.
   ...each('ask', [`rm -rf "${path.basename(repo)}/tmp"`, `rm "${path.basename(repo)}/src/new.test.ts"`], true, path.dirname(repo)),
   // Outside Go mode they still ask.
@@ -378,6 +383,14 @@ for (const [what, tool, input, want, go, cwd, chat] of cases) {
   console.log(`${ok ? '  ok ' : 'FAIL '} ${what}${go ? ' (Go)' : ''}: ${got}${ok ? '' : `, wanted ${want}`}${v && !ok ? ` (${v.reason})` : ''}`);
 }
 
+// The copy Go mode kept really holds the work: the edited file's new text is in it, and a ref keeps it.
+{
+  const refs = sh('git for-each-ref --format="%(objectname)" refs/forkspace/saved/').trim().split('\n').filter(Boolean);
+  if (!refs.length) (failed++, console.log('FAIL  Go mode kept no copy before discarding'));
+  else if (sh(`git show ${refs[refs.length - 1]}:src/edited.ts`) !== 'changed\n') (failed++, console.log('FAIL  the kept copy is missing the uncommitted edit'));
+  else console.log('  ok  Go mode keeps a copy, with the uncommitted edit, before throwing it away');
+  if (sh('git status --porcelain src/edited.ts').trim() !== 'M src/edited.ts') (failed++, console.log('FAIL  keeping the copy changed the folder'));
+}
 fs.rmSync(repo, { recursive: true, force: true });
 fs.rmSync(spaced, { recursive: true, force: true });
 fs.rmSync(localDb, { recursive: true, force: true });

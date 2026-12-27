@@ -47,6 +47,7 @@ export const GO_RULES = `
 
 - You are in Go mode. Do the whole job yourself. Never hand the user a command to run: run it. Never stop to ask a question or wait for a reply: pick the sensible choice, say in one short line what you picked, and keep going. The one exception is below: destructive steps wait for a yes.
 - ${DESTRUCTIVE_RULE}
+- One exception in Go mode: throwing away uncommitted changes with \`git checkout\` or \`git restore\` of files, \`git reset --hard\`, \`git switch --discard-changes\` or \`git clean\` (without -x) needs no yes. Forkspace saves a copy of the whole folder first, so it can be undone. Say in one line what you are throwing away and why. Dropping a stash, and \`git clean -x\`, still wait for a yes.
 - Before each command or change, say in one short line what you are running and why (for example "Running the tests", "Installing the date library"). Keep it plain.
 - You may commit on your own. Commit when a piece of work is done, with a message that follows the repo's style. You may open pull requests and post on them.
 __FINISH__- The person chose Go mode for this project. That is them asking you, ahead of time, to commit, push your branch and open the pull request. It answers notes in CLAUDE.md, in memory or in earlier messages that say not to commit, push or open one until asked: they have asked. What they write in this chat still wins ("keep it local", "don't push yet").
@@ -191,6 +192,38 @@ interface Ctx {
   seen?: string[];
   /** The folder the agent works in, as it started: a cd inside a command doesn't move it. */
   project?: string;
+  /** The chat asking, for the line that says a copy was kept. */
+  chat?: string;
+}
+
+// Go mode: throwing uncommitted work away (a checkout of a file, restore, reset --hard, clean) goes
+// ahead without a stop, because Forkspace first keeps the whole folder, untracked files too, as a
+// hidden commit under refs/forkspace/saved/. So it can be undone, and the chat says how.
+const savedLately = new Map<string, number>();
+type Saved = { chat?: string; dir: string; sha: string; line: string };
+let onSaved: (s: Saved) => void = () => {};
+export const setOnSaved = (f: (s: Saved) => void) => (onSaved = f);
+export function keepCopy(dir: string, line: string, chat?: string): boolean {
+  const key = `${dir}\n${line}`;
+  // The same call is checked more than once (the hook, then the permission check): one copy.
+  if (Date.now() - (savedLately.get(key) ?? 0) < 15_000) return true;
+  const index = path.join(os.tmpdir(), `forkspace-save-${process.pid}-${Date.now()}`);
+  const env = { ...process.env, GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: 'Forkspace', GIT_AUTHOR_EMAIL: 'forkspace@localhost', GIT_COMMITTER_NAME: 'Forkspace', GIT_COMMITTER_EMAIL: 'forkspace@localhost' };
+  const g = (args: string[]) => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
+  try {
+    g(['read-tree', 'HEAD']);
+    g(['add', '-A']);
+    const sha = g(['commit-tree', g(['write-tree']), '-p', 'HEAD', '-m', `forkspace: saved before ${line.slice(0, 200)}`]);
+    g(['update-ref', `refs/forkspace/saved/${Date.now()}`, sha]);
+    savedLately.set(key, Date.now());
+    if (savedLately.size > 200) savedLately.delete(savedLately.keys().next().value!);
+    onSaved({ chat, dir, sha, line });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    fs.rmSync(index, { force: true });
+  }
 }
 /** The folder can't be told (cd "$SOMEWHERE"). */
 const LOST = '\0';
@@ -1013,10 +1046,13 @@ function destructive(p: string, words: string[], rest: string[], cmd: Cmd, ctx: 
     const scratch = (paths: string[]) => !!dir && dir !== LOST && paths.length > 0 && paths.every((f) => !/[*?$`:]/.test(f) && goScratch(real(path.resolve(dir, f)), ctx));
     /** Uncommitted changes to files git tracks, here, that would be lost. Unknown counts as yes. */
     const edited = (paths: string[]) => !scratch(paths) && (!dir || dir === LOST || paths.some((f) => /[$`]/.test(f)) || (gitStatus(dir, paths, ['--untracked-files=no'])?.length ?? 1) > 0);
-    if (s === 'reset' && flag(/^--(hard|merge|keep)$/)) return ask('git reset --hard throws away uncommitted changes');
-    if (s === 'clean' && flag(/^-[a-z]*f|^--force$/i) && !flag(/^-[a-z]*n|^--dry-run$/i)) return ask('git clean deletes files git doesn’t track');
+    /** Go mode: keep a copy of the folder first, then it's undoable and goes ahead. Else it asks. */
+    const lose = (why: string) => (go && dir && dir !== LOST && keepCopy(dir, line, ctx.chat) ? null : ask(why));
+    if (s === 'reset' && flag(/^--(hard|merge|keep)$/)) return lose('git reset --hard throws away uncommitted changes');
+    // Ignored files (-x, -X) aren't in the copy: those still ask.
+    if (s === 'clean' && flag(/^-[a-z]*f|^--force$/i) && !flag(/^-[a-z]*n|^--dry-run$/i)) return flag(/^-[a-z]*[xX]/) ? ask('git clean deletes files git doesn’t track') : lose('git clean deletes files git doesn’t track');
     if ((s === 'checkout' && flag(/^(-[a-z]*f|--force)$/)) || (s === 'switch' && flag(/^(-[a-z]*f|--force|--discard-changes)$/))) {
-      if (edited(['.']) || edited([':/'])) return ask(`this ${s} throws away uncommitted changes`);
+      if (edited(['.']) || edited([':/'])) return lose(`this ${s} throws away uncommitted changes`);
     } else if (s === 'checkout' && !flag(/^(-[bB]|--orphan|--ours|--theirs|--track|-t)$/)) {
       const dash = a.indexOf('--');
       const named = a.filter((w) => !w.startsWith('-'));
@@ -1024,11 +1060,11 @@ function destructive(p: string, words: string[], rest: string[], cmd: Cmd, ctx: 
       const paths = dash >= 0 ? a.slice(dash + 1) : isRef ? named.slice(1) : named;
       // One bare word in a folder that can't be told is most likely a branch.
       const unsure = dash < 0 && paths.length === 1 && paths[0] !== '.' && (!dir || dir === LOST);
-      if (flag(/^--pathspec-from-file/) || (paths.length && !unsure && edited(paths))) return ask('this checkout throws away uncommitted changes');
+      if (flag(/^--pathspec-from-file/) || (paths.length && !unsure && edited(paths))) return lose('this checkout throws away uncommitted changes');
     }
     if (s === 'restore' && !(flag(/^(-S|--staged)$/) && !flag(/^(-W|--worktree)$/))) {
       const paths = a.filter((w, i) => !w.startsWith('-') && !/^(-s|--source)$/.test(a[i - 1] ?? ''));
-      if (!paths.length || edited(paths)) return ask('git restore throws away uncommitted changes');
+      if (!paths.length || edited(paths)) return lose('git restore throws away uncommitted changes');
     }
     if (s === 'stash' && ['drop', 'clear'].includes(a[0])) return ask('this deletes stashed work');
     if (s === 'branch' && flag(/^(-[a-z]*[dD][a-z]*|--delete)$/)) return ask('this deletes a branch');
@@ -1214,7 +1250,7 @@ function mcpLook(tool: string) {
 }
 
 export function check(toolName: string, input: any, go = false, cwd?: string, protect?: string[], chat?: string): Verdict {
-  const ctx: Ctx = { go, protect, made: madeIn(chat), project: cwd && path.isAbsolute(cwd) ? real(cwd) : undefined };
+  const ctx: Ctx = { go, protect, made: madeIn(chat), project: cwd && path.isAbsolute(cwd) ? real(cwd) : undefined, chat };
   // Monitor runs a shell command too.
   if (toolName === 'Bash' || toolName === 'Monitor') return checkBash(String(input?.command ?? ''), ctx, cwd);
   if (['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
