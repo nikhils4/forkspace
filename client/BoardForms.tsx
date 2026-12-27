@@ -252,7 +252,7 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
     return () => void (on = false);
   }, [board.id]);
   const [guarded, setGuarded] = useState((board.protectedBranches ?? DEFAULT_PROTECTED).join(', '));
-  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'planFirst' | 'adversary'>>) => send({ type: 'updateBoard', id: board.id, patch });
+  const update = (patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'learn' | 'previewUrl' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'planFirst' | 'adversary' | 'reviewWhen'>>) => send({ type: 'updateBoard', id: board.id, patch });
   const learn = { on: board.learn?.on !== false, level: board.learn?.level ?? ('growing' as LearnLevel) };
 
   return (
@@ -338,11 +338,20 @@ export function BoardSettings({ board, onClose }: { board: Board; onClose: () =>
         <div className="field">
           <div className="setting-row">
             <div className="setting-text">
-              <b>Review every change</b>
-              <span>After each step that changes code, in every mode, an adversarial review reads the whole change and hunts for what the agent missed. What must be fixed goes back to the agent, up to 3 rounds; what's left after that waits for you. Each review costs a few dollars of usage. Team mode has its own.</span>
+              <b>Review the work</b>
+              <span>An adversarial review reads the whole thread's change and hunts for what the agent missed, in every mode. What must be fixed goes back to the agent once, then it reads the fix; what's still open waits for you. Each review costs a few dollars of usage. Team mode has its own.</span>
             </div>
             <Switch on={board.adversary !== false} onChange={(on) => update({ adversary: on })} />
           </div>
+          {board.adversary !== false && (
+            <div className="setting-row">
+              <div className="setting-text">
+                <b>When it reads</b>
+                <span>{board.reviewWhen === 'step' ? 'After every step that changes code. Thorough, but slower and costs more.' : 'Once at the end: when the work is pushed or a pull request opens. Press Review now on the latest step any time.'}</span>
+              </div>
+              <Segmented value={board.reviewWhen === 'step' ? 'step' : 'end'} options={[{ value: 'end', label: 'At the end' }, { value: 'step', label: 'Every step' }]} onChange={(v) => update({ reviewWhen: v === 'step' ? 'step' : undefined })} />
+            </div>
+          )}
         </div>
         <div className="field">
           <div className="setting-row">

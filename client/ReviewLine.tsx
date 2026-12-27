@@ -77,7 +77,7 @@ export function ReviewLine({ branch, node, since }: { branch?: Branch; node: Tur
           )}
           {(stage === 'failed' || stage === 'skipped' || stage === 'found') && (
             <button className="pn-link" disabled={busy} onClick={() => act('again')}>
-              Review again
+              {stage === 'skipped' && !rv.found?.length && rv.rounds === 0 ? 'Review now' : 'Review again'}
             </button>
           )}
         </span>

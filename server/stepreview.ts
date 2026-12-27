@@ -13,7 +13,9 @@ import { getBoard, getBranch, getTurn, save } from './store.ts';
 // again after. After 3 rounds in a row it stops and leaves what's left for you. Team mode has its
 // own adversary, so it's left alone there. Off only when a project turns it off.
 
-export const REVIEW_ROUNDS = 3;
+// One round of fixes, then one read of the fix. Later rounds mostly found problems in the fixes
+// themselves, so what's still open after that is yours to decide.
+export const REVIEW_ROUNDS = 1;
 const busy = new Map<string, AbortController>();
 
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
@@ -28,6 +30,12 @@ export function willReview(node: TurnNode, board?: Board, branch?: Branch, asked
   if (branch.headNodeId !== node.id || node.queued?.length) return false;
   return asked || changedCode(node);
 }
+
+/** The line a step shows while its review waits for the end. */
+export const WAITS = 'Not reviewed yet. The review reads the whole thread once, when the work is pushed or a pull request opens.';
+const SHIPS = /\bgit\s+(?:-C\s+\S+\s+)?push\b|\bgh\s+pr\s+create\b/;
+/** The step sent the work out: it pushed, or opened a pull request. */
+export const shipped = (n: TurnNode) => n.events.some((e) => e.t === 'tool' && e.name === 'Bash' && SHIPS.test(String((e as any).input?.command ?? '')));
 
 /** Where the thread started, for a repo with no branch to compare with. */
 function startOf(node: TurnNode) {
@@ -173,6 +181,9 @@ export async function reviewStep(node: TurnNode, asked = false) {
   // and so does any step while findings are still open (skipping must never clear them unfixed) or
   // while an earlier step's review still reads (this one takes over and reads it all).
   const open = branch.review?.stage === 'found' || branch.review?.stage === 'fixing' || !!mark?.open.length;
+  // At the end (the default): the step pushed or opened a pull request, or you press Review now.
+  if (!asked && !node.fromReview && !open && board.reviewWhen !== 'step' && !shipped(node))
+    return set(branch, { stage: 'skipped', nodeId: node.id, rounds: 0, found: [], minor: [], note: WAITS });
   if (!asked && !node.fromReview && !open && !busy.has(branch.id)) {
     const base = defaultBaseSync(root);
     const from = mark ? mark.snap : (base && (await g.git(root, 'merge-base', base, 'HEAD').catch(() => ''))) || startOf(node);

@@ -18,7 +18,7 @@ export interface ReviewMark {
 
 const marks = new Map<string, ReviewMark>();
 /** After this many reviews that still find problems, the push is the person's call. */
-export const MAX_REVIEW_ROUNDS = 3;
+export const MAX_REVIEW_ROUNDS = 2;
 
 export const reviewGateOn = () => process.env.FORKSPACE_PR_REVIEW !== 'off';
 

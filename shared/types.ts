@@ -34,8 +34,11 @@ export interface Board {
   sweep?: TeamSweep;
   /** Team mode: failing PR checks and new review comments start a fix on their own (unset: on). */
   autoFix?: boolean;
-  /** The adversarial review after every step that changed code (unset: on). */
+  /** The adversarial review of a thread's change (unset: on). */
   adversary?: boolean;
+  /** When it reads: 'end' (unset) once the work leaves, on a push or a new pull request, or when you
+   * press Review now; 'step' after every step that changes code. */
+  reviewWhen?: 'end' | 'step';
   /** Go mode: an agent's pull request is merged by Forkspace once GitHub says it's ready (unset: off). */
   autoMerge?: boolean;
   /** New agents start in Plan: a plan to approve before anything changes (unset: off). */
@@ -148,7 +151,7 @@ export interface Branch {
   headNodeId?: string;
   /** What this thread itself has changed so far (the same count the Changes window shows). */
   changes?: { files: number; insertions: number; deletions: number };
-  /** The adversarial review Forkspace runs after each step that changed code (outside Team mode). */
+  /** The adversarial review Forkspace runs on the thread's change: at the end, or after each step (outside Team mode). */
   review?: StepReview;
   /** Brought in from an existing Claude Code session; runs in the board's own folder. */
   imported?: boolean;
@@ -1105,7 +1108,7 @@ export type ClientMsg =
   | { type: 'loginCode'; reqId: string; code: string }
   | { type: 'cancelLogin' }
   | { type: 'createBoard'; reqId: string; name: string; cwd: string; isolation: Isolation; permissionMode: PermissionMode }
-  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'planFirst' | 'adversary' | 'subagents' | 'todos'>> }
+  | { type: 'updateBoard'; id: string; patch: Partial<Pick<Board, 'name' | 'permissionMode' | 'protectedBranches' | 'instructions' | 'model' | 'effort' | 'links' | 'learn' | 'previewUrl' | 'groups' | 'team' | 'checks' | 'setupScripts' | 'runScripts' | 'autoFix' | 'autoMerge' | 'planFirst' | 'adversary' | 'reviewWhen' | 'subagents' | 'todos'>> }
   /** Team mode: approve the brief, stop the team, or carry on after you stepped in. */
   | { type: 'team'; branchId: string; action: 'approve' | 'stop' | 'resume'; /** Approve: build the brief's parts at once. */ parallel?: boolean }
   | { type: 'teamRule'; boardId: string; action: 'keep' | 'drop' | 'renew' | 'add'; id?: string; text?: string }

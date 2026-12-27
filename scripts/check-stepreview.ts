@@ -49,9 +49,35 @@ ok('turned off in the project: not reviewed');
 assert.equal(willReview(step({ diffStat: undefined }), board, branch, true), true);
 ok('Review again reads it even with no new change');
 
+// At the end, by default: a step that sends the work out is read, the others wait for it.
+{
+  const { shipped, WAITS, reviewStep: rs, REVIEW_ROUNDS } = await import('../server/stepreview.ts');
+  assert.equal(REVIEW_ROUNDS, 1, 'one round of fixes, then it is yours');
+  const bash = (command: string) => step({ events: [{ t: 'tool', name: 'Bash', input: { command } }] });
+  assert.equal(shipped(bash('git push origin feat')), true);
+  assert.equal(shipped(bash('git -C ../x push')), true);
+  assert.equal(shipped(bash('gh pr create --fill')), true);
+  assert.equal(shipped(bash('git status && npm test')), false);
+  assert.equal(shipped(step()), false);
+  const repo = path.join(tmp, 'endrepo');
+  fs.mkdirSync(repo);
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('git', ['-C', repo, 'init', '-q']);
+  const eb: any = { id: 'eb', boardId: 'b', cwd: repo, headNodeId: 'e1' };
+  state.branches.push(eb);
+  const e1 = step({ id: 'e1', branchId: 'eb' });
+  state.nodes.push(e1);
+  await rs(e1);
+  assert.equal(eb.review?.stage, 'skipped');
+  assert.equal(eb.review?.note, WAITS, 'it waits for the end and says so');
+  // A pushed step isn't held for the end (it goes on to the review, not run here).
+  assert.equal(shipped({ ...e1, events: [{ t: 'tool', name: 'Bash', input: { command: 'git push' } }] } as any), true);
+}
+ok('reviews run at the end by default: a push or a new pull request, or Review now');
+
 const f = (what: string, more: any = {}) => ({ what, where: 'cart.js:4', severity: 'high', sure: 'certain', inScope: true, ...more });
-const prompt = fixPrompt([f('Empty code throws'), f('Total can go below zero', { fix: 'Clamp at 0' })], [f('Name is vague', { severity: 'low' })], 2);
-assert.match(prompt, /round 2 of 3/);
+const prompt = fixPrompt([f('Empty code throws'), f('Total can go below zero', { fix: 'Clamp at 0' })], [f('Name is vague', { severity: 'low' })], 1);
+assert.doesNotMatch(prompt, /round \d of/, 'one round of fixes: no count');
 const shown = fromReview({ ...step(), prompt, fromReview: 2 });
 assert.deepEqual(shown, { title: 'The review found 2 things to fix', lines: ['Empty code throws', 'Total can go below zero'] });
 assert.equal(fromReview({ ...step(), prompt }), undefined);

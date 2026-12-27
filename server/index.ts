@@ -539,6 +539,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if ('autoMerge' in p) board.autoMerge = p.autoMerge === true || undefined;
       if ('planFirst' in p) board.planFirst = p.planFirst === true || undefined;
       if ('adversary' in p) board.adversary = p.adversary === false ? false : undefined;
+      if ('reviewWhen' in p) board.reviewWhen = p.reviewWhen === 'step' ? 'step' : undefined;
       if ('checks' in p)
         board.checks = Array.isArray(p.checks)
           ? (p.checks as unknown[]).map((c) => (typeof c === 'string' ? c.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 8)
