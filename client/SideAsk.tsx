@@ -11,6 +11,7 @@ import { Attachments } from './Shots.tsx';
 import { Md, Permission } from './nodes.tsx';
 import { request, send, toast, useSelect } from './store.ts';
 import { timeAgo } from './ui.tsx';
+import { WorkLog } from './Pane.tsx';
 
 // Ask about any part of a thread without adding to it. Select text in the chat: ask a side
 // question (the answer pops up right there and never joins the thread), or send it as a real new
@@ -329,6 +330,7 @@ function ChatBox({ boardId, busy, last, inputRef, onSend, onBranch }: { boardId:
  */
 function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose }: { nodeId: string; rootId: string | null; quote: string; file?: string; onStarted: (rootId: string) => void; onBranch: OnBranch; onClose: () => void }) {
   const node = useSelect((s) => s.nodes[nodeId]) as TurnNode | undefined;
+  const cwd = useSelect((s) => (node ? s.branches[node.branchId]?.cwd : undefined));
   const conv = rootId ? conversation(node, rootId) : [];
   const first = conv[0];
   const about = first?.quote ?? quote;
@@ -435,6 +437,7 @@ function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose 
               </div>
               <Attachments list={a.attachments} label={a.question || 'Side question'} />
               <div className="tx-body">
+                {a.events?.length ? <WorkLog events={a.events} cwd={cwd} live={!!a.busy} /> : null}
                 {a.answer && (
                   <div className="tx-say">
                     <span className="tx-ico tx-bullet">●</span>

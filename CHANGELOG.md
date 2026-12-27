@@ -6,6 +6,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 ## 0.213.0
 
 - **The review runs once, at the end.** Before, it read after every step that changed code, and its fix rounds often found problems in their own fixes, so a thread could loop for a long time. Now it reads the whole thread when the work is pushed or a pull request opens, or when you press **Review now**. What it finds goes back to the agent once, it reads the fix, and anything still open waits for you. Go mode's push check gives the push to you after 2 reviews, not 3. Want the old way? A project's settings have **When it reads: Every step**.
+- **Side questions show their work like the chat.** Each command shows what it's for, the command itself, its output live while it runs, and its last lines after, with the rest a click away. Edits show as code windows, lookups fold into one line, and what it said along the way stays in order.
 - **The chat knows what happened beside it.** With your next message the agent now hears what it didn't see: side questions you asked in Ask and their answers, commands you ran in its terminal or with Run buttons and how they ended, review findings left to you, and your note on the task when it changes. Each goes once.
 - **Side questions know each other.** A new side question hears what the others on that chat already settled.
 - **A pull request's own chat hears the main chat moved on**, as the main chat already heard about work on its pull requests.

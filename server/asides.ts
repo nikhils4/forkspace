@@ -6,7 +6,8 @@ import { z } from 'zod';
 import type { Aside, Attachment, NoteNode, PendingPermission, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
-import { AGENTS, FORKSPACE_NOTES, customAgents, emitNode, plugins, touch, yourNote } from './runner.ts';
+import { AGENTS, FORKSPACE_NOTES, customAgents, emitLiveOut, emitNode, keepResult, plugins, touch, yourNote } from './runner.ts';
+import { liveFor } from './liveout.ts';
 import { docsNote } from './projectdocs.ts';
 import { explainCommand } from './tutor.ts';
 import { ensureSessionAt, keepTranscripts } from './sessions.ts';
@@ -251,6 +252,14 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
     return true;
   });
 
+  // A command's output as it runs, under the command, as in the chat (liveout.ts).
+  const out = liveFor(`aside-${conv}`, (toolId, tail) => emitLiveOut(node.id, toolId, tail));
+  const baseHooks = hooksFor(() => ({ mode: board.permissionMode, protect: board.protectedBranches })) as Record<string, any[]>;
+  const hooks = out ? { ...baseHooks, PreToolUse: [...(baseHooks.PreToolUse ?? []), out.hooks.pre], PostToolUse: [...(baseHooks.PostToolUse ?? []), out.hooks.post] } : baseHooks;
+  /** The tool call a result belongs to, in this side conversation. */
+  const callOf = (id: string) => {
+    for (const a of node.asides ?? []) if (a.id === conv || a.root === conv) for (const e of a.events ?? []) if (e.t === 'tool' && e.id === id) return e;
+  };
   void (async () => {
     try {
       const q = query({
@@ -272,7 +281,8 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           abortController: abort,
           includePartialMessages: true,
           systemPrompt: { type: 'preset', preset: 'claude_code', append: rulesFor(board.permissionMode, board.protectedBranches) + FORKSPACE_NOTES + elsewhereNote(board) + linesNote(node) + docsNote(branch.cwd) + yourNote(board) + SYSTEM },
-          hooks: hooksFor(() => ({ mode: board.permissionMode, protect: board.protectedBranches })),
+          hooks,
+          ...(out ? { env: { ...process.env, ...out.env } } : {}),
           settings: { ...NO_CREDIT, ...keepTranscripts() },
           canUseTool,
         },
@@ -284,14 +294,31 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
           aside.answer = current;
           aside.doing = undefined;
           touch(node);
+        } else if (msg.type === 'user' && Array.isArray(msg.message?.content)) {
+          // A call's result: kept on its row, as the chat keeps it.
+          for (const b of msg.message.content) {
+            if (b.type !== 'tool_result') continue;
+            const ev = callOf(b.tool_use_id);
+            if (!ev || ev.t !== 'tool') continue;
+            keepResult(ev, b.content);
+            ev.isError = !!b.is_error;
+            out?.ended(ev.id);
+          }
+          touch(node);
         } else if (msg.type === 'assistant') {
           for (const b of msg.message?.content ?? []) {
+            const list = (aside.events ??= []);
+            // What it said on the way, and each call, in order, as the chat shows a step.
+            if (b.type === 'text' && b.text?.trim() && list.length < 300) list.push({ t: 'text', text: b.text });
+            if (b.type === 'tool_use' && list.length < 300) list.push({ t: 'tool', id: b.id, name: b.name, input: b.input });
             if (b.type === 'tool_use') {
               const i = b.input ?? {};
               const what = i.file_path ? path.relative(branch.cwd, String(i.file_path)) : i.pattern ? `“${String(i.pattern).slice(0, 40)}”` : '';
               aside.doing =
                 b.name === 'Bash'
-                  ? `Running ${String(i.command ?? '').slice(0, 60)}`
+                  ? typeof i.description === 'string' && i.description.trim()
+                    ? String(i.description).trim().slice(0, 80)
+                    : `Running ${String(i.command ?? '').slice(0, 60)}`
                   : ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(b.name)
                     ? `Editing ${what}`
                   : b.name === SAVE_NOTE
@@ -301,8 +328,9 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
                     : b.name.startsWith('mcp__forkspace__')
                       ? 'Reading the thread'
                       : `${b.name === 'Read' ? 'Reading' : b.name === 'Grep' ? 'Searching for' : 'Looking for'} ${what}`;
-              // Text before a tool call was thinking aloud; the answer is what comes after.
+              // Text before a tool call was thinking aloud (it stays in the work log); the answer is what comes after.
               current = '';
+              aside.answer = '';
               touch(node);
             }
           }
@@ -321,6 +349,7 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
       if (!abort.signal.aborted) cur.error = String(e?.message ?? e).slice(0, 300);
     } finally {
       release();
+      out?.stop();
       live.delete(conv);
       for (const [id, a] of running) if (a === abort) running.delete(id);
       for (const p of w.queue.splice(0)) p.resolve({ behavior: 'deny', message: 'Stopped.' });

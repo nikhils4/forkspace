@@ -722,6 +722,8 @@ export interface Aside {
   busy?: boolean;
   /** What it's doing right now. */
   doing?: string;
+  /** What it did on the way, as the chat shows a step: its tool calls with their results, and what it said between them. */
+  events?: TurnEvent[];
   /** Waiting for you to allow a tool, or to answer its question. */
   pending?: PendingPermission;
   error?: string;

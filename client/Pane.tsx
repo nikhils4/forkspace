@@ -475,6 +475,41 @@ function LookFold({ list, cwd, live, step }: { list: Tool[]; cwd?: string; live:
   );
 }
 
+/** What a side question did on the way, drawn as the chat draws a step: what it said between calls,
+ * then each call with the same rows (commands with their output, live while they run, edits as code
+ * windows, looks folded). Text after its last call is the answer, shown by the side window itself. */
+export function WorkLog({ events, cwd, live }: { events: TurnEvent[]; cwd?: string; live: boolean }) {
+  const lastTool = events.map((e) => e.t).lastIndexOf('tool');
+  if (lastTool < 0) return null;
+  const out: ({ k: 'say'; text: string } | { k: 'tools'; list: Tool[] })[] = [];
+  for (const e of events.slice(0, lastTool + 1)) {
+    if (e.t === 'text' && e.text.trim()) out.push({ k: 'say', text: e.text });
+    else if (e.t === 'tool') {
+      const prev = out[out.length - 1];
+      if (prev?.k === 'tools') prev.list.push(e);
+      else out.push({ k: 'tools', list: [e] });
+    }
+  }
+  return (
+    <>
+      {out.map((b, i) =>
+        b.k === 'say' ? (
+          <div key={i} className="tx-say">
+            <span className="tx-ico tx-bullet">●</span>
+            <div className="tx-md">
+              <Md text={b.text} />
+            </div>
+          </div>
+        ) : (
+          <div key={i} className="tx-tools">
+            {foldLooks(b.list).map((g) => (Array.isArray(g) ? <LookFold key={g[0].id} list={g} cwd={cwd} live={live} /> : <ToolRow key={g.id} e={g} cwd={cwd} live={live} />))}
+          </div>
+        ),
+      )}
+    </>
+  );
+}
+
 function Thinking({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
