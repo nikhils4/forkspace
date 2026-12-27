@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.215.0
+
+- **Go mode stops less for local Terraform and OpenTofu.** `fmt`, `validate`, `version`, `providers`, `graph`, `get` and `init -backend=false` run without a stop in every mode, also after `-chdir=`. `plan` runs in Go mode. `apply`, `destroy`, `output` and a plain `init` still ask.
+- **Go mode deletes new files after saving a copy.** Deleting or moving files git doesn't have yet, inside the repo, goes ahead once Forkspace has saved the folder as a hidden commit, like the uncommitted changes in 0.214.0. Ignored files like `.env`, anything outside the repo and very large piles still ask.
+- **Knows a folder by its name.** In `V=build/out && rm -rf $V`, a name set once to a plain path is read as that path, so the check sees what is really deleted.
+
 ## 0.214.0
 
 - **Go mode doesn't stop to throw away uncommitted changes.** `git checkout` of a file, `git restore`, `git reset --hard`, `git switch --discard-changes` and `git clean` go ahead, because Forkspace first saves the whole folder, new files too, as a hidden commit. The chat says how to get it back. Dropping a stash and `git clean -x` still ask, and so does every other mode.

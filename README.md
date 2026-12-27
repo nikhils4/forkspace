@@ -270,7 +270,7 @@ On Linux the terminal needs build tools for `node-pty`. Everything else works wi
 
 **Nothing destructive without your yes, in any mode.** Every agent, Home included, stops and asks before something that can't be undone or that others will see:
 
-- deleting files git can't bring back (untracked or uncommitted work, ignored files like `.env`, anything outside a git repo); build output like `dist` and `node_modules` is fine
+- deleting files git can't bring back (untracked or uncommitted work, ignored files like `.env`, anything outside a git repo); build output like `dist` and `node_modules` is fine. In Go mode new and changed files in the repo go ahead, because Forkspace saves them as a hidden commit first; ignored files and very large piles still ask
 - throwing away uncommitted changes (`git reset --hard`, `git clean`, `git checkout` or `restore` of changed files, dropping a stash). In Go mode these go ahead, except dropping a stash and `git clean -x`: Forkspace first saves the whole folder as a hidden commit, and the chat says how to get it back
 - force-pushing, deleting branches or tags, closing pull requests
 - dropping or deleting data in a database, also one on your Mac (except in Go mode, below), Docker volumes and images, wiping disks

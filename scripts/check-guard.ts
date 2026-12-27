@@ -9,7 +9,9 @@ import path from 'node:path';
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'forkspace-guard-'));
 process.env.FORKSPACE_HOME = path.join(scratch, 'home');
-const { check } = await import('../server/guard.ts');
+const { check, setOnSaved } = await import('../server/guard.ts');
+let copies = 0;
+setOnSaved(() => copies++);
 
 fs.mkdirSync(path.join(os.homedir(), '.cache'), { recursive: true });
 const repo = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'forkspace-guard-check-'));
@@ -110,6 +112,16 @@ const cases: Case[] = [
   // [what, tool, input, expected, go mode]
   // Go mode: looking at a cloud account never asks. Changing it, a shell into it, or its secrets still do.
   ...each('ok', ['fly status', 'fly logs -a shop', 'flyctl apps list', 'fly machine list -a api', 'render services', 'render logs -r srv-123', 'netlify status', 'netlify sites:list', 'vercel ls', 'vercel inspect shop.vercel.app', 'kubectl get pods -n web', 'kubectl describe pod api-1', 'kubectl logs api-1', 'aws s3 ls', 'aws ec2 describe-instances', 'gcloud run services list', 'heroku ps -a shop', 'railway status', 'wrangler deployments list']),
+  // Terraform and OpenTofu steps that never touch the cloud: fmt, validate, init without a backend.
+  ...each('ok', ['tofu fmt -check', 'tofu init -backend=false -input=false', 'terraform -chdir=infra validate', 'cd infra && tofu init -backend=false && tofu validate', 'V=infra && tofu -chdir=$V validate']),
+  ...each('ok', ['tofu fmt -recursive', 'terraform validate'], false),
+  // plan reads the cloud and changes nothing: fine in Go, a stop elsewhere.
+  ...each('ok', ['terraform plan', 'tofu -chdir=infra plan']),
+  ...each('ask', ['terraform plan'], false),
+  ...each('ask', ['tofu apply', 'terraform init', 'tofu output', 'terraform -chdir=infra apply -auto-approve', 'tofu destroy']),
+  // A name set once to a plain path stands for that path; set twice, it's not known.
+  ['a once-set name is the path', 'Bash', { command: 'V=/etc && rm -rf $V' }, 'ask', true],
+  ['a twice-set name is not known', 'Bash', { command: 'V=tmp; V=/etc; rm -rf $V/x' }, 'ask', true],
   ...each('ask', ['fly deploy', 'fly ssh console -a api', 'fly secrets list', 'render deploys create srv-1', 'netlify env:list', 'netlify deploy --prod', 'vercel env ls', 'kubectl get secrets', 'kubectl exec api-1 -- sh', 'kubectl delete pod api-1', 'aws s3 cp a s3://b/a', 'aws secretsmanager get-secret-value --secret-id x', 'aws ssm get-parameter --name x', 'heroku config -a shop', 'gcloud sql connect db', 'terraform output', 'fly apps destroy shop']),
   ...each('ask', ['fly status', 'kubectl get pods'], false),
   // Go mode: more everyday work that can be undone goes ahead.
@@ -346,6 +358,7 @@ const cases: Case[] = [
   ['deletes the files it made', 'Bash', { command: 'rm made.md "made too.txt"' }, 'ok', true, repo, 'one'],
   ['another chat deletes it', 'Bash', { command: 'rm made.md' }, 'ask', true, repo, 'two'],
   ['deletes your file', 'Bash', { command: 'rm src/new.ts' }, 'ask', true, repo, 'one'],
+  ['Go: an ignored file is not in the copy, so it still asks', 'Bash', { command: 'rm tests/.env' }, 'ask', true],
   ['moves your file onto its own, then deletes it', 'Bash', { command: 'mv src/new.ts made.md && rm made.md' }, 'ask', true, repo, 'one'],
   ['Write over a gitignored .env', 'Write', { file_path: path.join(repo, '.env'), content: 'y' }, 'ask', true],
   ['Write over an untracked file', 'Write', { file_path: path.join(repo, 'src/new.ts'), content: 'y' }, 'ask', true],
@@ -376,11 +389,25 @@ for (const [what, tool, input, want, go, cwd, chat] of cases) {
     put('made too.txt');
     continue;
   }
+  // Go mode keeps a hidden copy before deleting or moving new or changed files in the repo, so those
+  // go ahead there. Then a copy must have been kept, and outside Go the case still stops.
+  if (go && want === 'ask') {
+    const before = copies;
+    const g = check(tool, input, true, cwd ?? repo, undefined, chat)?.decision ?? 'ok';
+    if (g === 'ok') {
+      const kept = copies > before;
+      const elsewhere = check(tool, input, false, cwd ?? repo, undefined, chat)?.decision ?? 'ok';
+      const fine = kept;
+      if (!fine) failed++;
+      console.log(`${fine ? '  ok ' : 'FAIL '} ${what} (Go: copy kept, goes ahead; elsewhere ${elsewhere}): ${kept ? 'kept' : 'NO COPY'}`);
+      continue;
+    }
+  }
   const v = check(tool, input, !!go, cwd ?? repo, undefined, chat);
   const got: Want = v?.decision ?? 'ok';
   const ok = got === want;
   if (!ok) failed++;
-  console.log(`${ok ? '  ok ' : 'FAIL '} ${what}${go ? ' (Go)' : ''}: ${got}${ok ? '' : `, wanted ${want}`}${v && !ok ? ` (${v.reason})` : ''}`);
+  console.log(`${ok ? '  ok ' : 'FAIL '} ${what}${go ? ' (Go)' : ''}: ${got}${ok ? '' : `, wanted ${want}`}${v && !ok ? ` (${v.reason})` : ''}${!ok && go ? ` [elsewhere: ${check(tool, input, false, cwd ?? repo, undefined, chat)?.reason}]` : ''}`);
 }
 
 // The copy Go mode kept really holds the work: the edited file's new text is in it, and a ref keeps it.

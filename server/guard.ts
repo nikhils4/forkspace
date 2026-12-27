@@ -145,6 +145,18 @@ const unquoted = (line: string) => line
   // A here-document is text for whatever reads it (a Python script, say). Its lines are still checked one by one elsewhere.
   .replace(/<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, '$3')
   .replace(/\\["']/g, '').replace(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, 'Q');
+/** Paths the line itself names once, plainly ("V=/tmp/build && rm -rf $V"): known for certain, so a
+ * delete or cd through the name reads as the path. Set while a line is checked. */
+let PATH_VARS = new Map<string, string>();
+function pathVars(line: string) {
+  const seen = new Map<string, string[]>();
+  for (const m of line.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=("[^"$`\n]*"|'[^'\n]*'|[^\s;&|()"'$`]*)/g)) seen.set(m[1], [...(seen.get(m[1]) ?? []), m[0].includes('+=') ? '' : m[2].replace(/^["']|["']$/g, '')]);
+  const out = new Map<string, string>();
+  // Set more than once, added to, or empty: it could be either, so it stays unknown.
+  for (const [k, v] of seen) if (v.length === 1 && v[0] && /^[\w./~@%+,:-]+$/.test(v[0]) && !/\.\./.test(v[0])) out.set(k, v[0]);
+  return out;
+}
+
 /** `x=push; git $x`: put back what the line itself says a name stands for. */
 function filledIn(line: string) {
   const vars = new Map<string, string>();
@@ -194,6 +206,8 @@ interface Ctx {
   project?: string;
   /** The chat asking, for the line that says a copy was kept. */
   chat?: string;
+  /** The whole command as typed: one copy for all the files it deletes. */
+  line?: string;
 }
 
 // Go mode: throwing uncommitted work away (a checkout of a file, restore, reset --hard, clean) goes
@@ -204,7 +218,7 @@ type Saved = { chat?: string; dir: string; sha: string; line: string };
 let onSaved: (s: Saved) => void = () => {};
 export const setOnSaved = (f: (s: Saved) => void) => (onSaved = f);
 export function keepCopy(dir: string, line: string, chat?: string): boolean {
-  const key = `${dir}\n${line}`;
+  const key = `${dir}\n${chat ?? ""}\n${line}`;
   // The same call is checked more than once (the hook, then the permission check): one copy.
   if (Date.now() - (savedLately.get(key) ?? 0) < 15_000) return true;
   const index = path.join(os.tmpdir(), `forkspace-save-${process.pid}-${Date.now()}`);
@@ -232,6 +246,7 @@ const ask = (why: string, end = 'Go ahead?'): Verdict => ({ decision: 'ask', rea
 /** The few names that always mean the same thing. */
 const known = (w: string, dir?: string) =>
   w
+    .replace(/^\$(?:\{(\w+)\}|(\w+)\b)/, (all, a, b) => PATH_VARS.get(a ?? b) ?? all)
     .replace(/^~(?=$|\/)/, os.homedir())
     .replace(/\$(?:\{(HOME|PWD|TMPDIR)\}|(HOME|PWD|TMPDIR)\b)/g, (all, a, b) => ((a ?? b) === 'HOME' ? os.homedir() : (a ?? b) === 'TMPDIR' ? os.tmpdir() : dir && dir !== LOST ? dir : all));
 
@@ -247,6 +262,17 @@ function moved(dir: string | undefined, args: string[], line: string): string | 
 }
 
 function checkBash(whole: string, ctx: Ctx, cwd?: string): Verdict {
+  const outer = PATH_VARS;
+  PATH_VARS = new Map([...outer, ...pathVars(whole)]);
+  ctx.line ??= whole;
+  try {
+    return checkBashNow(whole, ctx, cwd);
+  } finally {
+    PATH_VARS = outer;
+  }
+}
+
+function checkBashNow(whole: string, ctx: Ctx, cwd?: string): Verdict {
   let asTyped = withoutProse(whole.replace(/\\\r?\n/g, ' '));
   if (ctx.script) asTyped = asTyped.replace(/\$(?:\{npm_execpath\}|npm_execpath\b)/g, 'npm').replace(/\$(?:\{npm_node_execpath\}|npm_node_execpath\b)/g, 'node');
   const line = filledIn(asTyped);
@@ -398,7 +424,7 @@ function checkRun(words: string[], cmd: Cmd, ctx: Ctx, cwd: string | undefined, 
     if (sub === 'remote' && (go ? args[0] === 'set-url' : /^(add|set-url)$/.test(args[0] ?? ''))) return { decision: 'ask', reason: 'Safety rule: changing where this repo pushes to. Allow?' };
   }
   if (p === 'gh') return checkGh(words, ctx, cwd, text);
-  if (CLOUD_CLIS.includes(p) && !staysLocal(p, words.slice(1)) && !(go && cloudLook(words.slice(1)))) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
+  if (CLOUD_CLIS.includes(p) && !staysLocal(p, words.slice(1)) && !(go && (cloudLook(words.slice(1)) || tfLook(p, words.slice(1))))) return { decision: 'ask', reason: `Safety rule: this uses a cloud account (${p}). Allow it this time?` };
   if (DB_CLIS.includes(p)) {
     const flat = words.join(' ').toLowerCase();
     const host = flat.match(/(?:^|\s)(?:-h|--host)[=\s]*([^\s'"]+)/)?.[1] ?? flat.match(/:\/\/(?:[^@\s/]*@)?([^:/?\s]+)/)?.[1];
@@ -733,15 +759,23 @@ const LOCAL_CLOUD: Record<string, RegExp> = {
   firebase: /^emulators:/,
   supabase: /^(start|status|init|stop)\b/,
   sam: /^(local|build|validate)\b/,
-  terraform: /^(fmt|validate)\b/,
-  tofu: /^(fmt|validate)\b/,
+  // init without a backend only downloads providers and modules into the folder: no account, no state.
+  terraform: /^(fmt|validate|version|providers|graph|get)\b|^init\b(?=.*(?:^|\s)-backend=false\b)/,
+  tofu: /^(fmt|validate|version|providers|graph|get)\b|^init\b(?=.*(?:^|\s)-backend=false\b)/,
   helm: /^(template|lint)\b/,
   serverless: /^offline\b/,
   sls: /^offline\b/,
 };
-const staysLocal = (p: string, args: string[]) =>
-  (args.length === 1 && /^(--version|-v|version|--help|-h|help)$/.test(args[0])) ||
-  (Object.hasOwn(LOCAL_CLOUD, p) && LOCAL_CLOUD[p].test(args.join(' ')) && !args.some((a) => /^--(remote|no-backup|prod)$/.test(a)));
+const staysLocal = (p: string, args: string[]) => {
+  // terraform -chdir=infra fmt: the folder flag comes first.
+  if ((p === 'terraform' || p === 'tofu') && /^-chdir=/.test(args[0] ?? '')) args = args.slice(1);
+  return (
+    (args.length === 1 && /^(--version|-v|version|--help|-h|help)$/.test(args[0])) ||
+    (Object.hasOwn(LOCAL_CLOUD, p) && LOCAL_CLOUD[p].test(args.join(' ')) && !args.some((a) => /^--(remote|no-backup|prod)$/.test(a)))
+  );
+};
+/** Go mode: a Terraform plan reads the account and its state, and changes neither. */
+const tfLook = (p: string, args: string[]) => (p === 'terraform' || p === 'tofu') && (/^-chdir=/.test(args[0] ?? '') ? args[1] : args[0]) === 'plan';
 
 // Go mode: looking at a cloud account goes ahead (status, logs, lists, describe), like reading
 // files does. Anything that changes it, opens a shell into it or reads its secrets still asks.
@@ -915,9 +949,25 @@ function lostIfDeleted(target: string, cwd: string | undefined, ctx: Ctx): strin
   if (!status) return `git didn't answer, so it can't be told if ${raw} can be brought back`;
   const lost = status.filter(([, f]) => !allMade(real(f), ctx.made)).map(([s]) => s);
   if (!lost.length) return null; // tracked and unchanged: git has it
+  // Go mode: new files and uncommitted changes in the repo (not ignored ones, which the copy leaves out)
+  // are kept in a hidden commit first, so the delete can be undone and goes ahead. Not a huge pile.
+  if (ctx.go && !lost.includes('!!') && small(status.map(([, f]) => f)) && keepCopy(top, ctx.line ?? `rm ${abs}`, ctx.chat)) return null;
   if (lost.includes('??')) return `${raw} has files git doesn't track yet`;
   if (lost.includes('!!')) return `${raw} has files git ignores (like .env), so git can't bring them back`;
   return `${raw} has changes that aren't committed`;
+}
+
+/** Few and small enough to keep a copy of quickly: 5,000 files, 50 MB. */
+function small(files: string[]) {
+  if (files.length > 5000) return false;
+  let bytes = 0;
+  for (const f of files) {
+    try {
+      bytes += fs.lstatSync(f).size;
+    } catch {}
+    if (bytes > 50 * 1024 * 1024) return false;
+  }
+  return true;
 }
 
 /** Why writing over this file would lose the old one for good. Remembers files this chat makes. */
