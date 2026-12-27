@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.214.0
+
+- **Says why a model declined.** When Opus declines a step and another model carries on, the line now says what its safety check flagged (security work, say) and its own reason when it gives one. It says when the rest of the chat stays on the other model. Side questions say it too.
+
 ## 0.213.0
 
 - **The review runs once, at the end.** Before, it read after every step that changed code, and its fix rounds often found problems in their own fixes, so a thread could loop for a long time. Now it reads the whole thread when the work is pushed or a pull request opens, or when you press **Review now**. What it finds goes back to the agent once, it reads the fix, and anything still open waits for you. Go mode's push check gives the push to you after 2 reviews, not 3. Want the old way? A project's settings have **When it reads: Every step**.

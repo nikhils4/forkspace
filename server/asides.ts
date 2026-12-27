@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Aside, Attachment, NoteNode, PendingPermission, TurnNode } from '../shared/types.ts';
 import { INLINE_IMAGE_MAX, attachmentPath, imageBytes } from './attachments.ts';
 import { check, hooksFor, isGo, NO_CREDIT, rulesFor, sdkMode } from './guard.ts';
-import { AGENTS, FORKSPACE_NOTES, customAgents, emitLiveOut, emitNode, keepResult, plugins, touch, yourNote } from './runner.ts';
+import { AGENTS, FORKSPACE_NOTES, customAgents, emitLiveOut, emitNode, keepResult, modelName, plugins, refusalWhy, touch, yourNote } from './runner.ts';
 import { liveFor } from './liveout.ts';
 import { docsNote } from './projectdocs.ts';
 import { explainCommand } from './tutor.ts';
@@ -335,6 +335,10 @@ export function askAside(node: TurnNode, quote: string, question: string, root?:
             }
           }
         } else if (msg.type === 'system') {
+          // The model declined and another answered: say so in the side window, as the chat does.
+          if (msg.subtype === 'model_refusal_fallback' && msg.direction !== 'revert')
+            (aside.events ??= []).push({ t: 'info', text: `${modelName(msg.original_model)} declined this${refusalWhy(msg)}, so ${modelName(msg.fallback_model)} answered.`, at: Date.now() });
+          if (msg.subtype === 'model_refusal_no_fallback') (aside.events ??= []).push({ t: 'info', text: `${modelName(msg.original_model)} declined this${refusalWhy(msg)}.`, at: Date.now() });
           if (msg.subtype === 'task_started' && msg.is_backgrounded === true) background.add(msg.task_id);
           if (msg.subtype === 'task_updated' && msg.patch?.is_backgrounded === true) background.add(msg.task_id);
           if (msg.subtype === 'task_notification' || (msg.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(msg.patch?.status))) background.delete(msg.task_id);

@@ -1046,7 +1046,16 @@ function subTask(node: TurnNode, msg: any) {
 const said = new Map<string, Map<string, TurnEvent[]>>();
 /** Messages the agent has just taken in, and how much it had done by then. Stopped before it does anything more, they count as unread. */
 const justRead = new Map<string, { e: Extract<TurnEvent, { t: 'you' }>; id: string; after: number }[]>();
-const modelName = (id: unknown) => String(id ?? '').replace(/^claude-/, '').replace(/\[.*$/, '').replace(/-\d{8}$/, '').replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1') || 'The model';
+export const modelName = (id: unknown) => String(id ?? '').replace(/^claude-/, '').replace(/\[.*$/, '').replace(/-\d{8}$/, '').replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1') || 'The model';
+
+/** Why a model declined, in plain words: its safety check's category, and its own short reason when it gave one. */
+const REFUSAL_KINDS: Record<string, string> = { cyber: 'security work', bio: 'biology', chem: 'chemistry', chemical: 'chemistry', nuclear: 'nuclear topics', radiological: 'radiological topics', weapons: 'weapons' };
+export function refusalWhy(msg: { api_refusal_category?: string | null; api_refusal_explanation?: string | null }) {
+  const cat = msg.api_refusal_category?.trim() ?? '';
+  const kind = cat ? REFUSAL_KINDS[cat.toLowerCase()] : '';
+  const said = typeof msg.api_refusal_explanation === 'string' ? msg.api_refusal_explanation.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  return `${kind ? ` (its safety check read it as ${kind})` : cat ? ` (its safety check flagged it: ${cat})` : ''}${said ? `: "${said}"` : ''}`;
+}
 
 /** What Claude Code says about the chat itself, not the work. */
 function aboutChat(node: TurnNode, msg: any) {
@@ -1063,9 +1072,9 @@ function aboutChat(node: TurnNode, msg: any) {
     const back = new Set((msg.retracted_message_uuids ?? []).flatMap((id: string) => mine?.get(id) ?? []));
     // Taken back: words it no longer stands by. Something it did stays, because it happened.
     node.events = node.events.filter((e) => !(back.has(e) && (e.t === 'text' || e.t === 'thinking')));
-    say(node, `${modelName(msg.original_model)} declined this, so ${modelName(msg.fallback_model)} carried on with the step.`);
+    say(node, `${modelName(msg.original_model)} declined this${refusalWhy(msg)}, so ${modelName(msg.fallback_model)} carried on with the step.${msg.direction === 'sticky' ? ` The rest of this chat stays on ${modelName(msg.fallback_model)}.` : ''}`);
   } else if (msg.subtype === 'model_refusal_no_fallback') {
-    say(node, `${modelName(msg.original_model)} declined this.`);
+    say(node, `${modelName(msg.original_model)} declined this${refusalWhy(msg)}. Rephrase it, or say more about what it's for.`);
   } else if (msg.subtype === 'session_writes_lost') {
     if (msg.lost?.includes('transcript')) say(node, 'Your disk is full, so the agent may not remember part of this step.');
   } else return;
