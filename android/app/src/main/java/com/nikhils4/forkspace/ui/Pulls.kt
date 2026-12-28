@@ -42,7 +42,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,12 +122,16 @@ fun PrNeed(agent: String, pr: PrLine, here: Boolean) {
         link.prDo(agent, pr, action, text) { sent = false }
     }
     val small = fs(Fs.footnote)
+    // Commands for you to run: a to-do in its own colour, never a question.
+    val runs = pr.push == true && pr.waits != true
+    val tint = if (runs) C.accent else C.amber
+    val clip = LocalClipboardManager.current
 
     @Composable
     fun yes(label: String, run: () -> Unit) {
         Text(
             label, style = small.copy(fontWeight = FontWeight.SemiBold), color = C.text, maxLines = 1, softWrap = false,
-            modifier = Modifier.alpha(if (sent) 0.5f else 1f).clip(CircleShape).background(C.amber.copy(alpha = 0.2f), CircleShape)
+            modifier = Modifier.alpha(if (sent) 0.5f else 1f).clip(CircleShape).background(tint.copy(alpha = 0.2f), CircleShape)
                 .clickable(enabled = !sent, onClick = run).padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }
@@ -138,17 +145,17 @@ fun PrNeed(agent: String, pr: PrLine, here: Boolean) {
 
     val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.fillMaxWidth().background(C.panel, shape).border(1.dp, C.amber.copy(alpha = 0.45f), shape).animateContentSize(tween(180))
+        Modifier.fillMaxWidth().background(C.panel, shape).border(1.dp, tint.copy(alpha = 0.45f), shape).animateContentSize(tween(180))
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = if (folded) 6.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (pr.push == true) "Ready to push" else "Needs you", style = small.copy(fontWeight = FontWeight.SemiBold), color = C.amber, maxLines = 1, softWrap = false)
+            Text(if (runs) "For you to run" else "Needs you", style = small.copy(fontWeight = FontWeight.SemiBold), color = tint, maxLines = 1, softWrap = false)
             if (!here) Text("#${pr.number}", style = small.copy(fontFeatureSettings = "tnum"), color = C.dim, maxLines = 1, softWrap = false)
             if (folded) {
                 Text(pr.need ?: "", style = small, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, onClick = fold))
             } else Spacer(Modifier.weight(1f))
-            if (folded && !here) yes("Answer") { link.openLine(agent, pr.branch) }
+            if (folded && !here) { if (runs) yes("I ran them") { act("refresh", null) } else yes("Answer") { link.openLine(agent, pr.branch) } }
             Row {
                 icon(if (folded) "chevron.up" else "chevron.down", if (folded) "Show it" else "Fold to one line", fold)
                 if (pr.waits != true) icon("xmark", "Put this away") { link.prDo(agent, pr, "hide") }
@@ -159,6 +166,20 @@ fun PrNeed(agent: String, pr: PrLine, here: Boolean) {
                 Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(pr.need ?: "", style = fs(Fs.callout), color = C.text)
                     val dim = C.dim
+                    pr.local?.takeIf { it.ahead > 0 || it.dirty > 0 }?.let { l ->
+                        val parts = listOfNotNull(
+                            if (l.ahead > 0) "${l.ahead} commit${if (l.ahead == 1) "" else "s"} not pushed" else null,
+                            if (l.dirty > 0) "${l.dirty} changed file${if (l.dirty == 1) "" else "s"} not committed" else null,
+                        )
+                        Text("Git on your Mac: ${parts.joinToString(", ")}.", style = small, color = dim)
+                    }
+                    val cmds = pr.commands.orEmpty()
+                    if (runs && cmds.isNotEmpty()) {
+                        Column(Modifier.fillMaxWidth().background(C.text.copy(alpha = 0.05f), RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(cmds.joinToString("\n"), style = small.copy(fontFamily = FontFamily.Monospace), color = C.text)
+                            Text("Copy", style = small, color = C.accent, modifier = Modifier.clickable { clip.setText(AnnotatedString(cmds.joinToString("\n"))) }.padding(vertical = 2.dp))
+                        }
+                    }
                     val points = pr.points.orEmpty()
                     if (points.isNotEmpty()) points.forEachIndexed { i, p ->
                         Row(Modifier.fillMaxWidth().background(C.text.copy(alpha = 0.05f), RoundedCornerShape(10.dp)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,13 +197,13 @@ fun PrNeed(agent: String, pr: PrLine, here: Boolean) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
+                    runs -> yes("I ran them") { act("refresh", null) }
                     !here -> yes("Answer") { link.openLine(agent, pr.branch) }
-                    pr.push == true -> yes("I pushed it") { act("refresh", null) }
-                    pr.how == "answer" -> yes(if (pr.suggest == null) "Do what it suggests" else "Yes, do that") { act("say", "Go with what you suggested for pull request #${pr.number}.") }
+                    pr.how == "answer" && pr.suggest != null -> yes("Yes, do that") { act("say", "Go with what you suggested for pull request #${pr.number}.") }
                     pr.how == "fix" -> yes("Try again") { act("fix", null) }
                 }
                 if (here && pr.push != true && pr.branch != null) {
-                    Text(if (pr.how == null) "Write your answer below" else "or write your answer below", style = small, color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (pr.how == null || (pr.how == "answer" && pr.suggest == null)) "Write your answer below" else "or write your answer below", style = small, color = C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

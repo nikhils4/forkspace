@@ -6538,3 +6538,45 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
   grid-row: 1 / span 2;
   align-self: center;
 }
+
+/* A pull request's commands for you to run: a to-do, not a question, so not the amber of "Needs you". */
+.pn.pn-run {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.pn.pn-run .pn-h b {
+  color: var(--accent);
+}
+.pn-left {
+  color: var(--text-3);
+}
+.pn-cmds {
+  margin: 6px 0 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+.pn-cmds pre {
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 180px;
+  overflow: auto;
+}
+.pn-cmd-acts {
+  display: flex;
+  gap: 6px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--border);
+}
+.pn-cmd-acts .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

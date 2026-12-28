@@ -143,9 +143,16 @@ data class PrLine(
     val points: List<PrPoint>? = null,
     /** The fix is done on the Mac: you push it. */
     val push: Boolean? = null,
+    /** With push: the commands it left for you to run (Forkspace 0.220). */
+    val commands: List<String>? = null,
+    /** What git on the Mac says isn't on GitHub yet: commits not pushed, files not committed. */
+    val local: PrLocal? = null,
     /** What moves it on: your answer, or sending it to the agent again ("fix"). */
     val how: String? = null,
 )
+
+/** What git says is on the Mac and not on GitHub. */
+@Serializable data class PrLocal(val ahead: Int = 0, val dirty: Int = 0)
 
 /** One comment on a pull request, for you to decide on. */
 @Serializable data class PrPoint(val said: String, val fix: String? = null, val plan: String? = null)

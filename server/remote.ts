@@ -804,6 +804,9 @@ function prRows(steps: TurnNode[]) {
           /** Each comment: what was said, the fix, and what it will do once you say yes. */
           points: waits || !c?.points?.length ? undefined : c.points.slice(0, 12).map((p) => ({ said: clip(p.said.replace(/`/g, ''), 400), fix: p.fix ? clip(p.fix.replace(/`/g, ''), 400) : undefined, plan: p.plan ? clip(p.plan.replace(/`/g, ''), 400) : undefined })),
           push: (!waits && c?.push) || undefined,
+          /** With push: the commands it left for you to run, and what git says isn't on GitHub yet. */
+          commands: !waits && c?.push && c.commands?.length ? c.commands.slice(0, 20).map((x) => clip(x, 400)) : undefined,
+          local: !waits && c?.push && c.local && (c.local.ahead || c.local.dirty) ? c.local : undefined,
           how: waits ? undefined : c?.how,
         };
       }),

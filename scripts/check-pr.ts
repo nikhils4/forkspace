@@ -27,7 +27,7 @@ const thread = (id: number, at: number, o: any = {}, more: any[] = []) => {
   return { id: `T${id}`, isResolved: false, isOutdated: !!o.moved, path: 'a.ts', line: 3, comments: { nodes: [c] }, latest: { nodes: [c, ...more] } };
 };
 const raw = (o: any = {}) => ({
-  url, number: 1, title: 'x', body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: o.merge ?? 'CLEAN', reviewDecision: o.decision ?? null, headRefName: 'b', headRefOid: SHA(o.sha ?? 'a'), author: by('me'),
+  url, number: 1, title: 'x', body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: o.merge ?? 'CLEAN', reviewDecision: o.decision ?? null, headRefName: 'b', headRefOid: o.oid ?? SHA(o.sha ?? 'a'), author: by('me'),
   commits: { nodes: [{ commit: { committedDate: T(o.at ?? 10), statusCheckRollup: { state: o.rollup ?? 'SUCCESS', contexts: { nodes: o.checks ?? [check('ci', 'SUCCESS')], pageInfo: { hasNextPage: !!o.cut } } } } }] },
   reviewThreads: { nodes: o.threads ?? [], pageInfo: { hasPreviousPage: false } },
   comments: { nodes: o.comments ?? [] }, reviews: { nodes: o.reviews ?? [] },
@@ -130,6 +130,69 @@ state.nodes[1].events = [{ t: 'text', text: 'Comment 1: asks to rename it.\nFix:
 assert.equal(await read({ comments: [said(1, 20)] }), undefined, 'nothing to change: closed');
 assert.deepEqual(main.prs[0].chase.waits, [], 'and not read again');
 assert.equal(await read({ at: 30, sha: 'c', comments: [said(1, 20)] }), undefined, 'it stays closed');
+
+// Commands it left for you are a to-do, never a question: answering one sent it round again. And git
+// itself decides whether anything is left to push.
+{
+  const dir = path.join(tmp, 'prline');
+  fs.mkdirSync(dir);
+  const gl = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  gl('init', '-q');
+  fs.writeFileSync(path.join(dir, 'a.ts'), '1\n');
+  gl('add', '-A');
+  gl('commit', '-qm', 'base');
+  const onGh = gl('rev-parse', 'HEAD');
+  const runText = 'Fixed the rename.\n\n```bash\ngit add a.ts\ngit commit -m "Rename"\ngit push origin HEAD:b\n```\n\nNeeds you: run the commands above to push the fix.';
+  const fixed = (text: string) => {
+    Object.assign(main, { team: undefined, prs: [{ ...boilPr(raw({ oid: onGh })), chase: { ...chased().chase, fix: { nodeId: 'f1', sha: onGh } } }] });
+    Object.assign(line, { cwd: dir, headNodeId: 'f1' });
+    state.boards = [board];
+    state.branches = [main, line];
+    state.nodes = [turn('n1', 'm', null), turn('f1', 'l', 'n1', { forPr: 1, prompt: 'The pull request #1 needs this:', text, diffStat: { files: 1, insertions: 1, deletions: 1 } })];
+  };
+  const again = async () => ((main.prs = [{ ...boilPr(raw({ oid: onGh }), main.prs[0], true), chase: main.prs[0].chase }]), await onPrRead(main), main.prs[0].chase);
+  // A change here that isn't on GitHub: the commands, as a to-do, with what git sees.
+  fs.writeFileSync(path.join(dir, 'a.ts'), '2\n');
+  fixed(runText);
+  let c = await again();
+  assert.equal(c.push, true, 'commands to run are a push, not a question');
+  assert.equal(c.how, undefined, 'no "Do what it suggests" for commands');
+  assert.deepEqual(c.commands, ['git add a.ts', 'git commit -m "Rename"', 'git push origin HEAD:b']);
+  assert.deepEqual(c.local, { ahead: 0, dirty: 1 });
+  // Committed but not pushed: still to run, and git says so.
+  gl('commit', '-qam', 'Rename');
+  c = await again();
+  assert.equal(c.push, true);
+  assert.deepEqual(c.local, { ahead: 1, dirty: 0 });
+  // Nothing left here that GitHub doesn't have (you ran them, or there was nothing to change): it goes.
+  gl('reset', '-q', '--hard', onGh);
+  c = await again();
+  assert.equal(c.need, undefined, 'git has nothing to push: nothing shows');
+  assert.equal(c.push, undefined);
+  // A real question is still a question, with its own answer.
+  fixed('Fixed most of it.\n\nSuggested: make it blue\nNeeds you: should the button be blue or green?');
+  c = await again();
+  assert.equal(c.how, 'answer');
+  assert.equal(c.need, 'should the button be blue or green?');
+  // A "Needs you" that only says to run commands, with nothing left to push, is no question at all.
+  fixed('Done.\n\nNeeds you: run the commands from before in your terminal.');
+  c = await again();
+  assert.equal(c.need, undefined, 'only "run the commands", nothing to push: nothing shows');
+  line.cwd = tmp;
+}
+
+// Reading the commands out of an answer, and which "Needs you" lines are only "run them".
+{
+  const { commandsOf, onlyRun, asOneRun } = await import('../shared/prrun.ts');
+  assert.deepEqual(commandsOf('```ts\ngit is a word here\n```\n```sh\n$ cd app\n# commit it\n$ git commit -am "x"\n```'), ['cd app', 'git commit -am "x"'], 'prompts and comments go, code blocks are skipped');
+  assert.deepEqual(commandsOf('```bash\nnpm test\n```'), [], 'no git: not push commands');
+  assert.deepEqual(commandsOf('```\ngit push\n```\nthen\n```bash\ngit push origin HEAD:b\n```'), ['git push origin HEAD:b'], 'the last set counts');
+  for (const n of ['Run the commands above to push the fix.', 'Paste these commands in your terminal.', 'Push the fix.', 'Commit and push it from your terminal'])
+    assert.ok(onlyRun(n), n);
+  for (const n of ['Should the button be blue or green?', 'Keep the old name or rename it?', 'Should the commit also include the lockfile?'])
+    assert.ok(!onlyRun(n), n);
+  assert.equal(asOneRun(['git add a', 'git push']), 'git add a && git push');
+}
 
 // Team mode: each pull request on its own, whatever the project's default is.
 const u2 = url.replace('/1', '/2');

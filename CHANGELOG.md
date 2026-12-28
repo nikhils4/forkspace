@@ -5,6 +5,9 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.220.0
 
+- **Pull request commands are a to-do, not a question.** Outside Go mode the agent can't push, so it leaves you commands to run. Forkspace showed those as a question with "Do what it suggests". Pressing it sent the agent back to give the same commands again, round and round. Now they show in their own colour as **For you to run**, with the commands, Copy, **Run in terminal** and **I ran them**. The phones show them the same way, with Copy and **I ran them**.
+- **Git decides what's left to push.** Forkspace now asks git, in the pull request's own folder, what isn't on GitHub yet, and shows it: commits not pushed, files not committed. Once nothing is left, the card goes, also when there was nothing to change.
+- **Only a real suggestion gets a button.** A question with no suggestion no longer shows "Do what it suggests". You answer it in the chat.
 - **A task working on its pull request shows as Running.** When the agent was fixing its pull request (failing checks, review comments), the task showed Ready in the sidebar, Today and on your phone, as if nothing was happening. Now it shows Running, with the pull request's work as its current line. Needs you and a failed step still come first.
 
 ## 0.219.0

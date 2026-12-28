@@ -6,6 +6,7 @@ import { isGo, safetyHooks } from './guard.ts';
 import { addKeys, hasKey, isComment, prKey, refocus } from './github.ts';
 import { prsOf } from '../shared/stage.ts';
 import * as g from './git.ts';
+import { commandsOf, onlyRun } from '../shared/prrun.ts';
 import { addLine, freshenLine, lineNote, makeLine, onGitHub, prLine, prOwner } from './prline.ts';
 import { emitBranch, isRunning, lastAgentText, notifyNode, startTurn, stop } from './runner.ts';
 import { getBoard, getBranch, getTurn, save, state } from './store.ts';
@@ -845,9 +846,32 @@ export async function sayPr(branchId: string, url: string, prompt: string, attac
   }
 }
 
+/** What git says each open pull request has here that GitHub doesn't, by its url. */
+const local = new Map<string, { ahead: number; dirty: number }>();
+/** Ask git, in the pull request's own copy (or the thread's), what isn't on GitHub yet. Unknown on any trouble. */
+async function readLocal(branch: Branch) {
+  for (const pr of prsOf(branch)) {
+    const line = prLine(branch, pr.url);
+    const cwd = line?.cwd ?? branch.cwd;
+    if (pr.state !== 'OPEN' || !pr.sha || !cwd) {
+      local.delete(pr.url);
+      continue;
+    }
+    try {
+      const ahead = Number((await g.git(cwd, 'rev-list', '--count', `${pr.sha}..HEAD`)).trim());
+      const dirty = (await g.git(cwd, 'status', '--porcelain', '--untracked-files=no')).split('\n').filter((l) => l.trim()).length;
+      if (Number.isFinite(ahead)) local.set(pr.url, { ahead, dirty });
+      else local.delete(pr.url);
+    } catch {
+      local.delete(pr.url);
+    }
+  }
+}
+
 /** After Forkspace reads a thread's pull requests: what's new on each is fixed, read, or put to you. */
 export async function onPrRead(branch: Branch) {
   await followPushes(branch).catch(() => {});
+  await readLocal(branch).catch(() => {});
   if (branch.team?.brief) teamChase(branch, branch.team);
   else chase(branch);
 }
@@ -1049,15 +1073,17 @@ function chase(branch: Branch) {
     const line = prLine(branch, pr.url);
     return (line && tipOf(line)) ?? head;
   };
-  const setNeed = (pr: PrInfo, raise: string | undefined, how: 'answer' | 'fix' | 'push' = 'fix', suggest?: string, points?: PrPoint[]) => {
+  const setNeed = (pr: PrInfo, raise: string | undefined, how: 'answer' | 'fix' | 'push' = 'fix', suggest?: string, points?: PrPoint[], commands?: string[]) => {
     if (!raise && pr.chase?.hid) (pr.chase = { ...pr.chase, hid: undefined }), (changed = true);
     const need = raise && raise === pr.chase?.hid ? undefined : raise;
     const push = how === 'push';
     const way = need && how !== 'push' ? how : undefined;
     const same = pr.chase?.need === need;
     const pts = need ? points : undefined;
-    if (same && pr.chase?.how === way && JSON.stringify(pr.chase?.points) === JSON.stringify(pts)) return;
-    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined, how: way, suggest: need ? suggest : undefined, points: pts };
+    const cmds = need && push && commands?.length ? commands : undefined;
+    const here = need && push ? local.get(pr.url) : undefined;
+    if (same && pr.chase?.how === way && JSON.stringify(pr.chase?.points) === JSON.stringify(pts) && JSON.stringify(pr.chase?.commands) === JSON.stringify(cmds) && JSON.stringify(pr.chase?.local) === JSON.stringify(here)) return;
+    pr.chase = { ...(pr.chase ?? { handled: [], fixes: 0 }), need, push: push || undefined, how: way, suggest: need ? suggest : undefined, points: pts, commands: cmds, local: here };
     changed = true;
     if (same) return;
     // A finished fix already told you so itself.
@@ -1078,8 +1104,15 @@ function chase(branch: Branch) {
     const was = pr.chase?.settled;
     const ask = asks(pr, head);
     if (pr.chase?.settled !== was) changed = true;
-    if (ask) setNeed(pr, ask.need, 'answer', ask.suggest, ask.points);
-    else if (!isGo(board.permissionMode) && unpushed(pr, head)) setNeed(pr, 'The fix is ready here but not on GitHub yet. Run the commands at the end of its chat.', 'push');
+    // Git itself says nothing here is missing from GitHub: there's nothing to push, whatever the chat said.
+    const known = local.get(pr.url);
+    const clean = !!known && !known.ahead && !known.dirty;
+    // Commands it left for you are a to-do, not a question: answering sent it round again.
+    const runs = !isGo(board.permissionMode) && (!ask || onlyRun(ask.need));
+    const cmds = runs ? commandsOf(head ? lastAgentText(head) : '') : [];
+    if (ask && !runs) setNeed(pr, ask.need, 'answer', ask.suggest, ask.points);
+    else if (runs && !clean && (unpushed(pr, head) || (ask && cmds.length))) setNeed(pr, 'The fix is here but not on GitHub yet. Run these commands to push it.', 'push', undefined, undefined, cmds);
+    else if (ask && runs) setNeed(pr, undefined);
     else if (n?.status === 'error' && n.id === head?.id && pr.chase!.fix!.sha === pr.sha) setNeed(pr, 'The last fix stopped on an error.');
     else setNeed(pr, undefined);
   };

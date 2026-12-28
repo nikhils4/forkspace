@@ -494,6 +494,10 @@ export interface PrChase {
   points?: PrPoint[];
   /** A need you answered or put away: not raised again until it's a different one. */
   hid?: string;
+  /** With push: the commands it left for you to run, from its last answer. */
+  commands?: string[];
+  /** What git says is here and not on GitHub: commits not pushed, changed files not committed. Unset when unknown. */
+  local?: { ahead: number; dirty: number };
 }
 
 /** One comment on a pull request, for you to decide on. */

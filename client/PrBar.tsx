@@ -3,7 +3,8 @@ import { autoMergeLine, plainText, prNeeds, type PrHere } from '../shared/pr.ts'
 import type { PrInfo, PrItem } from '../shared/types.ts';
 import { prStage } from './status.ts';
 import { Icon } from './icons.tsx';
-import { request, send, toast } from './store.ts';
+import { request, runInTerminal, send, toast } from './store.ts';
+import { asOneRun } from '../shared/prrun.ts';
 
 // What a pull request needs from you. Its label and the rules both screens share are in shared/pr.ts.
 export { MERGED_SHOWN, fromGitHub, prLabel, prNeeds, prsHere, type PrHere } from '../shared/pr.ts';
@@ -72,10 +73,15 @@ export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean;
   };
   const tell = (text: string) => (setBusy(true), setTimeout(() => setBusy(false), 4000), onSay?.(text));
   const ask = waits ? 'It wants your OK to go on.' : (c?.need ?? '').replace(/`/g, '');
+  // Commands for you to run: a to-do, shown in its own colour, never a question.
+  const runs = !!c?.push && !waits;
+  const cmds = runs ? (c?.commands ?? []) : [];
+  const gitHere = c?.local;
+  const left = gitHere && (gitHere.ahead || gitHere.dirty) ? [gitHere.ahead ? `${gitHere.ahead} commit${gitHere.ahead === 1 ? '' : 's'} not pushed` : '', gitHere.dirty ? `${gitHere.dirty} changed file${gitHere.dirty === 1 ? '' : 's'} not committed` : ''].filter(Boolean).join(', ') : '';
   return (
-    <section className={`pn ${folded ? 'fold' : ''}`} aria-label={`Pull request #${pr.number} needs you`}>
+    <section className={`pn ${folded ? 'fold' : ''} ${runs ? 'pn-run' : ''}`} aria-label={`Pull request #${pr.number} ${runs ? 'has commands for you to run' : 'needs you'}`}>
       <header className="pn-h">
-        <b>{c?.push && !waits ? 'Ready to push' : 'Needs you'}</b>
+        <b>{runs ? 'For you to run' : 'Needs you'}</b>
         {!here && (
           <span className="ellipsis" title={pr.title}>
             #{pr.number}{folded ? '' : ` ${pr.title}`}
@@ -89,8 +95,8 @@ export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean;
           <span className="spacer" />
         )}
         {folded && !here && (
-          <button className="pn-yes" onClick={onOpen}>
-            Answer
+          <button className="pn-yes" disabled={busy} onClick={runs ? () => run({ type: 'refreshPr', branchId: owner.id, url: pr.url }) : onOpen}>
+            {runs ? (busy ? 'Checking…' : 'I ran them') : 'Answer'}
           </button>
         )}
         {here && !folded && items.length > 0 && (
@@ -108,7 +114,22 @@ export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean;
           </button>
         )}
       </header>
-      {!folded && <p className="pn-q">{ask}</p>}
+      {!folded && <p className="pn-q">{ask}{left ? <span className="pn-left"> Git here: {left}.</span> : null}</p>}
+      {!folded && cmds.length > 0 && (
+        <div className="pn-cmds">
+          <pre>{cmds.join('\n')}</pre>
+          <div className="pn-cmd-acts">
+            <button className="btn sm ghost" onClick={() => navigator.clipboard?.writeText(cmds.join('\n')).then(() => toast('Commands copied'), () => toast('Could not copy', 'error'))}>
+              <Icon name="copy" size={12} /> Copy
+            </button>
+            {here && (
+              <button className="btn sm ghost" onClick={() => runInTerminal(line?.branchId ?? owner.id, `pr:${pr.number}`, asOneRun(cmds))} title="Runs them in this agent's terminal, one after another">
+                <Icon name="terminal" size={12} /> Run in terminal
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {!folded && !waits && c?.points?.length ? (
         <ol className="pn-pts" aria-label="Each comment">
           {c.points.map((p, i) => (
@@ -143,24 +164,24 @@ export function PrNeed({ at, here, onOpen, onSay }: { at: PrHere; here: boolean;
       )}
       {here && more && !folded && <Items items={items} more={pr.moreItems} />}
       {!folded && <div className="pn-go">
-        {!here ? (
+        {!here && !runs ? (
           <button className="pn-yes" onClick={onOpen}>
             Answer
           </button>
         ) : c?.push ? (
-          <button className="pn-yes" disabled={busy} onClick={() => run({ type: 'refreshPr', branchId: owner.id, url: pr.url })}>
-            {busy ? 'Checking…' : 'I pushed it'}
+          <button className="pn-yes" disabled={busy} onClick={() => run({ type: 'refreshPr', branchId: owner.id, url: pr.url })} title="Forkspace checks git and GitHub again. This goes once nothing is left to push">
+            {busy ? 'Checking…' : 'I ran them'}
           </button>
-        ) : c?.how === 'answer' ? (
+        ) : c?.how === 'answer' && c.suggest ? (
           <button className="pn-yes" disabled={busy} onClick={() => tell(`Go with what you suggested for pull request #${pr.number}.`)}>
-            {c.suggest ? 'Yes, do that' : 'Do what it suggests'}
+            Yes, do that
           </button>
         ) : items.length > 0 ? (
           <button className="pn-yes" disabled={busy} onClick={() => run({ type: 'prFix', branchId: owner.id, url: pr.url })}>
             {busy ? 'Starting…' : 'Try again'}
           </button>
         ) : null}
-        {here && !c?.push && <span>or write your answer below</span>}
+        {here && !c?.push && <span>{c?.how === 'answer' && !c.suggest ? 'Write your answer below' : 'or write your answer below'}</span>}
       </div>}
     </section>
   );
