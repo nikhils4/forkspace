@@ -266,6 +266,11 @@ export function useKeys(map: Record<string, KeyHandler>, opts: { prio?: number; 
   }, [ids, on, opts.prio]);
 }
 
+/** Anything open over the app that Esc closes. While one is open, Esc only closes it. */
+export const OVER_TOP = '[role=dialog], [aria-modal=true], .sheet-bg, .note-sheet-bg, .note-editor-bg, .shot-viewer, .ctx, .prw-back, .chm-back, .ks-veil, .mode-pop, .dk-pop, .td-pop, .aside-pop, .sa-side, .tk-peek, .tmp, .hp, .dg-code';
+/** Esc belongs to something else: it was handled already, or a popup is open to take it. */
+export const escTaken = (e: KeyboardEvent) => e.defaultPrevented || !!document.querySelector(OVER_TOP);
+
 export const typingIn = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable], .cm-editor, .xterm');
 
 /** Set while the ? sheet waits for new keys: nothing else runs. */

@@ -34,7 +34,7 @@ import { placement } from './layout.ts';
 import { BUILD_IT, awaitsBuild } from '../shared/plan.ts';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
-import { hintOf, typingIn, useKeys } from './keys.ts';
+import { escTaken, hintOf, typingIn, useKeys } from './keys.ts';
 import { useLiveOut } from './liveOut.ts';
 import { togglePreview, usePreviewOpen } from './Preview.tsx';
 
@@ -1168,7 +1168,7 @@ export function AgentPane({
     {
       'agent.stop': (e) => {
         const { live } = keys.current;
-        if (!live || live.status !== 'running' || !freeToAnswer(e)) return false;
+        if (!live || live.status !== 'running' || !freeToAnswer(e) || escTaken(e)) return false;
         send({ type: 'stop', nodeId: live.id });
         toast(hasWaiting(live) ? 'Stopping. Your waiting message goes next.' : 'Stopped. Send a message to carry on.');
       },

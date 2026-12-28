@@ -352,7 +352,8 @@ When a new version is out, the status line shows **Update to x.y.z**. Open Setti
 | `FORKSPACE_TEACHER_MODEL` | `sonnet` | Team mode's weekly notes sweep |
 | `FORKSPACE_REVIEW_MODEL` | `opus` | The review |
 | `FORKSPACE_LIVE_OUTPUT` | on | `off`: a running command shows its output only when it ends |
-| `FORKSPACE_SUBAGENT_MAX_MS` | `1200000` (20 min) | How long one helper agent may run inside a step before it's stopped |
+| `FORKSPACE_SUBAGENT_QUIET_MS` | `1200000` (20 min) | A helper agent that does nothing new for this long is stopped |
+| `FORKSPACE_SUBAGENT_MAX_MS` | `14400000` (4 h) | A helper agent still working is stopped after this long in all |
 | `FORKSPACE_ADVERSARY_MODEL` | `sonnet` | Team mode's reviewer when a tab picks Sonnet |
 | `FORKSPACE_PR_REVIEW` | on | `off`: Go mode pushes without waiting for a review |
 | `FORKSPACE_RECALL` | on | `off`: agents don't see or search your other folders' notes and chats |

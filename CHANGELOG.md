@@ -5,6 +5,8 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 
 ## 0.218.0
 
+- **Helper agents aren't cut off while they work.** Forkspace stopped any helper agent after 20 minutes, even one in the middle of a big build. Twice in one day that killed a build partway, and the agent then said you had stopped it. Now a helper is stopped only after 20 minutes with nothing new done, or 4 hours in all. When Forkspace stops one, the agent is told it was Forkspace, so it carries on with the work instead of blaming you.
+- **Esc closes a popup without stopping the agent.** Pressing Esc to close History, the Team mode popup, the mode picker, a status bar widget or a sheet also stopped the agent behind it. Now Esc only closes the popup. With nothing open, Esc still stops the agent.
 - **Pictures show whole.** Screenshots in the chat were cut to a fixed box from the top, so a tall page showed only its top half. Pictures you sent were cut to small squares. Now each shows in its own shape, all of it. Opened big, a tall picture used to run past the window and get cut off. Now it fits the window. The iPhone app showed very tall or very wide screenshots cropped too, and now shows them whole.
 
 ## 0.217.0

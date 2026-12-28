@@ -739,16 +739,23 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   };
   const kinds = new Map<string, string>();
   const isAgent = (id: string, type?: string) => (type ?? kinds.get(id)) === 'local_agent';
-  // A helper agent gets SUB_MAX_MS. Past that it's stopped, and the agent goes on with what it has:
-  // one helper once ran for 12 hours while the step waited on it.
-  const helpers = new Map<string, number>();
+  // A helper agent is stopped only when it has gone quiet for SUB_QUIET_MS (no new tool use or
+  // tokens), or past SUB_MAX_MS in all: one helper once ran for 12 hours while the step waited on it.
+  // A helper that keeps working is left alone. The agent is told it was Forkspace, not the person.
+  const helpers = new Map<string, Helper>();
   const capHelpers = setInterval(() => {
-    for (const [id, at] of helpers) {
-      if (Date.now() - at < SUB_MAX_MS) continue;
+    const now = Date.now();
+    for (const [id, h] of helpers) {
+      const why = helperCut(h, now);
+      if (!why) continue;
       helpers.delete(id);
-      say(node, `A helper agent ran for over ${Math.round(SUB_MAX_MS / 60_000)} minutes, so Forkspace stopped it. The agent carries on without it.`);
+      say(node, `Forkspace stopped a helper agent${h.what ? ` (${h.what})` : ''}: ${why}. The agent carries on without it.`);
       touch(node);
       void (q as any).stopTask?.(id)?.catch?.(() => {});
+      if (ended) continue;
+      inbox.push(userContent(helperNote(h, why), []));
+      need = results + 1;
+      wake();
     }
   }, 30_000);
   capHelpers.unref?.();
@@ -759,7 +766,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       if (m.type === 'system' && m.subtype === 'init') void noteAgents();
       if (m.type === 'system') {
         if (m.subtype === 'task_started' && m.task_type) kinds.set(m.task_id, m.task_type);
-        if (m.subtype === 'task_started' && isAgent(m.task_id, m.task_type)) helpers.set(m.task_id, Date.now());
+        if (m.subtype === 'task_started' && isAgent(m.task_id, m.task_type)) helpers.set(m.task_id, { start: Date.now(), last: Date.now(), work: 0, what: String(m.description ?? '').slice(0, 80), tool: m.tool_use_id });
+        if (m.subtype === 'task_progress') busyHelper(helpers.get(m.task_id), m.usage);
         if (m.subtype === 'task_notification' || (m.subtype === 'task_updated' && ['completed', 'failed', 'killed'].includes(m.patch?.status))) helpers.delete(m.task_id);
         if (m.subtype === 'task_started' && m.is_backgrounded === true && isAgent(m.task_id, m.task_type)) background.add(m.task_id);
         if (m.subtype === 'task_updated' && m.patch?.is_backgrounded === true && isAgent(m.task_id)) background.add(m.task_id);
@@ -777,6 +785,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
           }
         }
       }
+      // A helper's own messages count as it working too.
+      if (m.parent_tool_use_id) for (const h of helpers.values()) if (h.tool === m.parent_tool_use_id) h.last = Date.now();
       if (m.type === 'assistant' || m.type === 'stream_event') atRest = false;
       if (m.type === 'result') {
         results++;
@@ -912,8 +922,31 @@ export function keepResult(ev: Extract<TurnEvent, { t: 'tool' }>, content: unkno
 const lives = new Map<string, Live>();
 
 /** A quiet line from Forkspace in the chat. */
-/** How long one helper agent may run inside a step before it's stopped. */
-const SUB_MAX_MS = Number(process.env.FORKSPACE_SUBAGENT_MAX_MS) || 20 * 60_000;
+/** A helper agent that does nothing new (no tool use, no tokens) for this long is stopped. */
+const SUB_QUIET_MS = Number(process.env.FORKSPACE_SUBAGENT_QUIET_MS) || 20 * 60_000;
+/** And one still working is stopped after this long in all. */
+const SUB_MAX_MS = Number(process.env.FORKSPACE_SUBAGENT_MAX_MS) || 4 * 60 * 60_000;
+
+/** A helper agent inside a step: when it started, when it last did something, how much it has done. */
+export type Helper = { start: number; last: number; work: number; what: string; tool?: string };
+
+/** A progress report: it counts as work only when the helper used a tool or wrote something new. */
+export function busyHelper(h: Helper | undefined, usage: { total_tokens?: number; tool_uses?: number } | undefined, now = Date.now()) {
+  if (!h || !usage) return;
+  const work = (usage.total_tokens ?? 0) + (usage.tool_uses ?? 0);
+  if (work > h.work) (h.work = work), (h.last = now);
+}
+
+/** Why a helper should be stopped now, or nothing while it may go on. */
+export function helperCut(h: Helper, now = Date.now(), quiet = SUB_QUIET_MS, max = SUB_MAX_MS): string | undefined {
+  if (now - h.start >= max) return `it ran for ${Math.round(max / 60_000)} minutes`;
+  if (now - h.last >= quiet) return `it did nothing for ${Math.round(quiet / 60_000)} minutes`;
+}
+
+/** What the agent hears when Forkspace stops one of its helpers. */
+export const helperNote = (h: Helper, why: string) =>
+  `Forkspace stopped your helper agent${h.what ? ` "${h.what}"` : ''} because ${why}. The person did not stop it. ` +
+  `Check what it left behind, then finish the work yourself or start a new helper for the rest. Don't tell the person they stopped it.`;
 const say = (node: TurnNode, text: string) => void node.events.push({ t: 'info', text, at: Date.now() });
 
 /** What the first step of a separate copy hears about work that isn't in it. */
