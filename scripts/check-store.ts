@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { StateFile } from '../server/statelog.ts';
+import { lite } from '../shared/lite.ts';
 
 let seed = Number(process.env.SEED) || 1;
 const rnd = (n: number) => {
@@ -182,6 +183,51 @@ ok('the log is folded in when it outgrows the snapshot, and old ones are cleared
   assert.ok(logs(dir).length <= 2);
   assert.ok(logs(dir).every((l) => fs.statSync(path.join(dir, l)).size < 5_000_000));
   assert.deepEqual(read(dir)!.doc, plain(d));
+});
+
+ok('quick saves skip finished steps; an edit inside one is saved by the next full save', () => {
+  const dir = tmp();
+  const f = new StateFile(dir);
+  const d = empty();
+  d.nodes.push({ id: 'old', kind: 'turn', status: 'done', events: [{ t: 'text', text: 'a' }, { t: 'tool', id: 't1', name: 'Bash', input: {} }] });
+  d.nodes.push({ id: 'now', kind: 'turn', status: 'running', events: [] });
+  const real = Date.now;
+  let clock = real();
+  Date.now = () => clock;
+  try {
+    f.save(d); // the first save is a whole snapshot
+    clock += 20_000;
+    f.save(d); // full
+    d.nodes[0].events[1].learn = { what: 'added later' };
+    d.nodes[1].events.push({ t: 'text', text: 'live' });
+    clock += 1000;
+    f.save(d); // quick: the live step is saved, the finished one's edit waits
+    assert.deepEqual(read(dir)!.doc.nodes[1].events, [{ t: 'text', text: 'live' }]);
+    assert.equal(read(dir)!.doc.nodes[0].events[1].learn, undefined);
+    clock += 11_000;
+    f.save(d); // full
+    assert.deepEqual(read(dir)!.doc, plain(d));
+  } finally {
+    Date.now = real;
+  }
+});
+
+ok('a window gets finished steps without their history, and live ones whole', () => {
+  const big = 'r'.repeat(5000);
+  const events: any[] = [{ t: 'you', text: 'also do X' }, ...Array.from({ length: 30 }, (_, i) => ({ t: 'tool', id: `t${i}`, name: 'Bash', input: { command: big }, result: big })), { t: 'text', text: 'Done. ' + 'w'.repeat(3000) }, { t: 'tool', id: 'last', name: 'Read', input: {}, result: big }];
+  const done: any = { id: 'd', kind: 'turn', status: 'done', events };
+  const slim: any = lite(done);
+  assert.equal(slim.cut, events.length);
+  assert.equal(done.events.length, events.length); // the Mac's own copy is untouched
+  assert.ok(slim.events.some((e: any) => e.t === 'you'));
+  assert.equal(slim.events.at(-1).name, 'Read');
+  assert.equal(slim.events.at(-1).result, ''); // still reads as finished
+  assert.ok(slim.events.find((e: any) => e.t === 'text').text.length <= 2001);
+  assert.ok(JSON.stringify(slim).length < 20_000);
+  const live: any = { ...done, status: 'running' };
+  assert.equal(lite(live), live);
+  const small: any = { id: 's', kind: 'turn', status: 'done', events: [{ t: 'text', text: 'hi' }] };
+  assert.equal(lite(small), small);
 });
 
 for (const f of fs.readdirSync(os.tmpdir())) if (f.startsWith('forkspace-store-')) fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true });

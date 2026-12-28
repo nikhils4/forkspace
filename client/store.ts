@@ -4,7 +4,7 @@ import { setLiveOut } from './liveOut.ts';
 import { loadCustomCss } from './look.ts';
 import { setOverrides } from './keys.ts';
 import { applyPatch } from '../shared/nodepatch.ts';
-import type { Board, Branch, CanvasNode, ClientMsg, JournalEntry, Repeat, RunEntry, ServerMsg, UpdateInfo, WeatherNow } from '../shared/types.ts';
+import type { Board, Branch, CanvasNode, ClientMsg, JournalEntry, Repeat, RunEntry, ServerMsg, TurnEvent, UpdateInfo, WeatherNow } from '../shared/types.ts';
 
 export type AuthState = 'checking' | 'ok' | 'unreachable';
 
@@ -226,6 +226,12 @@ function onMessage(msg: ServerMsg) {
     case 'nodePatch': {
       const had = snap.nodes[msg.node.id];
       if (!had) break; // deleted here a moment ago
+      // Sent without its history: get the whole step, the patch can't lay over a part.
+      if (had.kind === 'turn' && had.cut) {
+        set({ nodes: { ...snap.nodes, [had.id]: { ...msg.node, events: had.events, cut: had.cut } as CanvasNode } });
+        wantFull([had.id], true);
+        break;
+      }
       const node = applyPatch(had, msg);
       // Something was missed: start over from the whole state.
       if (!node) return void ws?.close();
@@ -402,6 +408,31 @@ type WithReq = Extract<ClientMsg, { reqId: string }>;
 type DistributiveOmit<T, K extends keyof any> = T extends any ? Omit<T, K> : never;
 
 /** Message that expects a reply. */
+/** Steps a window was sent without their history (finished ones, see shared/lite.ts): fetch it, once,
+ * when a chat that shows them opens. Cheap to call on every render. */
+const fetching = new Set<string>();
+export function wantFull(ids: string[], always = false) {
+  const need = ids.filter((id) => {
+    const n = snap.nodes[id];
+    return n?.kind === 'turn' && (n.cut || always) && !fetching.has(id);
+  });
+  if (!need.length) return;
+  need.forEach((id) => fetching.add(id));
+  request<Record<string, TurnEvent[]>>({ type: 'nodeEvents', ids: need })
+    .then((got) => {
+      const nodes = { ...snap.nodes };
+      for (const [id, events] of Object.entries(got)) {
+        const n = nodes[id];
+        if (n?.kind !== 'turn' || !n.cut) continue;
+        const { cut: _, ...rest } = n;
+        nodes[id] = { ...rest, events };
+      }
+      set({ nodes });
+    })
+    .catch(() => {})
+    .finally(() => need.forEach((id) => fetching.delete(id)));
+}
+
 export function request<T = unknown>(msg: DistributiveOmit<WithReq, 'reqId'>): Promise<T> {
   const reqId = Math.random().toString(36).slice(2);
   return new Promise<T>((resolve, reject) => {

@@ -7,7 +7,7 @@ import { TourStops, TourView, useTour } from './Tour.tsx';
 import { parseDiff } from './diff.ts';
 import { Icon } from './icons.tsx';
 import { PaneAsk } from './SideAsk.tsx';
-import { request, useStore } from './store.ts';
+import { request, useStore, wantFull } from './store.ts';
 import { PrSection } from './Threads.tsx';
 import { turnsOfBranch } from './status.ts';
 import { isLive, pathTo } from './tree.ts';
@@ -101,6 +101,8 @@ export function ChangesModal({ node, file, tour: startTour, onClose, onBranch }:
   }, [at, diff, mode]);
 
   const steps = pathTo(nodes, node.id);
+  // Its steps' history, if this window was sent them without it (shared/lite.ts).
+  useEffect(() => wantFull(turnsOfBranch(nodes, node.branchId).map((t) => t.id)));
   const last = turnsOfBranch(nodes, node.branchId).slice(-1)[0] ?? node;
   const add = files.reduce((a, f) => a + f.add, 0);
   const del = files.reduce((a, f) => a + f.del, 0);

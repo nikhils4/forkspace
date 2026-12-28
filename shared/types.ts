@@ -852,6 +852,9 @@ export interface TurnNode {
   forPr?: number;
   /** Team mode: this step writes the brief, builds it, or fixes what the adversary found. */
   teamRole?: 'brief' | 'build' | 'fix' | 'join';
+  /** Sent to a window without its whole history, which it asks for when the chat opens (nodeEvents):
+   * how many events the step really has. Only finished steps; never on the Mac's own copy. */
+  cut?: number;
   /** Started by Forkspace's review to fix what it found: which round. */
   fromReview?: number;
   /** That fix step was yours: you pressed Fix these, so it and the rounds after it belong to you, not to the repeating task it grew from. */
@@ -1184,6 +1187,7 @@ export type ClientMsg =
   | { type: 'weatherSet'; reqId: string; place: WeatherPlace | null }
   /** The weather now (read again if it's old), or null when weather is off. */
   | { type: 'weatherGet'; reqId: string }
+  | { type: 'nodeEvents'; reqId: string; ids: string[] }
   /** Run it now; its schedule stays as it is. */
   | { type: 'runRepeat'; reqId: string; id: string }
   /** Link a pull request to a branch (null unlinks), or read it again from GitHub now. */

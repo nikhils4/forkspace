@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { Board, ChangedFile, FileResult, FilesResult, TurnNode } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
 import { Permission, STATUS_LABEL, StatusDot, branchColor } from './nodes.tsx';
-import { request, toast, useStore } from './store.ts';
+import { request, toast, useStore, wantFull } from './store.ts';
 import { isLive, leaves, pathTo, turnsOf } from './tree.ts';
 import { Segmented, Switch } from './ui.tsx';
 
@@ -138,8 +138,11 @@ export function CodeView({
   target,
   setTargetId,
   openRequest,
+  shown,
 }: {
   board: Board;
+  /** On screen now (it stays mounted behind the other views). */
+  shown?: boolean;
   target?: TurnNode;
   setTargetId: (id: string | null) => void;
   openRequest: { path: string; line?: number; n: number } | null;
@@ -169,6 +172,10 @@ export function CodeView({
   const [jump, setJump] = useState<{ path: string; line: number; n: number } | null>(null);
 
   const branchTurns = useMemo(() => turnsOf(nodes, board.id).filter((t) => t.branchId === branchId), [nodes, board.id, branchId]);
+  // Its steps' history, if this window was sent them without it (shared/lite.ts).
+  useEffect(() => {
+    if (shown) wantFull(branchTurns.map((t) => t.id));
+  });
   const liveTurn = branchTurns.find(isLive);
   // Changes whenever an agent on this branch does something.
   const sig = branchTurns.map((t) => `${t.id}:${t.status}:${t.events.length}:${t.events.filter((e) => e.t === 'tool' && e.result != null).length}`).join('|');

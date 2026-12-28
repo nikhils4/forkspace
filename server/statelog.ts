@@ -23,12 +23,14 @@ const hash = (s: string) => createHash('md5').update(s).digest('base64');
 interface Seen {
   rest: string;
   order: Record<ListName, string>;
-  items: Record<ListName, Map<string, { v: string; ev?: string[] }>>;
+  items: Record<ListName, Map<string, { v: string; ev?: string[]; arr?: unknown[]; n?: number }>>;
 }
 const blank = (): Seen => ({ rest: '', order: { boards: '', branches: '', nodes: '' }, items: { boards: new Map(), branches: new Map(), nodes: new Map() } });
 
-/** What changed since `seen`, as log lines. `seen` is brought up to date. */
-export function changes(doc: Doc, seen: Seen): string[] {
+/** What changed since `seen`, as log lines. `seen` is brought up to date. `quick`: a finished step
+ * whose own fields, events list and length are as they were isn't read event by event (that is most
+ * of a save's time in a big workspace). A change inside one of its events waits for the next full save. */
+export function changes(doc: Doc, seen: Seen, quick = false): string[] {
   const out: string[] = [];
   const rest: Doc = {};
   for (const k of Object.keys(doc)) if (!(LISTS as readonly string[]).includes(k)) rest[k] = doc[k];
@@ -54,12 +56,17 @@ export function changes(doc: Doc, seen: Seen): string[] {
         out.push(`{"c":"${c}","id":${JSON.stringify(item.id)},"v":${v}}`);
         continue;
       }
+      if (quick && was?.ev && was.v === vh && was.arr === events && was.n === events.length && item.status !== 'running' && item.status !== 'waiting') continue;
       const text = events.map((e) => JSON.stringify(e) ?? 'null');
       const ev = text.map(hash);
       let at = 0;
       while (was?.ev && at < ev.length && was.ev[at] === ev[at]) at++;
-      if (was?.ev && was.v === vh && at === ev.length && ev.length === was.ev.length) continue;
-      had.set(item.id, { v: vh, ev });
+      if (was?.ev && was.v === vh && at === ev.length && ev.length === was.ev.length) {
+        was.arr = events;
+        was.n = events.length;
+        continue;
+      }
+      had.set(item.id, { v: vh, ev, arr: events, n: events.length });
       out.push(`{"c":"${c}","id":${JSON.stringify(item.id)},"v":${v},"at":${at},"ev":[${text.slice(at).join(',')}]}`);
     }
     for (const id of [...had.keys()]) if (!ids.has(id)) had.delete(id);
@@ -103,6 +110,7 @@ export function replay(doc: Doc, lines: string[]): number {
 }
 
 export class StateFile {
+  private fullAt = 0;
   private seen = blank();
   private gen = 0;
   private fd: number | null = null;
@@ -169,7 +177,10 @@ export class StateFile {
   /** Append what changed. The first save after opening, and one when the log has grown past the snapshot, is a whole snapshot. */
   save(doc: Doc) {
     if (!this.fresh || this.logSize > Math.max(4_000_000, this.snapSize)) return this.snapshot(doc);
-    const lines = changes(doc, this.seen);
+    // Every few seconds a full read, in between quick ones (see changes).
+    const full = Date.now() - this.fullAt > 10_000;
+    if (full) this.fullAt = Date.now();
+    const lines = changes(doc, this.seen, !full);
     if (!lines.length) return;
     try {
       if (this.fd === null) {

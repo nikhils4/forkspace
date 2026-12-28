@@ -52,6 +52,7 @@ import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, 
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
 import { carryOn, carryOnAll, tryAgain } from './carryon.ts';
+import { lite } from '../shared/lite.ts';
 import { cancelLogin, logIn, loginCode } from './login.ts';
 import { apiKeyState, clearApiKey, loadApiKey, setApiKey } from './apikey.ts';
 import { clearInbox, inboxState, inboxStep, setInbox, startInbox } from './inbox.ts';
@@ -477,7 +478,7 @@ wss.on('connection', (ws) => {
   ws.on('pong', () => alive.set(ws, Date.now()));
   ws.on('error', () => ws.terminate());
   ws.on('close', () => alive.delete(ws));
-  send(ws, { type: 'state', state, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS, keybindings: readKeys() });
+  send(ws, { type: 'state', state: { ...state, nodes: state.nodes.map(lite) }, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS, keybindings: readKeys() });
   ws.on('close', () => clients.delete(ws));
   ws.on('message', async (raw) => {
     alive.set(ws, Date.now());
@@ -1171,6 +1172,15 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return void setPlace(msg.place && typeof msg.place === 'object' ? msg.place : null);
     case 'weatherGet':
       return getWeather();
+    case 'nodeEvents': {
+      // A chat opened: the history its window was sent without.
+      const out: Record<string, TurnNode['events']> = {};
+      for (const id of Array.isArray(msg.ids) ? msg.ids.slice(0, 500) : []) {
+        const n = getTurn(String(id));
+        if (n) out[n.id] = n.events;
+      }
+      return out;
+    }
     case 'runRepeat':
       return { id: (await runRepeat(String(msg.id))).id };
     case 'setComments': {

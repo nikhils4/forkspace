@@ -25,7 +25,7 @@ import { PrStrip } from './PrColumn.tsx';
 import { StepError } from './StepError.tsx';
 import { diffTotals, prOwner, prsOf, taskName, threadsOf, turnsOfBranch } from './status.ts';
 import { openNote, saveResponse, savedFrom, savedNote } from './saved.ts';
-import { getSnapshot, request, runInTerminal, send, toast, useSelect, useStore } from './store.ts';
+import { getSnapshot, request, runInTerminal, send, toast, useSelect, useStore, wantFull } from './store.ts';
 import { editsOf } from './ToolDiff.tsx';
 import { CodeWindow } from './CodeWindow.tsx';
 import { childrenOf, isLive, pathTo } from './tree.ts';
@@ -859,6 +859,7 @@ export type Pick = { id: string; line: boolean; seq: number };
 export function ChatLog({ tipId, cwd, steps = 2 }: { tipId: string; cwd?: string; steps?: number }) {
   const nodes = useSelect((s) => s.nodes);
   const path = pathTo(nodes, tipId).filter((t) => !t.forPr).slice(-steps);
+  useEffect(() => wantFull(path.map((t) => t.id)));
   const acts = useRef<StepActs>({ branchHere: () => {}, redo: () => {}, go: () => {} });
   const box = useRef<HTMLDivElement>(null);
   // Always at the newest line, like the chat while you follow it.
@@ -949,6 +950,10 @@ export function AgentPane({
   const picked = tipId && nodes[tipId] && pathTo(nodes, tipId)[0]?.id === rootId ? tipId : null;
   // Something you picked (a tab, a step) follows its own line only, never into a branch off it.
   const tip = root ? (held && !tipId ? held : pinnedTip && !tipId ? pinnedTip : picked ? alongLine(nodes, picked) : tipFrom(nodes, rootId)) : null;
+  // Its steps' history, if this window was sent them without it (shared/lite.ts).
+  useEffect(() => {
+    if (tip) wantFull(pathTo(nodes, tip.id).map((t) => t.id));
+  });
   const [branchFrom, setBranchFrom] = useState<string | null>(null);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [keeping, setKeeping] = useState<KeepMode | null>(null);

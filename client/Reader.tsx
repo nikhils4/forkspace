@@ -14,7 +14,7 @@ import { StepStory } from './StepStory.tsx';
 import { TaskShell } from './RunBox.tsx';
 import { Attachments } from './Shots.tsx';
 import { STAGE_LABEL, ownWords, pastedGist, prOwner, taskName, threadsOf, turnsOfBranch, type Stage, type ThreadRow } from './status.ts';
-import { openTerminalFor, request, send, toast, useStore } from './store.ts';
+import { openTerminalFor, request, send, toast, useStore, wantFull } from './store.ts';
 import { PrSection } from './Threads.tsx';
 import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, currentActivity, isLive, pathTo } from './tree.ts';
@@ -219,6 +219,8 @@ export function ThreadReader({
     if (tip.id !== tipId) setTipId(tip.id);
   }, [tip.id]);
   const fullPath = pathTo(nodes, tip.id);
+  // Its steps' history, if this window was sent them without it (shared/lite.ts).
+  useEffect(() => wantFull(fullPath.map((t) => t.id)));
   const pathIds = useMemo(() => new Set(fullPath.map((t) => t.id)), [fullPath.map((t) => t.id).join()]);
   const root = fullPath[0];
   // Steps above where you started the tree are hidden here too, and numbering starts from there.

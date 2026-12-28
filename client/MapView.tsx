@@ -1,3 +1,4 @@
+import '@xyflow/react/dist/style.css';
 import { SizeGrip } from './Grip.tsx';
 import { Background, BackgroundVariant, Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';

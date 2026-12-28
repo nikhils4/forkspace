@@ -1,4 +1,3 @@
-import { ReactFlowProvider } from '@xyflow/react';
 import { ChangesModal } from './ChangesModal.tsx';
 import { resetTeamForNew, teamForNew } from './Team.tsx';
 import { alsoForNew, resetAlsoForNew } from './AlsoPicker.tsx';
@@ -74,11 +73,7 @@ export default function App() {
   const { auth, loaded } = useStore();
   if (auth === 'unreachable' && !loaded) return <UnreachableScreen />;
   if (!loaded) return <Splash />;
-  return (
-    <ReactFlowProvider>
-      <Shell />
-    </ReactFlowProvider>
-  );
+  return <Shell />;
 }
 
 function Shell() {
@@ -537,7 +532,7 @@ function Shell() {
     <div className="stage" key={board.id}>
       <div className="view">
         <div className={`pane ${view === 'code' ? 'on' : ''}`} aria-hidden={view !== 'code'} inert={view !== 'code'}>
-          {wasOpened('code') && <CodeView board={board} target={target} setTargetId={setTargetId} openRequest={codeOpen} />}
+          {wasOpened('code') && <CodeView board={board} target={target} setTargetId={setTargetId} openRequest={codeOpen} shown={page === 'board' && view === 'code'} />}
         </div>
         <div className={`pane ${view === 'map' ? 'on' : ''}`} aria-hidden={view !== 'map'} inert={view !== 'map'}>
           {wasOpened('map') && (

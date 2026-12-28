@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.217.0
+
+- **Opens about 6 times faster.** A window used to get every chat's whole history when it opened: 25 MB on one real workspace, about 1 second, with a 770 ms freeze. Now it gets finished steps without their history, and a chat fetches its own when you open it. Same workspace: 1.4 MB, about 160 ms, no freeze, a quarter of the memory. Reconnecting after sleep is just as quick. Steps that are working come whole, as before.
+- **Saving while agents work is 25 times cheaper.** Each save read every step in the workspace, about 75 ms on a big one, every second or two. Now steps that finished and didn't change are skipped, 3 ms a save, with a full read every 10 seconds and on quit.
+- **Smaller app script.** The map's drawing library loads only when you open the map: the main script went from 886 KB to 703 KB.
+
 ## 0.216.0
 
 - **The review stops looping.** An agent ran the review, fixed what it found, then reviewed its fixes, over and over: one thread spent 66 minutes on 20 reviews after 23 minutes of building. Now an agent reviews once, fixes what must be fixed and pushes. Go mode lets the fix round go up without another review. A branch gets 2 reviews at most, unless you ask for one.
