@@ -1,7 +1,9 @@
 import { SizeGrip } from './Grip.tsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { Aside, Attachment, TurnNode } from '../shared/types.ts';
+import type { Aside, Attachment, CardComment, TurnNode } from '../shared/types.ts';
+import { waiting } from '../shared/notes.ts';
+import { save as saveComments, uid } from './Comments.tsx';
 import { type Attach, AttachButton, AttachChips, useAttach } from './Attach.tsx';
 import { asidePrompt } from './Asides.tsx';
 import { composerFocus, composerInsert } from './Composer.tsx';
@@ -47,11 +49,15 @@ async function ask(nodeId: string, quote: string, question: string, root?: strin
 
 /** Every pane's highlighted ranges, painted as one highlight (CSS ::highlight(fs-aside)). */
 const painted = new Map<string, Range[]>();
+/** The same for notes (CSS ::highlight(fs-note)). */
+const paintedNotes = new Map<string, Range[]>();
 function paint() {
   if (typeof CSS === 'undefined' || !('highlights' in CSS)) return;
-  const all = [...painted.values()].flat();
-  if (all.length) CSS.highlights.set('fs-aside', new Highlight(...all));
-  else CSS.highlights.delete('fs-aside');
+  for (const [name, map] of [['fs-aside', painted], ['fs-note', paintedNotes]] as const) {
+    const all = [...map.values()].flat();
+    if (all.length) CSS.highlights.set(name, new Highlight(...all));
+    else CSS.highlights.delete(name);
+  }
 }
 
 /** Find the quoted text inside a step again (ignoring spaces and line breaks, which selections add). */
@@ -163,6 +169,67 @@ function Marks({ scroller, steps, paneKey, onOpen }: { scroller: RefObject<HTMLD
         >
           {m.busy ? <span className="sa-spin" /> : <Icon name="spark" size={11} />}
           {m.count > 1 && <b>{m.count}</b>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type NoteMark = { nodeId: string; id: string; top: number; left: number; text: string; quote: string };
+
+/** Notes waiting for your next message: the noted text highlighted, a small mark at its end to edit it. */
+function NoteMarks({ scroller, steps, paneKey, onOpen }: { scroller: RefObject<HTMLDivElement | null>; steps: TurnNode[]; paneKey: string; onOpen: (m: NoteMark) => void }) {
+  const [marks, setMarks] = useState<NoteMark[]>([]);
+  const frame = useRef(0);
+  useEffect(
+    () => () => {
+      paintedNotes.delete(paneKey);
+      paint();
+    },
+    [paneKey],
+  );
+  useLayoutEffect(() => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const el = scroller.current;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      const ranges: Range[] = [];
+      const out: NoteMark[] = [];
+      for (const step of steps) {
+        const list = waiting(step);
+        if (!list.length) continue;
+        const section = el.querySelector(`[data-step="${CSS.escape(step.id)}"]`);
+        if (!section) continue;
+        for (const c of list) {
+          const r = findRange(section, c.quote!);
+          const rect = r ? [...r.getClientRects()].filter((x) => x.width > 0).at(-1) : undefined;
+          if (!r || !rect) continue;
+          ranges.push(r);
+          out.push({ nodeId: step.id, id: c.id, text: c.text, quote: c.quote!, top: rect.top - box.top + el.scrollTop + rect.height / 2, left: rect.right - box.left + el.scrollLeft });
+        }
+      }
+      paintedNotes.set(paneKey, ranges);
+      paint();
+      setMarks((old) => (JSON.stringify(old) === JSON.stringify(out) ? old : out));
+    });
+    return () => cancelAnimationFrame(frame.current);
+  });
+  if (!marks.length) return null;
+  const width = scroller.current?.clientWidth ?? 9999;
+  return (
+    <div className="sa-layer">
+      {marks.map((m) => (
+        <button
+          key={m.id}
+          className="sa-mark sa-note-mark"
+          style={{ top: m.top, left: Math.min(m.left + 3, width - 26) }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => onOpen(m)}
+          title={`Your note: ${m.text}. It goes with your next message. Click to change it`}
+          aria-label={`Your note: ${m.text}`}
+        >
+          <Icon name="pencil" size={11} />
         </button>
       ))}
     </div>
@@ -489,14 +556,16 @@ interface Spot {
 export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTMLDivElement | null>; steps: TurnNode[]; onBranch: OnBranch }) {
   const paneKey = useId();
   const [spot, setSpot] = useState<Spot | null>(null);
-  const [mode, setMode] = useState<'bar' | 'branch'>('bar');
+  const [mode, setMode] = useState<'bar' | 'branch' | 'note'>('bar');
+  // A note you're changing (from its mark), or a new one when unset.
+  const [editing, setEditing] = useState<string | null>(null);
   // The side window: a new question about a selection (no rootId yet), or one you asked before.
   const [side, setSide] = useState<{ k: number; nodeId: string; rootId: string | null; quote: string; file?: string } | null>(null);
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const attach = useAttach();
-  const done = () => (setSpot(null), setMode('bar'), setQ(''), attach.clear());
+  const done = () => (setSpot(null), setMode('bar'), setQ(''), setEditing(null), attach.clear());
 
   useEffect(() => {
     const el = scroller.current;
@@ -543,9 +612,15 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
         e.stopImmediatePropagation();
         e.preventDefault();
         done();
-      } else if (mode === 'bar' && (e.key === '?' || e.key === 'a') && !(e.target as HTMLElement)?.closest?.('input, textarea')) {
+      } else if (mode === 'bar' && (e.key === '?' || e.key === 'a') && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement)?.closest?.('input, textarea')) {
+        // Only this: N is also New agent, A could be something else.
+        e.stopImmediatePropagation();
         e.preventDefault();
         openAsk();
+      } else if (mode === 'bar' && (e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as HTMLElement)?.closest?.('input, textarea')) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        setMode('note');
       }
     };
     window.addEventListener('keydown', k, true);
@@ -553,7 +628,7 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
   }, [spot, mode]);
 
   useEffect(() => {
-    if (mode === 'branch') setTimeout(() => input.current?.focus(), 0);
+    if (mode === 'branch' || mode === 'note') setTimeout(() => input.current?.focus(), 0);
     if (mode !== 'bar') setTimeout(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
   }, [mode]);
 
@@ -576,6 +651,26 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
     done();
     return true;
   };
+  // Note: kept on the step, not sent. The next message in this chat takes it along.
+  const keepNote = (text: string) => {
+    const said = text.trim();
+    const step = steps.find((x) => x.id === spot?.nodeId);
+    if (!spot || !step) return;
+    const list = step.comments ?? [];
+    if (editing) saveComments(step, said ? list.map((c) => (c.id === editing ? { ...c, text: said, at: Date.now() } : c)) : list.filter((c) => c.id !== editing));
+    else if (said) {
+      const note: CardComment = { id: uid(), text: said, at: Date.now(), quote: spot.quote };
+      saveComments(step, [...list, note]);
+      toast('Note kept. It goes with your next message');
+    }
+    window.getSelection()?.removeAllRanges();
+    done();
+  };
+  const dropNote = () => {
+    const step = steps.find((x) => x.id === spot?.nodeId);
+    if (step && editing) saveComments(step, (step.comments ?? []).filter((c) => c.id !== editing));
+    done();
+  };
   // Ask: the selection goes to the side window, and the thread stays as it is.
   function openAsk() {
     if (!spot) return;
@@ -587,9 +682,50 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
   return (
     <>
       <Marks scroller={scroller} steps={steps} paneKey={paneKey} onOpen={(nodeId, rootId) => (done(), setSide({ k: Date.now(), nodeId, rootId, quote: '' }))} />
+      <NoteMarks
+        scroller={scroller}
+        steps={steps}
+        paneKey={paneKey}
+        onOpen={(m) => {
+          setSpot({ nodeId: m.nodeId, quote: m.quote, top: m.top + 12, left: m.left });
+          setEditing(m.id);
+          setQ(m.text);
+          setMode('note');
+        }}
+      />
       {spot && (
         <div ref={box} className={`aside-pop ${mode === 'bar' ? '' : 'wide'} sa-pop`} style={{ top: spot.top }} onMouseDown={(e) => e.stopPropagation()}>
-          {mode === 'branch' ? (
+          {mode === 'note' ? (
+            <div className="aside-ask">
+              <div className="aside-quote">{spot.quote}</div>
+              <div className="sa-note-box">
+                <textarea
+                  ref={input}
+                  value={q}
+                  rows={2}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      keepNote(q);
+                    }
+                  }}
+                  placeholder="Your note on this part…"
+                />
+                <div className="sa-note-acts">
+                  {editing && (
+                    <button type="button" className="btn sm ghost" onClick={dropNote}>
+                      Delete
+                    </button>
+                  )}
+                  <button type="button" className="btn sm primary" disabled={!q.trim() && !editing} onClick={() => keepNote(q)}>
+                    {editing ? 'Save' : 'Keep note'}
+                  </button>
+                </div>
+              </div>
+              <div className="sa-hint faint">Not sent. Your next message in this chat takes it along.</div>
+            </div>
+          ) : mode === 'branch' ? (
             <div className="aside-ask">
               <div className="aside-quote">{spot.quote}</div>
               <AskBox
@@ -608,6 +744,9 @@ export function PaneAsk({ scroller, steps, onBranch }: { scroller: RefObject<HTM
             <div className="aside-bar" role="toolbar">
               <button onClick={openAsk} title="Ask a side question about this, in a window beside the thread (A)">
                 <Icon name="spark" size={14} /> Ask
+              </button>
+              <button onClick={() => setMode('note')} title="Leave a note on this part. It goes with your next message (N)">
+                <Icon name="pencil" size={14} /> Note
               </button>
               <button onClick={() => setMode('branch')} title="Ask on a new branch from this step">
                 <Icon name="branch" size={14} /> Branch

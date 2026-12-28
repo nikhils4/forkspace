@@ -704,6 +704,10 @@ export interface CardComment {
   path?: string;
   line?: number;
   code?: string;
+  /** A note on part of the agent's answer: the text you selected. It goes with your next message. */
+  quote?: string;
+  /** The step it went with, once your message took it. */
+  sentIn?: string;
 }
 
 /** A quick side question about part of a card's answer: answered beside it, never added to the thread. */

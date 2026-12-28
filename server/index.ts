@@ -35,6 +35,7 @@ import { askMap, buildMap, forgetAnswer, linkCheck, loadAnswers, loadMap, mapIsS
 import { fixPr, onPrRead, prSettled, relookNow, sayPr, recoverTeams, teamAction, teamTab } from './team.ts';
 import { recoverSweeps, ruleAction, startSweeps, sweepAction } from './teamlearn.ts';
 import { answer, endAll, isRunning, modeChanged, pruneBranches, queueMessage, runQueued, sayTo, setActivityHook, setEmitter, setNotifier, startTurn, stop, touch } from './runner.ts';
+import { NOTES_ONLY, notesBlock, notesFor } from '../shared/notes.ts';
 import { askAside, answerAside, dropAside } from './asides.ts';
 import { ensureModel, speechStatus, transcribe } from './speech.ts';
 import { readImageText, threadLabels, threadTitle, tidyDictation } from './tutor.ts';
@@ -636,8 +637,14 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'send': {
       const attachments = checkAttachments(msg.attachments);
-      const prompt = msg.prompt.trim() || (attachments.length ? `Take a look at the attached ${attachments.length === 1 ? 'file' : 'files'}.` : '');
-      if (!prompt) throw new Error('Empty prompt');
+      // Notes you left on answers in this chat go with it, each under the part it's about.
+      const notes = msg.parentId ? notesFor(getTurn, msg.parentId) : [];
+      const typed = msg.prompt.trim() || (attachments.length ? `Take a look at the attached ${attachments.length === 1 ? 'file' : 'files'}.` : notes.length ? NOTES_ONLY : '');
+      if (!typed) throw new Error('Empty prompt');
+      const prompt = typed + notesBlock(notes);
+      const sent = (id: string) => {
+        for (const { node, c } of notes) Object.assign(c, { done: true, sentIn: id }), touch(node);
+      };
       // Replying to a step that's still working: wait on it, then run as the next step.
       const parent = msg.parentId ? getTurn(msg.parentId) : undefined;
       if (parent && (parent.status === 'running' || parent.status === 'waiting')) {
@@ -645,17 +652,20 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         takeBack(parent);
         // It reads it straight away, so a step waiting on you ("tell me when you've logged in") can go on.
         if (sayTo(parent, prompt, attachments)) {
+          sent(parent.id);
           prSettled(parent.branchId, undefined, true);
           saveNow();
           return { id: parent.id, sent: true };
         }
         prSettled(parent.branchId, undefined, true);
         queueMessage(parent, prompt, goodPos(msg.position) ? msg.position : { x: parent.position.x, y: parent.position.y + 300 }, attachments);
+        sent(parent.id);
         saveNow();
         return { id: parent.id, queued: true };
       }
       const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined, undefined, undefined, undefined, undefined, !msg.parentId && Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string') : undefined, msg.plan === 'plan' || msg.plan === 'build' ? msg.plan : undefined);
       if (parent) takeBack(node);
+      sent(node.id);
       prSettled(node.branchId, undefined, true);
       saveNow();
       return { id: node.id };
@@ -1193,6 +1203,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
           ...(typeof c.path === 'string' && c.path ? { path: c.path.slice(0, 400) } : {}),
           ...(Number.isInteger(c.line) && c.line! > 0 ? { line: c.line } : {}),
           ...(typeof c.code === 'string' && c.code ? { code: c.code.slice(0, 300) } : {}),
+          ...(typeof c.quote === 'string' && c.quote.trim() ? { quote: c.quote.trim().slice(0, 2000) } : {}),
+          ...(typeof c.sentIn === 'string' && c.sentIn ? { sentIn: c.sentIn.slice(0, 24) } : {}),
         }));
       t.comments = clean.length ? clean : undefined;
       save();

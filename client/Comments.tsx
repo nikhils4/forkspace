@@ -18,7 +18,7 @@ export const startComment = (nodeId: string) => openers.get(nodeId)?.();
 
 /** A comment as you'd say it in a prompt: with its file and line when it has one. */
 export const commentText = (c: CardComment) =>
-  c.path ? `${c.path}${c.line ? `:${c.line}` : ''}${c.code?.trim() ? ` (\`${c.code.trim().slice(0, 120)}\`)` : ''}: ${c.text}` : c.text;
+  c.quote ? `About "${c.quote.replace(/\s+/g, ' ').slice(0, 120)}": ${c.text}` : c.path ? `${c.path}${c.line ? `:${c.line}` : ''}${c.code?.trim() ? ` (\`${c.code.trim().slice(0, 120)}\`)` : ''}: ${c.text}` : c.text;
 /** Every open comment on a step's files, as one review for the next prompt. */
 export const reviewText = (list: CardComment[]) => `Review notes on your changes:\n${list.map((c) => `- ${commentText(c)}`).join('\n')}`;
 

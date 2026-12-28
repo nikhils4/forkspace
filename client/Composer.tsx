@@ -9,7 +9,8 @@ import { Icon } from './icons.tsx';
 import { ProjectMark } from './marks.tsx';
 import { Pop } from './motion.tsx';
 import { branchColor } from './nodes.tsx';
-import { request, toast, useStore } from './store.ts';
+import { request, send, toast, useStore } from './store.ts';
+import { notesFor } from '../shared/notes.ts';
 import { isLive } from './tree.ts';
 
 const draftKey = (boardId: string) => `forkspace:draft:${boardId}`;
@@ -140,7 +141,9 @@ export function Composer({
   /** Offer Plan in this box (off for a pull request's chat). */
   onPlan?: boolean;
 }) {
-  const { branches, boards } = useStore();
+  const { branches, boards, nodes } = useStore();
+  // Notes you left on its answers: they go with this message.
+  const notes = target ? notesFor((id) => (nodes[id]?.kind === 'turn' ? (nodes[id] as TurnNode) : undefined), target.id) : [];
   const key = draftId ? `${draftKey(board.id)}:${draftId}` : docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
   const [text, setText] = useState(() => readDraft(key));
   const [busy, setBusy] = useState(false);
@@ -203,7 +206,7 @@ export function Composer({
   // Attachments: picked, pasted or dropped. Each uploads straight away; Send waits for them.
   const attach = useAttach(key);
   const { ready, uploading } = attach;
-  const canSend = (!!text.trim() || ready.length > 0) && !uploading && !busy;
+  const canSend = (!!text.trim() || ready.length > 0 || notes.length > 0) && !uploading && !busy;
   const queued = target?.queued ?? [];
 
   const go = async () => {
@@ -297,6 +300,7 @@ export function Composer({
         </div>
         {mention.pop}
         {target && queued.length > 0 && <QueuedList node={target} live={targetBusy} />}
+        {notes.length > 0 && <NotesStrip notes={notes} />}
         <AttachChips attach={attach} />
         <div className="composer-row">
           <AttachButton attach={attach} />
@@ -362,6 +366,36 @@ export function Composer({
 }
 
 /** Messages waiting on a working step, shown above the box. They run together as its next step. */
+/** The notes this message takes along, each with the part it's about. × takes one out (it's deleted). */
+function NotesStrip({ notes }: { notes: { node: TurnNode; c: import('../shared/types.ts').CardComment }[] }) {
+  const [open, setOpen] = useState(false);
+  const drop = (node: TurnNode, id: string) => {
+    const left = (node.comments ?? []).filter((c) => c.id !== id);
+    send({ type: 'setComments', nodeId: node.id, comments: left });
+  };
+  return (
+    <div className="cx-notes">
+      <button type="button" className="cx-notes-head" aria-expanded={open} onClick={() => setOpen(!open)} title="These go with your message, each under the part it's about">
+        <Icon name="pencil" size={11} /> {notes.length === 1 ? '1 note goes with this message' : `${notes.length} notes go with this message`}
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={10} />
+      </button>
+      {open && (
+        <ul className="cx-notes-list">
+          {notes.map(({ node, c }) => (
+            <li key={c.id}>
+              <span className="cx-note-quote">{c.quote}</span>
+              <span className="cx-note-text">{c.text}</span>
+              <button type="button" className="icon-btn sm" onClick={() => drop(node, c.id)} title="Delete this note" aria-label="Delete this note">
+                <Icon name="x" size={11} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function QueuedList({ node, live }: { node: TurnNode; live: boolean }) {
   const list = node.queued ?? [];
   const drop = (id: string) => request({ type: 'unqueue', nodeId: node.id, id }).catch((e: Error) => toast(e.message, 'error'));

@@ -6409,3 +6409,132 @@ body:has(> .sa-side) .tp-panes:not(.with-side) {
 .instructions-field {
   margin-top: 10px;
 }
+
+/* =========================================================
+   Notes on answers: highlighted, kept, sent with your next message
+   ========================================================= */
+::highlight(fs-note) {
+  background-color: color-mix(in srgb, var(--warn) 20%, transparent);
+  text-decoration: underline solid color-mix(in srgb, var(--warn) 75%, transparent);
+  text-underline-offset: 3px;
+}
+.sa-mark.sa-note-mark {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.sa-mark.sa-note-mark:hover {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 26%, transparent), 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.sa-note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sa-note-box textarea {
+  width: 100%;
+  min-height: 44px;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  outline: none;
+}
+.sa-note-box textarea:focus {
+  border-color: var(--warn);
+}
+.sa-note-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tx-notes {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--warn-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tx-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.tx-note-quote {
+  font-size: 12px;
+  color: var(--text-3);
+  border-left: 2px solid var(--warn);
+  padding-left: 8px;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tx-note-text {
+  white-space: pre-wrap;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.tx-notes-head,
+.tx-note-quote {
+  font-weight: 400;
+}
+.cx-notes {
+  padding: 0 10px 4px;
+}
+.cx-notes-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: var(--warn-soft);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.cx-notes-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow: auto;
+}
+.cx-notes-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 6px;
+  font-size: 12px;
+  padding: 4px 2px 4px 0;
+}
+.cx-note-quote {
+  grid-column: 1;
+  color: var(--text-3);
+  border-left: 2px solid var(--warn);
+  padding-left: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx-note-text {
+  grid-column: 1;
+  padding-left: 8px;
+}
+.cx-notes-list li .icon-btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}

@@ -35,6 +35,7 @@ import { BUILD_IT, awaitsBuild } from '../shared/plan.ts';
 import { PaneAsk } from './SideAsk.tsx';
 import { statusKind, tipFrom } from './Workspace.tsx';
 import { escTaken, hintOf, typingIn, useKeys } from './keys.ts';
+import { parseNotes, splitNotes } from '../shared/notes.ts';
 import { useLiveOut } from './liveOut.ts';
 import { togglePreview, usePreviewOpen } from './Preview.tsx';
 
@@ -566,7 +567,10 @@ function chips(t: string) {
   return last ? [...out, t.slice(last)] : t;
 }
 
-function PromptText({ text }: { text: string }) {
+function PromptText({ text: whole }: { text: string }) {
+  // Notes you left on its answers went with this message: shown under it, each with its part.
+  const { text, notes } = splitNotes(whole);
+  const list = notes ? parseNotes(notes) : [];
   const parts: ({ k: 'text'; t: string } | { k: 'paste'; t: string })[] = [];
   const re = /<([A-Za-z_][\w.-]*)(\s[^>]*)?>([\s\S]*?)<\/\1>/g;
   let last = 0;
@@ -590,6 +594,19 @@ function PromptText({ text }: { text: string }) {
             <pre>{p.t}</pre>
           </details>
         ),
+      )}
+      {list.length > 0 && (
+        <div className="tx-notes">
+          <div className="tx-notes-head">
+            <Icon name="pencil" size={11} /> {list.length === 1 ? 'With your note' : `With your ${list.length} notes`}
+          </div>
+          {list.map((n, i) => (
+            <div key={i} className="tx-note">
+              <div className="tx-note-quote">{n.quote}</div>
+              <div className="tx-note-text">{n.text}</div>
+            </div>
+          ))}
+        </div>
       )}
     </>
   );

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.219.0
+
+- **Notes on answers.** Select any part of an agent's answer and press **Note** (or N). Write what you think of it and keep reading. Nothing is sent. Noted text stays highlighted, and its mark lets you change or delete the note. Your next message in that chat takes every note along, each under the part it's about, so the agent works with all of them. The box shows which notes will go, and you can take one out. You can send notes on their own, with nothing typed. They go with messages from your phone too.
+
 ## 0.218.0
 
 - **Helper agents aren't cut off while they work.** Forkspace stopped any helper agent after 20 minutes, even one in the middle of a big build. Twice in one day that killed a build partway, and the agent then said you had stopped it. Now a helper is stopped only after 20 minutes with nothing new done, or 4 hours in all. When Forkspace stops one, the agent is told it was Forkspace, so it carries on with the work instead of blaming you.

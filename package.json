@@ -47,7 +47,8 @@
     "check:clocks": "node scripts/check-clocks.ts",
     "check:context": "node scripts/check-context.ts",
     "check:reviewgate": "node scripts/check-reviewgate.ts",
-    "check:helpers": "node scripts/check-helpers.ts"
+    "check:helpers": "node scripts/check-helpers.ts",
+    "check:notes": "node scripts/check-notes.ts"
   },
   "keywords": [
     "claude",
