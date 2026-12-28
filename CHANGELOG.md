@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.218.0
+
+- **Pictures show whole.** Screenshots in the chat were cut to a fixed box from the top, so a tall page showed only its top half. Pictures you sent were cut to small squares. Now each shows in its own shape, all of it. Opened big, a tall picture used to run past the window and get cut off. Now it fits the window. The iPhone app showed very tall or very wide screenshots cropped too, and now shows them whole.
+
 ## 0.217.0
 
 - **Opens about 6 times faster.** A window used to get every chat's whole history when it opened: 25 MB on one real workspace, about 1 second, with a 770 ms freeze. Now it gets finished steps without their history, and a chat fetches its own when you open it. Same workspace: 1.4 MB, about 160 ms, no freeze, a quarter of the memory. Reconnecting after sleep is just as quick. Steps that are working come whole, as before.

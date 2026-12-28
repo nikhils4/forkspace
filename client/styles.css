@@ -5603,8 +5603,10 @@ input.thread-title.editing {
   animation: aw-in 0.12s var(--ease);
 }
 .shot-viewer > img {
-  max-width: 100%;
-  max-height: 100%;
+  /* Sized to the window, not the grid cell (which grows to fit the picture, so 100% never shrank it). */
+  max-width: calc(100vw - 144px);
+  max-height: calc(100dvh - 96px);
+  object-fit: contain;
   border-radius: 10px;
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7);
   cursor: default;
@@ -6410,17 +6412,24 @@ input.thread-title.editing {
   margin: 6px 0 2px;
 }
 .atts .att-img {
-  width: 44px;
-  height: 44px;
+  /* The whole picture, its own shape: a phone screenshot narrow, a desktop one wide. */
+  width: auto;
+  height: 64px;
+  max-width: 180px;
+  aspect-ratio: auto;
   border-radius: 8px;
   overflow: hidden;
   padding: 0;
   border: 1px solid var(--border-2);
 }
 .atts .att-img img {
-  width: 100%;
+  width: auto;
   height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  object-fit: contain;
+}
+.atts .att-img.loading {
+  width: 64px;
 }
 .att-file {
   display: inline-flex;

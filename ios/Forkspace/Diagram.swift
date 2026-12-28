@@ -602,8 +602,9 @@ private struct ShotThumb: View {
         Group {
             if let image {
                 Button { onOpen(image) } label: {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .frame(width: thumbWidth(image), height: 150)
+                    // The whole picture, never cropped: up to 150 tall and 280 wide, in its own shape.
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(width: thumbSize(image).width, height: thumbSize(image).height)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.fsLine))
                 }
@@ -625,9 +626,11 @@ private struct ShotThumb: View {
         .onAppear(perform: load)
     }
 
-    private func thumbWidth(_ i: UIImage) -> CGFloat {
-        guard i.size.height > 0 else { return 200 }
-        return min(280, max(90, 150 * i.size.width / i.size.height))
+    private func thumbSize(_ i: UIImage) -> CGSize {
+        guard i.size.height > 0, i.size.width > 0 else { return CGSize(width: 200, height: 150) }
+        let ratio = i.size.width / i.size.height
+        let w = 150 * ratio
+        return w > 280 ? CGSize(width: 280, height: 280 / ratio) : CGSize(width: max(w, 24), height: 150)
     }
 
     private func load() {

@@ -9,7 +9,7 @@ const live = (n: TurnNode) => n.status === 'running' || n.status === 'waiting';
 
 /** An event as lists read it: tools by name only (a result of '' still says it finished), words cut. */
 function brief(e: TurnNode['events'][number]): TurnNode['events'][number] {
-  if (e.t === 'tool') return { t: 'tool', id: e.id, name: e.name, input: {}, ...(e.result != null ? { result: '' } : {}), ...(e.isError ? { isError: true } : {}) };
+  if (e.t === 'tool') return { t: 'tool', id: e.id, name: e.name, input: {}, ...(e.result != null ? { result: '' } : {}), ...(e.isError ? { isError: true } : {}), ...(e.shots?.length ? { shots: e.shots } : {}) };
   if ((e.t === 'text' || e.t === 'thinking') && e.text.length > 2000) return { ...e, text: `${e.text.slice(0, 2000)}…` };
   return e;
 }
