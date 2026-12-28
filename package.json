@@ -48,7 +48,8 @@
     "check:context": "node scripts/check-context.ts",
     "check:reviewgate": "node scripts/check-reviewgate.ts",
     "check:helpers": "node scripts/check-helpers.ts",
-    "check:notes": "node scripts/check-notes.ts"
+    "check:notes": "node scripts/check-notes.ts",
+    "check:prwork": "node --experimental-test-module-mocks --no-warnings scripts/check-prwork.ts"
   },
   "keywords": [
     "claude",

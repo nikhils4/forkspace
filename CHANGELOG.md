@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.220.0
+
+- **A task working on its pull request shows as Running.** When the agent was fixing its pull request (failing checks, review comments), the task showed Ready in the sidebar, Today and on your phone, as if nothing was happening. Now it shows Running, with the pull request's work as its current line. Needs you and a failed step still come first.
+
 ## 0.219.0
 
 - **Notes on answers.** Select any part of an agent's answer and press **Note** (or N). Write what you think of it and keep reading. Nothing is sent. Noted text stays highlighted, and its mark lets you change or delete the note. Your next message in that chat takes every note along, each under the part it's about, so the agent works with all of them. The box shows which notes will go, and you can take one out. You can send notes on their own, with nothing typed. They go with messages from your phone too.

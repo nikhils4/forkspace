@@ -735,7 +735,11 @@ function stageOf(root: TurnNode, steps: TurnNode[]): Stage {
   if (finished(root)) return 'done';
   if (steps.some((s) => s.pending)) return 'needs';
   const s = taskStage(root, mainOf(steps));
-  return s === 'needs' ? 'needs' : s === 'working' ? 'working' : s === 'error' ? 'failed' : 'ready';
+  if (s === 'needs') return 'needs';
+  if (s === 'error') return 'failed';
+  // The agent at work on one of its pull requests is the task at work too, as on the Mac.
+  if (s === 'working' || steps.some((x) => x.forPr && x.status === 'running')) return 'working';
+  return 'ready';
 }
 
 const oneLine = (s: string, max: number) => {

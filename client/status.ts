@@ -81,6 +81,9 @@ export interface ThreadRow {
 /** The branch that carries this branch's pull request: a pull request's own line points back at it. */
 export const prOwner = (branches: Record<string, Branch | undefined>, id: string) => branches[branches[id]?.prLine?.of ?? id] ?? branches[id];
 
+/** Fixing a pull request (its checks failing, comments on it) is working, unless something needs you or failed. */
+export const prWorking = (stage: Stage, onPr: boolean): Stage => (onPr && stage !== 'needs' && stage !== 'error' ? 'working' : stage);
+
 /** Every thread on a board (or on all boards), with its branches, newest activity first. */
 export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<string, Branch>, boards: Board[], ready: Set<string>, boardId?: string): ThreadRow[] {
   const turns = Object.values(nodes).filter((n): n is TurnNode => isTurn(n) && (!boardId || n.boardId === boardId));
@@ -119,16 +122,18 @@ export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<st
     const main = all.filter((t) => !t.forPr);
     const own = rows.filter((r) => !r.branch?.prLine);
     const live = main.filter(isLive).sort((a, b) => b.createdAt - a.createdAt)[0];
+    // The agent at work on one of its pull requests is the task at work too.
+    const onPr = all.filter((t) => t.forPr && t.status === 'running').sort((a, b) => b.createdAt - a.createdAt)[0];
     const latest = main.reduce((a, b) => (at(b) > at(a) ? b : a), root);
     out.push({
       root,
       board: boards.find((b) => b.id === root.boardId),
       title: taskName(root),
-      stage: worst(own.map((r) => r.stage)),
+      stage: prWorking(worst(own.map((r) => r.stage)), !!onPr),
       at: Math.max(...own.map((r) => r.at)),
       branches: rows,
-      quiet: !!live && main.every((t) => !isLive(t) || (isQuiet(t) && t.status === 'running')),
-      now: live ? currentActivity(live) : (latest.status === 'error' && outOf(latest)) || lastText(latest) || latest.error || '',
+      quiet: !!live && !onPr && main.every((t) => !isLive(t) || (isQuiet(t) && t.status === 'running')),
+      now: live ? currentActivity(live) : onPr ? `PR #${onPr.forPr}: ${currentActivity(onPr)}` : (latest.status === 'error' && outOf(latest)) || lastText(latest) || latest.error || '',
     });
   }
   return out.sort((a, b) => b.at - a.at);
