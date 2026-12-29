@@ -632,8 +632,10 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
     touch(node);
   };
 
-  const canUseTool: CanUseTool = (toolName, input, { signal, suggestions }) =>
-    new Promise<PermissionResult>((resolve) => {
+  const canUseTool: CanUseTool = (toolName, input, { signal, suggestions, agentID, toolUseID }) =>
+    new Promise<PermissionResult>((done) => {
+      // A helper's call you say no to never runs, so no hook says it ended: close it here.
+      const resolve = (res: PermissionResult) => (res.behavior === 'deny' && agentID && helperTool(helpers.get(agentID), toolUseID, false), done(res));
       // Paused by a safety rule: say why, and offer no "Always" (each one gets its own yes).
       const safety = check(toolName, input, isGo(board.permissionMode), branch.cwd, board.protectedBranches, branch.id)?.reason;
       // Reading their own other projects needs no yes (writing there still asks). Nor does their own folder
@@ -676,6 +678,19 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   };
 
   void noteAgents();
+  // A helper agent is stopped only when it has gone quiet for SUB_QUIET_MS (no new tool use or
+  // tokens, and no tool call still out), or past SUB_MAX_MS in all: one helper once ran for 12 hours
+  // while the step waited on it. A helper that keeps working, runs a long command or waits for your
+  // OK is left alone. The agent is told it was Forkspace, not the person.
+  const helpers = new Map<string, Helper>();
+  // Tool hooks say which helper (agent_id, its task id) a call belongs to.
+  const mark = (open: boolean) => ({ hooks: [async (inp: any) => (helperTool(helpers.get(inp?.agent_id), inp?.tool_use_id, open), {})] });
+  const withHelpers = (h: Record<string, any[]>) => ({
+    ...h,
+    PreToolUse: [...(h.PreToolUse ?? []), mark(true)],
+    PostToolUse: [...(h.PostToolUse ?? []), mark(false)],
+    PostToolUseFailure: [...(h.PostToolUseFailure ?? []), mark(false)],
+  });
   // A command's output as it runs, under the command in the chat (liveout.ts).
   const out = liveFor(node.id, (toolId, tail) => emit({ type: 'liveOut', nodeId: node.id, toolId, tail }));
   if (out) lives.set(node.id, out);
@@ -707,7 +722,7 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
       extraArgs: { 'replay-user-messages': null, ...(chrome ? { chrome: null } : {}) },
       mcpServers: { forkspace: threadTools(node, repeatTools(node)) },
       allowedTools: [...THREAD_TOOLS, LIST_REPEATS],
-      hooks: withLive(readsOnly(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node)))),
+      hooks: withHelpers(withLive(readsOnly(node) ? briefHooks : withShellEdits({ ...hooksFor(live), PostToolUse: [learnHook(board)] }, shellEditHooks(node, branch.cwd, () => touch(node))))),
       settings: { ...NO_CREDIT, ...keepTranscripts() },
       plugins,
       agents: { ...AGENTS, ...customAgents(board) },
@@ -739,10 +754,6 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   };
   const kinds = new Map<string, string>();
   const isAgent = (id: string, type?: string) => (type ?? kinds.get(id)) === 'local_agent';
-  // A helper agent is stopped only when it has gone quiet for SUB_QUIET_MS (no new tool use or
-  // tokens), or past SUB_MAX_MS in all: one helper once ran for 12 hours while the step waited on it.
-  // A helper that keeps working is left alone. The agent is told it was Forkspace, not the person.
-  const helpers = new Map<string, Helper>();
   const capHelpers = setInterval(() => {
     const now = Date.now();
     for (const [id, h] of helpers) {
@@ -786,7 +797,13 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
         }
       }
       // A helper's own messages count as it working too.
-      if (m.parent_tool_use_id) for (const h of helpers.values()) if (h.tool === m.parent_tool_use_id) h.last = Date.now();
+      // Every call's result comes back here, also one a hook refused before it ran (no "after" hook then).
+      if (m.parent_tool_use_id)
+        for (const h of helpers.values()) {
+          if (h.tool !== m.parent_tool_use_id) continue;
+          h.last = Date.now();
+          if (m.type === 'user' && Array.isArray(m.message?.content)) for (const c of m.message.content) if (c?.type === 'tool_result') helperTool(h, c.tool_use_id, false);
+        }
       if (m.type === 'assistant' || m.type === 'stream_event') atRest = false;
       if (m.type === 'result') {
         results++;
@@ -927,8 +944,18 @@ const SUB_QUIET_MS = Number(process.env.FORKSPACE_SUBAGENT_QUIET_MS) || 20 * 60_
 /** And one still working is stopped after this long in all. */
 const SUB_MAX_MS = Number(process.env.FORKSPACE_SUBAGENT_MAX_MS) || 4 * 60 * 60_000;
 
-/** A helper agent inside a step: when it started, when it last did something, how much it has done. */
-export type Helper = { start: number; last: number; work: number; what: string; tool?: string };
+/** A helper agent inside a step: when it started, when it last did something, how much it has done,
+ * and its tool calls not yet back (a long render, a command waiting for your OK). */
+export type Helper = { start: number; last: number; work: number; what: string; tool?: string; open?: Set<string> };
+
+/** A helper's tool call starts or ends. Either counts as work. */
+export function helperTool(h: Helper | undefined, toolId: unknown, open: boolean, now = Date.now()) {
+  if (!h || typeof toolId !== 'string') return;
+  h.open ??= new Set();
+  if (open) h.open.add(toolId);
+  else if (!h.open.delete(toolId)) return;
+  h.last = now;
+}
 
 /** A progress report: it counts as work only when the helper used a tool or wrote something new. */
 export function busyHelper(h: Helper | undefined, usage: { total_tokens?: number; tool_uses?: number } | undefined, now = Date.now()) {
@@ -940,7 +967,8 @@ export function busyHelper(h: Helper | undefined, usage: { total_tokens?: number
 /** Why a helper should be stopped now, or nothing while it may go on. */
 export function helperCut(h: Helper, now = Date.now(), quiet = SUB_QUIET_MS, max = SUB_MAX_MS): string | undefined {
   if (now - h.start >= max) return `it ran for ${Math.round(max / 60_000)} minutes`;
-  if (now - h.last >= quiet) return `it did nothing for ${Math.round(quiet / 60_000)} minutes`;
+  // A tool call still out is not quiet: it adds no tokens while it runs or waits for your OK.
+  if (!h.open?.size && now - h.last >= quiet) return `it did nothing for ${Math.round(quiet / 60_000)} minutes`;
 }
 
 /** What the agent hears when Forkspace stops one of its helpers. */

@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.221.1
+
+- **Helpers waiting on you or on a long command aren't stopped.** Forkspace stops a helper (sub-agent) that does nothing for 20 minutes, and it counted waiting as doing nothing: a helper whose command sat waiting for your OK, or ran one long render or download, was stopped mid-work. Now a helper with a command still out is left alone, and the 20 minutes count from when that command ends. The 4-hour limit still applies.
+
 ## 0.221.0
 
 - **Smooth while agents work, even in long chats.** One style rule (it held Constellation's dots still under a pull request window) made the browser restyle the whole page every time anything new appeared anywhere: about 35 ms for each new line or tool row in a long chat. Now it's a class Constellation sets itself, and a new row costs 2 ms. In a chat with 2,000 events and five agents streaming, the window went from about 90 to 120 frames a second, the worst frame from over 140 ms to under 30 ms, and the short freezes while scrolling are gone.
