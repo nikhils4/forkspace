@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import type { HookCallbackMatcher } from '@anthropic-ai/claude-agent-sdk';
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
 
@@ -17,11 +18,14 @@ const MAX_FILES = 8;
 const MAX_LINES = 300;
 const CONTEXT = 3;
 
-const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
+// All of it runs around every shell command of every agent, so none of it may hold up the server:
+// a git status in a big repo, or reading a few hundred files, would freeze every open window.
+const run = promisify(execFile);
+const git = async (cwd: string, ...a: string[]) => (await run('git', ['-C', cwd, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 5000 })).stdout;
 
 /** Uncommitted files, tracked or new, relative to the repo's top. */
-function dirty(cwd: string): string[] {
-  const out = git(cwd, 'status', '--porcelain', '-z', '--untracked-files=all').split('\0');
+async function dirty(cwd: string): Promise<string[]> {
+  const out = (await git(cwd, 'status', '--porcelain', '-z', '--untracked-files=all')).split('\0');
   const files: string[] = [];
   for (let i = 0; i < out.length; i++) {
     const e = out[i];
@@ -32,11 +36,11 @@ function dirty(cwd: string): string[] {
   return files.slice(0, 400);
 }
 
-function read(file: string): string | null {
+async function read(file: string): Promise<string | null> {
   try {
-    const st = fs.statSync(file);
+    const st = await fs.stat(file);
     if (!st.isFile() || st.size > MAX_FILE) return null;
-    const s = fs.readFileSync(file, 'utf8');
+    const s = await fs.readFile(file, 'utf8');
     return s.includes('\0') ? null : s;
   } catch {
     return null;
@@ -44,11 +48,17 @@ function read(file: string): string | null {
 }
 
 /** The repo's top and its uncommitted files' contents, before a command. Null outside a git repo. */
-export function snapshot(cwd: string): { top: string; files: Snap } | null {
+export async function snapshot(cwd: string): Promise<{ top: string; files: Snap } | null> {
   try {
-    const top = git(cwd, 'rev-parse', '--show-toplevel').trim();
+    const top = (await git(cwd, 'rev-parse', '--show-toplevel')).trim();
     const files: Snap = new Map();
-    for (const f of dirty(top)) files.set(f, read(path.join(top, f)));
+    const names = await dirty(top);
+    // A few at a time: all 400 at once could run out of open files (macOS allows 256 by default).
+    for (let i = 0; i < names.length; i += 32) {
+      const batch = names.slice(i, i + 32);
+      const texts = await Promise.all(batch.map((f) => read(path.join(top, f))));
+      batch.forEach((f, j) => files.set(f, texts[j]));
+    }
     return { top, files };
   } catch {
     return null;
@@ -71,24 +81,24 @@ function pair(before: string, after: string): { before: string; after: string } 
 }
 
 /** What a command changed, against the snapshot taken before it. */
-export function changedSince(snap: { top: string; files: Snap }): ShellEdit[] {
+export async function changedSince(snap: { top: string; files: Snap }): Promise<ShellEdit[]> {
   let now: string[];
   try {
-    now = dirty(snap.top);
+    now = await dirty(snap.top);
   } catch {
     return [];
   }
   const out: ShellEdit[] = [];
   for (const f of new Set([...now, ...snap.files.keys()])) {
     if (out.length >= MAX_FILES) break;
-    const after = read(path.join(snap.top, f));
+    const after = await read(path.join(snap.top, f));
     if (after == null) continue; // gone, binary or too big
     let before: string | null;
     let isNew = false;
     if (snap.files.has(f)) before = snap.files.get(f)!;
     else {
       try {
-        before = git(snap.top, 'show', `HEAD:${f}`);
+        before = await git(snap.top, 'show', `HEAD:${f}`);
       } catch {
         before = '';
         isNew = true;
@@ -109,14 +119,15 @@ export function changedSince(snap: { top: string; files: Snap }): ShellEdit[] {
 
 /** Hooks that note the files around every shell command and keep what it changed on its event. */
 export function shellEditHooks(node: TurnNode, cwd: string, changed: () => void): { pre: HookCallbackMatcher; post: HookCallbackMatcher } {
-  const before = new Map<string, ReturnType<typeof snapshot>>();
+  const before = new Map<string, Awaited<ReturnType<typeof snapshot>>>();
   return {
     pre: {
       matcher: 'Bash',
       hooks: [
         async (input: any, id) => {
           const key = id ?? input?.tool_use_id;
-          if (key) before.set(key, snapshot(cwd));
+          // Waited for: the command runs only once the files are noted.
+          if (key) before.set(key, await snapshot(cwd));
           return {};
         },
       ],
@@ -129,7 +140,7 @@ export function shellEditHooks(node: TurnNode, cwd: string, changed: () => void)
           const snap = key ? before.get(key) : null;
           if (key) before.delete(key);
           if (!snap) return {};
-          const files = changedSince(snap);
+          const files = await changedSince(snap);
           if (!files.length) return {};
           const ev = node.events.find((e) => e.t === 'tool' && e.id === key);
           if (ev && ev.t === 'tool') {

@@ -489,8 +489,10 @@
 body:has(.sky) .prw-back {
   background: color-mix(in srgb, var(--bg) 35%, transparent);
 }
-/* Under that window the sky holds still, so the window's blur isn't redone every frame. */
-body:has(.prw-back) .sky * {
+/* Under that window the sky holds still, so the window's blur isn't redone every frame. Set from
+   Constellation.tsx, not body:has(.prw-back): that made every new element anywhere in the app
+   restyle the whole page (about 35 ms each in a long chat). */
+.sky.held * {
   animation-play-state: paused;
 }
 :root[data-theme='terminal'] :is(.sky-card, .sky-ring, .sky-chip, .sky-exit, .sky-state, .sky-go, .sky-empty) {

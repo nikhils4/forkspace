@@ -149,9 +149,13 @@ function SubagentBlock({ e, cwd, live, step }: { e: Tool; cwd?: string; live: bo
   const tools = Math.max(e.subTools ?? 0, (e.sub ?? []).filter((x) => x.t === 'tool').length);
   const desc = String((e.input as any)?.description ?? '');
   const body = useRef<HTMLDivElement>(null);
+  // Follow its newest action. Only when it did something or opened: reading scrollHeight makes the
+  // browser lay out the whole chat, and the chat redraws on every word the main agent writes.
+  const subCount = e.sub?.length ?? 0;
   useEffect(() => {
     if (running && body.current) body.current.scrollTop = body.current.scrollHeight;
-  });
+    // Past 300 actions the oldest is dropped for each new one, so the count stays: subCut moves instead.
+  }, [running, shown, subCount, e.subCut]);
   const failed = e.subState === 'failed' || (!!e.isError && !placeholder(e.result));
   const stopped = e.subState === 'stopped';
   const finalText = e.subReport ?? (e.result != null && !placeholder(e.result) ? e.result : null);
@@ -879,11 +883,17 @@ export function ChatLog({ tipId, cwd, steps = 2 }: { tipId: string; cwd?: string
   useEffect(() => wantFull(path.map((t) => t.id)));
   const acts = useRef<StepActs>({ branchHere: () => {}, redo: () => {}, go: () => {} });
   const box = useRef<HTMLDivElement>(null);
-  // Always at the newest line, like the chat while you follow it.
+  // Always at the newest line, like the chat while you follow it. When its text grows, not after
+  // every redraw: the browser has laid it out by then, so following costs nothing extra.
   useEffect(() => {
     const el = box.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  });
+    const doc = el?.firstElementChild;
+    if (!el || !doc) return;
+    el.scrollTop = el.scrollHeight;
+    const ro = new ResizeObserver(() => (el.scrollTop = el.scrollHeight));
+    ro.observe(doc);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div className="px sky-px" ref={box} inert>
       <div className="px-doc">
@@ -1098,12 +1108,25 @@ export function AgentPane({
     you.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   useEffect(() => setYouAway(false), [rootId, tip?.branchId]);
+  // A trackpad sends several scroll events a frame. Whether you're at the end is known at once (so a
+  // growing chat never pulls you back down); what needs the page measured is done once a frame.
+  const scrollFrame = useRef<number | null>(null);
+  useEffect(() => () => void (scrollFrame.current != null && cancelAnimationFrame(scrollFrame.current)), []);
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     follow.current = atEnd;
     setAway(!atEnd);
+    if (scrollFrame.current == null)
+      scrollFrame.current = requestAnimationFrame(() => {
+        scrollFrame.current = null;
+        afterScroll();
+      });
+  };
+  const afterScroll = () => {
+    const el = scroller.current;
+    if (!el) return;
     const you = lastYou()?.getBoundingClientRect();
     const view = el.getBoundingClientRect();
     // Only once it's above you: the button points up.

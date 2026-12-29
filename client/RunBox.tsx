@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from './icons.tsx';
 import type { RunEntry } from '../shared/types.ts';
 import { onRuns, runInTerminal, toast } from './store.ts';
@@ -211,12 +211,17 @@ export function RunButton({ cmd, className, id }: { cmd: string; className: stri
 }
 
 export function TaskShell({ rootId, branchId, boardId, children }: { rootId: string; branchId: string; boardId?: string; children: ReactNode }) {
-  const run = (raw: string, id?: string) => {
-    const cmd = clean(raw);
-    if (!cmd.trim()) return;
-    const ident = identOf(cmd, id);
-    markStarting(`run:${rootId}`, ident);
-    runInTerminal(branchId, `run:${rootId}`, cmd, ident);
-  };
-  return <ShellCtx.Provider value={{ run, rootId, boardId }}>{children}</ShellCtx.Provider>;
+  // The same object while the task is the same: a new one each redraw makes React look through the
+  // whole chat for every Run button, on every streamed word.
+  const value = useMemo(() => {
+    const run = (raw: string, id?: string) => {
+      const cmd = clean(raw);
+      if (!cmd.trim()) return;
+      const ident = identOf(cmd, id);
+      markStarting(`run:${rootId}`, ident);
+      runInTerminal(branchId, `run:${rootId}`, cmd, ident);
+    };
+    return { run, rootId, boardId };
+  }, [rootId, branchId, boardId]);
+  return <ShellCtx.Provider value={value}>{children}</ShellCtx.Provider>;
 }

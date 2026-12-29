@@ -3,6 +3,14 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.221.0
+
+- **Smooth while agents work, even in long chats.** One style rule (it held Constellation's dots still under a pull request window) made the browser restyle the whole page every time anything new appeared anywhere: about 35 ms for each new line or tool row in a long chat. Now it's a class Constellation sets itself, and a new row costs 2 ms. In a chat with 2,000 events and five agents streaming, the window went from about 90 to 120 frames a second, the worst frame from over 140 ms to under 30 ms, and the short freezes while scrolling are gone.
+- **Lists are worked out once, not ten times.** The sidebar, tabs, dock, Today and the open chat each rebuilt the list of every agent on every streamed word, and finding an agent's newest step looked through every step once per level of its chat. Now each is worked out once per change and shared.
+- **Sub-agents send only what's new.** A sub-agent's whole transcript went to the window each time it did one more thing, hundreds of kilobytes many times a second. Now only its new actions go: about 200 bytes.
+- **Shell commands don't hold up Forkspace.** Around every command an agent ran, Forkspace looked at the project's changed files with git and read them while everything else waited, so every window froze briefly each time. Now that happens in the background.
+- **Scrolling a chat does less work.** Measuring where you are reading, which of your messages is on screen and the pinned header now happens once a frame instead of on every scroll event.
+
 ## 0.220.0
 
 - **Pull request commands are a to-do, not a question.** Outside Go mode the agent can't push, so it leaves you commands to run. Forkspace showed those as a question with "Do what it suggests". Pressing it sent the agent back to give the same commands again, round and round. Now they show in their own colour as **For you to run**, with the commands, Copy, **Run in terminal** and **I ran them**. The phones show them the same way, with Copy and **I ran them**.

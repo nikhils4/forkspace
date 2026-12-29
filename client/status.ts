@@ -84,11 +84,32 @@ export const prOwner = (branches: Record<string, Branch | undefined>, id: string
 /** Fixing a pull request (its checks failing, comments on it) is working, unless something needs you or failed. */
 export const prWorking = (stage: Stage, onPr: boolean): Stage => (onPr && stage !== 'needs' && stage !== 'error' ? 'working' : stage);
 
+// The sidebar, the tabs, the dock, the open chat and the Today page all ask for the same list on
+// every streamed word. It's worked out once per state, per board, and shared. Callers only read it.
+let threadsMemo: { nodes: object; branches: object; boards: object; ready: object; by: Map<string, ThreadRow[]> } | null = null;
+
 /** Every thread on a board (or on all boards), with its branches, newest activity first. */
 export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<string, Branch>, boards: Board[], ready: Set<string>, boardId?: string): ThreadRow[] {
+  const m = threadsMemo;
+  if (!m || m.nodes !== nodes || m.branches !== branches || m.boards !== boards || m.ready !== ready) threadsMemo = { nodes, branches, boards, ready, by: new Map() };
+  const by = threadsMemo!.by;
+  const key = boardId ?? '';
+  const hit = by.get(key);
+  if (hit) return [...hit];
+  const out = buildThreads(nodes, branches, boards, ready, boardId);
+  by.set(key, out);
+  return [...out];
+}
+
+function buildThreads(nodes: Record<string, CanvasNode>, branches: Record<string, Branch>, boards: Board[], ready: Set<string>, boardId?: string): ThreadRow[] {
   const turns = Object.values(nodes).filter((n): n is TurnNode => isTurn(n) && (!boardId || n.boardId === boardId));
   const kids = new Map<string, TurnNode[]>();
-  for (const t of turns) if (t.parentId) kids.set(t.parentId, [...(kids.get(t.parentId) ?? []), t]);
+  for (const t of turns) {
+    if (!t.parentId) continue;
+    const list = kids.get(t.parentId);
+    if (list) list.push(t);
+    else kids.set(t.parentId, [t]);
+  }
   const out: ThreadRow[] = [];
   for (const root of turns.filter((t) => !t.parentId)) {
     // Every step under this root, grouped by branch.
@@ -100,7 +121,11 @@ export function threadsOf(nodes: Record<string, CanvasNode>, branches: Record<st
       stack.push(...(kids.get(t.id) ?? []));
     }
     const byBranch = new Map<string, TurnNode[]>();
-    for (const t of all) byBranch.set(t.branchId, [...(byBranch.get(t.branchId) ?? []), t]);
+    for (const t of all) {
+      const list = byBranch.get(t.branchId);
+      if (list) list.push(t);
+      else byBranch.set(t.branchId, [t]);
+    }
     const rows: BranchRow[] = [...byBranch.entries()].map(([branchId, list]) => {
       list.sort((a, b) => a.createdAt - b.createdAt);
       const first = list[0];

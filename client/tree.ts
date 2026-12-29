@@ -7,10 +7,23 @@ export function turnsOf(nodes: Record<string, CanvasNode>, boardId: string) {
   return Object.values(nodes).filter((n): n is TurnNode => n.kind === 'turn' && n.boardId === boardId);
 }
 
-export function childrenOf(nodes: Record<string, CanvasNode>, id: string) {
-  return Object.values(nodes)
-    .filter((n): n is TurnNode => n.kind === 'turn' && n.parentId === id)
-    .sort((a, b) => a.createdAt - b.createdAt);
+// Every update makes a new nodes object, and one render asks for children hundreds of times (each
+// level of every chat). So the children of every step are found once per nodes object.
+const kidsIndex = new WeakMap<Record<string, CanvasNode>, Map<string, TurnNode[]>>();
+export function childrenOf(nodes: Record<string, CanvasNode>, id: string): TurnNode[] {
+  let index = kidsIndex.get(nodes);
+  if (!index) {
+    index = new Map();
+    for (const n of Object.values(nodes)) {
+      if (n.kind !== 'turn' || !n.parentId) continue;
+      const list = index.get(n.parentId);
+      if (list) list.push(n);
+      else index.set(n.parentId, [n]);
+    }
+    for (const list of index.values()) list.sort((a, b) => a.createdAt - b.createdAt);
+    kidsIndex.set(nodes, index);
+  }
+  return [...(index.get(id) ?? [])];
 }
 
 /** Root → node. */
@@ -49,13 +62,28 @@ export function leaves(nodes: Record<string, CanvasNode>, boardId: string) {
   return turns.filter((t) => !hasKid.has(t.id)).sort((a, b) => (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt));
 }
 
+// Every list shows each chat's last message, worked out again on every streamed word: the long
+// ones are cleaned once and remembered.
+// A reply still being written is a new, longer text each time, so the cache is kept small by size.
+const plainSeen = new Map<string, string>();
+let plainChars = 0;
 /** Markdown stripped to one plain line, for previews. */
-export const plain = (s: string) =>
-  s
+export const plain = (s: string) => {
+  const hit = plainSeen.get(s);
+  if (hit !== undefined) return hit;
+  const out = s
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[*_`#>]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (plainSeen.size >= 1000 || plainChars > 2_000_000) {
+    plainSeen.clear();
+    plainChars = 0;
+  }
+  plainSeen.set(s, out);
+  plainChars += s.length + out.length;
+  return out;
+};
 
 export function lastText(t: TurnNode) {
   for (let i = t.events.length - 1; i >= 0; i--) {
