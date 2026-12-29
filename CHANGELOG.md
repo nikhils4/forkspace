@@ -3,6 +3,15 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.221.0
+
+- **Smooth while agents work, even in long chats.** One style rule (it held Constellation's dots still under a pull request window) made the browser restyle the whole page every time anything new appeared anywhere: about 35 ms for each new line or tool row in a long chat. Now it's a class Constellation sets itself, and a new row costs 2 ms. In a chat with 2,000 events and five agents streaming, the window went from about 90 to 120 frames a second, the worst frame from over 140 ms to under 30 ms, and the short freezes while scrolling are gone.
+- **Lists are worked out once, not ten times.** The sidebar, tabs, dock, Today and the open chat each rebuilt the list of every agent on every streamed word, and finding an agent's newest step looked through every step once per level of its chat. Now each is worked out once per change and shared.
+- **Sub-agents send only what's new.** A sub-agent's whole transcript went to the window each time it did one more thing, hundreds of kilobytes many times a second. Now only its new actions go: about 200 bytes.
+- **Shell commands don't hold up Forkspace.** Around every command an agent ran, Forkspace looked at the project's changed files with git and read them while everything else waited, so every window froze briefly each time. Now that happens in the background.
+- **A side question that needs your OK shows as Needs you.** When a side question wanted to run something, it asked only in its own window. The sidebar, Today, the dock and your phone still showed the agent as finished, so you didn't know it was waiting. Now they show **Needs you**.
+- **Scrolling a chat does less work.** Measuring where you are reading, which of your messages is on screen and the pinned header now happens once a frame instead of on every scroll event.
+
 ## 0.220.1
 
 - **Learning cards fail far less.** About 4 in 10 cards were refused, so the agent had to send them again. The biggest cause: an agent working in a sibling project (a backend beside its frontend) wrote a short file path, and the card was refused even though Forkspace knew the full path. Now it uses that path and draws the card. A text a few characters over its limit is shortened instead of refused. Played back against past chats, 24 of the 45 refused cards would now draw.

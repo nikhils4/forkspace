@@ -1281,8 +1281,9 @@ export type ServerMsg =
   | { type: 'boardDeleted'; id: string }
   | { type: 'branch'; branch: Branch }
   | { type: 'node'; node: CanvasNode }
-  /** A working step again: its own fields, how many events it has, and the events that changed. */
-  | { type: 'nodePatch'; node: Omit<TurnNode, 'events'>; n: number; ev: [number, TurnNode['events'][number]][] }
+  /** A working step again: its own fields, how many events it has, and the events that changed.
+   * A third number: the event is a sub-agent's, and only its actions from that one on are sent. */
+  | { type: 'nodePatch'; node: Omit<TurnNode, 'events'>; n: number; ev: [number, TurnNode['events'][number], number?][] }
   | { type: 'nodesDeleted'; ids: string[] }
   | { type: 'reply'; reqId: string; ok: boolean; error?: string; data?: unknown }
   | { type: 'toast'; level: 'info' | 'error'; text: string }

@@ -297,11 +297,14 @@ function Sky({ moons }: { moons: { id: string; state: AgentState }[] }) {
     const GAP = 15;
     let raf = 0;
     let last = 0;
+    const sky = canvas.closest('.sky');
     const draw = (ms: number) => {
       raf = requestAnimationFrame(draw);
-      // A chat window over the sky: the dots hold still under it (see constellation.css). A resize
-      // clears the canvas, so one frame is drawn after it even then.
-      if (document.hidden || ms - last < 33 || (!resized && document.querySelector('.prw-back'))) return;
+      // A chat window over the sky: the dots hold still under it, and so does the rest (.sky.held in
+      // constellation.css). A resize clears the canvas, so one frame is drawn after it even then.
+      const held = !!document.querySelector('.prw-back');
+      sky?.classList.toggle('held', held);
+      if (document.hidden || ms - last < 33 || (!resized && held)) return;
       resized = false;
       last = ms;
       const t = still ? 0 : ms / 1000;
