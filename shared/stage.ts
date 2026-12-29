@@ -40,7 +40,8 @@ export function prStage(pr?: PrInfo): Stage | undefined {
 /** A line's stage: the agent first (it needs you, it's working, it failed), then its PR. 'idle' when
  * it's simply finished; the desktop turns that into 'review' while you haven't looked. */
 export function lineStage(turns: TurnNode[], branch: Branch | undefined, completed = false): Stage {
-  if (turns.some((t) => t.status === 'waiting')) return 'needs';
+  // A side question waiting for your OK counts too: the step it's on can have finished long ago.
+  if (turns.some((t) => t.status === 'waiting' || t.asides?.some((a) => a.pending))) return 'needs';
   if (turns.some((t) => t.status === 'running')) return 'working';
   // Forkspace's review reading the change doesn't hold the agent: it's done, and its review line says
   // the review is still checking. Only findings sent back start it again.

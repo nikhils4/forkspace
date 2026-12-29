@@ -89,6 +89,12 @@ assert.equal(lineStage(turns, { ...branch, review: { stage: 'found', nodeId: 's'
 assert.equal(lineStage(turns, { ...branch, headNodeId: 'later', review: { stage: 'found', nodeId: 's', rounds: 3, at: 1, found: ['x'] } }), 'idle');
 ok("reviewing doesn't hold the agent; left for you reads as Needs you, until you move on");
 
+// A side question waiting for your OK is the agent needing you, though its step finished.
+const asking = { ...step(), asides: [{ id: 'a', question: 'why?', answer: '', at: 1, pending: { requestId: 'r', toolName: 'Bash', input: {} } }] } as any;
+assert.equal(lineStage([asking], branch), 'needs');
+assert.equal(lineStage([{ ...asking, asides: [{ ...asking.asides[0], pending: undefined }] }], branch), 'idle');
+ok('a side question asking for your OK reads as Needs you');
+
 // A fix step that changed nothing: the agent says they're already handled. Its reply says why, the
 // findings stay readable, and nothing asks you to fix them again.
 const fix = step({ id: 'f', parentId: 's', fromReview: 2, diffStat: { files: 0, insertions: 0, deletions: 0 } });

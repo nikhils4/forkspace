@@ -9,6 +9,7 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 - **Lists are worked out once, not ten times.** The sidebar, tabs, dock, Today and the open chat each rebuilt the list of every agent on every streamed word, and finding an agent's newest step looked through every step once per level of its chat. Now each is worked out once per change and shared.
 - **Sub-agents send only what's new.** A sub-agent's whole transcript went to the window each time it did one more thing, hundreds of kilobytes many times a second. Now only its new actions go: about 200 bytes.
 - **Shell commands don't hold up Forkspace.** Around every command an agent ran, Forkspace looked at the project's changed files with git and read them while everything else waited, so every window froze briefly each time. Now that happens in the background.
+- **A side question that needs your OK shows as Needs you.** When a side question wanted to run something, it asked only in its own window. The sidebar, Today, the dock and your phone still showed the agent as finished, so you didn't know it was waiting. Now they show **Needs you**.
 - **Scrolling a chat does less work.** Measuring where you are reading, which of your messages is on screen and the pinned header now happens once a frame instead of on every scroll event.
 
 ## 0.220.0
