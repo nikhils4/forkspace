@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.220.1
+
+- **Learning cards fail far less.** About 4 in 10 cards were refused, so the agent had to send them again. The biggest cause: an agent working in a sibling project (a backend beside its frontend) wrote a short file path, and the card was refused even though Forkspace knew the full path. Now it uses that path and draws the card. A text a few characters over its limit is shortened instead of refused. Played back against past chats, 24 of the 45 refused cards would now draw.
+- **See which Forkspace tools fail, and why.** `npm run tool-health` reads your saved chats and lists each of Forkspace's own agent tools with how often it failed, grouped by cause, with the latest example. Add `-- --days 7` or `-- --tool diagram` to narrow it.
+
 ## 0.220.0
 
 - **Pull request commands are a to-do, not a question.** Outside Go mode the agent can't push, so it leaves you commands to run. Forkspace showed those as a question with "Do what it suggests". Pressing it sent the agent back to give the same commands again, round and round. Now they show in their own colour as **For you to run**, with the commands, Copy, **Run in terminal** and **I ran them**. The phones show them the same way, with Copy and **I ran them**.
