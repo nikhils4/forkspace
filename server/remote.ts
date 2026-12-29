@@ -1539,7 +1539,7 @@ async function run(peer: string, p: Peer, m: any): Promise<Out> {
     case 'discard': {
       const r = needRoot();
       if (m.op === 'discard') await desk?.({ type: 'setDiscarded', nodeId: r.id, discarded: true });
-      else await desk?.({ type: 'setCompleted', nodeId: r.id, completed: m.op === 'done' });
+      else await desk?.({ type: 'setCompleted', nodeId: r.id, completed: m.op === 'done', how: 'Done on the phone' });
       return { note: m.op === 'done' ? 'Marked done.' : m.op === 'reopen' ? 'Reopened.' : 'Discarded.' };
     }
     case 'keep': {

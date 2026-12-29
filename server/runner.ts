@@ -1,6 +1,6 @@
 import { LIST_REPEATS, repeatNote, repeatTools } from './repeats.ts';
 import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
-import { learnHook, liveNote, taughtNote } from './journal.ts';
+import { DIAGRAM_TOOL, learnHook, liveNote, repairDiagram, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode, setOnSaved } from './guard.ts';
 import { checkTools, ghWarning, toolsNote } from './toolcheck.ts';
@@ -1185,6 +1185,7 @@ function handle(node: TurnNode, msg: any) {
           keepResult(ev, b.content);
           lives.get(node.id)?.ended(ev.id);
           ev.isError = !!b.is_error;
+          if (ev.name === DIAGRAM_TOOL && !ev.isError) ev.input = repairDiagram(ev.input, getBranch(node.branchId)?.cwd ?? process.cwd()) ?? ev.input;
           if (!ev.shots) ev.shots = toolShots(b.content);
           if (ev.sub) ev.subEnd = Date.now();
         }

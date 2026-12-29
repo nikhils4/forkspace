@@ -49,6 +49,8 @@
     "check:reviewgate": "node scripts/check-reviewgate.ts",
     "check:helpers": "node scripts/check-helpers.ts",
     "check:notes": "node scripts/check-notes.ts",
+    "check:diagram": "node scripts/check-diagram.ts",
+    "tool-health": "node scripts/tool-health.ts",
     "check:prwork": "node --experimental-test-module-mocks --no-warnings scripts/check-prwork.ts"
   },
   "keywords": [

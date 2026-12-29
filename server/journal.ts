@@ -166,57 +166,71 @@ export function noteTool(me: TurnNode) {
 
 export const DIAGRAM_TOOL = 'mcp__forkspace__diagram';
 
+/** Text cut to `max` characters at a word, with an ellipsis. */
+export function fit(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const word = cut.lastIndexOf(' ');
+  return (word > max * 0.6 ? cut.slice(0, word) : cut).trimEnd() + '…';
+}
+/** A text field of a diagram. The agent is told the limit, but a text that runs over is shortened
+ * instead of refused: a refusal costs a whole new call for a few characters too many. */
+const text = (max: number, min = 0) => (min ? z.string().min(min) : z.string()).overwrite((s) => fit(s, max)).meta({ maxLength: max });
+
 const MARK = z.enum(['new', 'changed', 'removed', 'same']).optional().describe('new, changed or removed by this work; same (or left out) if untouched');
 const ref = {
-  file: z.string().max(300).optional().describe('File, relative to the project'),
-  symbol: z.string().max(120).optional().describe('Function, component, class or type name in that file, exactly as written in the code'),
+  file: text(300).optional().describe('File, relative to the project'),
+  symbol: text(120).optional().describe('Function, component, class or type name in that file, exactly as written in the code'),
 };
 
 /** A diagram's fields, as the diagram tool takes them. The chat summary draws with the same shape. */
 export const DIAGRAM_SHAPE = {
   kind: z.enum(['flow', 'model', 'files', 'request', 'sequence', 'states']),
-  title: z.string().min(1).max(100).describe('What this shows, in a few words, e.g. "Saving an order"'),
-  remember: z.string().min(1).max(220).describe('The one sentence they should still know next month: the idea, in everyday words, e.g. "Stock is held before payment, so two people can never buy the last one."'),
+  title: text(100, 1).describe('What this shows, in a few words, e.g. "Saving an order"'),
+  remember: text(220, 1).describe('The one sentence they should still know next month: the idea, in everyday words, e.g. "Stock is held before payment, so two people can never buy the last one."'),
   how: z
-    .array(z.object({ text: z.string().min(1).max(320), ...ref }))
+    .array(z.object({ text: text(320, 1), ...ref }))
     .min(2)
     .max(6)
     .describe('Under the hood, in the order it happens: what each part really does, with the real names and values. Not a repeat of the labels in the picture.'),
-  breaks: z.string().max(400).optional().describe('What would break this, or the trap for the next person who changes it. Concrete.'),
-  check: z.object({ q: z.string().max(240), a: z.string().max(400) }).optional().describe('A question they can only answer if they followed: "what happens if...", never "what is the name of..."'),
-  why: z.string().min(1).max(600).describe('Why it is built this way, in one or two plain sentences'),
-  instead: z.string().max(400).optional().describe('The real alternative you did not take, and why not'),
-  steps: z.array(z.object({ label: z.string().max(120), ...ref, mark: MARK, note: z.string().max(200).optional(), via: z.string().max(120).optional(), else: z.object({ when: z.string().max(120), then: z.string().max(160) }).optional().describe('The way out when it stops here: when, and what happens then') })).max(12).optional(),
+  breaks: text(400).optional().describe('What would break this, or the trap for the next person who changes it. Concrete.'),
+  // Sometimes sent as a list of one: the first is taken.
+  check: z
+    .preprocess((v) => (Array.isArray(v) ? v[0] : v), z.object({ q: text(240), a: text(400) }).optional())
+    .describe('A question they can only answer if they followed: "what happens if...", never "what is the name of..."'),
+  why: text(600, 1).describe('Why it is built this way, in one or two plain sentences'),
+  instead: text(400).optional().describe('The real alternative you did not take, and why not'),
+  steps: z.array(z.object({ label: text(120), ...ref, mark: MARK, note: text(200).optional(), via: text(120).optional(), else: z.object({ when: text(120), then: text(160) }).optional().describe('The way out when it stops here: when, and what happens then') })).max(12).optional(),
   entities: z
     .array(
       z.object({
-        name: z.string().max(80),
+        name: text(80),
         ...ref,
         mark: MARK,
-        note: z.string().max(200).optional(),
-        fields: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(24),
-        links: z.array(z.object({ to: z.string().max(80), label: z.string().max(80).optional() })).max(8).optional(),
+        note: text(200).optional(),
+        fields: z.array(z.object({ name: text(80), type: text(80).optional(), mark: MARK, note: text(160).optional() })).max(24),
+        links: z.array(z.object({ to: text(80), label: text(80).optional() })).max(8).optional(),
       }),
     )
     .max(8)
     .optional(),
-  files: z.array(z.object({ path: z.string().max(300), layer: z.enum(['screen', 'api', 'logic', 'data', 'shared', 'config', 'test']), mark: MARK, role: z.string().max(140).optional() })).max(14).optional(),
-  links: z.array(z.object({ from: z.string().max(300), to: z.string().max(300), label: z.string().max(80).optional() })).max(20).optional(),
+  files: z.array(z.object({ path: text(300), layer: z.enum(['screen', 'api', 'logic', 'data', 'shared', 'config', 'test']), mark: MARK, role: text(140).optional() })).max(14).optional(),
+  links: z.array(z.object({ from: text(300), to: text(300), label: text(80).optional() })).max(20).optional(),
   request: z
     .object({
-      method: z.string().max(10),
-      path: z.string().max(200),
+      method: text(10),
+      path: text(200),
       ...ref,
-      auth: z.string().max(200).optional().describe('How the caller proves who it is, if at all'),
-      headers: z.array(z.object({ name: z.string().max(80), value: z.string().max(200).optional(), side: z.enum(['request', 'response']), why: z.string().max(200).optional() })).max(14).optional(),
-      body: z.array(z.object({ name: z.string().max(80), type: z.string().max(80).optional(), mark: MARK, note: z.string().max(160).optional() })).max(20).optional(),
-      responses: z.array(z.object({ status: z.number().int(), when: z.string().max(160), shape: z.string().max(300).optional() })).max(8).optional(),
+      auth: text(200).optional().describe('How the caller proves who it is, if at all'),
+      headers: z.array(z.object({ name: text(80), value: text(200).optional(), side: z.enum(['request', 'response']), why: text(200).optional() })).max(14).optional(),
+      body: z.array(z.object({ name: text(80), type: text(80).optional(), mark: MARK, note: text(160).optional() })).max(20).optional(),
+      responses: z.array(z.object({ status: z.number().int(), when: text(160), shape: text(300).optional() })).max(8).optional(),
     })
     .optional(),
-  actors: z.array(z.string().max(40)).max(6).optional(),
-  messages: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), label: z.string().max(140), note: z.string().max(160).optional() })).max(16).optional(),
-  states: z.array(z.object({ name: z.string().max(60), ...ref, mark: MARK, note: z.string().max(160).optional() })).max(10).optional(),
-  moves: z.array(z.object({ from: z.string().max(60), to: z.string().max(60), when: z.string().max(140), mark: MARK })).max(18).optional(),
+  actors: z.array(text(40)).max(6).optional(),
+  messages: z.array(z.object({ from: text(40), to: text(40), label: text(140), note: text(160).optional() })).max(16).optional(),
+  states: z.array(z.object({ name: text(60), ...ref, mark: MARK, note: text(160).optional() })).max(10).optional(),
+  moves: z.array(z.object({ from: text(60), to: text(60), when: text(140), mark: MARK })).max(18).optional(),
 };
 
 /** What's missing for a diagram of this kind to draw, or '' if it can. */
@@ -239,28 +253,69 @@ export function diagramProblem(d: Diagram): string {
   }
 }
 
-/** Names on a card that aren't in the code, so a person never learns something that isn't there. A part
- * marked new or removed may not be in the file (yet, or any more). */
-function wrongRefs(d: Diagram, cwd: string): string[] {
-  const refs: { file?: string; symbol?: string; mark?: string }[] = [...(d.steps ?? []), ...(d.entities ?? []), ...(d.states ?? []), ...(d.how ?? []), ...(d.request ? [d.request] : []), ...(d.files ?? []).map((f) => ({ file: f.path, mark: f.mark }))];
+/** The names on a card checked against the code, so a person never learns something that isn't there.
+ * A part marked new or removed may not be in the file (yet, or any more). A path written from another
+ * project (the Home agent, or an agent working in a sibling repo) is made full, so its link opens the
+ * right file. `wrong`: what isn't in the code. */
+export function checkRefs(d: Diagram, cwd: string): { d: Diagram; wrong: string[] } {
+  const out = structuredClone(d);
+  const refs: { file?: string; symbol?: string; mark?: string }[] = [...(out.steps ?? []), ...(out.entities ?? []), ...(out.states ?? []), ...(out.how ?? []), ...(out.request ? [out.request] : [])];
   const bad = new Set<string>();
-  for (const { file, symbol, mark } of refs) {
-    if (!file || mark === 'new' || mark === 'removed') continue;
-    let text: string;
+  /** null: too big to read, a folder, or gone. */
+  const read = (abs: string) => {
     try {
-      const abs = path.resolve(cwd, file);
-      if (fs.statSync(abs).size > 2_000_000) continue;
-      text = fs.readFileSync(abs, 'utf8');
+      const st = fs.statSync(abs);
+      return st.isFile() && st.size <= 2_000_000 ? fs.readFileSync(abs, 'utf8') : null;
     } catch {
-      // The Home agent works across projects: name the full path it meant, so the link to the code is kept.
-      const meant = state.boards.filter((b) => !b.home).flatMap((b) => [path.join(b.cwd, file), path.join(path.dirname(b.cwd), file)]).find((f) => fs.existsSync(f));
-      bad.add(meant ? `write ${file} as its full path, ${meant}` : `there is no file ${file}`);
+      return null;
+    }
+  };
+  const isFile = (f: string) => {
+    try {
+      return fs.statSync(f).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const elsewhere = (file: string) => (path.isAbsolute(file) ? [] : state.boards.filter((b) => !b.home).flatMap((b) => [path.join(b.cwd, file), path.join(path.dirname(b.cwd), file)]).filter((f, i, all) => all.indexOf(f) === i && isFile(f)));
+  const nameOf = (symbol?: string) => symbol?.replace(/[(<].*$/s, '').split(/[.#:\s/]+/).filter(Boolean).pop();
+  /** The file as it should be linked, or undefined when it isn't anywhere. */
+  const where = (file: string, name?: string): string | undefined => {
+    try {
+      fs.statSync(path.resolve(cwd, file));
+      return file;
+    } catch {}
+    const found = elsewhere(file);
+    // Two projects with the same path: the one with the name in it.
+    return (name && found.find((f) => read(f)?.includes(name))) || found[0];
+  };
+  for (const r of refs) {
+    if (!r.file || r.mark === 'new' || r.mark === 'removed') continue;
+    const name = nameOf(r.symbol);
+    const file = where(r.file, name);
+    if (!file) {
+      bad.add(`there is no file ${r.file}`);
       continue;
     }
-    const name = symbol?.replace(/[(<].*$/s, '').split(/[.#:\s/]+/).filter(Boolean).pop();
-    if (name && /^[\w$]+$/.test(name) && !text.includes(name)) bad.add(`"${name}" is not in ${file}`);
+    r.file = file;
+    const text = read(path.resolve(cwd, file));
+    if (text !== null && name && /^[\w$]+$/.test(name) && !text.includes(name)) bad.add(`"${name}" is not in ${file}`);
   }
-  return [...bad];
+  for (const f of out.files ?? []) {
+    if (f.mark === 'new' || f.mark === 'removed') continue;
+    const file = where(f.path);
+    if (file) f.path = file;
+    else bad.add(`there is no file ${f.path}`);
+  }
+  return { d: out, wrong: [...bad] };
+}
+
+const DIAGRAM = z.object(DIAGRAM_SHAPE);
+/** A drawn card as the tool kept it (texts shortened, full paths), from what the agent sent: the chat
+ * and the phones draw this, so their links open the same files as the journal's. */
+export function repairDiagram(input: unknown, cwd: string): Diagram | null {
+  const ok = DIAGRAM.safeParse(input);
+  return ok.success ? checkRefs(ok.data as Diagram, cwd).d : null;
 }
 
 /** A diagram written without looking at the code (the chat summary): links to files or names that
@@ -302,10 +357,9 @@ export function diagramTool(me: TurnNode) {
 Mark what this work adds or changes (mark: new/changed/removed). Always say why it is built this way; add instead when there was a real alternative. Keep it small: at most about 8 boxes. Name real files and symbols so the person can click through to the code.`,
     DIAGRAM_SHAPE,
     async (a) => {
-      const d = a as Diagram;
-      const problem = diagramProblem(d);
+      const problem = diagramProblem(a as Diagram);
       if (problem) return { content: [{ type: 'text' as const, text: `Not drawn. ${problem}` }], isError: true };
-      const wrong = wrongRefs(d, getBranch(me.branchId)?.cwd ?? process.cwd());
+      const { d, wrong } = checkRefs(a as Diagram, getBranch(me.branchId)?.cwd ?? process.cwd());
       if (wrong.length) return { content: [{ type: 'text' as const, text: `Not shown: ${wrong.join('; ')}. Look at the code and call this again with what is really there` }], isError: true };
       const files = [...new Set([...(d.steps ?? []).map((s) => s.file), ...(d.entities ?? []).map((e) => e.file), ...(d.states ?? []).map((e) => e.file), ...(d.how ?? []).map((h) => h.file), ...(d.files ?? []).map((f) => f.path), d.request?.file].filter((f): f is string => !!f))].slice(0, 12);
       keep({ id: nanoid(10), at: Date.now(), boardId: me.boardId, nodeId: me.id, kind: 'diagram', title: d.title.slice(0, 120), text: d.why, files, diagram: d });

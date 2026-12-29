@@ -7,26 +7,30 @@
 <meta name="description" content="Forkspace and the Forkspace iPhone app collect no data. Messages between your Mac and phone are sealed end to end." />
 <link rel="canonical" href="https://forkspace-app.netlify.app/privacy" />
 <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)" />
 <style>
-  :root { color-scheme: dark light; --bg:#09090b; --fg:#ececef; --dim:#a1a1aa; --line:#27272a; --accent:#8b93ff; }
-  @media (prefers-color-scheme: light) { :root { --bg:#fafafa; --fg:#18181b; --dim:#52525b; --line:#e4e4e7; --accent:#5b5bd6; } }
-  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 'Geist',ui-sans-serif,system-ui,-apple-system,sans-serif; }
-  main { max-width:680px; margin:0 auto; padding:56px 22px 80px; }
-  a { color:var(--accent); }
-  h1 { font-size:34px; letter-spacing:-0.02em; margin:0 0 6px; }
-  h2 { font-size:19px; margin:34px 0 8px; }
-  p, li { color:var(--dim); }
-  .date { color:var(--dim); font-size:14px; margin-bottom:28px; }
-  ul { padding-left:20px; }
-  .home { display:inline-block; margin-bottom:28px; text-decoration:none; font-weight:600; }
+  :root { color-scheme: dark light; --bg: #0b0b0d; --text: #ededf0; --muted: #a0a0aa; --faint: #6e6e78; --line: #26262c; --accent: #ff7a45; }
+  @media (prefers-color-scheme: light) { :root { --bg: #fafaf9; --text: #111113; --muted: #55555e; --faint: #85858d; --line: #e5e5e1; --accent: #e5571c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16.5px/1.7 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 680px; margin: 0 auto; padding: 56px 24px 96px; }
+  a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  a:hover { color: var(--accent); }
+  h1 { font: 700 44px/1.05 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif; letter-spacing: -0.03em; margin: 0 0 10px; }
+  h2 { font-size: 19px; letter-spacing: -0.01em; margin: 40px 0 8px; }
+  p, li { color: var(--muted); }
+  li { margin-bottom: 8px; }
+  li::marker { color: var(--accent); }
+  .date { color: var(--faint); font-size: 14px; margin-bottom: 32px; }
+  ul { padding-left: 20px; }
+  .home { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 56px; text-decoration: none; font-weight: 650; color: var(--text); }
+  .home img { width: 22px; height: 22px; }
 </style>
 </head>
 <body>
 <main>
-  <a class="home" href="/">← Forkspace</a>
+  <a class="home" href="/"><img src="/assets/icon.svg" alt="" />Forkspace</a>
   <h1>Privacy</h1>
   <div class="date">Updated December 12, 2026</div>
 

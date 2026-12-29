@@ -75,7 +75,9 @@ struct SidebarHome: View {
                                 .listRowBackground(Color.fsPanel)
                                 .listRowSeparatorTint(Color.fsLine)
                                 .alignmentGuide(.listRowSeparatorLeading) { _ in 58 }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                // No full swipe: a scroll that drifts sideways used to mark an agent done.
+                                // Swiping shows the buttons; a tap on Done closes it.
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button { done(a) } label: { Label("Done", systemImage: "checkmark") }.tint(Color.fsAdd)
                                     Button { confirming = (a, "discard") } label: { Label("Discard", systemImage: "trash") }.tint(Color.fsDel)
                                 }
