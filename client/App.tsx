@@ -445,7 +445,7 @@ function Shell() {
       if (!openId) setTargetId(id);
       focusBox();
     },
-    'agent.done': () => (onBoard() && readingRoot ? void closeTask(readingRoot) : false),
+    'agent.done': () => (onBoard() && readingRoot ? void closeTask(readingRoot, false, 'E key on the open agent') : false),
     'agent.prs': () => {
       if (!onBoard() || !readingRoot) return false;
       if (!prsOfRoot(readingRoot).length) return void toast('This agent has no pull requests yet.');

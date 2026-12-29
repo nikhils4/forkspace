@@ -10,7 +10,7 @@ import { STAGE_LABEL, threadsOf, type Stage, type ThreadRow } from './status.ts'
 import { getSnapshot, onTerminal, request, send, toast, useStore } from './store.ts';
 import { ask, timeAgo, useTick } from './ui.tsx';
 import { childrenOf, isTurn, pathTo } from './tree.ts';
-import { STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
+import { markDone, STATE_LABEL, useAgentRows, type AgentState } from './Sidebar.tsx';
 import { ClaudeMark } from './marks.tsx';
 import { MODES, ModePicker } from './BoardForms.tsx';
 import { arrange, setOrder, setPinned, useTabLayout } from './tabOrder.ts';
@@ -307,7 +307,7 @@ export function TaskTabs({
   // Closing a tab: a finished task just leaves the tabs (it's in History); a live one is marked
   // done first. Either way, the tab next to it opens. An agent still at work asks first: an ×
   // is easy to hit by mistake.
-  const close = async (t: ThreadRow, discard = false) => {
+  const close = async (t: ThreadRow, discard = false, how = '× on its tab') => {
     const k = statusKind(t);
     if (k === 'working' || k === 'needs') {
       const yes = await ask({
@@ -325,10 +325,7 @@ export function TaskTabs({
     if (discard) {
       send({ type: 'setDiscarded', nodeId: t.root.id, discarded: true });
       toast('Discarded. It’s in History.');
-    } else if (!isFinished(t)) {
-      send({ type: 'setCompleted', nodeId: t.root.id, completed: true });
-      toast('Marked done. It’s in History.');
-    }
+    } else if (!isFinished(t)) markDone(t.root.id, how);
     if (t.root.id === currentRootId) {
       const next = rest[Math.min(at, rest.length - 1)];
       if (next) onPick(tipFrom(nodes, next.root.id));
@@ -344,15 +341,17 @@ export function TaskTabs({
   threadsRef.current = threads;
   useEffect(() => {
     const on = (e: Event) => {
-      const { rootId, discard } = (e as CustomEvent<{ rootId: string; discard?: boolean }>).detail;
+      const { rootId, discard, how } = (e as CustomEvent<{ rootId: string; discard?: boolean; how?: string }>).detail;
       const t = threadsRef.current.find((x) => x.root.id === rootId);
-      if (t) return closeRef.current(t, discard);
+      if (t) return closeRef.current(t, discard, how || undefined);
       // An agent from another project (the left bar lists them all): no tab here to close, so
       // just mark it done or discard it.
       const n = getSnapshot().nodes[rootId] as TurnNode | undefined;
       if (n) setPinned(n.boardId, rootId, false);
-      send(discard ? { type: 'setDiscarded', nodeId: rootId, discarded: true } : { type: 'setCompleted', nodeId: rootId, completed: true });
-      toast(discard ? 'Discarded. It’s in History.' : 'Marked done. It’s in History.');
+      if (discard) {
+        send({ type: 'setDiscarded', nodeId: rootId, discarded: true });
+        toast('Discarded. It’s in History.');
+      } else markDone(rootId, how || 'Closed from another project');
     };
     addEventListener('forkspace:close-task', on);
     return () => removeEventListener('forkspace:close-task', on);
@@ -374,7 +373,7 @@ export function TaskTabs({
       ...(done
         ? [{ label: 'Reopen', icon: 'refresh' as const, onClick: () => send({ type: 'setCompleted', nodeId: t.root.id, completed: false }) }]
         : [
-            { label: 'Mark done', icon: 'check' as const, onClick: () => send({ type: 'setCompleted', nodeId: t.root.id, completed: true }) },
+            { label: 'Mark done', icon: 'check' as const, onClick: () => markDone(t.root.id, 'Tab menu, Mark done') },
             {
               label: 'Discard',
               icon: 'trash' as const,
@@ -587,6 +586,7 @@ function HistoryPanel({ at, rows, openIds, onOpen, onClose }: { at: { x: number;
                 <span className="hp-title">{t.title}</span>
                 <span className="hp-sub">
                   {taskWord(t)} · {when(t)}
+                  {t.root.doneBy && !t.root.discarded && !t.root.kept && <> · by {t.root.doneBy.how}</>}
                 </span>
               </span>
               {openIds.has(t.root.id) && <span className="hp-open">open</span>}

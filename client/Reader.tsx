@@ -20,6 +20,7 @@ import { editsOf } from './ToolDiff.tsx';
 import { childrenOf, currentActivity, isLive, pathTo } from './tree.ts';
 import { timeAgo, useTick } from './ui.tsx';
 import { StatusIcon, statusKind, taskWord, tipFrom } from './Workspace.tsx';
+import { markDone } from './Sidebar.tsx';
 
 // The desktop's three panes for the task in the open tab: its steps and branches on the left, one
 // short line each; what happened at each step in the middle (what you asked, what it said, the
@@ -514,7 +515,7 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
           'sep' as const,
         ]
       : []),
-    { label: 'Mark done', icon: 'check', onClick: () => send({ type: 'setCompleted', nodeId: root.id, completed: true }) },
+    { label: 'Mark done', icon: 'check', onClick: () => markDone(root.id, 'Chat header menu, Mark done') },
     { label: 'Discard', icon: 'trash', danger: true, onClick: discard },
   ];
   return (
@@ -526,7 +527,7 @@ export function KeepButton({ row, tip, onKeep }: { row: ThreadRow; tip: TurnNode
             <span className="hk-lbl">Commit</span>
           </button>
         ) : (
-          <button onClick={() => send({ type: 'setCompleted', nodeId: root.id, completed: true })} title={`Close the task. This folder isn't in git, so there's nothing to commit.\n${checkLine}`}>
+          <button onClick={() => markDone(root.id, 'Mark done button in the chat header')} title={`Close the task. This folder isn't in git, so there's nothing to commit.\n${checkLine}`}>
             <Icon name="check" size={13} />
             <span className="hk-lbl">Mark done</span>
           </button>
