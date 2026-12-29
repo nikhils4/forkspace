@@ -1328,6 +1328,7 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       // one choice here that says "Close task".
       if (msg.mode === 'folder' && !branch.worktree) {
         root.completed = true;
+        root.doneBy = { at: Date.now(), how: 'Keep, leave in folder' };
         noteWhenDone(root);
       }
       save();
@@ -1377,8 +1378,13 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       if (!t) throw new Error('Step not found');
       t.completed = !!msg.completed;
       // Reopened: it's a live task again, not a discarded one.
-      if (!t.completed) t.discarded = undefined;
-      else noteWhenDone(t);
+      if (!t.completed) t.discarded = t.doneBy = undefined;
+      else {
+        const how = typeof msg.how === 'string' && msg.how.trim() ? msg.how.trim().slice(0, 60) : 'not said';
+        t.doneBy = { at: Date.now(), how };
+        console.log(`[done] "${(t.title || t.prompt).split('\n')[0].slice(0, 60)}" was marked done: ${how}`);
+        noteWhenDone(t);
+      }
       save();
       broadcast({ type: 'node', node: t });
       return;

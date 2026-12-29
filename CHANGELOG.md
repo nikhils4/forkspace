@@ -12,6 +12,12 @@ To cut one: add a section below, then run `npm run release -- <version>`.
 - **A side question that needs your OK shows as Needs you.** When a side question wanted to run something, it asked only in its own window. The sidebar, Today, the dock and your phone still showed the agent as finished, so you didn't know it was waiting. Now they show **Needs you**.
 - **Scrolling a chat does less work.** Measuring where you are reading, which of your messages is on screen and the pinned header now happens once a frame instead of on every scroll event.
 
+## 0.220.1
+
+- **Learning cards fail far less.** About 4 in 10 cards were refused, so the agent had to send them again. The biggest cause: an agent working in a sibling project (a backend beside its frontend) wrote a short file path, and the card was refused even though Forkspace knew the full path. Now it uses that path and draws the card. A text a few characters over its limit is shortened instead of refused. Played back against past chats, 24 of the 45 refused cards would now draw.
+- **Agents don't slip into History.** A finished agent could be marked done by one stray key: `E` on the Mac, whenever the message box didn't have focus, with no question. On the phones a long swipe on a row did the same. Now every Mark done on the Mac shows **Undo**, a long swipe on iPhone and Android only shows the buttons (tap Done to close), and History says what closed each agent ("by E key on the open agent", "by Done on the phone"). Forkspace's log notes it too.
+- **See which Forkspace tools fail, and why.** `npm run tool-health` reads your saved chats and lists each of Forkspace's own agent tools with how often it failed, grouped by cause, with the latest example. Add `-- --days 7` or `-- --tool diagram` to narrow it.
+
 ## 0.220.0
 
 - **Pull request commands are a to-do, not a question.** Outside Go mode the agent can't push, so it leaves you commands to run. Forkspace showed those as a question with "Do what it suggests". Pressing it sent the agent back to give the same commands again, round and round. Now they show in their own colour as **For you to run**, with the commands, Copy, **Run in terminal** and **I ran them**. The phones show them the same way, with Copy and **I ran them**.

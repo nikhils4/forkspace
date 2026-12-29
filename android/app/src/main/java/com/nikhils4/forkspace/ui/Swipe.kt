@@ -68,9 +68,10 @@ class SwipeAction(val label: String, val icon: String, val color: Color, val run
 @Stable
 class SwipeBoard { var open by mutableStateOf<Any?>(null) }
 
-/** The first action of each side sits at the screen's edge and is the one a long swipe runs. */
+/** The first action of each side sits at the screen's edge and is the one a long swipe runs.
+ * `full = false`: a long swipe only uncovers the buttons, for actions a scroll mustn't run by accident. */
 @Composable
-fun SwipeRow(id: Any, board: SwipeBoard, start: List<SwipeAction>, end: List<SwipeAction>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun SwipeRow(id: Any, board: SwipeBoard, start: List<SwipeAction>, end: List<SwipeAction>, modifier: Modifier = Modifier, full: Boolean = true, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val one = with(LocalDensity.current) { 84.dp.toPx() }
@@ -79,7 +80,7 @@ fun SwipeRow(id: Any, board: SwipeBoard, start: List<SwipeAction>, end: List<Swi
     var width by remember { mutableIntStateOf(0) }
     val job = remember { arrayOfNulls<Job>(1) }
     val side by remember { derivedStateOf { if (x.floatValue > 0.5f) 1 else if (x.floatValue < -0.5f) -1 else 0 } }
-    val armed by remember { derivedStateOf { width > 0 && abs(x.floatValue) > width * 0.55f } }
+    val armed by remember(full) { derivedStateOf { full && width > 0 && abs(x.floatValue) > width * 0.55f } }
 
     fun settle(to: Float) {
         job[0]?.cancel()

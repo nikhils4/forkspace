@@ -42,8 +42,15 @@ const age = (at: number) => {
 type Page = 'board' | 'notes' | 'work' | 'journal' | 'today';
 const OPEN_KEY = 'forkspace:sb-open';
 
-/** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). */
-export const closeTask = (rootId: string, discard = false) => dispatchEvent(new CustomEvent('forkspace:close-task', { detail: { rootId, discard } }));
+/** Close a task everywhere: its tab, its pane, and the list (it's marked done, or discarded). `how`:
+ * what closed it (the E key, the × on its tab), kept on the agent so a surprise close can be traced. */
+export const closeTask = (rootId: string, discard = false, how = '') => dispatchEvent(new CustomEvent('forkspace:close-task', { detail: { rootId, discard, how } }));
+
+/** Mark an agent done, saying what did it, with Undo: a stray key or click never loses it. */
+export function markDone(rootId: string, how: string) {
+  send({ type: 'setCompleted', nodeId: rootId, completed: true, how });
+  toast('Marked done. It’s in History.', 'info', { label: 'Undo', run: () => send({ type: 'setCompleted', nodeId: rootId, completed: false }) });
+}
 
 /** Where an agent stands, most urgent first: it needs you, it failed, it finished and you haven't
  * looked, it's working, or it's resting. */
@@ -318,7 +325,7 @@ export function Sidebar({
           { label: 'Move down', icon: 'chevronDown', onClick: () => nudge(t, 1) },
         ] as MenuItem[])),
     'sep',
-    { label: 'Mark done', icon: 'check', hint: 'closes it', onClick: () => closeTask(t.root.id) },
+    { label: 'Mark done', icon: 'check', hint: 'closes it', onClick: () => closeTask(t.root.id, false, 'Sidebar menu, Mark done') },
     { label: 'Discard', icon: 'trash', danger: true, onClick: () => closeTask(t.root.id, true) },
   ];
   const at = (e: React.MouseEvent, items: MenuItem[]) => {
@@ -506,7 +513,7 @@ export function Sidebar({
       'agent.done': () => {
         if (!picked) return false;
         const i = ids.indexOf(picked);
-        void closeTask(picked);
+        void closeTask(picked, false, 'E key on the agent picked in the sidebar');
         setKbSel(ids[i + 1] ?? ids[i - 1] ?? null);
       },
     },
@@ -700,7 +707,7 @@ export function Sidebar({
                     aria-label={`Close ${t.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      closeTask(t.root.id);
+                      closeTask(t.root.id, false, '× on its sidebar row');
                     }}
                   >
                     <Icon name="x" size={11} />

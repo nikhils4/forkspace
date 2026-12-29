@@ -900,6 +900,9 @@ export interface TurnNode {
   label?: string;
   /** You marked this step finished: it and everything after it fade on the canvas. */
   completed?: boolean;
+  /** When it was marked done, and what did it (the E key, the × on its tab, a swipe on the phone),
+   * so an agent that went to History by surprise can be traced. */
+  doneBy?: { at: number; how: string };
   /** You kept this task's work: committed on your branch, or put in your folder uncommitted. */
   kept?: {
     at: number;
@@ -1235,7 +1238,7 @@ export type ClientMsg =
   /** Forget what was on screen (Clear). */
   | { type: 'termClear'; id: string }
   | { type: 'termSettings'; reqId: string }
-  | { type: 'setCompleted'; nodeId: string; completed: boolean }
+  | { type: 'setCompleted'; nodeId: string; completed: boolean; /** What marked it done, in a few words. */ how?: string }
   | { type: 'setDiscarded'; nodeId: string; discarded: boolean }
   | { type: 'setTaskMemo'; nodeId: string; memo: string }
   | { type: 'setTaskGroup'; nodeId: string; group: string | null }

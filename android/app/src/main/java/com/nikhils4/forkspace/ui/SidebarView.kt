@@ -199,6 +199,8 @@ fun SidebarHome() {
                         val live = a.held
                         SwipeRow(
                             a.id, board, modifier = Modifier.animateItem(),
+                            // No long swipe: a scroll that drifted sideways used to mark an agent done.
+                            full = false,
                             start = listOfNotNull(
                                 if (live) SwipeAction("Stop", "stop.fill", C.amber) { link.stop(a.id, all = true) } else null,
                             ),
