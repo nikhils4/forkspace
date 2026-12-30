@@ -3,6 +3,10 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.221.2
+
+- **Learning cards break less often.** About one card in ten never showed up, and you saw "could not be parsed as JSON" instead. The agent wrote the card, but Claude Code couldn't read it before Forkspace ever got it, and almost always on long cards: none of the cards under 2,000 characters broke, and about one in four over 3,500 did. Agents are now asked to keep cards to about 2,000 characters, and if one still breaks, to send it once more at half the length instead of the same card again.
+
 ## 0.221.1
 
 - **Helpers waiting on you or on a long command aren't stopped.** Forkspace stops a helper (sub-agent) that does nothing for 20 minutes, and it counted waiting as doing nothing: a helper whose command sat waiting for your OK, or ran one long render or download, was stopped mid-work. Now a helper with a command still out is left alone, and the 20 minutes count from when that command ends. The 4-hour limit still applies.
