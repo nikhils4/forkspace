@@ -343,7 +343,9 @@ export function unlinkWrongRefs(d: Diagram, cwd: string): Diagram {
   };
 }
 
-/** The diagram tool for an agent working on step `me`. */
+/** The diagram tool for an agent working on step `me`. Its description asks for small cards: Claude
+ * Code refuses a big card as broken JSON before it reaches us (none of 21 under 2,000 characters, about
+ * one in four over 3,500), and the agent only hears "could not be parsed", so it's told what to do then. */
 export function diagramTool(me: TurnNode) {
   return tool(
     'diagram',
@@ -354,7 +356,8 @@ export function diagramTool(me: TurnNode) {
 - request: one HTTP call on the wire: method, path, auth, headers and why each is there (CORS, security, caching), body fields, responses.
 - sequence: who talks to whom over time (actors + messages), for handshakes, webhooks, background jobs, sockets.
 - states: what something can be (an order, a job, a screen) and what moves it from one to the next (states + moves).
-Mark what this work adds or changes (mark: new/changed/removed). Always say why it is built this way; add instead when there was a real alternative. Keep it small: at most about 8 boxes. Name real files and symbols so the person can click through to the code.`,
+Mark what this work adds or changes (mark: new/changed/removed). Always say why it is built this way; add instead when there was a real alternative. Keep it small: at most about 8 boxes, 3 or 4 how lines, about 2,000 characters in all. Long cards break on the way and never reach the person. Name real files and symbols so the person can click through to the code.
+If this comes back "could not be parsed as JSON", the card was too long: send it once more at about half the length (fewer how lines and steps, shorter texts), never the same card again.`,
     DIAGRAM_SHAPE,
     async (a) => {
       const problem = diagramProblem(a as Diagram);
