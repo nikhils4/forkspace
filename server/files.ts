@@ -112,8 +112,14 @@ export async function readFile(board: Board, branch: Branch, rel: string): Promi
 
   if (board.repoRoot) {
     const base = threadBase(branch) ?? 'HEAD';
+    // abs is the real path (safePath follows links), so the repo's must be too: a project under a
+    // linked folder (/tmp on a Mac is /private/tmp) would otherwise read every file as new.
     const top = branch.worktree ?? board.repoRoot;
-    const repoRel = path.relative(top, abs).split(path.sep).join('/');
+    let realTop = top;
+    try {
+      realTop = fs.realpathSync(top);
+    } catch {}
+    const repoRel = path.relative(realTop, abs).split(path.sep).join('/');
     const buf = await g.showFile(top, base, repoRel, 8 * MAX_BYTES);
     if (!buf) res.base = ''; // file did not exist when the thread started
     else {

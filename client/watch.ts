@@ -1,5 +1,5 @@
-import type { TurnEvent, TurnNode } from '../shared/types.ts';
-import { editCounts } from './diff.ts';
+import type { CodeMap, TurnEvent, TurnNode } from '../shared/types.ts';
+import { editCounts, lineDiff } from './diff.ts';
 
 // Watch mode's plain logic, kept apart from the screen so scripts/check-watch.ts can test it: what
 // the agent said it was about to do, one line for each thing it did, the files it touched by area,
@@ -188,6 +188,116 @@ export function paceFor(waiting: number, still = false): number {
 
 /** How long typing this much text takes at pace 1, in ms: quick for a line, never past a few seconds. */
 export const typeTime = (chars: number) => Math.min(2600, Math.max(260, chars * 14));
+
+// ---- driving it yourself ----
+
+/** Files whose path holds what you typed, best first: the name itself matching beats a folder. */
+export function matchFiles(files: string[], q: string, max = 80): string[] {
+  const s = q.trim().toLowerCase();
+  if (!s) return [];
+  const score = (f: string) => {
+    const p = f.toLowerCase();
+    const name = p.slice(p.lastIndexOf('/') + 1);
+    if (name.startsWith(s)) return 3;
+    if (name.includes(s)) return 2;
+    return p.includes(s) ? 1 : 0;
+  };
+  return files
+    .map((f) => [f, score(f)] as const)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]))
+    .slice(0, max)
+    .map(([f]) => f);
+}
+
+/** Line numbers in `text` that are new or changed since `base`. */
+export function changedLines(base: string | undefined, text: string): number[] {
+  if (base == null || base === text) return [];
+  const out: number[] = [];
+  let n = 0;
+  for (const l of lineDiff(base, text)) {
+    if (l.t === '-') continue;
+    n++;
+    if (l.t === '+') out.push(n);
+  }
+  return out;
+}
+
+/** Lines you picked, said the way the agent reads them, to go with your message. */
+export function quoteFor(q: { path: string; from: number; to: number; text: string }): string {
+  const where = q.from === q.to ? `line ${q.from}` : `lines ${q.from}-${q.to}`;
+  return `About \`${q.path}\` ${where}:\n\`\`\`\n${q.text.replace(/\n+$/, '')}\n\`\`\``;
+}
+
+// ---- architecture ----
+
+type Layer = CodeMap['layers'][number];
+export const LANE_ORDER: Layer['kind'][] = ['screens', 'api', 'logic', 'data', 'jobs', 'shared', 'infra'];
+export const LANE_COLOR: Record<string, string> = {
+  screens: '#f472b6',
+  api: '#3ecf8e',
+  logic: '#8b9cff',
+  data: '#f5a524',
+  jobs: '#5ec8e5',
+  shared: '#c084fc',
+  infra: '#94a3b8',
+};
+
+/** A path made plain: `a/./b/../c` is `a/c`. Null if it climbs out of the project. */
+function normal(p: string): string | null {
+  const out: string[] = [];
+  for (const part of p.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!out.length) return null;
+      out.pop();
+    } else out.push(part);
+  }
+  return out.join('/');
+}
+
+const IMPORT_RE = /(?:\bimport\s[^'"`;]*?from\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bexport\s[^'"`;]*?from\s*|@import\s+(?:url\()?\s*)['"]([^'"\n]+)['"]/g;
+
+/** The project files a file imports (relative imports only, without the extension it may leave off). */
+export function importsOf(rel: string, text: string): string[] {
+  const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+  const out = new Set<string>();
+  for (const m of text.matchAll(IMPORT_RE)) {
+    const spec = m[1];
+    if (!spec.startsWith('.')) continue;
+    const p = normal(dir ? `${dir}/${spec}` : spec);
+    if (p) out.add(p);
+  }
+  return [...out];
+}
+
+/** Lines from one part of the project to another, from the imports in these files. */
+export function areaLinks(imports: Map<string, string[]>): { from: string; to: string }[] {
+  const seen = new Set<string>();
+  const out: { from: string; to: string }[] = [];
+  for (const [file, list] of imports)
+    for (const to of list) {
+      const a = areaOf(file);
+      const b = areaOf(to);
+      if (a === b || seen.has(`${a}>${b}`)) continue;
+      seen.add(`${a}>${b}`);
+      out.push({ from: a, to: b });
+    }
+  return out;
+}
+
+/** The piece of the map a file belongs to: the one named for it, else the deepest folder holding it, else one it was opened up into. */
+export function itemFor(map: CodeMap, file: string): string | null {
+  let best: { id: string; len: number } | null = null;
+  for (const it of map.items) {
+    const p = it.path.replace(/\/+$/, '');
+    if (p === file) return it.id;
+    if (file.startsWith(p + '/') && (!best || p.length > best.len)) best = { id: it.id, len: p.length };
+  }
+  if (best) return best.id;
+  for (const [id, z] of Object.entries(map.zoom ?? {})) if (z.files.some((f) => f.path === file)) return id;
+  return null;
+}
 
 /** Undo edits on a file's text, newest first, wherever each one's new text is found: the file as it
  * was before them. Edits whose new text isn't there (not made yet, or changed since) are left. */
