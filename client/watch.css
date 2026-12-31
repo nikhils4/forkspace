@@ -216,12 +216,34 @@
   display: flex;
   align-items: center;
   gap: 5px;
+  width: 100%;
   height: 23px;
   padding-right: 10px;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 12.5px;
+  text-align: left;
   color: var(--text-2);
-  cursor: default;
   user-select: none;
+}
+.wt-row:hover {
+  background: var(--surface-2);
+}
+.wt-row .faint {
+  font-size: 11px;
+}
+.wt-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+}
+.wt-find:focus-within {
+  border-color: var(--accent);
 }
 .wt-row.file.on {
   background: var(--accent-soft);
@@ -268,15 +290,113 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-2, var(--surface));
 }
+.wt-views {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  border-right: 1px solid var(--border);
+}
+.wt-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.wt-views button:hover {
+  color: var(--text);
+}
+.wt-views button.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.wt-tabs .spacer {
+  flex: 1;
+}
+.wt-follow,
+.wt-following {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin: 0 10px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.wt-follow {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink, var(--bg));
+  font-family: inherit;
+  font-weight: 600;
+}
+.wt-following {
+  color: var(--text-3);
+}
+.wt-following i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .wt-tab {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 14px;
   border-right: 1px solid var(--border);
   font-size: 12.5px;
   color: var(--text-3);
+}
+.wt-tab-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 4px 0 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.wt-tab-x {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  opacity: 0;
+}
+.wt-tab:hover .wt-tab-x,
+.wt-tab.on .wt-tab-x {
+  opacity: 1;
+}
+.wt-tab-x:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+/* While you drive, the tab the agent is on carries a dot. */
+.wt-tab.agent .wt-tab-open::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .wt-tab.on {
   background: var(--bg);
@@ -338,6 +458,58 @@
 .wt-editor .wt-l-add {
   background: color-mix(in srgb, var(--add) 11%, transparent);
   box-shadow: inset 2px 0 0 var(--add);
+}
+.wt-editor .wt-l-changed {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--warn) 70%, transparent);
+  background: color-mix(in srgb, var(--warn) 6%, transparent);
+}
+.wt-code.hid {
+  display: none;
+}
+.wt-ask {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink, var(--bg));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+.wt-quote {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 40%;
+  height: 22px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font: 500 11px var(--mono);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wt-quote button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
 }
 .wt-editor .wt-del {
   background: color-mix(in srgb, var(--del) 28%, transparent);
@@ -566,6 +738,209 @@
   color: var(--del);
 }
 
+/* the architecture view: the project's parts in lanes, the touched ones lit */
+.wt-arch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.wa {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wa-wait {
+  padding: 24px;
+  font-size: 12.5px;
+}
+.wa-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.wa-bar .spacer {
+  flex: 1;
+}
+.wa-draw {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--border-2);
+  border-radius: 7px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  max-width: 50%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wa-draw:hover:not(:disabled) {
+  border-color: var(--text-3);
+}
+.wa-lanes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  padding: 16px 20px 40px;
+}
+.wa-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.wa-lines path {
+  fill: none;
+  stroke: var(--border-2);
+  stroke-width: 1.2;
+}
+.wa-lines path.lit {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+.wa-lane {
+  position: relative;
+  flex: none;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* No map: one wide lane of folders, wrapped in a grid. */
+.wa-lane.flat {
+  flex: 1;
+  width: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 28px;
+}
+.wa-lane.flat .wa-lane-h {
+  grid-column: 1 / -1;
+}
+.wa-lane-h {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lane);
+}
+.wa-part {
+  position: relative;
+  border: 1px solid var(--border);
+  border-left: 3px solid color-mix(in srgb, var(--lane) 45%, var(--border));
+  border-radius: 8px;
+  background: var(--surface);
+  opacity: 0.62;
+  transition: opacity 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.wa-part.m-read,
+.wa-part.m-edit,
+.wa-part.m-new,
+.wa-part.open {
+  opacity: 1;
+}
+.wa-part.m-read {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.wa-part.m-edit {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+.wa-part.m-new {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 3px var(--ready-soft, var(--surface-2));
+}
+.wa-part.now {
+  animation: wa-now 1.6s ease-in-out infinite;
+}
+@keyframes wa-now {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+.wa-part-h {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+}
+.wa-part-h > .ellipsis {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.wa-k {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.wa-m {
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.wa-part.m-edit .wa-m {
+  color: var(--warn);
+}
+.wa-part.m-new .wa-m {
+  color: var(--ok);
+}
+.wa-files {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 6px;
+  font-size: 11.5px;
+}
+.wa-files button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: 11px var(--mono);
+  text-align: left;
+  color: var(--text-2);
+}
+.wa-files button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.wa-files button.m-edit {
+  color: var(--warn);
+}
+.wa-files button.m-new {
+  color: var(--ok);
+}
+.wa-files .faint {
+  padding: 3px 6px;
+}
+
 /* the pointer: glides to what it opens, and rings once when it clicks */
 .wt-ptr {
   position: fixed;
@@ -626,7 +1001,8 @@
 @media (prefers-reduced-motion: reduce) {
   .wt,
   .wt-caret,
-  .wt-block {
+  .wt-block,
+  .wa-part.now {
     animation: none;
   }
 }

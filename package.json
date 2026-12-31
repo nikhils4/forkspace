@@ -37,6 +37,7 @@
     "check:tour": "node scripts/check-tour.ts",
     "check:keys": "node scripts/check-keys.ts",
     "check:watch": "node scripts/check-watch.ts",
+    "check:files": "node scripts/check-files.ts",
     "check:inbox": "node scripts/check-inbox.ts",
     "prepublishOnly": "npm run build",
     "release": "node scripts/release.mjs",

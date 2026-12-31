@@ -2,7 +2,7 @@
 // action, its files by part of the project, how fast the replay goes when it falls behind, and
 // rebuilding a file as it was before an edit so the edit can be typed out.   Run: npm run check:watch
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
-const { actsOf, areaOf, areasOf, before, paceFor, reasonBefore, say, typeTime } = await import('../client/watch.ts');
+const { actsOf, areaLinks, areaOf, areasOf, before, changedLines, importsOf, itemFor, matchFiles, paceFor, quoteFor, reasonBefore, say, typeTime } = await import('../client/watch.ts');
 
 let bad = 0;
 const ok = (name: string, v: boolean, x: unknown = '') => (v || bad++, console.log(v ? 'PASS' : 'FAIL', name, v ? '' : JSON.stringify(x)));
@@ -75,6 +75,41 @@ ok('an edit already made is undone', before(after, [{ before: 'const b = 2;', af
 ok('an edit not made yet leaves the file as it is', before(after, [{ before: 'const c = 1;', after: 'const c = 9;' }]) === after);
 ok('several edits are undone newest first', before('x2 y2', [{ before: 'x', after: 'x1' }, { before: 'x1', after: 'x2' }]) === 'x y2');
 ok('an edit that only deletes is left alone', before(after, [{ before: 'gone', after: '' }]) === after);
+
+// ---- driving it yourself ----
+const all = ['client/App.tsx', 'client/Watch.tsx', 'client/watch.ts', 'server/watcher.ts', 'README.md'];
+ok('a file name that starts with what you typed comes first', matchFiles(all, 'watch')[0] === 'client/watch.ts' || matchFiles(all, 'watch')[0] === 'client/Watch.tsx', matchFiles(all, 'watch'));
+ok('a folder match still counts, after name matches', matchFiles(all, 'client').length === 3 && matchFiles(all, 'app')[0] === 'client/App.tsx');
+ok('nothing typed: nothing found', matchFiles(all, '  ').length === 0);
+ok('changed lines are the new ones, numbered in the file as it is', JSON.stringify(changedLines('a\nb\nc', 'a\nB\nc\nd')) === '[2,4]', changedLines('a\nb\nc', 'a\nB\nc\nd'));
+ok('no base, or the same: nothing changed', changedLines(undefined, 'x').length === 0 && changedLines('x', 'x').length === 0);
+const qt = quoteFor({ path: 'src/a.ts', from: 3, to: 5, text: 'one\ntwo\nthree\n' });
+ok('picked lines are quoted with their file and lines', qt.startsWith('About `src/a.ts` lines 3-5:') && qt.includes('```\none\ntwo\nthree\n```'), qt);
+ok('one line says line, not lines', quoteFor({ path: 'a.ts', from: 2, to: 2, text: 'x' }).includes('line 2:'));
+
+// ---- architecture ----
+const src = `import { a } from './a';\nimport b from "../shared/b.ts";\nimport React from 'react';\nexport { c } from './deep/c';\nconst d = require('./d');\nconst e = await import('../../e');\n@import './style.css';`;
+const imp = importsOf('client/x.tsx', src);
+ok('relative imports are found and resolved', ['client/a', 'shared/b.ts', 'client/deep/c', 'client/d', 'client/style.css'].every((p) => imp.includes(p)), imp);
+ok('packages and paths out of the project are left out', imp.length === 5, imp);
+const links = areaLinks(new Map([['client/x.tsx', ['client/a', 'shared/b.ts']], ['server/y.ts', ['shared/b.ts', 'shared/c.ts']]]));
+ok('imports become lines between parts, once each, none to itself', JSON.stringify(links) === JSON.stringify([{ from: 'client', to: 'shared' }, { from: 'server', to: 'shared' }]), links);
+const map = {
+  summary: '',
+  layers: [{ id: 'l', name: 'Logic', kind: 'logic', summary: '' }],
+  items: [
+    { id: 'app', layer: 'l', name: 'App', kind: 'component', path: 'client/App.tsx', summary: '' },
+    { id: 'client', layer: 'l', name: 'Client', kind: 'folder', path: 'client', summary: '' },
+    { id: 'srv', layer: 'l', name: 'Server', kind: 'folder', path: 'server/', summary: '' },
+  ],
+  links: [],
+  zoom: { app: { files: [{ path: 'shared/types.ts', summary: '' }], parts: [], at: 0 } },
+  builtAt: 0,
+} as any;
+ok('a file is the piece named for it', itemFor(map, 'client/App.tsx') === 'app');
+ok('else the folder piece holding it', itemFor(map, 'client/Pane.tsx') === 'client' && itemFor(map, 'server/x.ts') === 'srv');
+ok('else a piece it was opened up into', itemFor(map, 'shared/types.ts') === 'app');
+ok('a file in no piece is in none', itemFor(map, 'README.md') === null);
 
 console.log(bad ? `\n${bad} failed` : '\nall passed');
 process.exit(bad ? 1 : 0);

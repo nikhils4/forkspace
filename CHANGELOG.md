@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.223.0
+
+- **Drive Watch yourself.** Click any folder or file in the tree, switch and close tabs, scroll, and press ⌘F to find in a file. **Go to file** at the top of the files finds any file by name. A file you open shows what the agent has changed in it so far. The moment you touch anything the screen is yours and the replay steps aside. The terminal, the reasons and the changes keep updating, and the tab the agent is on gets a dot. **Follow agent** takes you straight back to the file it's on now.
+- **Point the agent at lines.** Select some lines and press **Ask about lines 5–7**. They go with your next message, quoted with their file and line numbers.
+- **Architecture view in Watch.** Switch the middle from **Code** to **Architecture** to see the project's parts, with the ones the agent is touching lit up (read, edited or new), the one it's on now pulsing, and lines for what uses what. It uses the project's map when there is one. Without one, the parts are the project's folders, and lines draw in from the imports in the files it opens. **Draw the real map** builds the map. Click a part to see its files, and click a file to open it.
+- **A file's changes show right in a linked folder.** For a project opened through a link (anything under `/tmp` on a Mac, or a linked folder), every file looked new in the Code view's changes, as if nothing had been there before. Now only what really changed shows.
+
 ## 0.222.0
 
 - **Watch an agent code, like you used to.** Press **O** (or the code button at the top of the sidebar) and one agent's work plays out like an editor. Its project's files are on the left, and folders open as it goes into them. A pointer clicks each file it opens, the lines it reads light up, and its edits are typed out line by line, old text marked and taken out, new text going in. Underneath, where the terminal sits, are the commands it ran with their output, what it said it was about to do and why, and the files it touched, grouped by part of the project with lines added and taken out. Its edits arrive whole, so the typing is a replay. When the agent gets ahead it speeds up, and far behind it jumps, so it's never more than a few actions behind. An edit waiting for your OK isn't typed until it's made. You can message the agent and answer its questions without leaving, and pick any agent at the top. Esc leaves.

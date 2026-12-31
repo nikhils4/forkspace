@@ -1,6 +1,7 @@
 import { bracketMatching, syntaxHighlighting } from '@codemirror/language';
 import { EditorState, StateEffect, StateField, type Range, type Text } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType, highlightActiveLineGutter, lineNumbers, type DecorationSet } from '@codemirror/view';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { Decoration, EditorView, WidgetType, highlightActiveLineGutter, keymap, lineNumbers, type DecorationSet } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { FileResult, FilesResult, TurnNode } from '../shared/types.ts';
@@ -14,7 +15,8 @@ import { Permission } from './nodes.tsx';
 import { STATE_LABEL, useAgentRows } from './Sidebar.tsx';
 import { request, send, toast, useStore, wantFull } from './store.ts';
 import { currentActivity, isLive, pathTo } from './tree.ts';
-import { actsOf, areasOf, before, fileOf, paceFor, say, typeTime, type Act } from './watch.ts';
+import { actsOf, areasOf, before, changedLines, fileOf, importsOf, matchFiles, paceFor, quoteFor, say, typeTime, type Act } from './watch.ts';
+import { WatchArch, type Mark } from './WatchArch.tsx';
 import { tipFrom } from './Workspace.tsx';
 
 // Watch: one agent at work, the way you used to code. The project's files on the left, folders
@@ -41,7 +43,9 @@ const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 // ---------------- the editor ----------------
 
-type Deco = { lines?: [number, number, 'read' | 'add']; del?: [number, number]; caret?: number };
+type Deco = { lines?: [number, number, 'read' | 'add']; del?: [number, number]; caret?: number; /** Lines changed since the agent's work began. */ changed?: number[] };
+/** Lines you picked in the editor. */
+type Sel = { path: string; from: number; to: number; text: string };
 
 interface Ed {
   show: (path: string, text: string) => void;
@@ -83,13 +87,16 @@ function decoSet(doc: Text, d: Deco): DecorationSet {
     const to = Math.min(Math.max(from, d.lines[1]), doc.lines);
     for (let l = from; l <= to; l++) r.push(Decoration.line({ class: `wt-l-${d.lines[2]}` }).range(doc.line(l).from));
   }
+  for (const l of d.changed ?? []) if (l >= 1 && l <= doc.lines) r.push(Decoration.line({ class: 'wt-l-changed' }).range(doc.line(l).from));
   if (d.del && d.del[1] > d.del[0]) r.push(Decoration.mark({ class: 'wt-del' }).range(d.del[0], Math.min(d.del[1], doc.length)));
   if (d.caret != null) r.push(Decoration.widget({ widget: caret, side: 1 }).range(Math.min(d.caret, doc.length)));
   return Decoration.set(r, true);
 }
 
-function WatchEditor({ api }: { api: MutableRefObject<Ed | null> }) {
+function WatchEditor({ api, onSelect, onTouch }: { api: MutableRefObject<Ed | null>; onSelect: (s: Sel | null) => void; onTouch: () => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const cb = useRef({ onSelect, onTouch });
+  cb.current = { onSelect, onTouch };
   useEffect(() => {
     const make = (path: string, doc: string) =>
       EditorState.create({
@@ -98,12 +105,29 @@ function WatchEditor({ api }: { api: MutableRefObject<Ed | null> }) {
           lineNumbers(),
           highlightActiveLineGutter(),
           bracketMatching(),
+          highlightSelectionMatches(),
+          search({ top: true }),
+          keymap.of(searchKeymap),
           syntaxHighlighting(highlight),
           theme,
           languageFor(path),
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
-          EditorView.contentAttributes.of({ 'aria-label': `Contents of ${path}` }),
+          EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': `Contents of ${path}` }),
+          // Your hand in the editor (a click, a scroll, a key) takes over from the replay.
+          EditorView.domEventHandlers({
+            mousedown: (e) => void (e.isTrusted && cb.current.onTouch()),
+            wheel: (e) => void (e.isTrusted && cb.current.onTouch()),
+            keydown: (e) => void (e.isTrusted && cb.current.onTouch()),
+          }),
+          EditorView.updateListener.of((u) => {
+            if (!u.selectionSet || !path) return;
+            const s = u.state.selection.main;
+            if (s.empty) return cb.current.onSelect(null);
+            const a = u.state.doc.lineAt(s.from);
+            const b = u.state.doc.lineAt(s.to);
+            cb.current.onSelect({ path, from: a.number, to: b.number, text: u.state.doc.sliceString(a.from, b.to) });
+          }),
           decoField,
         ],
       });
@@ -142,34 +166,42 @@ function WatchEditor({ api }: { api: MutableRefObject<Ed | null> }) {
 
 // ---------------- the file tree ----------------
 
-type Mark = 'read' | 'edit' | 'new';
+interface TreeProps {
+  dir: Dir;
+  depth: number;
+  open: Set<string>;
+  active: string | null;
+  marks: Map<string, Mark>;
+  onDir: (path: string) => void;
+  onFile: (path: string) => void;
+}
 
-function Tree({ dir, depth, open, active, marks }: { dir: Dir; depth: number; open: Set<string>; active: string | null; marks: Map<string, Mark> }) {
+function Tree({ dir, depth, ...p }: TreeProps) {
   const dirs = [...dir.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
   const files = [...dir.files].sort((a, b) => a.localeCompare(b));
   return (
     <>
       {dirs.map((d) => {
-        const on = open.has(d.path);
+        const on = p.open.has(d.path);
         return (
           <div key={d.path}>
-            <div className="wt-row" data-dir={d.path} style={{ paddingLeft: 8 + depth * 13 }}>
+            <button className="wt-row" data-dir={d.path} style={{ paddingLeft: 8 + depth * 13 }} onClick={(e) => e.isTrusted && p.onDir(d.path)} aria-expanded={on}>
               <Icon name="chevronRight" size={12} className={`wt-chev ${on ? 'open' : ''}`} />
               <Icon name="folder" size={13} className="wt-folder" />
               <span className="ellipsis">{d.name}</span>
-            </div>
-            {on && <Tree dir={d} depth={depth + 1} open={open} active={active} marks={marks} />}
+            </button>
+            {on && <Tree dir={d} depth={depth + 1} {...p} />}
           </div>
         );
       })}
       {files.map((f) => {
-        const m = marks.get(f);
+        const m = p.marks.get(f);
         return (
-          <div key={f} className={`wt-row file ${active === f ? 'on' : ''} ${m ? `m-${m}` : ''}`} data-file={f} style={{ paddingLeft: 8 + depth * 13 + 16 }} title={f}>
+          <button key={f} className={`wt-row file ${p.active === f ? 'on' : ''} ${m ? `m-${m}` : ''}`} data-file={f} style={{ paddingLeft: 8 + depth * 13 + 16 }} title={f} onClick={(e) => e.isTrusted && p.onFile(f)}>
             <Icon name="file" size={12} className="wt-fileic" />
             <span className="ellipsis">{f.split('/').pop()}</span>
             {m && <span className="wt-mark">{m === 'new' ? 'U' : m === 'edit' ? 'M' : ''}</span>}
-          </div>
+          </button>
         );
       })}
     </>
@@ -232,14 +264,37 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   const ctx = useRef({ cwd, branchId });
   ctx.current = { cwd, branchId };
 
+  // ---- you driving ----
+  /** You took over: the tree, tabs and editor are yours, the replay stops showing, the panels go on. */
+  const [driving, setDriving] = useState(false);
+  const drivingRef = useRef(false);
+  const playingRef = useRef<Act | null>(null);
+  /** The file the agent is on now, and where: Follow goes back to it. */
+  const agentAt = useRef<{ path: string; line?: number } | null>(null);
+  const [agentFile, setAgentFile] = useState<string | null>(null);
+  const [view, setView] = useState<'code' | 'arch'>('code');
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [filter, setFilter] = useState('');
+  const [sel, setSel] = useState<Sel | null>(null);
+  const [quote, setQuote] = useState<Sel | null>(null);
+  /** What each file it opened imports, for the lines in the architecture view. */
+  const [imports, setImports] = useState<Map<string, string[]>>(new Map());
+  const noteImports = (rel: string, text: string) => {
+    const list = importsOf(rel, text);
+    setImports((m) => (JSON.stringify(m.get(rel) ?? []) === JSON.stringify(list) ? m : new Map(m).set(rel, list)));
+  };
+
   // ---- Esc leaves; a message you're typing loses focus first ----
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector(ON_TOP)) return;
+      // The editor's find box closes on its own Esc.
+      if (e.key !== 'Escape' || document.querySelector(ON_TOP) || (document.activeElement as HTMLElement | null)?.closest('.cm-panels')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       const a = document.activeElement as HTMLElement | null;
       if (a?.closest('.wt-say')) return a.blur();
+      if (a?.closest('.wt-find')) return setFilter(''), a.blur();
       onExit();
     };
     addEventListener('keydown', k, true);
@@ -345,6 +400,86 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     setActive(rel);
     setTabs((t) => [...t.filter((x) => x !== rel), rel].slice(-6));
   };
+  const readFull = async (rel: string) => {
+    const b = ctx.current.branchId;
+    if (!b) return null;
+    try {
+      const f = await request<FileResult>({ type: 'readFile', branchId: b, path: rel });
+      return f.exists && !f.binary && !f.tooLarge ? f : null;
+    } catch {
+      return null;
+    }
+  };
+  const openDirsTo = (rel: string) => {
+    const parts = rel.split('/');
+    const next = new Set(openRef.current);
+    for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join('/'));
+    openRef.current = next;
+    setOpen(next);
+  };
+  /** A file opened in the editor, with what's changed in it lit, and a line brought into view. */
+  const shows = useRef(0);
+  const showFile = async (rel: string, line?: number) => {
+    const n = ++shows.current;
+    openDirsTo(rel);
+    setActive(rel);
+    setTabs((t) => (t.includes(rel) ? t : [...t, rel].slice(-8)));
+    const f = await readFull(rel);
+    // Opened something else since: that one shows, not this.
+    if (n !== shows.current || !f || !ed.current) return;
+    ed.current.show(rel, f.text);
+    noteImports(rel, f.text);
+    ed.current.decorate({ changed: changedLines(f.base, f.text), ...(line ? { lines: [line, line, 'read'] as [number, number, 'read'] } : {}) });
+    if (line) void ed.current.reveal(ed.current.lineStart(line));
+  };
+  /** Your hand on it: the replay stops at its next step and leaves the screen to you. */
+  const takeOver = () => {
+    if (drivingRef.current) return;
+    drivingRef.current = true;
+    setDriving(true);
+    const p = playingRef.current;
+    if (p) setPlayed((s) => new Set(s).add(p.key));
+    gen.current++;
+    ptr.current?.classList.remove('on', 'typing');
+    setTyping(null);
+    setSearch(null);
+    // A replay stopped mid-edit leaves a half-typed copy on screen: the real file comes back.
+    if (active) void showFile(active);
+  };
+  /** Back to the agent: straight to the file it's on now, then on with the replay from there. */
+  const follow = () => {
+    drivingRef.current = false;
+    setDriving(false);
+    setSel(null);
+    setFilter('');
+    const at = agentAt.current;
+    if (at) void showFile(at.path, at.line);
+  };
+  const openYours = (rel: string, line?: number) => {
+    takeOver();
+    setView('code');
+    void showFile(rel, line);
+  };
+  const toggleDir = (d: string) => {
+    takeOver();
+    const next = new Set(openRef.current);
+    if (next.has(d)) next.delete(d);
+    else next.add(d);
+    openRef.current = next;
+    setOpen(next);
+  };
+  const closeTab = (rel: string) => {
+    takeOver();
+    const left = tabs.filter((t) => t !== rel);
+    setTabs(left);
+    if (active === rel) {
+      const next = left[left.length - 1] ?? null;
+      setActive(next);
+      if (next) void showFile(next);
+      else ed.current?.show('', '');
+    }
+  };
+
   /** Text typed in at a spot, a few letters each frame, the caret and the pointer following. */
   const typeIn = async (at: number, text: string, g: number) => {
     const e = ed.current!;
@@ -377,13 +512,30 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     const { cwd } = ctx.current;
     const rel = fileOf(e, cwd);
     setPlaying(a);
+    playingRef.current = a;
     const edits = editsOf(e);
+    if (rel && (e.name === 'Read' || edits)) {
+      const line = Number(i.offset) || undefined;
+      agentAt.current = { path: rel, line };
+      setAgentFile(rel);
+    }
+    // You're driving, or looking at the architecture: no pointer, no typing. Its imports still go on the picture.
+    if (drivingRef.current || viewRef.current === 'arch') {
+      if (!rel || !(e.name === 'Read' || edits) || e.isError) return;
+      // Looking at the architecture: the editor quietly keeps up, so Code shows where it is.
+      if (!drivingRef.current) return void (await showFile(rel, agentAt.current?.line));
+      const text = await readText(rel);
+      if (text != null) noteImports(rel, text);
+      return;
+    }
+    shows.current++;
     if (e.name === 'Read' && rel) {
       await openFile(rel, g);
       const text = await readText(rel);
       alive(g);
       if (text == null || !ed.current) return;
       ed.current.show(rel, text);
+      noteImports(rel, text);
       const from = Math.max(1, Number(i.offset) || 1);
       const to = Number(i.limit) ? from + Number(i.limit) - 1 : from + 30;
       ed.current.decorate({ lines: [from, to, 'read'] });
@@ -423,6 +575,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       }
       // Settle on the real file once the edit is made.
       if (disk != null && e.result != null && !e.isError && e2.text() !== disk) e2.show(rel, disk);
+      if (disk != null) noteImports(rel, disk);
       await wait(300, g);
     } else if (e.name === 'Bash') {
       await moveTo(q('.wt-prompt'), g);
@@ -465,6 +618,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
         // A step that stops (you pressed Stop, a restart) leaves its call without a result: skip it.
         if (editsOf(a.e)) {
           setPlaying(a);
+          playingRef.current = a;
           const now = () => latest.current.get(a.key);
           const open = () => {
             const c = now();
@@ -488,10 +642,12 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
         }
         if (g !== gen.current) break;
         setPlayed((s) => new Set(s).add(a.key));
+        playingRef.current = null;
       }
     } finally {
       running.current = false;
       if (g === gen.current) {
+        playingRef.current = null;
         setPlaying(null);
         ptr.current?.classList.remove('typing');
       } else if (queue.current.length) void run();
@@ -510,9 +666,17 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       base.current = { at: Date.now(), live: new Set(turns.filter(isLive).map((t) => t.id)) };
       setPlayed(new Set(seen.current));
       setPlaying(null);
+      playingRef.current = null;
       setTyping(null);
       setSearch(null);
       setExtra([]);
+      drivingRef.current = false;
+      setDriving(false);
+      setFilter('');
+      setSel(null);
+      setQuote(null);
+      setDraft('');
+      setImports(new Map());
       const recentFiles = [...new Set(acts.filter((a) => a.e.name === 'Read' || editsOf(a.e)).map((a) => fileOf(a.e, cwd)).filter((f): f is string => !!f))];
       const tabsNow = recentFiles.slice(-4);
       const dirs = new Set<string>();
@@ -522,9 +686,10 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       setTabs(tabsNow);
       const last = tabsNow[tabsNow.length - 1] ?? null;
       setActive(last);
-      const g = gen.current;
+      agentAt.current = last ? { path: last } : null;
+      setAgentFile(last);
       ed.current?.show('', '');
-      if (last) void readText(last).then((t) => g === gen.current && t != null && ed.current?.show(last, t));
+      if (last) void showFile(last);
       return;
     }
     // An older step's full history can come in later (it was sent without it): that's not new work,
@@ -546,7 +711,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   useEffect(() => () => void gen.current++, []);
 
   // ---- the panels, from the agent's own events ----
-  const shown = acts.filter((a) => played.has(a.key) || a === playing);
+  const shown = acts.filter((a) => played.has(a.key) || a.key === playing?.key);
   // A command shows once it's been typed at the prompt.
   const term = acts.filter((a) => a.e.name === 'Bash' && played.has(a.key)).slice(-TERM_MAX);
   // Counted again only when an action shows or its result lands, not on every streamed word.
@@ -564,17 +729,20 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     for (const b of [termBox.current, whyBox.current]) if (b) b.scrollTop = b.scrollHeight;
   }, [shown.length, typing, term[term.length - 1]?.e.result]);
 
+  const found = useMemo(() => matchFiles(files?.files ?? [], filter), [files, filter]);
   const now = playing ?? why[why.length - 1];
   const caption = playing ? say(playing.e, cwd) : live && tip ? currentActivity(tip) : tip ? 'Done. Send it a message to carry on.' : '';
 
   const sendMsg = async () => {
-    const text = draft.trim();
+    // The lines you picked go with your words, the way the agent reads a file reference.
+    const text = [draft.trim(), quote ? quoteFor(quote) : ''].filter(Boolean).join('\n\n');
     if (!text || !tip) return;
     const { position, moves } = placement(nodes, tip.boardId, tip.id, { x: 0, y: 0 });
     try {
       if (moves.length) send({ type: 'move', moves });
       const r = await request<{ queued?: boolean }>({ type: 'send', boardId: tip.boardId, parentId: tip.id, prompt: text, position, attachments: [], fork: false });
       setDraft('');
+      setQuote(null);
       if (r.queued) toast('Queued. It runs as the next step when this one finishes.');
     } catch (err: any) {
       toast(err.message, 'error');
@@ -632,43 +800,111 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       <div className="wt-body">
         <aside className="wt-files" ref={filesBox} aria-label="Files">
           <div className="wt-label">Explorer{board ? ` · ${board.name}` : ''}</div>
-          <div className={`wt-find ${search ? 'on' : ''}`}>
+          <label className={`wt-find ${search ? 'on' : ''}`}>
             <Icon name="search" size={12} />
-            <span className="ellipsis">{search ? search.q : 'Search'}</span>
-            {search?.n != null && <span className="wt-hits">{search.n}</span>}
-          </div>
+            {search && !driving ? (
+              <span className="ellipsis">{search.q}</span>
+            ) : (
+              <input
+                value={filter}
+                placeholder="Go to file…"
+                spellCheck={false}
+                autoCapitalize="off"
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  if (e.target.value) takeOver();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && found[0]) openYours(found[0]);
+                }}
+              />
+            )}
+            {search?.n != null && !driving && <span className="wt-hits">{search.n}</span>}
+          </label>
           <div className="wt-tree">
-            {files ? <Tree dir={tree} depth={0} open={open} active={active} marks={marks} /> : <div className="faint pad">{tip ? 'Loading files…' : ''}</div>}
+            {filter.trim() ? (
+              found.length ? (
+                found.map((f) => (
+                  <button key={f} className={`wt-row file ${active === f ? 'on' : ''} ${marks.get(f) ? `m-${marks.get(f)}` : ''}`} style={{ paddingLeft: 12 }} onClick={() => openYours(f)} title={f}>
+                    <Icon name="file" size={12} className="wt-fileic" />
+                    <span className="ellipsis">
+                      {f.split('/').pop()} <span className="faint">{f.split('/').slice(0, -1).join('/')}</span>
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="faint pad">No files match.</div>
+              )
+            ) : files ? (
+              <Tree dir={tree} depth={0} open={open} active={active} marks={marks} onDir={toggleDir} onFile={(f) => openYours(f)} />
+            ) : (
+              <div className="faint pad">{tip ? 'Loading files…' : ''}</div>
+            )}
           </div>
         </aside>
 
         <section className="wt-main">
           <div className="wt-tabs">
-            {tabs.map((t) => (
-              <span key={t} className={`wt-tab ${t === active ? 'on' : ''} ${marks.get(t) ? `m-${marks.get(t)}` : ''}`} title={t}>
-                <Icon name="file" size={11} />
-                {t.split('/').pop()}
-              </span>
-            ))}
+            <div className="wt-views" role="tablist" aria-label="View">
+              <button role="tab" aria-selected={view === 'code'} className={view === 'code' ? 'on' : ''} onClick={() => setView('code')}>
+                <Icon name="code" size={12} /> Code
+              </button>
+              <button role="tab" aria-selected={view === 'arch'} className={view === 'arch' ? 'on' : ''} onClick={() => setView('arch')}>
+                <Icon name="grid" size={12} /> Architecture
+              </button>
+            </div>
+            {view === 'code' &&
+              tabs.map((t) => (
+                <span key={t} className={`wt-tab ${t === active ? 'on' : ''} ${marks.get(t) ? `m-${marks.get(t)}` : ''} ${t === agentFile && driving ? 'agent' : ''}`} title={t}>
+                  <button className="wt-tab-open" onClick={() => openYours(t)}>
+                    <Icon name="file" size={11} />
+                    {t.split('/').pop()}
+                  </button>
+                  <button className="wt-tab-x" onClick={() => closeTab(t)} aria-label={`Close ${t}`} title="Close">
+                    <Icon name="x" size={10} />
+                  </button>
+                </span>
+              ))}
+            <span className="spacer" />
+            {tip &&
+              (driving ? (
+                <button className="wt-follow" onClick={follow} title="Go back to what the agent is doing">
+                  <Icon name="play" size={11} /> Follow agent
+                </button>
+              ) : (
+                <span className="wt-following" title="Click a file, a tab or the code to take over">
+                  <i /> Following
+                </span>
+              ))}
           </div>
           <div className="wt-now" aria-live="polite">
             {now?.why && <span className="wt-why">{now.why}</span>}
             <span className="wt-doing">
               {(playing || live) && <span className="tx-spin" />}
-              {caption}
+              {driving && live ? `You're driving. It's on: ${caption}` : caption}
             </span>
           </div>
-          <div className="wt-code">
+          <div className={`wt-code ${view === 'arch' ? 'hid' : ''}`}>
             {active && <div className="wt-crumbs mono ellipsis">{active.split('/').join(' › ')}</div>}
-            <WatchEditor api={ed} />
+            <WatchEditor api={ed} onSelect={setSel} onTouch={takeOver} />
             {!active && (
               <div className="wt-empty">
                 <Icon name="code" size={22} />
                 <b>{tip ? 'Waiting for it to open a file' : 'No agent picked'}</b>
-                <span>{tip ? 'Files it reads open here, and its edits are typed out as it makes them.' : 'Pick one at the top to watch it work.'}</span>
+                <span>{tip ? 'Files it reads open here, and its edits are typed out as it makes them. Click any file on the left to look yourself.' : 'Pick one at the top to watch it work.'}</span>
               </div>
             )}
+            {sel && (
+              <button className="wt-ask" onClick={() => (setQuote(sel), setSel(null), document.querySelector<HTMLTextAreaElement>('.wt-say textarea')?.focus())}>
+                <Icon name="send" size={11} /> Ask about {sel.from === sel.to ? `line ${sel.from}` : `lines ${sel.from}–${sel.to}`}
+              </button>
+            )}
           </div>
+          {view === 'arch' && board && (
+            <div className="wt-arch">
+              <WatchArch key={board.id} board={board} files={files?.files ?? []} marks={marks} now={agentFile} imports={imports} onOpen={(f) => openYours(f)} />
+            </div>
+          )}
           {tip?.pending && (
             <div className="wt-perm">
               <Permission node={tip} p={tip.pending} />
@@ -682,6 +918,15 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
                 void sendMsg();
               }}
             >
+              {quote && (
+                <span className="wt-quote" title={quote.text}>
+                  <Icon name="file" size={11} />
+                  {quote.path.split('/').pop()}:{quote.from === quote.to ? quote.from : `${quote.from}–${quote.to}`}
+                  <button type="button" onClick={() => setQuote(null)} aria-label="Remove these lines">
+                    <Icon name="x" size={10} />
+                  </button>
+                </span>
+              )}
               <textarea
                 value={draft}
                 rows={1}
@@ -694,7 +939,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
                   }
                 }}
               />
-              <button type="submit" disabled={!draft.trim()} aria-label="Send" title="Send (Enter)">
+              <button type="submit" disabled={!draft.trim() && !quote} aria-label="Send" title="Send (Enter)">
                 <Icon name="send" size={14} />
               </button>
             </form>
@@ -741,7 +986,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
             </div>
             <div className="wt-whys" ref={whyBox}>
               {why.map((a, k) => (
-                <div key={a.key} className={`wt-step ${a === playing ? 'on' : ''}`}>
+                <div key={a.key} className={`wt-step ${a.key === playing?.key ? 'on' : ''}`}>
                   {a.why && a.why !== why[k - 1]?.why && <p>{a.why}</p>}
                   <span className="wt-act">{say(a.e, cwd)}</span>
                 </div>
