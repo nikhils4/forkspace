@@ -189,6 +189,28 @@ export function paceFor(waiting: number, still = false): number {
 /** How long typing this much text takes at pace 1, in ms: quick for a line, never past a few seconds. */
 export const typeTime = (chars: number) => Math.min(2600, Math.max(260, chars * 14));
 
+// ---- the pointer ----
+
+type Pt = { x: number; y: number };
+
+/** How long the pointer takes to travel this many pixels, in ms: a short hop is quick, across the
+ * screen just under a second. A replay that's behind moves it faster, but it still travels; at
+ * pace 0 (no animation) it doesn't move at all. */
+export const glideTime = (px: number, pace: number) => (pace ? Math.min(950, Math.max(260, 200 + px * 0.6)) / Math.sqrt(pace) : 0);
+
+/** Where the pointer is a share `t` (0 to 1) of the way from `a` to `b`: slow to start, quick in the
+ * middle, slow to stop, on a slight bow the way a hand moves a mouse, not a ruler line. */
+export function glideAt(a: Pt, b: Pt, t: number): Pt {
+  const k = Math.min(1, Math.max(0, t));
+  const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  if (!d) return { x: b.x, y: b.y };
+  const bow = Math.min(50, d * 0.1) * Math.sin(Math.PI * e);
+  return { x: a.x + dx * e - (dy / d) * bow, y: a.y + dy * e + (dx / d) * bow };
+}
+
 // ---- driving it yourself ----
 
 /** Files whose path holds what you typed, best first: the name itself matching beats a folder. */

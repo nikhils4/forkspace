@@ -212,8 +212,9 @@ export function Sidebar({
       } catch {}
       return !v;
     });
-  // An agent and its tracked pull requests light up together.
-  const [linked, setLinked] = useState<string | null>(null);
+  // An agent and its tracked pull requests light up together: pointing at the agent lights all of
+  // them, pointing at one pull request lights only that one (url) and its agent.
+  const [linked, setLinked] = useState<{ root: string; url?: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const layout = useTabLayout();
   // Renaming an agent here, where the whole name fits, instead of on a squeezed tab at the top.
@@ -636,10 +637,10 @@ export function Sidebar({
                 <div
                   key={t.root.id}
                   style={{ '--hue': own && !own.home ? boardHue(boards, own.id) : 'var(--accent)' } as React.CSSProperties}
-                  className={`sb-agent-wrap ${up ? 'up' : ''} ${linked === t.root.id && trackedPrs.some((x) => x.t.root.id === t.root.id) ? 'linked' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
+                  className={`sb-agent-wrap ${up ? 'up' : ''} ${linked?.root === t.root.id && trackedPrs.some((x) => x.t.root.id === t.root.id) ? 'linked' : ''} ${flashing.has(t.root.id) ? 'flash' : ''} ${drag === t.root.id ? 'dragging' : ''} ${dropAt?.id === t.root.id ? (dropAt.after ? 'drop-below' : 'drop-above') : ''}`}
                   data-flip={t.root.id}
-                  onMouseEnter={() => setLinked(t.root.id)}
-                  onMouseLeave={() => setLinked((x) => (x === t.root.id ? null : x))}
+                  onMouseEnter={() => setLinked({ root: t.root.id })}
+                  onMouseLeave={() => setLinked((x) => (x?.root === t.root.id && !x.url ? null : x))}
                   draggable={renaming !== t.root.id}
                   onDragStart={(e) => {
                     setDrag(t.root.id);
@@ -882,9 +883,9 @@ export function Sidebar({
               return (
                 <button
                   key={x.pr.url}
-                  className={`sb-trk k-${st.kind} ${linked === x.t.root.id ? 'linked' : ''} ${x.done || x.pr.state === 'MERGED' ? 'away' : ''}`}
-                  onMouseEnter={() => setLinked(x.t.root.id)}
-                  onMouseLeave={() => setLinked((l) => (l === x.t.root.id ? null : l))}
+                  className={`sb-trk k-${st.kind} ${linked?.root === x.t.root.id && (!linked.url || linked.url === x.pr.url) ? 'linked' : ''} ${x.done || x.pr.state === 'MERGED' ? 'away' : ''}`}
+                  onMouseEnter={() => setLinked({ root: x.t.root.id, url: x.pr.url })}
+                  onMouseLeave={() => setLinked((l) => (l?.url === x.pr.url ? null : l))}
                   onClick={(e) => (e.metaKey || e.ctrlKey ? window.open(x.pr.url, '_blank', 'noopener') : open())}
                   onContextMenu={(e) =>
                     at(e, [

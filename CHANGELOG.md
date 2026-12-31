@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.226.0
+
+- **Watch's chat floats over the code.** It's a card over the editor's bottom-right corner now, not a column, so the code gets the whole width. Drag it anywhere by its top bar. Fold it to a small pill that shows the agent's latest line, and click the pill to open it again. It remembers where you left it, and opens by itself when the agent asks you something.
+- **The pointer moves like a hand.** It travels from the file list to the line it opens, and on to the terminal, on a smooth curve that starts slow and stops slow, instead of jumping. The editor scrolls down to the spot instead of snapping there, and the pointer stays with the caret while it types, and with the command as it's typed at the prompt.
+- **Pointing at one pull request lights only that one.** In the sidebar's Pull requests, hovering a pull request used to light up every pull request from the same agent. Now it's just the one under your mouse, and its agent. Pointing at the agent still lights all of its pull requests.
+
 ## 0.225.0
 
 - **Send is instant.** The message box empties and is free the moment you press Send, with no spinner. If a message can't be sent, its text comes back with the reason, as before. Files you attach while one is sending stay for the next, and a second Send goes right after the first.

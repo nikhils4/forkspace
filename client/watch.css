@@ -144,13 +144,15 @@
   color: var(--text-3);
 }
 
-/* the body: files down the left, the editor with the panel under it, the chat down the right */
+/* the body: files down the left, the editor with the panel under it, the chat floating over the code */
 .wt-body {
+  --wt-panel-h: clamp(170px, 30vh, 320px);
+  position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(190px, 250px) minmax(0, 1fr) minmax(300px, 360px);
-  grid-template-rows: minmax(0, 1fr) clamp(170px, 30vh, 320px);
+  grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--wt-panel-h);
 }
 .wt-files {
   grid-column: 1;
@@ -164,15 +166,78 @@
   grid-row: 2;
 }
 
-/* the chat */
+/* the chat: a card over the editor's bottom-right corner, just above the terminal. Dragged, it keeps
+   its spot as right and bottom set on the element. */
 .wc {
-  grid-column: 3;
-  grid-row: 1 / 3;
+  position: absolute;
+  right: 18px;
+  bottom: calc(var(--wt-panel-h) + 14px);
+  z-index: 3;
+  width: min(370px, calc(100% - 36px));
+  height: min(520px, calc(100% - var(--wt-panel-h) - 60px));
+  min-height: 220px;
   display: flex;
   flex-direction: column;
+  border: 1px solid var(--border-2, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-2, var(--surface)) 94%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.14);
+  overflow: hidden;
+}
+.wc-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 12px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.wc-head:active {
+  cursor: grabbing;
+}
+.wc-fold {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.wc-fold:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+/* folded: one pill with its latest line, out of the way of the code */
+.wc.folded {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: min(320px, calc(100% - 36px));
+  height: 38px;
   min-height: 0;
-  border-left: 1px solid var(--border);
-  background: var(--bg-2, var(--surface));
+  padding: 0 6px 0 12px;
+  border-radius: 19px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.wc.folded > .ellipsis {
+  flex: 1;
+  min-width: 0;
 }
 .wc-list {
   flex: 1;
@@ -582,9 +647,10 @@ button.wc-act:hover {
 .wt-code.hid {
   display: none;
 }
+/* bottom-left: the chat card floats over the bottom-right */
 .wt-ask {
   position: absolute;
-  right: 16px;
+  left: 60px;
   bottom: 12px;
   z-index: 2;
   display: inline-flex;
@@ -1081,24 +1147,25 @@ button.wc-act:hover {
   color: var(--accent);
 }
 
-/* the pointer: glides to what it opens, and rings once when it clicks */
+/* the pointer: Watch.tsx moves it frame by frame along a curve to what it opens, and it rings once
+   when it clicks. Only its fading in and out is a transition here. */
 .wt-ptr {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
   opacity: 0;
   transform: translate(50vw, 50vh);
-  transition-property: transform, opacity;
-  transition-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1);
+  transition: opacity 0.18s ease;
+  will-change: transform;
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
 }
 .wt-ptr.on {
   opacity: 1;
 }
 .wt-ptr.typing {
-  opacity: 0.3;
+  opacity: 0.55;
 }
 .wt-ptr svg {
   display: block;
@@ -1130,10 +1197,10 @@ button.wc-act:hover {
   }
 }
 
-/* Narrow: the chat keeps its column, Changing makes way. */
+/* Narrow: a slimmer file list, and Changing makes way for the terminal. */
 @media (max-width: 1180px) {
   .wt-body {
-    grid-template-columns: minmax(170px, 210px) minmax(0, 1fr) minmax(280px, 320px);
+    grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);
   }
   .wt-panel {
     grid-template-columns: minmax(0, 1fr);
