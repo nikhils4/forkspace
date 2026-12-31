@@ -16,7 +16,7 @@ import { Decoration, EditorView, highlightActiveLine, highlightActiveLineGutter,
 import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef } from 'react';
 
-function languageFor(path: string): Extension {
+export function languageFor(path: string): Extension {
   const ext = path.split('.').pop()?.toLowerCase() ?? '';
   const name = path.split('/').pop()?.toLowerCase() ?? '';
   if (['ts', 'mts', 'cts'].includes(ext)) return javascript({ typescript: true });
@@ -36,7 +36,7 @@ function languageFor(path: string): Extension {
 }
 
 // Colours come from CSS variables so light and dark themes both work.
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword, t.modifier], color: 'var(--syn-keyword)' },
   { tag: [t.string, t.special(t.string), t.regexp, t.character], color: 'var(--syn-string)' },
   { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--syn-number)' },
@@ -53,7 +53,7 @@ const highlight = HighlightStyle.define([
   { tag: [t.self, t.special(t.variableName)], color: 'var(--syn-keyword)' },
 ]);
 
-const theme = EditorView.theme({
+export const theme = EditorView.theme({
   '&': { height: '100%', fontSize: '13px', background: 'transparent', color: 'var(--text)' },
   '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.65' },
   '.cm-content': { padding: '10px 0 40vh' },

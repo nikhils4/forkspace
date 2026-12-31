@@ -1,0 +1,632 @@
+/* ---- Watch: one agent at work, laid out like an editor ---- */
+.wt {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  animation: wt-in 0.14s var(--ease, ease) both;
+}
+@keyframes wt-in {
+  from {
+    opacity: 0;
+  }
+}
+.wt .pad {
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+/* the head: which agent, and the way out */
+.wt-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2, var(--surface));
+}
+.wt-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.wt-brand b {
+  color: var(--text);
+  font-weight: 650;
+}
+.wt-pick {
+  position: relative;
+  min-width: 0;
+}
+.wt-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, 55vw);
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.wt-agent:hover {
+  border-color: var(--text-3);
+}
+.wt-st {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  background: var(--surface-2);
+}
+.wt-st.st-working {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.wt-st.st-needs,
+.wt-st.st-failed {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.wt-st.st-ready,
+.wt-st.st-checks {
+  color: var(--ok);
+  background: var(--ready-soft, var(--surface-2));
+}
+.wt-menu {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  z-index: 5;
+  width: min(520px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.wt-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+}
+.wt-menu button > .ellipsis {
+  flex: 1;
+}
+.wt-menu button:hover,
+.wt-menu button.on {
+  background: var(--surface-2);
+}
+.wt-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.wt-exit:hover {
+  background: var(--surface-2);
+}
+.wt-exit kbd {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-3, var(--surface-2));
+  font: 500 10.5px var(--mono);
+  color: var(--text-3);
+}
+
+/* the body: files down the left, the editor, and the panel under it */
+.wt-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) clamp(180px, 32vh, 340px);
+}
+.wt-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.wt-sum {
+  margin-left: auto;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* explorer */
+.wt-files {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-2, var(--surface));
+}
+.wt-find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  transition: border-color 0.15s, color 0.15s;
+}
+.wt-find.on {
+  border-color: var(--accent);
+  color: var(--text);
+  font-family: var(--mono);
+}
+.wt-hits {
+  margin-left: auto;
+  flex: none;
+  font: 500 10.5px var(--mono);
+  color: var(--accent);
+}
+.wt-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 20px;
+}
+.wt-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding-right: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: default;
+  user-select: none;
+}
+.wt-row.file.on {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.wt-chev {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.12s;
+}
+.wt-chev.open {
+  transform: rotate(90deg);
+}
+.wt-folder,
+.wt-fileic {
+  flex: none;
+  color: var(--text-3);
+}
+.wt-row.m-edit {
+  color: var(--warn);
+}
+.wt-row.m-new {
+  color: var(--ok);
+}
+.wt-mark {
+  margin-left: auto;
+  flex: none;
+  font: 600 10.5px var(--mono);
+}
+
+/* editor */
+.wt-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.wt-tabs {
+  flex: none;
+  display: flex;
+  height: 34px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2, var(--surface));
+}
+.wt-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-right: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.wt-tab.on {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.wt-tab.m-edit {
+  color: var(--warn);
+}
+.wt-tab.m-new {
+  color: var(--ok);
+}
+.wt-now {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.wt-why {
+  color: var(--text);
+  line-height: 1.45;
+}
+.wt-doing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.wt-code {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wt-crumbs {
+  flex: none;
+  padding: 4px 16px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.wt-editor {
+  flex: 1;
+  min-height: 0;
+}
+.wt-editor .cm-editor {
+  height: 100%;
+}
+.wt-editor .wt-l-read {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.wt-editor .wt-l-add {
+  background: color-mix(in srgb, var(--add) 11%, transparent);
+  box-shadow: inset 2px 0 0 var(--add);
+}
+.wt-editor .wt-del {
+  background: color-mix(in srgb, var(--del) 28%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--del) 70%, transparent);
+}
+.wt-caret {
+  display: inline-block;
+  width: 0;
+  height: 1.2em;
+  margin-right: -2px;
+  vertical-align: text-bottom;
+  border-left: 2px solid var(--accent);
+  animation: wt-blink 1s steps(1) infinite;
+}
+@keyframes wt-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.wt-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.wt-empty b {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.wt-perm {
+  flex: none;
+  padding: 8px 12px 0;
+}
+.wt-say {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 8px 12px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.wt-say:focus-within {
+  border-color: var(--accent);
+}
+.wt-say textarea {
+  flex: 1;
+  min-height: 22px;
+  max-height: 120px;
+  padding: 3px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  field-sizing: content;
+}
+.wt-say button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-ink, var(--bg));
+}
+.wt-say button:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+/* the panel under the editor: terminal, why, and what's changing */
+.wt-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+.wt-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+.wt-col:last-child {
+  border-right: 0;
+}
+.wt-term,
+.wt-whys,
+.wt-areas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 12px;
+}
+.wt-term {
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.wt-cmd {
+  margin-bottom: 8px;
+}
+.wt-cmt {
+  color: var(--syn-comment);
+}
+.wt-line {
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.wt-ps {
+  color: var(--ok);
+  font-weight: 600;
+}
+.wt-out {
+  margin: 2px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font: inherit;
+  color: var(--text-2);
+}
+.wt-cmd.err .wt-out {
+  color: var(--err);
+}
+.wt-block {
+  display: inline-block;
+  width: 7px;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  background: var(--text-2);
+  animation: wt-blink 1s steps(1) infinite;
+}
+.wt-step {
+  padding: 4px 8px;
+  margin: 0 -8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.wt-step p {
+  margin: 6px 0 2px;
+  color: var(--text);
+  line-height: 1.45;
+}
+.wt-step.on {
+  background: var(--accent-soft);
+}
+.wt-act {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.wt-step.on .wt-act {
+  color: var(--accent);
+}
+.wt-area {
+  margin-bottom: 10px;
+}
+.wt-area-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+  font-size: 12px;
+}
+.wt-area-h b {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.wt-area-h span {
+  font-size: 11px;
+}
+.wt-touch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 21px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.wt-k {
+  flex: none;
+  width: 32px;
+  font-size: 9.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.wt-touch.edit .wt-k {
+  color: var(--warn);
+}
+.wt-touch.new .wt-k {
+  color: var(--ok);
+}
+.wt-n {
+  margin-left: auto;
+  flex: none;
+}
+.wt-n i {
+  font-style: normal;
+}
+.wt-n .add {
+  color: var(--add);
+}
+.wt-n .del {
+  color: var(--del);
+}
+
+/* the pointer: glides to what it opens, and rings once when it clicks */
+.wt-ptr {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(50vw, 50vh);
+  transition-property: transform, opacity;
+  transition-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}
+.wt-ptr.on {
+  opacity: 1;
+}
+.wt-ptr.typing {
+  opacity: 0.3;
+}
+.wt-ptr svg {
+  display: block;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 1.3;
+}
+.wt-ptr i {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  opacity: 0;
+}
+.wt-ptr.click i {
+  animation: wt-click 0.42s ease-out;
+}
+@keyframes wt-click {
+  from {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@media (max-width: 1100px) {
+  .wt-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .wt-panel .wt-col:nth-child(3) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wt,
+  .wt-caret,
+  .wt-block {
+    animation: none;
+  }
+}
