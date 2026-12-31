@@ -77,16 +77,22 @@ export async function addWorktree(root: string, dir: string, branch: string, fro
 
 /** How long a fetch may take before a new agent starts from the folder as it is. */
 const FETCH_MS = 10_000;
-/** One fetch per repo at a time: agents started together share it. Each new start fetches again, so it's never stale. */
+/** One fetch per repo at a time: agents started together share it. */
 const fetching = new Map<string, Promise<boolean>>();
+/** When each repo's last fetch went through, by repo and remote. */
+const fetchedAt = new Map<string, number>();
+/** A new agent reuses a fetch this recent: the box fetched while you typed, so Send doesn't wait on the network. */
+export const FETCH_REUSE_MS = 60_000;
 
 /** Fetch from the remote quietly: never asks for a password, gives up after FETCH_MS. False if it couldn't. */
-function fetchQuietly(root: string, remote: string): Promise<boolean> {
+function fetchQuietly(root: string, remote: string, reuseMs = 0): Promise<boolean> {
   const was = fetching.get(root);
   if (was) return was;
+  const key = `${root}\0${remote}`;
+  if (reuseMs && Date.now() - (fetchedAt.get(key) ?? 0) < reuseMs) return Promise.resolve(true);
   const p = run('git', ['fetch', '--quiet', '--no-tags', remote], { cwd: root, env: { ...GIT_ENV, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' }, timeout: FETCH_MS })
     .then(
-      () => true,
+      () => (fetchedAt.set(key, Date.now()), true),
       () => false,
     )
     .finally(() => fetching.delete(root));
@@ -100,8 +106,9 @@ function fetchQuietly(root: string, remote: string): Promise<boolean> {
  * none) and starts from the remote's tip when the folder is behind it. When the folder has commits
  * the remote doesn't (unpushed work, or the two went different ways), or there's no remote, or the
  * fetch fails (offline, signed out), it starts from the folder's own commit, as before.
+ * `reuseMs`: a fetch that went through this recently counts, instead of fetching again.
  */
-export async function latestBase(root: string): Promise<{ ref: string; behind: number }> {
+export async function latestBase(root: string, reuseMs = 0): Promise<{ ref: string; behind: number }> {
   const head = await git(root, 'rev-parse', 'HEAD').catch(() => '');
   if (!head) return { ref: 'HEAD', behind: 0 };
   // The folder's branch's upstream, else the remote's default branch.
@@ -114,7 +121,7 @@ export async function latestBase(root: string): Promise<{ ref: string; behind: n
     upstream = def || `${remote}/main`;
   }
   const remote = upstream.split('/')[0];
-  if (!(await fetchQuietly(root, remote))) return { ref: head, behind: 0 };
+  if (!(await fetchQuietly(root, remote, reuseMs))) return { ref: head, behind: 0 };
   const tip = await git(root, 'rev-parse', '--verify', '--quiet', `${upstream}^{commit}`).catch(() => '');
   if (!tip || tip === head) return { ref: head, behind: 0 };
   // Only move forward: the folder's commit must be part of the remote's history.

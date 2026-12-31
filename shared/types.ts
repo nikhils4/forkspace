@@ -1156,6 +1156,8 @@ export type ClientMsg =
   /** Start fresh: remove every step, note and worktree but keep the board and its settings. */
   | { type: 'clearBoard'; id: string }
   | { type: 'send'; reqId: string; boardId: string; parentId: string | null; prompt: string; position: Position; attachments?: Attachment[]; /** Start a new branch even from the latest step. */ fork?: boolean; /** A new thread: run it as a Team task (unset: the project's default). */ team?: boolean; /** A new thread: other projects it works in too. */ also?: string[]; /** 'plan': this step only plans. 'build': Build it on the plan step it replies to. */ plan?: 'plan' | 'build' }
+  /** You're typing a new task: fetch the newest code now, so Send doesn't wait on the network. `also`: other projects it works in. */
+  | { type: 'warmStart'; reqId: string; boardId: string; also?: string[] }
   | { type: 'teamTab'; branchId: string; on?: boolean; reviewer?: 'sonnet' | 'builder' }
   | { type: 'closeBranch'; branchId: string; closed: boolean }
   | { type: 'stop'; nodeId: string }

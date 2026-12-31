@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { TeamNewToggle, moveTeamForNew, teamForNew } from './Team.tsx';
-import { AlsoPicker, moveAlsoForNew } from './AlsoPicker.tsx';
+import { AlsoPicker, alsoForNew, moveAlsoForNew } from './AlsoPicker.tsx';
 import { MicButton, stopDictation } from './Mic.tsx';
 import { useMention, warmMentions } from './Mention.tsx';
 import type { Attachment, Board, TurnNode } from '../shared/types.ts';
@@ -28,6 +28,16 @@ const writeDraft = (k: string, v: string) => {
 };
 
 export const composerFocus = { current: null as HTMLTextAreaElement | null };
+
+// Typing a new task: the server fetches the newest code now, so Send doesn't wait on the network.
+// Again every 30 seconds of typing at most, inside the minute the server reuses a fetch for.
+const warmedAt = new Map<string, number>();
+function warmStart(boardId: string) {
+  if (Date.now() - (warmedAt.get(boardId) ?? 0) < 30_000) return;
+  warmedAt.set(boardId, Date.now());
+  const also = alsoForNew(boardId);
+  request({ type: 'warmStart', boardId, ...(also.length ? { also } : {}) }).catch(() => {});
+}
 
 /** Put text into the message box (after what's there) and focus it. */
 // The newest box on screen wins: with the details panel open, that's the one inside it.
@@ -146,7 +156,9 @@ export function Composer({
   const notes = target ? notesFor((id) => (nodes[id]?.kind === 'turn' ? (nodes[id] as TurnNode) : undefined), target.id) : [];
   const key = draftId ? `${draftKey(board.id)}:${draftId}` : docked && target ? `${draftKey(board.id)}:${target.id}` : draftKey(board.id);
   const [text, setText] = useState(() => readDraft(key));
-  const [busy, setBusy] = useState(false);
+  // A send on its way. Not shown: the box is free at once. It only stops a second press sending before the first is in.
+  const sending = useRef(false);
+  const again = useRef(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const isHead = !!target && branches[target.branchId]?.headNodeId === target.id;
   const targetBusy = !!target && isLive(target);
@@ -176,6 +188,10 @@ export function Composer({
     return () => ro.disconnect();
   }, []);
   useEffect(() => writeDraft(key, text), [text, key]);
+  // Typed or dictated, a new task is on its way.
+  useEffect(() => {
+    if (!target && !board.home && text.trim()) warmStart(board.id);
+  }, [text, target, board.id, board.home]);
   useEffect(() => {
     const insert = (t: string) => {
       setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')}\n\n${t}` : t));
@@ -206,24 +222,37 @@ export function Composer({
   // Attachments: picked, pasted or dropped. Each uploads straight away; Send waits for them.
   const attach = useAttach(key);
   const { ready, uploading } = attach;
-  const canSend = (!!text.trim() || ready.length > 0 || notes.length > 0) && !uploading && !busy;
+  const canSend = (!!text.trim() || ready.length > 0 || notes.length > 0) && !uploading;
   const queued = target?.queued ?? [];
 
   const go = async () => {
     if (!canSend) return;
-    setBusy(true);
-    // Still dictating? Stop the microphone and send what it heard, tidied.
-    const dictated = await stopDictation();
-    const prompt = (dictated ?? text).trim();
+    // Pressed again before the last one is in: this one goes right after it, to where that one landed.
+    if (sending.current) return void (again.current = true);
+    sending.current = true;
     // Emptied right away, so you can go on typing while it's being sent. It comes back if it couldn't be.
     setText('');
-    if (await onSubmit(prompt, ready, forced, planOn)) {
-      if (forced) wantFork(null);
-      planFlip.delete(key);
-      attach.clear();
-    } else setText((cur) => (cur.trim() ? `${prompt}\n\n${cur}` : prompt));
-    setBusy(false);
+    const files = ready;
+    try {
+      // Still dictating? Stop the microphone and send what it heard.
+      const dictated = await stopDictation();
+      const prompt = (dictated ?? text).trim();
+      if (!prompt && !files.length && !notes.length) return;
+      if (await onSubmit(prompt, files, forced, planOn)) {
+        if (forced) wantFork(null);
+        planFlip.delete(key);
+        attach.sent(files.map((a) => a.id));
+      } else setText((cur) => (cur.trim() ? `${prompt}\n\n${cur}` : prompt));
+    } finally {
+      sending.current = false;
+      // After the box has redrawn for where the last one went (a new agent opens, say).
+      if (again.current) setTimeout(() => ((again.current = false), goNow.current()), 0);
+    }
   };
+  const goNow = useRef<() => unknown>(go);
+  goNow.current = go;
+  // The box closed meanwhile: the waiting press is dropped, and its text stays in this box's draft.
+  useEffect(() => () => void (goNow.current = () => {}), []);
 
   const color = target ? branchColor(target.branchId) : undefined;
   // @file mentions: from the agent's own folder, or the project's for a new agent.
@@ -357,7 +386,7 @@ export function Composer({
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
             disabled={!canSend} onClick={go} aria-label="Send" title={target?.pending?.toolName === 'AskUserQuestion' ? 'Send as your answer (Enter)' : target?.status === 'waiting' ? 'Send. The agent reads it after you allow or skip (Enter)' : targetBusy ? 'Send. The agent reads it while it works (Enter)' : uploading ? 'Attaching…' : 'Send (Enter)'}>
-            {busy ? <span className="spinner light" /> : <Icon name={targetBusy ? 'clock' : 'send'} size={18} strokeWidth={2.25} />}
+            <Icon name={targetBusy ? 'clock' : 'send'} size={18} strokeWidth={2.25} />
           </button>
         </div>
       </div>

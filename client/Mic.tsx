@@ -4,9 +4,8 @@ import { getToken, request, toast } from './store.ts';
 
 // Dictation for the message box. The browser's speech recognition writes words as you speak,
 // and the audio is recorded at the same time. When you stop, Whisper on this Mac transcribes the
-// recording (primed with this project's file names), and that text replaces the live one. Then a
-// quick pass fixes names, adds punctuation and drops filler words. Without Whisper, the live text
-// gets the quick pass alone.
+// recording (primed with this project's file names), and that text replaces the live one. Without
+// Whisper, the live text gets a quick AI pass that fixes names, adds punctuation and drops filler.
 
 const Recognition: any = typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
 const Recorder: typeof MediaRecorder | null = typeof window !== 'undefined' && 'MediaRecorder' in window ? MediaRecorder : null;
@@ -27,9 +26,9 @@ function checkWhisper() {
 }
 
 /** Whisper's text for the recording, or null when it isn't available. */
-async function whisper(audio: Blob, boardId: string, before: string): Promise<string | null> {
+async function whisper(audio: Blob, boardId: string): Promise<string | null> {
   if (!audio.size) return null;
-  const q = new URLSearchParams({ board: boardId, lang: (navigator.language || 'en').slice(0, 2).toLowerCase(), before: before.slice(-600) });
+  const q = new URLSearchParams({ board: boardId, lang: (navigator.language || 'en').slice(0, 2).toLowerCase() });
   const r = await Promise.race([
     fetch(`/api/dictation?${q}`, { method: 'POST', body: audio, headers: auth() }).then((x) => x.json()),
     new Promise<null>((res) => setTimeout(() => res(null), 45000)),
@@ -52,7 +51,7 @@ interface Session {
 }
 let active: Session | null = null;
 
-/** Send was pressed while dictating: stop, tidy, and hand back the text to send (null if not dictating). */
+/** Send was pressed while dictating: stop, and hand back the text to send (null if not dictating). Nothing more is written to the box. */
 export async function stopDictation(): Promise<string | null> {
   const s = active;
   active = null;
@@ -74,7 +73,8 @@ export function MicButton({ text, setText, onStop, boardId }: { text: string; se
     let earlier = ''; // finished text from earlier recognisers (they restart after pauses)
     let interim = '';
     let userStopped = false;
-    let done = false; // no more writes to the box
+    let done = false; // nothing more is heard
+    let quiet = false; // still heard, but no more writes to the box (it was sent)
     let rec: any = null;
     let ended: () => void = () => {};
     const endedP = () => new Promise<void>((res) => (ended = res));
@@ -130,7 +130,7 @@ export function MicButton({ text, setText, onStop, boardId }: { text: string; se
           if (e.results[i].isFinal) mine = join(mine, t);
           else interim = join(interim, t);
         }
-        setText(base + join(join(earlier, mine), interim));
+        if (!quiet) setText(base + join(join(earlier, mine), interim));
         finalText = join(earlier, mine);
       };
       r.onerror = (e: any) => {
@@ -165,12 +165,12 @@ export function MicButton({ text, setText, onStop, boardId }: { text: string; se
         rec?.stop();
       } catch {}
       stopRecording();
-      // Let the last words arrive, but never hang.
-      await Promise.race([waitEnd, new Promise((r) => setTimeout(r, 1500))]);
-      setState('tidying');
+      // Whisper hears the whole recording, so it starts straight away.
       const audio = await Promise.race([recorded, new Promise<Blob>((r) => setTimeout(() => r(new Blob()), 2000))]);
-      const heard = await whisper(audio, boardId, base);
+      const heard = await whisper(audio, boardId);
       if (heard) return base + heard;
+      // Without it, the browser's text is all there is: let its last words arrive, but never hang.
+      await Promise.race([waitEnd, new Promise((r) => setTimeout(r, 1500))]);
       const raw = finalText.trim();
       if (!raw) return base.replace(/\s+$/, '');
       const clean = await tidy(boardId, base, raw);
@@ -182,6 +182,7 @@ export function MicButton({ text, setText, onStop, boardId }: { text: string; se
       if (active !== sess) return;
       active = null;
       const raw = base + finalText;
+      setState('tidying');
       const out = await wrapUp();
       done = true;
       if (latest.current.replace(/\s+$/, '') === raw.replace(/\s+$/, '') || latest.current.startsWith(base + finalText.trim())) setText(out);
@@ -190,11 +191,13 @@ export function MicButton({ text, setText, onStop, boardId }: { text: string; se
       onStop?.();
     };
     const sess: Session = {
+      // Sent: the box is already empty and free, so the mic is too. The text goes when it's written out.
       finish: async () => {
-        const out = await wrapUp();
-        done = true;
+        quiet = true;
         setState('off');
         session.current = null;
+        const out = await wrapUp();
+        done = true;
         return out;
       },
     };
@@ -228,9 +231,9 @@ export function MicButton({ text, setText, onStop, boardId }: { text: string; se
       onMouseDown={(e) => e.preventDefault()}
       disabled={state === 'tidying'}
       onClick={() => (state === 'on' ? session.current?.stop() : state === 'off' && start())}
-      aria-label={state === 'on' ? 'Stop dictation' : state === 'tidying' ? 'Fixing what was heard' : 'Dictate'}
+      aria-label={state === 'on' ? 'Stop dictation' : state === 'tidying' ? 'Writing out what you said' : 'Dictate'}
       aria-pressed={state === 'on'}
-      title={state === 'on' ? 'Listening… click to stop' : state === 'tidying' ? 'Fixing misheard words…' : 'Dictate'}
+      title={state === 'on' ? 'Listening… click to stop' : state === 'tidying' ? 'Writing out what you said…' : 'Dictate'}
     >
       {state === 'on' ? (
         <span className="mic-wave" aria-hidden>
