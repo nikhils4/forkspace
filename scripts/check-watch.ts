@@ -2,7 +2,7 @@
 // action, its files by part of the project, how fast the replay goes when it falls behind, and
 // rebuilding a file as it was before an edit so the edit can be typed out.   Run: npm run check:watch
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
-const { actsOf, areaOf, areasOf, before, changedLines, chatOf, importsOf, linksOf, matchFiles, noteFor, paceFor, quoteFor, reasonBefore, resolveImport, say, typeTime } = await import('../client/watch.ts');
+const { actsOf, areaOf, areasOf, before, changedLines, chatOf, glideAt, glideTime, importsOf, linksOf, matchFiles, noteFor, paceFor, quoteFor, reasonBefore, resolveImport, say, typeTime } = await import('../client/watch.ts');
 
 let bad = 0;
 const ok = (name: string, v: boolean, x: unknown = '') => (v || bad++, console.log(v ? 'PASS' : 'FAIL', name, v ? '' : JSON.stringify(x)));
@@ -68,6 +68,18 @@ ok('a little behind: faster', paceFor(1) > 1 && paceFor(3) > paceFor(1));
 ok('far behind: no animation at all', paceFor(6) === 0 && paceFor(40) === 0);
 ok('reduced motion: never animates', paceFor(0, true) === 0);
 ok('typing a line is quick, a big block never takes long', typeTime(10) >= 200 && typeTime(10) <= 400 && typeTime(100000) <= 3000);
+
+// ---- the pointer ----
+ok('a short hop is quick, across the screen under a second', glideTime(20, 1) < 300 && glideTime(3000, 1) <= 950 && glideTime(600, 1) > glideTime(100, 1));
+ok('behind: the pointer goes faster but still travels', glideTime(600, 3) < glideTime(600, 1) && glideTime(600, 3) > 100);
+ok('no animation: no travel', glideTime(600, 0) === 0);
+const A = { x: 0, y: 0 };
+const B = { x: 400, y: 0 };
+const mid = glideAt(A, B, 0.5);
+ok('it starts where it is and ends on the target', JSON.stringify(glideAt(A, B, 0)) === JSON.stringify(A) && Math.abs(glideAt(A, B, 1).x - 400) < 1e-9 && Math.abs(glideAt(A, B, 1).y) < 1e-9, glideAt(A, B, 1));
+ok('halfway is halfway along, bowed off the straight line', Math.abs(mid.x - 200) < 1e-9 && Math.abs(mid.y) > 10, mid);
+ok('it eases in: the first tenth of the time covers little ground', glideAt(A, B, 0.1).x < 10, glideAt(A, B, 0.1));
+ok('a target where it already is: it stays', JSON.stringify(glideAt(B, B, 0.4)) === JSON.stringify(B));
 
 // ---- the file before an edit ----
 const after = 'const a = 1;\nconst b = 3;\nexport { a, b };\n';

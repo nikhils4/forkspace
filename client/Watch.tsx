@@ -15,7 +15,7 @@ import { Permission } from './nodes.tsx';
 import { STATE_LABEL, useAgentRows } from './Sidebar.tsx';
 import { request, send, toast, useStore, wantFull } from './store.ts';
 import { currentActivity, isLive, pathTo } from './tree.ts';
-import { actsOf, areasOf, before, changedLines, chatOf, fileOf, importsOf, matchFiles, paceFor, quoteFor, say, typeTime, type Act } from './watch.ts';
+import { actsOf, areasOf, before, changedLines, chatOf, fileOf, glideAt, glideTime, importsOf, matchFiles, paceFor, quoteFor, say, typeTime, type Act } from './watch.ts';
 import { WatchArch, type Mark } from './WatchArch.tsx';
 import { WatchChat } from './WatchChat.tsx';
 import { tipFrom } from './Workspace.tsx';
@@ -57,8 +57,11 @@ interface Ed {
   text: () => string;
   replace: (from: number, to: number, insert: string) => void;
   decorate: (d: Deco) => void;
-  /** Bring a spot into view; then where it is on screen. */
-  reveal: (pos: number) => Promise<{ x: number; y: number } | null>;
+  /** Bring a spot into view, scrolling there over `ms` (0: at once); then where it is on screen.
+   * Once `stopped` says so (you took over), it quits where it is and leaves the scroll to you. */
+  reveal: (pos: number, ms?: number, stopped?: () => boolean) => Promise<{ x: number; y: number } | null>;
+  /** Where a spot is on screen now, if it's in view. */
+  coords: (pos: number) => { x: number; y: number } | null;
   lineAt: (pos: number) => number;
   lineStart: (line: number) => number;
 }
@@ -138,6 +141,10 @@ function WatchEditor({ api, onSelect, onTouch }: { api: MutableRefObject<Ed | nu
       });
     let path = '';
     const view = new EditorView({ state: make('', ''), parent: host.current! });
+    const coords = (pos: number) => {
+      const c = view.coordsAtPos(Math.min(pos, view.state.doc.length));
+      return c ? { x: c.left, y: (c.top + c.bottom) / 2 } : null;
+    };
     api.current = {
       show(p, text) {
         if (p !== path) {
@@ -151,13 +158,34 @@ function WatchEditor({ api, onSelect, onTouch }: { api: MutableRefObject<Ed | nu
         view.dispatch({ changes: { from, to, insert }, effects: EditorView.scrollIntoView(from + insert.length, { y: 'nearest', yMargin: 60 }) });
       },
       decorate: (d) => view.dispatch({ effects: setDeco.of(decoSet(view.state.doc, d)) }),
-      async reveal(pos) {
-        view.dispatch({ effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'center' }) });
+      async reveal(pos, ms = 0, stopped = () => false) {
+        const at = Math.min(pos, view.state.doc.length);
+        const was = path;
+        const off = () => stopped() || path !== was;
+        const sd = view.scrollDOM;
+        if (ms > 0) {
+          // Scrolled by hand, a little each frame, so you see it travel down the file to the spot.
+          const block = view.lineBlockAt(at);
+          const docTop = view.documentTop - sd.getBoundingClientRect().top + sd.scrollTop;
+          const to = Math.max(0, Math.min(sd.scrollHeight - sd.clientHeight, docTop + block.top + block.height / 2 - sd.clientHeight / 2));
+          const from = sd.scrollTop;
+          const start = performance.now();
+          if (Math.abs(to - from) > 4)
+            for (let k = 0; k < 1; ) {
+              await frame();
+              if (off()) return null;
+              k = Math.min(1, (performance.now() - start) / ms);
+              sd.scrollTop = from + (to - from) * (1 - (1 - k) ** 3);
+            }
+          if (off()) return null;
+        }
+        // Lines far down are drawn only once they're near: this lands exactly on it either way.
+        view.dispatch({ effects: EditorView.scrollIntoView(at, { y: ms > 0 ? 'nearest' : 'center' }) });
         await frame();
         await frame();
-        const c = view.coordsAtPos(Math.min(pos, view.state.doc.length));
-        return c ? { x: c.left, y: (c.top + c.bottom) / 2 } : null;
+        return coords(at);
       },
+      coords,
       lineAt: (pos) => view.state.doc.lineAt(Math.min(pos, view.state.doc.length)).number,
       lineStart: (line) => view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines)).from,
     };
@@ -284,6 +312,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   const [filter, setFilter] = useState('');
   const [sel, setSel] = useState<Sel | null>(null);
   const [quote, setQuote] = useState<Sel | null>(null);
+  /** Goes up each time something needs the chat open (Ask about lines): a folded one opens. */
+  const [wake, setWake] = useState(0);
   /** What each file it opened imports, for the lines in the architecture view. */
   const [imports, setImports] = useState<Map<string, string[]>>(new Map());
   const noteImports = (rel: string, text: string) => {
@@ -348,14 +378,32 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       x = r.left + Math.min(36, r.width / 2);
       y = r.top + r.height / 2;
     } else ({ x, y } = to);
-    const d = Math.hypot(x - ptrAt.current.x, y - ptrAt.current.y);
-    const ms = Math.min(620, Math.max(150, d * 0.55));
-    el.style.transitionDuration = `${ms / speed.current}ms`;
-    el.style.transform = `translate(${x}px, ${y}px)`;
     el.classList.add('on');
     el.classList.remove('typing');
-    ptrAt.current = { x, y };
-    await wait(ms, g);
+    // Frame by frame along the way from where it is, so a move cut short starts the next one from there.
+    const from = { ...ptrAt.current };
+    const ms = glideTime(Math.hypot(x - from.x, y - from.y), speed.current);
+    const start = performance.now();
+    for (let k = 0; k < 1; ) {
+      await frame();
+      alive(g);
+      k = Math.min(1, (performance.now() - start) / ms);
+      putPtr(glideAt(from, { x, y }, k));
+    }
+    await wait(60, g);
+  };
+  /** How long the editor takes to scroll to the next spot: none when the replay isn't animating. */
+  const scrollTime = () => (speed.current ? 480 / Math.sqrt(speed.current) : 0);
+  const putPtr = (p: { x: number; y: number }) => {
+    ptrAt.current = p;
+    if (ptr.current) ptr.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  };
+  /** While it types: the pointer keeps up with the caret, a share of the way each frame, so a jump
+   * to the next line is a quick slide, not a blink. */
+  const trail = (to: { x: number; y: number } | null) => {
+    if (!to || !speed.current) return;
+    const p = ptrAt.current;
+    putPtr({ x: p.x + (to.x + 4 - p.x) * 0.3, y: p.y + (to.y + 8 - p.y) * 0.3 });
   };
   const click = () => {
     const el = ptr.current;
@@ -505,6 +553,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
         e.replace(at + done, at + done, text.slice(done, want));
         done = want;
         e.decorate({ caret: at + done, lines: [firstLine, e.lineAt(at + done), 'add'] });
+        trail(e.coords(at + done));
       }
       if (cap < text.length) e.replace(at + cap, at + cap, text.slice(cap));
     }
@@ -545,7 +594,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       const from = Math.max(1, Number(i.offset) || 1);
       const to = Number(i.limit) ? from + Number(i.limit) - 1 : from + 30;
       ed.current.decorate({ lines: [from, to, 'read'] });
-      const c = await ed.current.reveal(ed.current.lineStart(from));
+      const c = await ed.current.reveal(ed.current.lineStart(from), scrollTime(), () => g !== gen.current);
+      alive(g);
       await moveTo(c && { x: c.x + 60, y: c.y }, g);
       await wait(650, g);
     } else if (edits && rel && !e.isError) {
@@ -567,7 +617,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
         for (const p of edits.pairs) {
           const at = p.before ? e2.text().indexOf(p.before) : -1;
           if (at < 0) continue;
-          const c = await e2.reveal(at);
+          const c = await e2.reveal(at, scrollTime(), () => g !== gen.current);
+          alive(g);
           await moveTo(c, g);
           click();
           e2.decorate({ del: [at, at + p.before.length], caret: at });
@@ -596,6 +647,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
           alive(g);
           n = Math.min(cap, Math.max(n + 1, Math.ceil(((performance.now() - start) / total) * cap)));
           setTyping(cmd.slice(0, n));
+          const r = q('.wt-prompt .wt-block')?.getBoundingClientRect();
+          trail(r ? { x: r.left, y: r.top + r.height / 2 } : null);
         }
       }
       await wait(160, g);
@@ -917,7 +970,15 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
               </div>
             )}
             {sel && (
-              <button className="wt-ask" onClick={() => (setQuote(sel), setSel(null), document.querySelector<HTMLTextAreaElement>('.wt-say textarea')?.focus())}>
+              <button
+                className="wt-ask"
+                onClick={() => {
+                  setQuote(sel);
+                  setSel(null);
+                  // The chat opens if folded and puts the cursor in its message box.
+                  setWake((n) => n + 1);
+                }}
+              >
                 <Icon name="send" size={11} /> Ask about {sel.from === sel.to ? `line ${sel.from}` : `lines ${sel.from}–${sel.to}`}
               </button>
             )}
@@ -929,7 +990,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
           )}
         </section>
 
-        <WatchChat items={chat} cwd={cwd} activity={live && tip ? currentActivity(tip) : null} playing={playing?.key ?? null} onOpen={(f) => openYours(f)}>
+        <WatchChat items={chat} cwd={cwd} activity={live && tip ? currentActivity(tip) : null} playing={playing?.key ?? null} needsYou={!!tip?.pending} wake={wake} onOpen={(f) => openYours(f)}>
           {tip?.pending && (
             <div className="wt-perm">
               <Permission node={tip} p={tip.pending} />
