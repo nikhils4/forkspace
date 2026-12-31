@@ -2,7 +2,7 @@
 // action, its files by part of the project, how fast the replay goes when it falls behind, and
 // rebuilding a file as it was before an edit so the edit can be typed out.   Run: npm run check:watch
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
-const { actsOf, areaLinks, areaOf, areasOf, before, changedLines, importsOf, itemFor, matchFiles, paceFor, quoteFor, reasonBefore, say, typeTime } = await import('../client/watch.ts');
+const { actsOf, areaOf, areasOf, before, changedLines, chatOf, importsOf, linksOf, matchFiles, noteFor, paceFor, quoteFor, reasonBefore, resolveImport, say, typeTime } = await import('../client/watch.ts');
 
 let bad = 0;
 const ok = (name: string, v: boolean, x: unknown = '') => (v || bad++, console.log(v ? 'PASS' : 'FAIL', name, v ? '' : JSON.stringify(x)));
@@ -92,24 +92,54 @@ const src = `import { a } from './a';\nimport b from "../shared/b.ts";\nimport R
 const imp = importsOf('client/x.tsx', src);
 ok('relative imports are found and resolved', ['client/a', 'shared/b.ts', 'client/deep/c', 'client/d', 'client/style.css'].every((p) => imp.includes(p)), imp);
 ok('packages and paths out of the project are left out', imp.length === 5, imp);
-const links = areaLinks(new Map([['client/x.tsx', ['client/a', 'shared/b.ts']], ['server/y.ts', ['shared/b.ts', 'shared/c.ts']]]));
-ok('imports become lines between parts, once each, none to itself', JSON.stringify(links) === JSON.stringify([{ from: 'client', to: 'shared' }, { from: 'server', to: 'shared' }]), links);
+const set = new Set(['client/a.ts', 'client/deep/c/index.tsx', 'shared/b.ts', 'client/x.tsx', 'server/y.ts', 'lib/z.ts']);
+ok('an import finds its file with the extension it left off', resolveImport('client/a', set) === 'client/a.ts');
+ok('or the folder index it points at', resolveImport('client/deep/c', set) === 'client/deep/c/index.tsx');
+ok('or the .ts behind a .js it wrote', resolveImport('lib/z.js', set) === 'lib/z.ts');
+ok('a file not in the project is none', resolveImport('client/gone', set) === null);
+const { uses, usedBy } = linksOf(new Map([['client/x.tsx', ['client/a', 'shared/b.ts', 'client/x']], ['server/y.ts', ['shared/b.ts']]]), set);
+ok('what a file uses, without itself', JSON.stringify(uses.get('client/x.tsx')) === '["client/a.ts","shared/b.ts"]', uses.get('client/x.tsx'));
+ok('and what uses a file', JSON.stringify(usedBy.get('shared/b.ts')) === '["client/x.tsx","server/y.ts"]', usedBy.get('shared/b.ts'));
 const map = {
   summary: '',
   layers: [{ id: 'l', name: 'Logic', kind: 'logic', summary: '' }],
   items: [
-    { id: 'app', layer: 'l', name: 'App', kind: 'component', path: 'client/App.tsx', summary: '' },
-    { id: 'client', layer: 'l', name: 'Client', kind: 'folder', path: 'client', summary: '' },
-    { id: 'srv', layer: 'l', name: 'Server', kind: 'folder', path: 'server/', summary: '' },
+    { id: 'app', layer: 'l', name: 'App', kind: 'component', path: 'client/App.tsx', summary: 'The whole window.' },
+    { id: 'srv', layer: 'l', name: 'Server', kind: 'folder', path: 'server/', summary: 'Runs the agents.' },
   ],
   links: [],
-  zoom: { app: { files: [{ path: 'shared/types.ts', summary: '' }], parts: [], at: 0 } },
+  zoom: { app: { files: [{ path: 'shared/types.ts', summary: 'Shapes both sides share.' }], parts: [], at: 0 } },
   builtAt: 0,
 } as any;
-ok('a file is the piece named for it', itemFor(map, 'client/App.tsx') === 'app');
-ok('else the folder piece holding it', itemFor(map, 'client/Pane.tsx') === 'client' && itemFor(map, 'server/x.ts') === 'srv');
-ok('else a piece it was opened up into', itemFor(map, 'shared/types.ts') === 'app');
-ok('a file in no piece is in none', itemFor(map, 'README.md') === null);
+ok("a file's note is its piece's", noteFor(map, 'client/App.tsx') === 'App: The whole window.');
+ok("a folder's note is its piece's, however its path ends", noteFor(map, 'server') === 'Server: Runs the agents.');
+ok('else the note from where it was opened up', noteFor(map, 'shared/types.ts') === 'Shapes both sides share.');
+ok('no map, or nothing said: no note', noteFor(null, 'client/App.tsx') === '' && noteFor(map, 'README.md') === '');
+
+// ---- the chat ----
+const chatTurns = [
+  {
+    id: 's1',
+    prompt: 'Add a divide function',
+    events: [
+      { t: 'text', text: 'Reading ', partial: true },
+      { t: 'text', text: 'math.ts first.' },
+      tool('r', 'Read', { file_path: '/repo/src/math.ts' }),
+      { t: 'thinking', text: 'hmm' },
+      { t: 'you', text: 'also add tests', at: 1 },
+      { t: 'text', text: 'Done.' },
+    ],
+    queued: [{ id: 'q1', prompt: 'then run them', position: { x: 0, y: 0 }, at: 2 }],
+  },
+] as unknown as TurnNode[];
+const chat = chatOf(chatTurns);
+ok('the chat is what you asked, what it said, what it did, in order', chat.map((c) => c.k).join() === 'you,says,act,you,says,you', chat.map((c) => c.k));
+ok('its words still arriving are one message', chat[1].k === 'says' && chat[1].text === 'Reading math.ts first.', chat[1]);
+const blocks = chatOf([{ id: 's2', prompt: '', events: [{ t: 'text', text: 'Ran the tests.' }, { t: 'thinking', text: 'ok' }, { t: 'text', text: '## Result' }] }] as unknown as TurnNode[]);
+ok('two finished blocks of its words stay apart, so a heading still reads as one', blocks.length === 2 && blocks[1].k === 'says' && blocks[1].text === '## Result', blocks);
+ok('its thinking is left out', !chat.some((c) => c.k === 'says' && c.text.includes('hmm')));
+ok('a message waiting for the step to end says so', chat[5].k === 'you' && !!chat[5].waiting && chat[5].text === 'then run them', chat[5]);
+ok("an action keeps the key the replay uses", chat[2].k === 'act' && chat[2].act.key === 's1:r');
 
 console.log(bad ? `\n${bad} failed` : '\nall passed');
 process.exit(bad ? 1 : 0);

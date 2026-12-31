@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.224.0
+
+- **The chat is in Watch.** A column down the right shows the conversation as it happens: what you asked, what the agent says back, each thing it does as a small line (click one to open its file), what it's doing right now, and messages waiting for the step to end. The message box and its questions for you sit at the bottom of it. The Why panel is gone, since its reasons are now the agent's own words in the chat.
+- **Architecture is your project's tree.** In place of the boxes, it shows the real folder tree. Folders the agent works in are open, the rest folded with how many files they hold. Each file it touched is a card where it lives: read, edited or new, lines in and out, what it uses and what uses it (from the files' imports), and "it's here" on the one it's working in now. A few untouched files sit around them for context. **Add notes from the map** puts a one-line note from the project's map on files and folders.
+- **Watch covers the agent's whole run.** Files from its earlier steps now show in the tree and the changes, not only from its last few steps. The chat shows its last 8 steps.
+
 ## 0.223.0
 
 - **Drive Watch yourself.** Click any folder or file in the tree, switch and close tabs, scroll, and press ⌘F to find in a file. **Go to file** at the top of the files finds any file by name. A file you open shows what the agent has changed in it so far. The moment you touch anything the screen is yours and the replay steps aside. The terminal, the reasons and the changes keep updating, and the tab the agent is on gets a dot. **Follow agent** takes you straight back to the file it's on now.

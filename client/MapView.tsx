@@ -9,7 +9,6 @@ import { Md } from './nodes.tsx';
 import { onMapProgress, request, toast, useStore } from './store.ts';
 import { useResolvedTheme } from './theme.ts';
 import { timeAgo, useTick } from './ui.tsx';
-import { LANE_COLOR, LANE_ORDER } from './watch.ts';
 
 // The project as a map: screens, API routes, logic and data in lanes, with lines for what uses
 // what. Open a card to see the files and functions inside; data models show their fields.
@@ -18,6 +17,17 @@ import { LANE_COLOR, LANE_ORDER } from './watch.ts';
 
 type Layer = CodeMap['layers'][number];
 type Item = CodeMap['items'][number];
+
+const LANE_ORDER: Layer['kind'][] = ['screens', 'api', 'logic', 'data', 'jobs', 'shared', 'infra'];
+const LANE_COLOR: Record<string, string> = {
+  screens: '#f472b6',
+  api: '#3ecf8e',
+  logic: '#8b9cff',
+  data: '#f5a524',
+  jobs: '#5ec8e5',
+  shared: '#c084fc',
+  infra: '#94a3b8',
+};
 
 const KIND_ICON: Record<string, string> = {
   page: 'canvas',

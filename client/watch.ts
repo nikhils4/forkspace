@@ -231,18 +231,6 @@ export function quoteFor(q: { path: string; from: number; to: number; text: stri
 
 // ---- architecture ----
 
-type Layer = CodeMap['layers'][number];
-export const LANE_ORDER: Layer['kind'][] = ['screens', 'api', 'logic', 'data', 'jobs', 'shared', 'infra'];
-export const LANE_COLOR: Record<string, string> = {
-  screens: '#f472b6',
-  api: '#3ecf8e',
-  logic: '#8b9cff',
-  data: '#f5a524',
-  jobs: '#5ec8e5',
-  shared: '#c084fc',
-  infra: '#94a3b8',
-};
-
 /** A path made plain: `a/./b/../c` is `a/c`. Null if it climbs out of the project. */
 function normal(p: string): string | null {
   const out: string[] = [];
@@ -271,32 +259,69 @@ export function importsOf(rel: string, text: string): string[] {
   return [...out];
 }
 
-/** Lines from one part of the project to another, from the imports in these files. */
-export function areaLinks(imports: Map<string, string[]>): { from: string; to: string }[] {
-  const seen = new Set<string>();
-  const out: { from: string; to: string }[] = [];
-  for (const [file, list] of imports)
-    for (const to of list) {
-      const a = areaOf(file);
-      const b = areaOf(to);
-      if (a === b || seen.has(`${a}>${b}`)) continue;
-      seen.add(`${a}>${b}`);
-      out.push({ from: a, to: b });
-    }
-  return out;
+const EXTS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '/index.ts', '/index.tsx', '/index.js'];
+
+/** The project file an import points at: as written, or with the extension (or index file) it left off. */
+export function resolveImport(to: string, files: Set<string>): string | null {
+  for (const e of EXTS) if (files.has(to + e)) return to + e;
+  // `./a.js` written for a TypeScript file.
+  const bare = to.replace(/\.(m?js|jsx)$/, '');
+  if (bare !== to) for (const e of EXTS) if (files.has(bare + e)) return bare + e;
+  return null;
 }
 
-/** The piece of the map a file belongs to: the one named for it, else the deepest folder holding it, else one it was opened up into. */
-export function itemFor(map: CodeMap, file: string): string | null {
-  let best: { id: string; len: number } | null = null;
-  for (const it of map.items) {
-    const p = it.path.replace(/\/+$/, '');
-    if (p === file) return it.id;
-    if (file.startsWith(p + '/') && (!best || p.length > best.len)) best = { id: it.id, len: p.length };
+/** For each file, the project files it imports and the ones that import it, from the files read so far. */
+export function linksOf(imports: Map<string, string[]>, files: Set<string>): { uses: Map<string, string[]>; usedBy: Map<string, string[]> } {
+  const uses = new Map<string, string[]>();
+  const usedBy = new Map<string, string[]>();
+  for (const [file, list] of imports) {
+    const to = [...new Set(list.map((p) => resolveImport(p, files)).filter((p): p is string => !!p && p !== file))];
+    uses.set(file, to);
+    for (const t of to) usedBy.set(t, [...(usedBy.get(t) ?? []), file]);
   }
-  if (best) return best.id;
-  for (const [id, z] of Object.entries(map.zoom ?? {})) if (z.files.some((f) => f.path === file)) return id;
-  return null;
+  return { uses, usedBy };
+}
+
+/** What the project's map says a file or folder is, in one line, if it says. */
+export function noteFor(map: CodeMap | null, path: string): string {
+  if (!map) return '';
+  const p = path.replace(/\/+$/, '');
+  const it = map.items.find((i) => i.path.replace(/\/+$/, '') === p);
+  if (it) return `${it.name}: ${it.summary}`;
+  for (const z of Object.values(map.zoom ?? {})) {
+    const f = z.files.find((x) => x.path === p);
+    if (f) return f.summary;
+  }
+  return '';
+}
+
+// ---- the chat ----
+
+export type ChatItem =
+  | { k: 'you'; id: string; text: string; waiting?: boolean }
+  | { k: 'says'; id: string; text: string; partial?: boolean }
+  | { k: 'act'; id: string; act: Act }
+  | { k: 'info'; id: string; text: string };
+
+/** An agent's steps as a conversation: what you asked, what it said, and each thing it did, in order. */
+export function chatOf(turns: TurnNode[]): ChatItem[] {
+  const out: ChatItem[] = [];
+  for (const t of turns) {
+    if (t.prompt.trim()) out.push({ k: 'you', id: `${t.id}:p`, text: t.prompt });
+    t.events.forEach((e, i) => {
+      const id = `${t.id}:${i}`;
+      if (e.t === 'text' && e.text.trim()) {
+        const last = out[out.length - 1];
+        // Words still arriving go on the bubble they belong to; a finished block of its words is its own.
+        if (last?.k === 'says' && last.partial && last.id.startsWith(`${t.id}:`)) (last.text += e.text), (last.partial = e.partial);
+        else out.push({ k: 'says', id, text: e.text, partial: e.partial });
+      } else if (e.t === 'you') out.push({ k: 'you', id, text: e.text });
+      else if (e.t === 'info') out.push({ k: 'info', id, text: e.text });
+      else if (e.t === 'tool') out.push({ k: 'act', id, act: { key: `${t.id}:${e.id}`, turnId: t.id, e, why: '' } });
+    });
+    for (const q of t.queued ?? []) out.push({ k: 'you', id: `${t.id}:q:${q.id}`, text: q.prompt, waiting: true });
+  }
+  return out;
 }
 
 /** Undo edits on a file's text, newest first, wherever each one's new text is found: the file as it
