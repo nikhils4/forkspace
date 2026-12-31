@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.225.0
+
+- **Send is instant.** The message box empties and is free the moment you press Send, with no spinner. If a message can't be sent, its text comes back with the reason, as before. Files you attach while one is sending stay for the next, and a second Send goes right after the first.
+- **Dictation is ready in about a second, not five to ten.** When you stopped speaking, Forkspace waited up to 1.5 seconds for the browser's last words, ran Whisper (about a second), then ran an AI pass for another 2 to 6 seconds to add punctuation and fix names. Whisper already punctuates and is given your project's names, and in a test the AI pass changed one capital letter. Now Whisper starts at once and its text is used as it is. The AI pass still runs when Whisper isn't set up. Pressing Send while you dictate empties the box straight away, and the message goes as soon as Whisper has written it.
+- **A new agent starts without waiting on the network.** Before making the agent's copy of the code, Forkspace fetched the newest code from GitHub, while you waited: about a second, up to 10 on a slow connection. Now it fetches while you type the task, and Send uses that fetch if it's less than a minute old.
+- **Saving doesn't hold up the reply.** Each send saved everything before answering, which took up to a few hundred milliseconds in a big workspace. Now the answer goes first and the save follows straight after.
+
 ## 0.224.0
 
 - **The chat is in Watch.** A column down the right shows the conversation as it happens: what you asked, what the agent says back, each thing it does as a small line (click one to open its file), what it's doing right now, and messages waiting for the step to end. The message box and its questions for you sit at the bottom of it. The Why panel is gone, since its reasons are now the agent's own words in the chat.

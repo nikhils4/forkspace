@@ -97,6 +97,15 @@ export function useAttach(key?: string) {
     atts.forEach((a) => a.preview && URL.revokeObjectURL(a.preview));
     setAtts(() => []);
   };
+  /** Take out the files that went with a message. Ones added while it was being sent stay. */
+  const sent = (ids: string[]) =>
+    setAtts((l) =>
+      l.filter((a) => {
+        const gone = !!a.att && ids.includes(a.att.id);
+        if (gone && a.preview) URL.revokeObjectURL(a.preview);
+        return !gone;
+      }),
+    );
   const pick = () => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -127,7 +136,7 @@ export function useAttach(key?: string) {
     e.preventDefault();
     add(files);
   };
-  return { atts, ready, uploading, dragOver, add, remove, clear, pick, dropProps, onPaste };
+  return { atts, ready, uploading, dragOver, add, remove, clear, sent, pick, dropProps, onPaste };
 }
 
 export type Attach = ReturnType<typeof useAttach>;

@@ -46,6 +46,16 @@ assert.equal(sh(wt, 'rev-parse', 'HEAD'), c);
 assert.equal(sh(mine, 'rev-parse', 'HEAD'), a);
 ok("the agent's copy has the new commits; your folder is left as it was");
 
+// Fetched a moment ago (the box warmed it while you typed): reused, so Send doesn't wait on the network.
+const f = commit(other, 'f');
+sh(other, 'push', '-q', 'origin', 'main');
+assert.deepEqual(await latestBase(mine, 60_000), { ref: c, behind: 2 });
+ok('a fetch from the last minute is reused when asked');
+assert.deepEqual(await latestBase(mine), { ref: f, behind: 3 });
+ok('without asking, it fetches again and sees the newest push');
+assert.deepEqual(await latestBase(mine, 60_000), { ref: f, behind: 3 });
+ok('reuse counts from the newest fetch');
+
 // Unpushed work in the folder (after pulling): keeps its own commit.
 sh(mine, 'pull', '-q', '--ff-only');
 const d = commit(mine, 'd');

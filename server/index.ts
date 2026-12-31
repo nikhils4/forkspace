@@ -256,7 +256,7 @@ async function dictationContext(board: Board) {
   return { names: [...names].slice(0, 300), recent };
 }
 
-// The recording, transcribed on this Mac by Whisper, then tidied like before.
+// The recording, transcribed on this Mac by Whisper.
 async function dictationApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
   const json = (code: number, body: unknown) => {
     res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -277,10 +277,9 @@ async function dictationApi(req: http.IncomingMessage, res: http.ServerResponse,
     const hint = [board ? `Project ${board.name}.` : '', ctx.recent.slice(0, 2).join(' ').slice(0, 300), ctx.names.slice(0, 60).join(', ')].filter(Boolean).join(' ');
     const heard = await transcribe(audio, { lang: url.searchParams.get('lang') ?? undefined, hint });
     if (heard === null) return json(200, { text: null, status: speechStatus() });
-    if (!heard || !board || heard.split(/\s+/).length < 3) return json(200, { text: heard });
-    const before = url.searchParams.get('before') ?? '';
-    const text = await tidyDictation(heard, { before, board: board.name, ...ctx }, board.cwd).catch(() => heard);
-    return json(200, { text });
+    // As Whisper wrote it: it punctuates, and the hint gives it the names. An AI pass on top took
+    // 2 to 6 seconds for little change, so only the browser's own text gets one.
+    return json(200, { text: heard });
   } catch (err: any) {
     json(400, { error: String(err?.message ?? err) });
   }
@@ -645,6 +644,8 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       const sent = (id: string) => {
         for (const { node, c } of notes) Object.assign(c, { done: true, sentIn: id }), touch(node);
       };
+      // Saved straight after the reply goes out: a save can take a few hundred ms in a big workspace, and you're waiting on the reply.
+      const saveSoon = () => void setImmediate(saveNow);
       // Replying to a step that's still working: wait on it, then run as the next step.
       const parent = msg.parentId ? getTurn(msg.parentId) : undefined;
       if (parent && (parent.status === 'running' || parent.status === 'waiting')) {
@@ -654,21 +655,26 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
         if (sayTo(parent, prompt, attachments)) {
           sent(parent.id);
           prSettled(parent.branchId, undefined, true);
-          saveNow();
+          saveSoon();
           return { id: parent.id, sent: true };
         }
         prSettled(parent.branchId, undefined, true);
         queueMessage(parent, prompt, goodPos(msg.position) ? msg.position : { x: parent.position.x, y: parent.position.y + 300 }, attachments);
         sent(parent.id);
-        saveNow();
+        saveSoon();
         return { id: parent.id, queued: true };
       }
       const node = await startTurn(msg.boardId, msg.parentId, prompt, goodPos(msg.position) ? msg.position : { x: 0, y: 0 }, attachments, !!msg.fork, undefined, typeof msg.team === 'boolean' ? msg.team : undefined, undefined, undefined, undefined, undefined, !msg.parentId && Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string') : undefined, msg.plan === 'plan' || msg.plan === 'build' ? msg.plan : undefined);
       if (parent) takeBack(node);
       sent(node.id);
       prSettled(node.branchId, undefined, true);
-      saveNow();
+      saveSoon();
       return { id: node.id };
+    }
+    case 'warmStart': {
+      const ids = [msg.boardId, ...(Array.isArray(msg.also) ? msg.also.filter((x): x is string => typeof x === 'string').slice(0, 6) : [])];
+      for (const b of ids.map(getBoard)) if (b && !b.home && b.isolation === 'worktree' && b.repoRoot) void g.latestBase(b.repoRoot, g.FETCH_REUSE_MS).catch(() => {});
+      return;
     }
     case 'stop':
       stop(msg.nodeId, true);
