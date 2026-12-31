@@ -1,71 +1,62 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Board, CodeMap } from '../shared/types.ts';
+import { buildTree, type Dir } from './CodeView.tsx';
 import { Icon } from './icons.tsx';
 import { onMapProgress, request, toast } from './store.ts';
-import { LANE_COLOR, LANE_ORDER, areaLinks, areaOf, itemFor } from './watch.ts';
+import { linksOf, noteFor, type Touched } from './watch.ts';
 
-// Watch's architecture view: the parts of the project, with the ones the agent is touching lit up
-// and lines for what uses what. With the project's map (the Map view's, drawn by Claude reading
-// the code) the parts are its screens, routes, logic and data. Without one, the parts are the
-// project's folders, and the lines come from the imports in the files it opens, so they draw in as
-// it works. Click a part to see its files; click a file to open it.
+// Watch's architecture view: the project's folder tree, drawn out, with the files the agent touched
+// lit up where they live. Folders it works in are open; the rest are folded with how many files they
+// hold. A touched file says what happened to it (read, edited, new, lines in and out), what it is
+// (from the project's map, when there is one), what it imports and what uses it (from the files it
+// opened). Click a folder to fold it; click a file to open it in Code.
 
 export type Mark = 'read' | 'edit' | 'new';
-const RANK: Record<Mark, number> = { read: 1, edit: 2, new: 3 };
-const strongest = (a: Mark | undefined, b: Mark) => (!a || RANK[b] > RANK[a] ? b : a);
-
-interface Part {
-  id: string;
-  name: string;
-  kind: string;
-  lane: string;
-  color: string;
-  /** Files in it you can open: what it touched first. */
-  files: string[];
-  mark?: Mark;
-  now: boolean;
-}
+const markOf = (t: Touched): Mark => (t.isNew ? 'new' : t.edited ? 'edit' : 'read');
+const MARK_LABEL: Record<Mark, string> = { read: 'read', edit: 'edited', new: 'new' };
+/** Untouched files shown in a folder it works in, before "and N more". */
+const QUIET_MAX = 8;
+/** Files shown in a folder you opened yourself, before "and N more". */
+const FOLDER_MAX = 200;
+const base = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 
 export function WatchArch({
   board,
   files,
-  marks,
+  touched,
   now,
   imports,
   onOpen,
 }: {
   board: Board;
   files: string[];
-  marks: Map<string, Mark>;
+  touched: Map<string, Touched>;
   /** The file the agent is on right now. */
   now: string | null;
   imports: Map<string, string[]>;
   onOpen: (path: string) => void;
 }) {
   const [map, setMap] = useState<CodeMap | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const [building, setBuilding] = useState(false);
   const [progress, setProgress] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  /** Folders you opened or folded yourself, against what it would do on its own. */
+  const [flip, setFlip] = useState<Set<string>>(new Set());
+  const [more, setMore] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    setLoaded(false);
-    setMap(null);
-    if (board.home) return void setLoaded(true);
+    if (board.home) return;
     let live = true;
     request<{ map: CodeMap | null }>({ type: 'mapGet', boardId: board.id }).then(
-      (r) => live && (setMap(r.map), setLoaded(true)),
-      () => live && setLoaded(true),
+      (r) => live && setMap(r.map),
+      () => {},
     );
     return () => void (live = false);
   }, [board.id]);
   useEffect(() => onMapProgress((m) => m.boardId === board.id && setProgress(m.text)), [board.id]);
-
   const draw = async () => {
     setBuilding(true);
     try {
-      const r = await request<{ map: CodeMap }>({ type: 'mapBuild', boardId: board.id });
-      setMap(r.map);
+      setMap((await request<{ map: CodeMap }>({ type: 'mapBuild', boardId: board.id })).map);
     } catch (e: any) {
       toast(e.message, 'error');
     }
@@ -73,150 +64,168 @@ export function WatchArch({
     setProgress('');
   };
 
-  // The parts, and the lines between them.
-  const { parts, links } = useMemo(() => {
-    const touched = [...marks.keys()];
+  const all = useMemo(() => {
     const have = new Set(files);
-    if (map) {
-      const byItem = new Map<string, string[]>();
-      for (const f of touched) {
-        const id = itemFor(map, f);
-        if (id) byItem.set(id, [...(byItem.get(id) ?? []), f]);
+    return [...files, ...[...touched.keys()].filter((f) => !have.has(f))];
+  }, [files, touched]);
+  const fileSet = useMemo(() => new Set(all), [all]);
+  const tree = useMemo(() => buildTree(all), [all]);
+  const { uses, usedBy } = useMemo(() => linksOf(imports, fileSet), [imports, fileSet]);
+  // Folders on the way to a file it touched: open, and how many touched files each holds.
+  const hot = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of touched.keys()) {
+      const parts = f.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        const d = parts.slice(0, i).join('/');
+        m.set(d, (m.get(d) ?? 0) + 1);
       }
-      const lanes = new Map(map.layers.map((l) => [l.id, l]));
-      const parts: Part[] = map.items
-        .filter((i) => lanes.has(i.layer))
-        .map((i) => {
-          const mine = byItem.get(i.id) ?? [];
-          let mark: Mark | undefined;
-          for (const f of mine) mark = strongest(mark, marks.get(f)!);
-          const extra = [i.path, ...(map.zoom?.[i.id]?.files.map((f) => f.path) ?? [])].filter((f) => !mine.includes(f) && have.has(f));
-          const kind = lanes.get(i.layer)!.kind;
-          return { id: i.id, name: i.name, kind: i.kind, lane: i.layer, color: LANE_COLOR[kind] ?? LANE_COLOR.infra, files: [...mine, ...new Set(extra)], mark, now: !!now && mine.includes(now) };
-        });
-      return { parts, links: map.links.filter((l) => parts.some((p) => p.id === l.from) && parts.some((p) => p.id === l.to)) };
     }
-    // No map: the project's folders.
-    const by = new Map<string, string[]>();
-    for (const f of files) {
-      const a = areaOf(f);
-      const list = by.get(a);
-      if (list) list.push(f);
-      else by.set(a, [f]);
-    }
-    const parts: Part[] = [...by.entries()].map(([name, list]) => {
-      let mark: Mark | undefined;
-      const mine = list.filter((f) => marks.has(f));
-      for (const f of mine) mark = strongest(mark, marks.get(f)!);
-      return { id: name, name, kind: `${list.length} file${list.length === 1 ? '' : 's'}`, lane: 'folders', color: LANE_COLOR.logic, files: [...mine, ...list.filter((f) => !marks.has(f))], mark, now: !!now && areaOf(now) === name };
-    });
-    parts.sort((a, b) => Number(!!b.mark) - Number(!!a.mark) || b.files.length - a.files.length);
-    return { parts: parts.slice(0, 60), links: areaLinks(imports) };
-  }, [map, files, marks, now, imports]);
-
-  const lanes = useMemo(() => {
-    if (!map) return [{ id: 'folders', name: 'Folders', color: LANE_COLOR.logic }];
-    return [...map.layers]
-      .sort((a, b) => LANE_ORDER.indexOf(a.kind) - LANE_ORDER.indexOf(b.kind))
-      .filter((l) => parts.some((p) => p.lane === l.id))
-      .map((l) => ({ id: l.id, name: l.name, color: LANE_COLOR[l.kind] ?? LANE_COLOR.infra }));
-  }, [map, parts]);
-
-  // Lines are drawn over the cards once they're laid out, from the middle of one card's edge to the next.
-  const box = useRef<HTMLDivElement>(null);
-  const [paths, setPaths] = useState<{ d: string; lit: boolean; key: string }[]>([]);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = () => {
-      const base = el.getBoundingClientRect();
-      const at = (id: string) => el.querySelector<HTMLElement>(`[data-part="${CSS.escape(id)}"]`)?.getBoundingClientRect();
-      const lit = new Set(parts.filter((p) => p.mark).map((p) => p.id));
-      const out: { d: string; lit: boolean; key: string }[] = [];
-      for (const l of links) {
-        const a = at(l.from);
-        const b = at(l.to);
-        if (!a || !b) continue;
-        const right = b.left >= a.right - 4;
-        const x1 = (right ? a.right : a.left) - base.left + el.scrollLeft;
-        const y1 = a.top + a.height / 2 - base.top + el.scrollTop;
-        const x2 = (right ? b.left : b.right) - base.left + el.scrollLeft;
-        const y2 = b.top + b.height / 2 - base.top + el.scrollTop;
-        const bend = Math.max(30, Math.abs(x2 - x1) / 2);
-        const s = right ? 1 : -1;
-        out.push({ key: `${l.from}>${l.to}`, lit: lit.has(l.from) && lit.has(l.to), d: `M${x1},${y1} C${x1 + bend * s},${y1} ${x2 - bend * s},${y2} ${x2},${y2}` });
-      }
-      setPaths(out);
+    return m;
+  }, [touched]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    const walk = (d: Dir): number => {
+      let n = d.files.length;
+      for (const c of d.dirs.values()) n += walk(c);
+      m.set(d.path, n);
+      return n;
     };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [parts, links, open]);
+    walk(tree);
+    return m;
+  }, [tree]);
+  const isOpen = (d: string) => hot.has(d) !== flip.has(d);
+  const toggle = (d: string) => setFlip((s) => (s.has(d) ? new Set([...s].filter((x) => x !== d)) : new Set(s).add(d)));
 
-  if (!loaded) return <div className="wa-wait faint">Loading the map…</div>;
-  const lit = parts.filter((p) => p.mark).length;
+  const changed = [...touched.values()].filter((t) => t.edited).length;
+  const read = touched.size - changed;
+  const folders = new Set([...touched.keys()].map((f) => f.split('/').slice(0, -1).join('/'))).size;
+
+  const link = (list: string[] | undefined, label: string) =>
+    list?.length ? (
+      <span className="wa-link">
+        {label}{' '}
+        {list.slice(0, 4).map((p, i) => (
+          <span key={p}>
+            {i > 0 && ', '}
+            <button onClick={() => onOpen(p)} title={p}>
+              {base(p)}
+            </button>
+          </span>
+        ))}
+        {list.length > 4 && ` +${list.length - 4}`}
+      </span>
+    ) : null;
+
+  const fileRow = (f: string, depth: number) => {
+    const t = touched.get(f);
+    if (!t)
+      return (
+        <button key={f} className="wa-row wa-file quiet" style={{ paddingLeft: 14 + depth * 18 }} onClick={() => onOpen(f)} title={f}>
+          <Icon name="file" size={11} />
+          <span className="ellipsis">{base(f)}</span>
+        </button>
+      );
+    const m = markOf(t);
+    const note = noteFor(map, f);
+    return (
+      <div key={f} className={`wa-hit m-${m} ${now === f ? 'now' : ''}`} style={{ marginLeft: 6 + depth * 18 }}>
+        <button className="wa-hit-h" onClick={() => onOpen(f)} title={`Open ${f}`}>
+          <Icon name="file" size={12} />
+          <b className="ellipsis">{base(f)}</b>
+          <span className="wa-m">{MARK_LABEL[m]}</span>
+          {t.edited && (
+            <span className="wa-n">
+              <i className="add">+{t.add}</i> <i className="del">−{t.del}</i>
+            </span>
+          )}
+          {now === f && <span className="wa-on">it's here</span>}
+        </button>
+        {note && <span className="wa-note">{note}</span>}
+        {link(uses.get(f), 'uses')}
+        {link(usedBy.get(f), 'used by')}
+      </div>
+    );
+  };
+
+  const dirRows = (d: Dir, depth: number): ReactNode[] => {
+    const out: ReactNode[] = [];
+    for (const c of [...d.dirs.values()].sort((a, b) => Number(hot.has(b.path)) - Number(hot.has(a.path)) || a.name.localeCompare(b.name))) {
+      const open = isOpen(c.path);
+      const h = hot.get(c.path);
+      const note = noteFor(map, c.path);
+      out.push(
+        <div key={c.path} className="wa-branch">
+          <button className={`wa-row wa-dir ${h ? 'hot' : ''}`} style={{ paddingLeft: 6 + depth * 18 }} onClick={() => toggle(c.path)} aria-expanded={open}>
+            <Icon name="chevronRight" size={12} className={`wa-chev ${open ? 'open' : ''}`} />
+            <Icon name="folder" size={13} />
+            <b>{c.name}</b>
+            <span className="wa-count">
+              {counts.get(c.path)} file{counts.get(c.path) === 1 ? '' : 's'}
+              {h ? ` · ${h} touched` : ''}
+            </span>
+            {note && <span className="wa-note inline ellipsis">{note}</span>}
+          </button>
+          {open && (
+            <div className="wa-kids" style={{ ['--guide' as string]: `${12 + depth * 18}px` }}>
+              {dirRows(c, depth + 1)}
+            </div>
+          )}
+        </div>,
+      );
+    }
+    const list = [...d.files].sort((a, b) => Number(touched.has(b)) - Number(touched.has(a)) || a.localeCompare(b));
+    const hits = list.filter((f) => touched.has(f));
+    const quiet = list.filter((f) => !touched.has(f));
+    // In a folder it works in, its files first and a few others for context; elsewhere, all of them.
+    const cap = more.has(d.path) ? Infinity : hits.length ? QUIET_MAX : FOLDER_MAX;
+    for (const f of hits) out.push(fileRow(f, depth));
+    for (const f of quiet.slice(0, cap)) out.push(fileRow(f, depth));
+    if (quiet.length > cap)
+      out.push(
+        <button key={`${d.path}:more`} className="wa-row wa-more" style={{ paddingLeft: 14 + depth * 18 }} onClick={() => setMore((s) => new Set(s).add(d.path))}>
+          and {quiet.length - cap} more
+        </button>,
+      );
+    return out;
+  };
 
   return (
     <div className="wa">
       <div className="wa-bar">
-        {map ? (
-          <span>
-            <b>{lit}</b> of {parts.length} parts touched. From the project's map.
-          </span>
-        ) : (
-          <span>
-            {board.home ? 'Home has no map: these are its folders.' : "This project has no map yet, so these are its folders. Lines show the imports in the files it opens."}
-          </span>
-        )}
+        <span>
+          {touched.size ? (
+            <>
+              <b>{changed}</b> changed, <b>{read}</b> read, in {folders} folder{folders === 1 ? '' : 's'}
+            </>
+          ) : (
+            'Nothing touched yet. Files light up here as it reads and changes them.'
+          )}
+        </span>
+        <span className="wa-legend">
+          <i className="m-new" /> new <i className="m-edit" /> edited <i className="m-read" /> read
+        </span>
         <span className="spacer" />
         {!board.home && (
-          <button className="wa-draw" onClick={draw} disabled={building} title="Claude reads the code (read-only) and draws its parts. A minute or two, and some usage.">
+          <button className="wa-draw" onClick={draw} disabled={building} title="Claude reads the code (read-only) and writes what each part is. A minute or two, and some usage.">
             {building ? (
               <>
-                <span className="tx-spin" /> {progress || 'Drawing…'}
+                <span className="tx-spin" /> {progress || 'Reading the code…'}
               </>
             ) : map ? (
-              'Draw again'
+              'Update notes'
             ) : (
-              'Draw the real map'
+              'Add notes from the map'
             )}
           </button>
         )}
       </div>
-      <div className="wa-lanes" ref={box}>
-        <svg className="wa-lines" aria-hidden>
-          {paths.map((p) => (
-            <path key={p.key} d={p.d} className={p.lit ? 'lit' : ''} />
-          ))}
-        </svg>
-        {lanes.map((l) => (
-          <div key={l.id} className={`wa-lane ${map ? '' : 'flat'}`} style={{ ['--lane' as string]: l.color }}>
-            <div className="wa-lane-h">{l.name}</div>
-            {parts
-              .filter((p) => p.lane === l.id)
-              .map((p) => (
-                <div key={p.id} className={`wa-part ${p.mark ? `m-${p.mark}` : ''} ${p.now ? 'now' : ''} ${open === p.id ? 'open' : ''}`} style={{ ['--lane' as string]: p.color }} data-part={p.id}>
-                  <button className="wa-part-h" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
-                    <span className="ellipsis">{p.name}</span>
-                    {p.mark && <span className="wa-m">{p.mark === 'new' ? 'new' : p.mark === 'edit' ? 'edited' : 'read'}</span>}
-                    <span className="wa-k ellipsis">{p.kind}</span>
-                  </button>
-                  {open === p.id && (
-                    <div className="wa-files">
-                      {p.files.slice(0, 40).map((f) => (
-                        <button key={f} className={marks.get(f) ? `m-${marks.get(f)}` : ''} onClick={() => onOpen(f)} title={`Open ${f}`}>
-                          <Icon name="file" size={11} />
-                          <span className="ellipsis">{f}</span>
-                        </button>
-                      ))}
-                      {!p.files.length && <span className="faint">No files of it in this copy.</span>}
-                    </div>
-                  )}
-                </div>
-              ))}
-          </div>
-        ))}
+      <div className="wa-tree">
+        <div className="wa-root">
+          <Icon name="folder" size={13} /> <b>{board.name}</b>
+          <span className="wa-count">{all.length} files</span>
+        </div>
+        {dirRows(tree, 0)}
       </div>
     </div>
   );

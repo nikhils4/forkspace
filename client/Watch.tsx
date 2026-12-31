@@ -15,8 +15,9 @@ import { Permission } from './nodes.tsx';
 import { STATE_LABEL, useAgentRows } from './Sidebar.tsx';
 import { request, send, toast, useStore, wantFull } from './store.ts';
 import { currentActivity, isLive, pathTo } from './tree.ts';
-import { actsOf, areasOf, before, changedLines, fileOf, importsOf, matchFiles, paceFor, quoteFor, say, typeTime, type Act } from './watch.ts';
+import { actsOf, areasOf, before, changedLines, chatOf, fileOf, importsOf, matchFiles, paceFor, quoteFor, say, typeTime, type Act } from './watch.ts';
 import { WatchArch, type Mark } from './WatchArch.tsx';
+import { WatchChat } from './WatchChat.tsx';
 import { tipFrom } from './Workspace.tsx';
 
 // Watch: one agent at work, the way you used to code. The project's files on the left, folders
@@ -36,6 +37,10 @@ const RECENT = 3;
 /** Past this, a new file's text goes in at once after its first part is typed. */
 const TYPE_MAX = 1600;
 const TERM_MAX = 40;
+/** Touched files whose imports the architecture view reads, at most, each time it opens. */
+const IMPORTS_MAX = 40;
+/** How many of its latest steps the chat shows. */
+const CHAT_TURNS = 8;
 const OUT_LINES = 60;
 
 class Stop extends Error {}
@@ -224,7 +229,9 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   const recent = turns.slice(-RECENT);
   const acts = useMemo(() => actsOf(turns), [turns]);
   const live = !!tip && isLive(tip);
-  useEffect(() => wantFull(recent.map((t) => t.id)));
+  // Every step's whole history (it may have been sent without it): the tree, the changes and the
+  // chat cover the agent's whole line, not only its latest steps.
+  useEffect(() => wantFull(turns.map((t) => t.id)));
 
   // ---- what the replay has shown so far ----
   const [played, setPlayed] = useState<Set<string>>(new Set());
@@ -246,7 +253,6 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   const ptrAt = useRef({ x: innerWidth / 2, y: innerHeight / 2 });
   const filesBox = useRef<HTMLDivElement>(null);
   const termBox = useRef<HTMLDivElement>(null);
-  const whyBox = useRef<HTMLDivElement>(null);
   const queue = useRef<Act[]>([]);
   const seen = useRef(new Set<string>());
   const running = useRef(false);
@@ -655,7 +661,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   };
 
   // ---- a new agent: start from where it is; then each new thing it does is a beat ----
-  const sig = `${rootId}|${tip?.id}|${recent.map((t) => `${t.id}:${t.events.length}`).join()}`;
+  // Also changes when an older step's history comes in, so it reaches the panels.
+  const sig = `${rootId}|${tip?.id}|${recent.map((t) => `${t.id}:${t.events.length}`).join()}|${turns.filter((t) => !t.cut).length}`;
   useEffect(() => {
     if (!rootId) return;
     if (baseFor.current !== rootId) {
@@ -677,6 +684,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       setQuote(null);
       setDraft('');
       setImports(new Map());
+      asked.current = new Set();
       const recentFiles = [...new Set(acts.filter((a) => a.e.name === 'Read' || editsOf(a.e)).map((a) => fileOf(a.e, cwd)).filter((f): f is string => !!f))];
       const tabsNow = recentFiles.slice(-4);
       const dirs = new Set<string>();
@@ -695,7 +703,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     // An older step's full history can come in later (it was sent without it): that's not new work,
     // so it goes straight onto the panels instead of playing.
     const old: string[] = [];
-    for (const t of recent) {
+    for (const t of turns) {
       const fresh = base.current.live.has(t.id) || t.createdAt >= base.current.at;
       for (const a of actsOf([t]))
         if (!seen.current.has(a.key)) {
@@ -722,12 +730,26 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     for (const a of areas) for (const f of a.files) m.set(f.path, f.isNew ? 'new' : f.edited ? 'edit' : 'read');
     return m;
   }, [areas]);
+  const touched = useMemo(() => new Map(areas.flatMap((a) => a.files.map((f) => [f.path, f] as const))), [areas]);
+  // On the architecture view, what each touched file uses and is used by: its imports, read once.
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (view !== 'arch') return;
+    const agent = rootId;
+    for (const f of [...touched.keys()].filter((p) => !imports.has(p) && !asked.current.has(p)).slice(0, IMPORTS_MAX)) {
+      asked.current.add(f);
+      // Another agent picked meanwhile: its files aren't this one's.
+      void readText(f).then((t) => t != null && baseFor.current === agent && noteImports(f, t));
+    }
+  }, [view, touched, imports]);
   const why = shown.slice(-60);
   const changedN = areas.reduce((n, a) => n + a.changed, 0);
   const readN = areas.reduce((n, a) => n + a.files.filter((f) => !f.edited).length, 0);
+  // The chat goes as the agent goes, not as the replay does: you see its words the moment they come.
+  const chat = useMemo(() => chatOf(turns.slice(-CHAT_TURNS)), [turns]);
   useEffect(() => {
-    for (const b of [termBox.current, whyBox.current]) if (b) b.scrollTop = b.scrollHeight;
-  }, [shown.length, typing, term[term.length - 1]?.e.result]);
+    if (termBox.current) termBox.current.scrollTop = termBox.current.scrollHeight;
+  }, [term.length, typing, term[term.length - 1]?.e.result]);
 
   const found = useMemo(() => matchFiles(files?.files ?? [], filter), [files, filter]);
   const now = playing ?? why[why.length - 1];
@@ -902,9 +924,12 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
           </div>
           {view === 'arch' && board && (
             <div className="wt-arch">
-              <WatchArch key={board.id} board={board} files={files?.files ?? []} marks={marks} now={agentFile} imports={imports} onOpen={(f) => openYours(f)} />
+              <WatchArch key={board.id} board={board} files={files?.files ?? []} touched={touched} now={agentFile} imports={imports} onOpen={(f) => openYours(f)} />
             </div>
           )}
+        </section>
+
+        <WatchChat items={chat} cwd={cwd} activity={live && tip ? currentActivity(tip) : null} playing={playing?.key ?? null} onOpen={(f) => openYours(f)}>
           {tip?.pending && (
             <div className="wt-perm">
               <Permission node={tip} p={tip.pending} />
@@ -944,7 +969,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
               </button>
             </form>
           )}
-        </section>
+        </WatchChat>
 
         <section className="wt-panel" aria-label="What it's doing">
           <div className="wt-col">
@@ -978,20 +1003,6 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
                 <span className="wt-ps">$</span> {typing}
                 <span className="wt-block" />
               </div>
-            </div>
-          </div>
-          <div className="wt-col">
-            <div className="wt-label">
-              <Icon name="spark" size={12} /> Why
-            </div>
-            <div className="wt-whys" ref={whyBox}>
-              {why.map((a, k) => (
-                <div key={a.key} className={`wt-step ${a.key === playing?.key ? 'on' : ''}`}>
-                  {a.why && a.why !== why[k - 1]?.why && <p>{a.why}</p>}
-                  <span className="wt-act">{say(a.e, cwd)}</span>
-                </div>
-              ))}
-              {!why.length && <div className="faint pad">What it says it's about to do, and why, shows here.</div>}
             </div>
           </div>
           <div className="wt-col">
