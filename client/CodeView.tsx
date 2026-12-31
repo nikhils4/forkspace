@@ -6,6 +6,7 @@ import { Permission, STATUS_LABEL, StatusDot, branchColor } from './nodes.tsx';
 import { request, toast, useStore, wantFull } from './store.ts';
 import { isLive, leaves, pathTo, turnsOf } from './tree.ts';
 import { Segmented, Switch } from './ui.tsx';
+import { relTo } from './watch.ts';
 
 const CodeEditor = lazy(() => import('./CodeEditor.tsx'));
 
@@ -16,12 +17,6 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 const STATUS_NAME: Record<string, string> = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', T: 'Type changed', U: 'Conflict', C: 'Copied' };
 
-function relTo(cwd: string | undefined, p: unknown): string | null {
-  if (!cwd || typeof p !== 'string') return null;
-  if (p.startsWith(cwd + '/')) return p.slice(cwd.length + 1);
-  if (!p.startsWith('/')) return p;
-  return null;
-}
 
 const EXT_COLORS: Record<string, string> = {
   ts: '#5b9cf5', tsx: '#5b9cf5', js: '#e8c547', jsx: '#e8c547', mjs: '#e8c547', json: '#e8a047', css: '#b18cff', scss: '#f472b6',
@@ -32,14 +27,14 @@ void EXT_COLORS;
 
 // ---------------- tree ----------------
 
-interface Dir {
+export interface Dir {
   name: string;
   path: string;
   dirs: Map<string, Dir>;
   files: string[];
 }
 
-function buildTree(files: string[]): Dir {
+export function buildTree(files: string[]): Dir {
   const root: Dir = { name: '', path: '', dirs: new Map(), files: [] };
   for (const f of files) {
     const parts = f.split('/');

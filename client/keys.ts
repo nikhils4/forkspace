@@ -51,7 +51,7 @@ export const ACTIONS: KeyAction[] = [
   { id: 'view.agents', label: 'Agents', group: 'Views', keys: ['1'] },
   { id: 'view.code', label: 'Code', group: 'Views', keys: ['2'] },
   { id: 'view.map', label: 'Map', group: 'Views', keys: ['3'] },
-  { id: 'sky.toggle', label: 'Constellation: every agent at once', group: 'Views', keys: ['O'] },
+  { id: 'sky.toggle', label: 'Watch: see an agent code, live', group: 'Views', keys: ['O'] },
   { id: 'palette.toggle', label: 'Search and commands', group: 'Views', keys: ['Mod+K'] },
   { id: 'project.open', label: 'Open a project', group: 'Views', keys: ['Mod+P'] },
   { id: 'sidebar.toggle', label: 'Show or hide the left bar', group: 'Views', keys: ['Mod+\\'] },

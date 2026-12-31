@@ -866,14 +866,14 @@
 .sb-pr.talk {
   --tag: var(--text-2);
 }
-/* Constellation: a small button in the head; agents at work show as a tiny count on its corner. */
-.sb-icon.sb-sky {
+/* Watch: a small button in the head; agents at work show as a tiny count on its corner. */
+.sb-icon.sb-watch {
   position: relative;
 }
-.sb-icon.sb-sky:hover {
+.sb-icon.sb-watch:hover {
   color: var(--accent);
 }
-.sb-sky-n {
+.sb-watch-n {
   position: absolute;
   top: -1px;
   right: -3px;

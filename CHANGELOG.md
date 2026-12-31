@@ -3,6 +3,12 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.222.0
+
+- **Watch an agent code, like you used to.** Press **O** (or the code button at the top of the sidebar) and one agent's work plays out like an editor. Its project's files are on the left, and folders open as it goes into them. A pointer clicks each file it opens, the lines it reads light up, and its edits are typed out line by line, old text marked and taken out, new text going in. Underneath, where the terminal sits, are the commands it ran with their output, what it said it was about to do and why, and the files it touched, grouped by part of the project with lines added and taken out. Its edits arrive whole, so the typing is a replay. When the agent gets ahead it speeds up, and far behind it jumps, so it's never more than a few actions behind. An edit waiting for your OK isn't typed until it's made. You can message the agent and answer its questions without leaving, and pick any agent at the top. Esc leaves.
+- **Constellation is gone.** Watch takes its place, its key and its button. If you'd changed Constellation's shortcut, the new key carries over to Watch.
+- **Files under /tmp show in the Code view.** On a Mac an agent can write `/private/tmp/...` for a project in `/tmp/...`. Those files didn't show as changed in the Code view, and now they do.
+
 ## 0.221.2
 
 - **Learning cards break less often.** About one card in ten never showed up, and you saw "could not be parsed as JSON" instead. The agent wrote the card, but Claude Code couldn't read it before Forkspace ever got it, and almost always on long cards: none of the cards under 2,000 characters broke, and about one in four over 3,500 did. Agents are now asked to keep cards to about 2,000 characters, and if one still breaks, to send it once more at half the length instead of the same card again.

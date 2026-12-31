@@ -148,7 +148,7 @@ export function Sidebar({
   onHistory,
   onSettings,
   onCollapse,
-  onSky,
+  onWatch,
 }: {
   board: Board | null;
   currentRootId: string | null;
@@ -172,8 +172,8 @@ export function Sidebar({
   onHistory: () => void;
   onSettings: () => void;
   onCollapse: () => void;
-  /** Constellation: every agent at once. */
-  onSky: () => void;
+  /** Watch: one agent coding, like an editor. */
+  onWatch: () => void;
 }) {
   useTick();
   const { nodes, boards, branches } = useStore();
@@ -779,9 +779,9 @@ export function Sidebar({
         </span>
         <b>Forkspace</b>
         <span className="spacer" />
-        <button className="sb-icon sb-sky" onClick={onSky} title="Constellation: every agent at once, live (O)" aria-label="Constellation">
-          <Icon name="orbit" size={14} />
-          {workingN > 0 && <span className="sb-sky-n">{workingN}</span>}
+        <button className="sb-icon sb-watch" onClick={onWatch} title="Watch an agent code, live (O)" aria-label="Watch">
+          <Icon name="code" size={14} />
+          {workingN > 0 && <span className="sb-watch-n">{workingN}</span>}
         </button>
         <button className="sb-icon" onClick={onSearch} title="Search everything (⌘K)" aria-label="Search">
           <Icon name="search" size={14} />
