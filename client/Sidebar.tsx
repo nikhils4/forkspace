@@ -312,7 +312,7 @@ export function Sidebar({
       onClick: () => setPinned(t.root.boardId, t.root.id, !(layout.pins[t.root.boardId] ?? []).includes(t.root.id)),
     },
     ...(underWay(t) && groupOf(t) === 'desk' ? [{ label: 'Move to Earlier', icon: 'chevronDown', onClick: () => toDesk(t.root.id, false) } as MenuItem] : []),
-    ...(underWay(t) && groupOf(t) === 'idle' ? [{ label: 'Keep on your desk', icon: 'chevronUp', onClick: () => toDesk(t.root.id, true) } as MenuItem] : []),
+    ...(underWay(t) && groupOf(t) === 'idle' ? [{ label: 'Move back to Done', icon: 'chevronUp', onClick: () => toDesk(t.root.id, true) } as MenuItem] : []),
     ...(held(t) ? [] : [{ label: underWay(t) ? 'Put away' : 'Move to Active', icon: underWay(t) ? 'chevronDown' : 'chevronUp', onClick: () => shelve(t, underWay(t) ? 'idle' : 'active') } as MenuItem]),
     { label: 'Open beside', icon: 'split', hint: '⌘-click', onClick: () => onPickBeside(tipFrom(nodes, t.root.id)) },
     { label: 'Repeat on a schedule…', icon: 'clock', onClick: () => repeatThread(nodes, t.root.id) },
@@ -430,7 +430,7 @@ export function Sidebar({
     redesk((n) => n + 1);
   };
   const deskZone = (key: string) => {
-    const to = key === 'desk' ? 'desk' : key === 'idle' ? 'idle' : null;
+    const to = key === 'done' ? 'desk' : key === 'idle' ? 'idle' : null;
     const moves = () => {
       const d = to && drag ? rows.find((x) => x.root.id === drag) : undefined;
       return d && underWay(d) && groupOf(d) !== to && (groupOf(d) === 'desk' || groupOf(d) === 'idle') ? d : undefined;
@@ -825,7 +825,7 @@ export function Sidebar({
         {working.length > 0 && (
           <div className={`sb-active ${over === 'active' ? 'drop-in' : ''}`} {...dropZone('active', 'active')}>
             {byState(working, groupOf, !!drag && ['desk', 'idle'].includes(groupOf(rows.find((x) => x.root.id === drag) ?? working[0]))).map((g) => (
-              <div className={`sb-group g-${g.key}`} key={g.key}>
+              <div className={`sb-group g-${g.key} ${over === 'g-' + g.key ? 'drop-in' : ''}`} key={g.key} {...deskZone(g.key)}>
                 <div className="sb-sec">
                   <span>{g.name}</span>
                   <span className="sb-count-n">{g.rows.length}</span>
@@ -998,15 +998,17 @@ function fact(t: AgentRow): string {
 type Group = AgentState | 'desk';
 function byState(rows: AgentRow[], groupOf: (t: AgentRow) => Group, dragging = false) {
   // A triage inbox: what needs you (its own question, a failure, or a pull request waiting on you),
-  // what's running, and what's done. Ties keep their order: pins and your own arrangement.
-  void groupOf;
-  void dragging;
+  // what's running, what's done, and Earlier: done ones you haven't opened for a few hours, or moved
+  // there yourself. Ties keep their order: pins and your own arrangement.
+  const done = rows.filter((t) => t.state === 'ready' || t.state === 'idle');
   const groups = [
     { key: 'needs', name: 'Needs you', rows: rows.filter((t) => t.state === 'needs' || t.state === 'failed') },
     { key: 'running', name: 'Running', rows: rows.filter((t) => t.state === 'working' || t.state === 'checks') },
-    { key: 'done', name: 'Done', rows: rows.filter((t) => t.state === 'ready' || t.state === 'idle') },
+    { key: 'done', name: 'Done', rows: done.filter((t) => groupOf(t) !== 'idle') },
+    { key: 'idle', name: 'Earlier', rows: done.filter((t) => groupOf(t) === 'idle') },
   ];
-  return groups.filter((g) => g.rows.length);
+  // While a Done or Earlier row is held, both show, so the empty one is somewhere to drop it.
+  return groups.filter((g) => g.rows.length || (dragging && (g.key === 'done' || g.key === 'idle')));
 }
 
 /** A running sub-agent's tool count and clock, ticking every second. */
@@ -1020,7 +1022,7 @@ function SubClock({ e }: { e: Extract<TurnEvent, { t: 'tool' }> }) {
   );
 }
 
-export const prsIn = (t: AgentRow) => prsOfRow(t);
+export const prsIn = (t: ThreadRow) => prsOfRow(t);
 const prsOfRow = (t: ThreadRow) =>
   t.branches.flatMap((b) =>
     prsOf(b.branch)
