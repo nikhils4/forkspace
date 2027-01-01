@@ -33,6 +33,7 @@ import { homeNote } from './home.ts';
 import { mainNote, startNote } from './prline.ts';
 import { runSetup, setupLine, setupNote } from './scripts.ts';
 import { liveFor, type Live } from './liveout.ts';
+import { paceHook } from './pace.ts';
 
 // Skills every agent gets from Forkspace (plain language, checking its work, restyling
 // Forkspace when asked), shipped as a local Claude Code plugin in agent-plugin/.
@@ -687,7 +688,8 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const mark = (open: boolean) => ({ hooks: [async (inp: any) => (helperTool(helpers.get(inp?.agent_id), inp?.tool_use_id, open), {})] });
   const withHelpers = (h: Record<string, any[]>) => ({
     ...h,
-    PreToolUse: [...(h.PreToolUse ?? []), mark(true)],
+    // Watch at a slow speed holds each call until its replay has caught up (pace.ts).
+    PreToolUse: [...(h.PreToolUse ?? []), mark(true), paceHook(node.id)],
     PostToolUse: [...(h.PostToolUse ?? []), mark(false)],
     PostToolUseFailure: [...(h.PostToolUseFailure ?? []), mark(false)],
   });

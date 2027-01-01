@@ -2,7 +2,7 @@
 // action, its files by part of the project, how fast the replay goes when it falls behind, and
 // rebuilding a file as it was before an edit so the edit can be typed out.   Run: npm run check:watch
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
-const { actsOf, areaOf, areasOf, before, changedLines, chatOf, glideAt, glideTime, importsOf, linksOf, matchFiles, noteFor, paceFor, quoteFor, reasonBefore, resolveImport, say, typeTime } = await import('../client/watch.ts');
+const { actsOf, areaOf, areasOf, before, changedLines, chatOf, glideAt, glideTime, importsOf, linksOf, matchFiles, noteFor, paceAt, paceFor, quoteFor, RATES, rateLabel, holdsAgent, reasonBefore, resolveImport, say, tipFor, typeTime } = await import('../client/watch.ts');
 
 let bad = 0;
 const ok = (name: string, v: boolean, x: unknown = '') => (v || bad++, console.log(v ? 'PASS' : 'FAIL', name, v ? '' : JSON.stringify(x)));
@@ -68,6 +68,27 @@ ok('a little behind: faster', paceFor(1) > 1 && paceFor(3) > paceFor(1));
 ok('far behind: no animation at all', paceFor(6) === 0 && paceFor(40) === 0);
 ok('reduced motion: never animates', paceFor(0, true) === 0);
 ok('typing a line is quick, a big block never takes long', typeTime(10) >= 200 && typeTime(10) <= 400 && typeTime(100000) <= 3000);
+
+// ---- your speed ----
+ok('1× is the replay as it was', paceAt(0, 1) === paceFor(0) && paceAt(3, 1) === paceFor(3));
+ok('½× plays at half the pace, and still catches up when behind', paceAt(0, 0.5) === 0.5 && paceAt(3, 0.5) > paceAt(0, 0.5));
+ok('far behind or reduced motion: no animation at any speed', paceAt(6, 0.25) === 0 && paceAt(0, 2, true) === 0);
+ok('only below 1× does the agent wait', holdsAgent(0.25) && holdsAgent(0.5) && !holdsAgent(1) && !holdsAgent(2));
+ok('speeds read as people say them', RATES.map(rateLabel).join(' ') === '¼× ½× 1× 2×', RATES.map(rateLabel));
+
+// ---- the box with the pointer ----
+const tip = (e: TurnEvent, why = '') => tipFor({ key: 'k', turnId: 't', e: e as any, why }, cwd);
+const tb = tip(tool('c', 'Bash', { command: 'npm   test', description: 'Run the tests' }), 'Checking the fix works.');
+ok("a command shows itself, and its own description says what it does", tb.mono === true && tb.head === 'npm test' && tb.body === 'Run the tests', tb);
+ok('a command with no description says why it ran', tip(tool('c', 'Bash', { command: 'ls' }), 'Looking around.').body === 'Looking around.');
+const te = tip(tool('d', 'Edit', { file_path: '/repo/server/files.ts', old_string: 'a\nb', new_string: 'a\nc\nd' }), 'Now the fix.');
+ok('an edit names the file, its lines in and out, and why', te.head === 'Changing server/files.ts' && te.count === '+2 −1' && te.body === 'Now the fix.', te);
+ok('a write says writing, new file or not', tip(tool('w', 'Write', { file_path: '/repo/a.ts', content: 'x' })).head === 'Writing a.ts');
+const tr = tip(tool('r', 'Read', { file_path: '/repo/client/App.tsx', offset: 40, limit: 31 }));
+ok('a read names the file and the lines it reads', tr.head === 'Reading client/App.tsx' && tr.count === 'lines 40–70', tr);
+ok('a whole-file read has no line range', tip(tool('r', 'Read', { file_path: '/repo/a.ts' })).count === undefined);
+ok('a search shows what it looks for', tip(tool('g', 'Grep', { pattern: 'paceFor' })).count === '"paceFor"');
+ok('a long reason is cut to fit the box', tip(tool('r', 'Read', { file_path: '/repo/a.ts' }), 'x'.repeat(400)).body.length <= 160);
 
 // ---- the pointer ----
 ok('a short hop is quick, across the screen under a second', glideTime(20, 1) < 300 && glideTime(3000, 1) <= 950 && glideTime(600, 1) > glideTime(100, 1));
@@ -152,6 +173,32 @@ ok('two finished blocks of its words stay apart, so a heading still reads as one
 ok('its thinking is left out', !chat.some((c) => c.k === 'says' && c.text.includes('hmm')));
 ok('a message waiting for the step to end says so', chat[5].k === 'you' && !!chat[5].waiting && chat[5].text === 'then run them', chat[5]);
 ok("an action keeps the key the replay uses", chat[2].k === 'act' && chat[2].act.key === 's1:r');
+
+// ---- the agent held at a slow speed (server/pace.ts) ----
+const { dropHolds, setHold, waitHold } = await import('../server/pace.ts');
+const wsA = {} as any;
+const wsB = {} as any;
+const took = async (id: string, signal?: AbortSignal) => {
+  const t = Date.now();
+  await waitHold(id, signal);
+  return Date.now() - t;
+};
+ok('not held: a call goes at once', (await took('n1')) < 20);
+setHold('n1', true, wsA);
+setTimeout(() => setHold('n1', false, wsA), 300);
+const held = await took('n1');
+ok('held: a call waits until the hold is lifted', held >= 280 && held < 700, held);
+setHold('n2', true, wsA);
+setHold('n2', false, wsB);
+setTimeout(() => dropHolds(wsA), 200);
+const dropped = await took('n2');
+ok("another screen can't lift your hold; your screen closing does", dropped >= 180 && dropped < 600, dropped);
+setHold('n3', true, wsA);
+const stop = new AbortController();
+setTimeout(() => stop.abort(), 150);
+const aborted = await took('n3', stop.signal);
+ok('a stopped call stops waiting', aborted >= 130 && aborted < 500, aborted);
+setHold('n3', false, wsA);
 
 console.log(bad ? `\n${bad} failed` : '\nall passed');
 process.exit(bad ? 1 : 0);

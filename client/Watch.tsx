@@ -13,9 +13,9 @@ import { placement } from './layout.ts';
 import { ProjectMark } from './marks.tsx';
 import { Permission } from './nodes.tsx';
 import { STATE_LABEL, useAgentRows } from './Sidebar.tsx';
-import { request, send, toast, useStore, wantFull } from './store.ts';
+import { request, send, sendQuiet, toast, useStore, wantFull } from './store.ts';
 import { currentActivity, isLive, pathTo } from './tree.ts';
-import { actsOf, areasOf, before, changedLines, chatOf, fileOf, glideAt, glideTime, importsOf, matchFiles, paceFor, quoteFor, say, typeTime, type Act } from './watch.ts';
+import { actsOf, areasOf, before, changedLines, chatOf, fileOf, glideAt, glideTime, holdsAgent, importsOf, matchFiles, paceAt, quoteFor, RATES, rateLabel, say, tipFor, typeTime, type Act, type Rate } from './watch.ts';
 import { WatchArch, type Mark } from './WatchArch.tsx';
 import { WatchChat } from './WatchChat.tsx';
 import { tipFrom } from './Workspace.tsx';
@@ -29,6 +29,9 @@ import { tipFrom } from './Workspace.tsx';
 // it gets ahead, the beats play faster and then without animation, so the replay is never far behind.
 // Only the editor, the tree and the pointer follow the queue. The panels are worked out from the
 // agent's own events (watch.ts), so they are right even when a beat is skipped. Esc leaves.
+//
+// The speed you pick lives only here. Below 1× the agent itself waits while each beat plays (a hold
+// on its step, server/pace.ts), so it never gets ahead of you; leaving lets it go at full speed.
 
 /** Anything open on top takes Esc first. */
 const ON_TOP = '.prw-back, .sheet-bg, .note-sheet-bg, .chm-back, .ctx, .palette-bg, .pal-bg';
@@ -286,6 +289,11 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   const running = useRef(false);
   const gen = useRef(0);
   const speed = useRef(1);
+  /** The speed you picked. Not saved: each time you open Watch it's 1×. */
+  const [rate, setRate] = useState<Rate>(1);
+  const rateRef = useRef<Rate>(1);
+  /** The step the agent is held on while a beat plays, and the timer that keeps the hold fresh. */
+  const holding = useRef<{ nodeId: string; timer: ReturnType<typeof setInterval> } | null>(null);
   const baseFor = useRef<string | null>(null);
   /** When you started watching this agent, and its steps working then: only these, and steps after, play. */
   const base = useRef({ at: 0, live: new Set<string>() });
@@ -358,6 +366,33 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     return buildTree([...all, ...extra.filter((f) => !have.has(f))]);
   }, [files, extra]);
 
+  // ---- holding the agent at a slow speed ----
+  /** The agent waits before its next call while this beat plays. The server lets a hold lapse
+   * after 15s, so a long beat makes it again every few seconds. */
+  const holdOn = (nodeId: string) => {
+    if (holding.current?.nodeId === nodeId) return;
+    holdOff();
+    // Quiet when the connection is down: the server drops a closed window's holds by itself.
+    sendQuiet({ type: 'watchHold', nodeId, on: true });
+    holding.current = { nodeId, timer: setInterval(() => sendQuiet({ type: 'watchHold', nodeId, on: true }), 5000) };
+  };
+  const holdOff = () => {
+    const h = holding.current;
+    if (!h) return;
+    clearInterval(h.timer);
+    holding.current = null;
+    sendQuiet({ type: 'watchHold', nodeId: h.nodeId, on: false });
+  };
+  const pickRate = (r: Rate) => {
+    rateRef.current = r;
+    setRate(r);
+    // The beat playing now goes at the new speed from here on.
+    if (speed.current) speed.current = paceAt(queue.current.length, r, still);
+    if (!holdsAgent(r)) holdOff();
+  };
+  // Leaving Watch: the agent goes back to full speed at once.
+  useEffect(() => () => holdOff(), []);
+
   // ---- helpers the beats use ----
   const alive = (g: number) => {
     if (g !== gen.current) throw new Stop();
@@ -396,7 +431,12 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   const scrollTime = () => (speed.current ? 480 / Math.sqrt(speed.current) : 0);
   const putPtr = (p: { x: number; y: number }) => {
     ptrAt.current = p;
-    if (ptr.current) ptr.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
+    const el = ptr.current;
+    if (!el) return;
+    el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+    // Its box sits right of and below it, and goes to the other side near an edge of the screen.
+    el.classList.toggle('flip-x', p.x > innerWidth - 340);
+    el.classList.toggle('flip-y', p.y > innerHeight - 150);
   };
   /** While it types: the pointer keeps up with the caret, a share of the way each frame, so a jump
    * to the next line is a quick slide, not a blink. */
@@ -494,6 +534,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
     const p = playingRef.current;
     if (p) setPlayed((s) => new Set(s).add(p.key));
     gen.current++;
+    holdOff();
     ptr.current?.classList.remove('on', 'typing');
     setTyping(null);
     setSearch(null);
@@ -692,12 +733,30 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
             continue;
           }
         }
-        speed.current = paceFor(queue.current.length, still);
+        speed.current = paceAt(queue.current.length, rateRef.current, still);
+        // Slow, and it's on screen: the agent waits until this beat has played. Not while you drive
+        // or look at the architecture (nothing plays), nor for a step that has already finished.
+        const t = nodesRef.current[a.turnId] as TurnNode | undefined;
+        if (speed.current && holdsAgent(rateRef.current) && !drivingRef.current && viewRef.current === 'code' && t && isLive(t)) {
+          // This beat's own call may be the one held (it came while the last beat played): let it
+          // run first, so a search's hits are in when its beat shows them. A long command gets a
+          // moment to start, then plays while it runs.
+          if (latest.current.get(a.key)?.e.result == null) {
+            holdOff();
+            const until = Date.now() + 1500;
+            do await new Promise((r) => setTimeout(r, 150));
+            while (g === gen.current && latest.current.get(a.key)?.e.result == null && Date.now() < until);
+            if (g !== gen.current) break;
+          }
+          holdOn(a.turnId);
+        }
         try {
           await play(a, g);
         } catch (err) {
           if (err instanceof Stop) break;
           console.warn('watch beat failed', err);
+        } finally {
+          holdOff();
         }
         if (g !== gen.current) break;
         setPlayed((s) => new Set(s).add(a.key));
@@ -806,7 +865,9 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
 
   const found = useMemo(() => matchFiles(files?.files ?? [], filter), [files, filter]);
   const now = playing ?? why[why.length - 1];
-  const caption = playing ? say(playing.e, cwd) : live && tip ? currentActivity(tip) : tip ? 'Done. Send it a message to carry on.' : '';
+  // What rides with the pointer: the beat playing, as it is now (its result may have come in).
+  const ptrTip = playing && !driving && view === 'code' ? tipFor(latest.current.get(playing.key) ?? playing, cwd) : null;
+  const caption = playing ? say(playing.e, cwd) :live && tip ? currentActivity(tip) : tip ? 'Done. Send it a message to carry on.' : '';
 
   const sendMsg = async () => {
     // The lines you picked go with your words, the way the agent reads a file reference.
@@ -867,6 +928,17 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
           )}
         </div>
         <span className="spacer" />
+        {!still && (
+          <div className="wt-speed" role="radiogroup" aria-label="Speed" title="How fast the replay goes. Below 1× the agent waits for it before each step, so you can follow. Leaving Watch puts it back to full speed.">
+            {holdsAgent(rate) && live && !driving && view === 'code' && <span className="wt-paced">Agent waits for you</span>}
+            <span className="wt-speed-l">Speed</span>
+            {RATES.map((r) => (
+              <button key={r} role="radio" aria-checked={rate === r} className={rate === r ? 'on' : ''} onClick={() => pickRate(r)}>
+                {rateLabel(r)}
+              </button>
+            ))}
+          </div>
+        )}
         <button className="wt-exit" onClick={onExit} title="Back to the workspace (Esc)">
           Leave <kbd>Esc</kbd>
         </button>
@@ -1103,6 +1175,15 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
           <path d="M1.5 1.5v16.2l4.3-4 2.9 6.6 2.7-1.2-2.9-6.5h6z" />
         </svg>
         <i />
+        {ptrTip && (
+          <div className="wt-ptr-tip">
+            <div className="wt-ptr-head">
+              <span className={`ellipsis ${ptrTip.mono ? 'mono' : ''}`}>{ptrTip.mono ? `$ ${ptrTip.head}` : ptrTip.head}</span>
+              {ptrTip.count && <span className="wt-ptr-n">{ptrTip.count}</span>}
+            </div>
+            {ptrTip.body && <div className="wt-ptr-body">{ptrTip.body}</div>}
+          </div>
+        )}
       </div>
     </div>,
     document.body,

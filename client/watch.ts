@@ -96,6 +96,51 @@ export function say(e: Tool, cwd?: string): string {
   }
 }
 
+/** The box that rides with the pointer: what it's doing in a few words, and in plain words why. */
+export interface PtrTip {
+  head: string;
+  /** Shown as code: a command, a pattern. */
+  mono?: boolean;
+  /** "+4 −2" on an edit. */
+  count?: string;
+  body: string;
+}
+
+const TIP_MAX = 160;
+
+export function tipFor(a: Act, cwd?: string): PtrTip {
+  const { e } = a;
+  const i = (e.input ?? {}) as any;
+  const f = fileOf(e, cwd) ?? (typeof i.file_path === 'string' ? i.file_path.split('/').pop() : '');
+  const why = clip(a.why, TIP_MAX);
+  switch (e.name) {
+    case 'Read': {
+      const from = Number(i.offset) || 0;
+      const to = from && Number(i.limit) ? from + Number(i.limit) - 1 : 0;
+      return { head: `Reading ${f}`, count: from ? (to ? `lines ${from}–${to}` : `from line ${from}`) : undefined, body: why };
+    }
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+    case 'Write': {
+      // A Write may be a new file or a whole one written over: "Writing" is true either way.
+      const c = editCounts(e);
+      return { head: `${e.name === 'Write' ? 'Writing' : 'Changing'} ${f}`, count: c ? `+${c.add} −${c.del}` : undefined, body: why };
+    }
+    case 'Bash': {
+      // Its own one-line description says what the command does; its words before say why.
+      const d = typeof i.description === 'string' ? i.description.trim() : '';
+      return { head: short(String(i.command ?? ''), 70), mono: true, body: clip(d || why, TIP_MAX) };
+    }
+    case 'Grep':
+      return { head: `Searching the code for`, count: `"${short(String(i.pattern ?? ''), 40)}"`, body: why };
+    case 'Glob':
+      return { head: `Looking for files`, count: short(String(i.pattern ?? ''), 40), body: why };
+    default:
+      return { head: say(e, cwd), body: why };
+  }
+}
+
 // ---- files by area ----
 
 export interface Touched {
@@ -185,6 +230,20 @@ export function paceFor(waiting: number, still = false): number {
   if (waiting >= 1) return 1.7;
   return 1;
 }
+
+/** The speeds you can pick in Watch. 1 is the replay as it always was; below it the agent itself
+ * waits for the replay (server/pace.ts); above it only the replay is quicker. */
+export const RATES = [0.25, 0.5, 1, 2] as const;
+export type Rate = (typeof RATES)[number];
+
+/** Slow enough that the agent should wait for the replay. */
+export const holdsAgent = (rate: number) => rate < 1;
+
+/** The replay's pace with your speed on top: behind still catches up, and never animating stays so. */
+export const paceAt = (waiting: number, rate: number, still = false) => paceFor(waiting, still) * rate;
+
+/** A speed as you read it: "¼×", "2×". */
+export const rateLabel = (r: number) => (r === 0.25 ? '¼×' : r === 0.5 ? '½×' : `${r}×`);
 
 /** How long typing this much text takes at pace 1, in ms: quick for a line, never past a few seconds. */
 export const typeTime = (chars: number) => Math.min(2600, Math.max(260, chars * 14));

@@ -404,6 +404,11 @@ export function send(msg: ClientMsg) {
   else toast('Not connected to your Mac yet', 'error');
 }
 
+/** Fire-and-forget, and nothing said when there's no connection: for messages that don't matter then. */
+export function sendQuiet(msg: ClientMsg) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+
 type WithReq = Extract<ClientMsg, { reqId: string }>;
 type DistributiveOmit<T, K extends keyof any> = T extends any ? Omit<T, K> : never;
 
