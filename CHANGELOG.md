@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.228.0
+
+- **Watch's terminal is typed so you can read it.** A command at the prompt now goes in a letter at a time you can follow, about three times slower than before. Code in the editor types at the same speed as before.
+- **The pointer's box stays up.** It no longer vanishes when a step ends: it stays until the next step takes its place. A quick step waits until its box has been on screen long enough to read, from 1.4 seconds for a few words up to 5 for a long reason. At ½× or ¼× the agent waits through that too. At 1× and 2× the agent doesn't wait, so when it gets ahead, the replay goes back to its quicker pace to catch up.
+
 ## 0.227.0
 
 - **The pointer says what it's doing.** A small box rides with the pointer in Watch. On a command it shows the command and, in plain words, what it does. On an edit it shows the file, how many lines go in and out, and why the agent is making the change. On a read, the file and the lines it reads. On a search, what it looks for. It moves to the other side near the edge of the screen.

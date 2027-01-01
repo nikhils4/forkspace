@@ -15,7 +15,7 @@ import { Permission } from './nodes.tsx';
 import { STATE_LABEL, useAgentRows } from './Sidebar.tsx';
 import { request, send, sendQuiet, toast, useStore, wantFull } from './store.ts';
 import { currentActivity, isLive, pathTo } from './tree.ts';
-import { actsOf, areasOf, before, changedLines, chatOf, fileOf, glideAt, glideTime, holdsAgent, importsOf, matchFiles, paceAt, quoteFor, RATES, rateLabel, say, tipFor, typeTime, type Act, type Rate } from './watch.ts';
+import { actsOf, areasOf, before, changedLines, chatOf, fileOf, glideAt, glideTime, holdsAgent, importsOf, matchFiles, paceAt, quoteFor, RATES, rateLabel, readTime, say, tipFor, typeTime, cmdTypeTime, type Act, type Rate } from './watch.ts';
 import { WatchArch, type Mark } from './WatchArch.tsx';
 import { WatchChat } from './WatchChat.tsx';
 import { tipFrom } from './Workspace.tsx';
@@ -278,6 +278,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   /** The file list, and the branch it's for: another agent's list never shows. */
   const [fileList, setFileList] = useState<{ branchId: string; r: FilesResult } | null>(null);
   const [draft, setDraft] = useState('');
+  /** The beat the pointer's box is about: it stays after the beat ends, until the next one plays. */
+  const [tipAct, setTipAct] = useState<Act | null>(null);
 
   const ed = useRef<Ed | null>(null);
   const ptr = useRef<HTMLDivElement>(null);
@@ -392,6 +394,9 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
   };
   // Leaving Watch: the agent goes back to full speed at once.
   useEffect(() => () => holdOff(), []);
+
+  /** Time to go at a reading pace: the agent is held for you, or nothing else is waiting. */
+  const relaxed = () => holdsAgent(rateRef.current) || !queue.current.length;
 
   // ---- helpers the beats use ----
   const alive = (g: number) => {
@@ -625,6 +630,8 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       return;
     }
     shows.current++;
+    // The pointer's box: only for a beat it really plays out on the Code view.
+    setTipAct(a);
     if (e.name === 'Read' && rel) {
       await openFile(rel, g);
       const text = await readText(rel);
@@ -681,7 +688,7 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
       const cmd = String(i.command ?? '');
       if (speed.current) {
         const cap = Math.min(cmd.length, 240);
-        const total = typeTime(cap) / speed.current;
+        const total = (relaxed() ? cmdTypeTime(cap) : typeTime(cap)) / speed.current;
         const start = performance.now();
         for (let n = 0; n < cap; ) {
           await frame();
@@ -751,7 +758,17 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
           holdOn(a.turnId);
         }
         try {
+          const started = performance.now();
           await play(a, g);
+          // The box with the pointer stays until it can be read: a quick beat waits out the rest
+          // (the agent still held, at a slow speed). Not when nothing was on screen to read.
+          // At 1× the agent isn't held, so only when nothing else is waiting: a backlog would make the replay skip.
+          // In short steps, so leaving, another agent or a new speed cuts it short.
+          const need = readTime(tipFor(latest.current.get(a.key) ?? a, ctx.current.cwd));
+          while (speed.current && relaxed() && !drivingRef.current && viewRef.current === 'code' && performance.now() - started < need / speed.current) {
+            await new Promise((r) => setTimeout(r, 150));
+            alive(g);
+          }
         } catch (err) {
           if (err instanceof Stop) break;
           console.warn('watch beat failed', err);
@@ -865,8 +882,10 @@ export function Watch({ startRoot, onExit }: { startRoot?: string; onExit: () =>
 
   const found = useMemo(() => matchFiles(files?.files ?? [], filter), [files, filter]);
   const now = playing ?? why[why.length - 1];
-  // What rides with the pointer: the beat playing, as it is now (its result may have come in).
-  const ptrTip = playing && !driving && view === 'code' ? tipFor(latest.current.get(playing.key) ?? playing, cwd) : null;
+  // What rides with the pointer: the beat playing, as it is now (its result may have come in). It
+  // stays up after the beat, until the next one takes its place, so it's never a flash.
+  useEffect(() => setTipAct(null), [rootId]);
+  const ptrTip = tipAct && !driving && view === 'code' ? tipFor(latest.current.get(tipAct.key) ?? tipAct, cwd) : null;
   const caption = playing ? say(playing.e, cwd) :live && tip ? currentActivity(tip) : tip ? 'Done. Send it a message to carry on.' : '';
 
   const sendMsg = async () => {
