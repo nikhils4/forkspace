@@ -427,11 +427,13 @@ function SideWindow({ nodeId, rootId, quote, file, onStarted, onBranch, onClose 
     stick.current = true;
     toEnd();
   }, [conv.length]);
+  // The answer growing, and the list getting shorter as your question box grows: both keep the end in view.
   useEffect(() => {
     const el = inner.current;
-    if (!el) return;
+    if (!el || !list.current) return;
     const ro = new ResizeObserver(toEnd);
     ro.observe(el);
+    ro.observe(list.current);
     return () => ro.disconnect();
   }, []);
   useEffect(() => void setTimeout(() => input.current?.focus(), 0), [nodeId, rootId === null]);

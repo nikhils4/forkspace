@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.229.0
+
+- **Chats stay at the newest line.** The main chat, side questions, the reader and Watch's chat kept following new words, but not when the space for them got shorter. Then a longer message, a pull request bar, a question for you or files you attached pushed the last lines, and the working line, out of view above the box. Now they scroll back down as long as you were at the end. Scroll up to read and they leave you there, as before.
+- **Following works from the first moment.** An agent opened while its steps were still loading could stop following its chat until you switched away and back. It follows as soon as it has loaded now.
+
 ## 0.228.0
 
 - **Watch's terminal is typed so you can read it.** A command at the prompt now goes in a letter at a time you can follow, about three times slower than before. Code in the editor types at the same speed as before.

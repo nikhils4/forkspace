@@ -81,6 +81,15 @@ export function WatchChat({
     const el = box.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [sig]);
+  // The list getting shorter (a question for you or a longer message below it, the card resized)
+  // keeps its newest line in view too. The list is drawn again each time the chat is opened.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => stick.current && (el.scrollTop = el.scrollHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [folded]);
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify({ folded: state.folded, ...spot }));
