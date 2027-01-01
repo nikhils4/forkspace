@@ -3,6 +3,13 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.230.0
+
+- **Update git and gh from Forkspace.** Settings → Updates has a new Developer tools section. It shows the git and gh your agents use, their versions, and whether Homebrew has newer ones. One button updates them.
+- **They update by themselves too.** Once a day, while no agent is working, Forkspace updates them through Homebrew. Settings says what it did last and when. Switch it off there if you'd rather do it yourself.
+- **Only Homebrew's copies are touched.** If your agents use Apple's git, or a gh from another installer, Forkspace leaves it alone and shows the one command that would fix that.
+- **Fix it from the chat.** When a new chat says gh is too old, it now has an Update now link right beside the warning.
+
 ## 0.229.0
 
 - **Chats stay at the newest line.** The main chat, side questions, the reader and Watch's chat kept following new words, but not when the space for them got shorter. Then a longer message, a pull request bar, a question for you or files you attached pushed the last lines, and the working line, out of view above the box. Now they scroll back down as long as you were at the end. Scroll up to read and they leave you there, as before.

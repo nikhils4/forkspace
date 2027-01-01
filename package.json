@@ -27,6 +27,7 @@
     "check:findagent": "node scripts/check-findagent.ts",
     "check:also": "node scripts/check-also.ts",
     "check:tools": "node scripts/check-tools.ts",
+    "check:toolupdate": "node scripts/check-toolupdate.ts",
     "check:stepreview": "node scripts/check-stepreview.ts",
     "check:plan": "node scripts/check-plan.ts",
     "check:store": "node scripts/check-store.ts",

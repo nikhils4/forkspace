@@ -14,7 +14,7 @@ import { isLive } from './tree.ts';
 // way there. The tools it used shrink to one quiet line between thoughts; open it for the detail.
 
 export type Tool = Extract<TurnEvent, { t: 'tool' }>;
-export type Beat = { k: 'you'; text: string; attachments?: Attachment[]; unread?: boolean } | { k: 'info'; text: string } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] } | { k: 'diagram'; d: Diagram; e: Tool } | { k: 'shots'; ids: string[]; label: string };
+export type Beat = { k: 'you'; text: string; attachments?: Attachment[]; unread?: boolean } | { k: 'info'; text: string; fix?: 'tools' } | { k: 'say'; text: string; partial?: boolean } | { k: 'think'; text: string } | { k: 'tools'; list: Tool[] } | { k: 'plan' } | { k: 'note'; kind: NoteKind; text: string; concept?: string; files: string[] } | { k: 'diagram'; d: Diagram; e: Tool } | { k: 'shots'; ids: string[]; label: string };
 
 /** The latest plan it wrote (TodoWrite), if any. */
 export function planOf(node: TurnNode) {
@@ -41,7 +41,7 @@ export function beatsOf(node: TurnNode, learn = true) {
     } else if (e.t === 'you') {
       out.push({ k: 'you', text: e.text, attachments: e.attachments, unread: !!e.unread });
     } else if (e.t === 'info') {
-      out.push({ k: 'info', text: e.text });
+      out.push({ k: 'info', text: e.text, fix: e.fix });
     } else if (e.name === 'TodoWrite') {
       if (i === lastPlan) out.push({ k: 'plan' });
     } else if (e.name === 'mcp__forkspace__track_tasks') {
