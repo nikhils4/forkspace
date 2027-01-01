@@ -1021,14 +1021,18 @@ export function AgentPane({
     follow.current = true;
     setAway(false);
   }, [rootId, tip?.branchId]);
+  // Following, the newest line stays in view: when the chat grows (new words, the working line), and
+  // when the space for it shrinks (the message box grows, a bar opens above it). Set up again once
+  // the agent has loaded, since the chat isn't on the page before that.
   useEffect(() => {
     const el = scroller.current;
     const doc = el?.querySelector(':scope > .px-doc');
     if (!el || !doc) return;
     const ro = new ResizeObserver(() => follow.current && (el.scrollTop = el.scrollHeight));
     ro.observe(doc);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [rootId]);
+  }, [rootId, !!tip]);
   // Where you're reading: the block at the top of the view, and how far down it sits.
   const anchor = useRef<{ el: Element; off: number } | null>(null);
   const markAnchor = () => {
@@ -1121,7 +1125,7 @@ export function AgentPane({
     });
     ro.observe(sc);
     return () => ro.disconnect();
-  }, [rootId]);
+  }, [rootId, !!tip]);
 
   const row = useMemo(() => (root ? threadsOf(nodes, branches, boards, ready, root.boardId).find((t) => t.root.id === rootId) : undefined), [nodes, branches, boards, ready, rootId]);
 

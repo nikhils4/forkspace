@@ -267,7 +267,9 @@ export function ThreadReader({
     const ro = new ResizeObserver(() => {
       if (follow.current) el.scrollTop = el.scrollHeight;
     });
+    // Its text growing, and the reader getting shorter (the box below it grows): both keep the end in view.
     ro.observe(doc);
+    ro.observe(el);
     return () => ro.disconnect();
   }, [stepId, stepLive]);
   const onScroll = () => {
