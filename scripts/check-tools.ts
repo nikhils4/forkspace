@@ -59,7 +59,7 @@ ok('gh --version gave no answer: the last version is kept; not installed: no gh'
 const old = { gh: { version: '2.46.0', signedIn: true, account: 'octo' }, docker: { cli: false, daemon: false }, root: false };
 const fresh = { ...old, gh: { ...old.gh, version: MIN_GH_VERSION } };
 assert.match(ghWarning(old, true), /gh 2\.46\.0 is older than 2\.99\.0.*Settings → Cloud/);
-assert.match(ghWarning(old, false), /brew upgrade gh/);
+assert.match(ghWarning(old, false), /Update it here, or in Settings → Updates/);
 assert.equal(ghWarning(fresh, true), '');
 assert.equal(ghWarning({ ...old, gh: undefined }, false), '');
 ok('a new chat warns when gh is too old, with the way to update it there; nothing when it is new enough or not installed');
@@ -97,6 +97,10 @@ await forever();
 await forever();
 assert.equal(calls, 5);
 ok('within a few minutes it is not checked again');
+answer = { ...fresh, docker: { cli: true, daemon: false } };
+assert.equal((await forever(true)).docker.daemon, false);
+assert.equal(calls, 6);
+ok('asked for now (just after updating git and gh), it checks again and waits for that answer');
 
 // An ongoing chat hears when the tools note changes: a new subject, a changed one, one that went away.
 const told = (tools: string) => ({ rules: 'r', tools });

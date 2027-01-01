@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from './icons.tsx';
 import { getToken, request, send, toast } from './store.ts';
 import { Switch } from './ui.tsx';
-import { UpdateSection } from './Updates.tsx';
+import { ToolsSection, UpdateSection } from './Updates.tsx';
 import { StartCommand } from './Gate.tsx';
 import { ThemeStudioBody } from './ThemeStudio.tsx';
 import { ACCENTS, FONTS, SIZES, resetLook, setLook, useLook, type Density, type FontChoice, type SceneChoice } from './look.ts';
@@ -536,6 +536,7 @@ export function Settings() {
       {tab === 'updates' && (
         <>
           <UpdateSection />
+          <ToolsSection />
           <MoveSection />
         </>
       )}

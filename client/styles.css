@@ -10637,6 +10637,11 @@ code.code-ref:hover {
   max-width: 100%;
   text-align: left;
 }
+/* "Update now" after a chat's "gh is too old" line. */
+.tx-info .tools-fix {
+  margin-left: 6px;
+  font-size: inherit;
+}
 .update-busy .linkish b {
   font-weight: 560;
   min-width: 0;

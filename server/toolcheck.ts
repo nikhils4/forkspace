@@ -67,17 +67,19 @@ async function look(): Promise<Tools> {
 const KEEP = 5 * 60_000;
 /** Checks kept a few minutes. Only the first call waits: after that the last answer comes back at
  *  once and a stale one is checked again behind it, except a gh too old, which may have just been
- *  updated, so that wait is for the fresh answer. */
+ *  updated, so that wait is for the fresh answer. now: check again and wait for it (after updating them). */
 export function keptCheck(check: () => Promise<Tools>, keep = KEEP) {
   let last: Tools | undefined;
   let checking: Promise<Tools> | undefined;
   let at = 0;
-  return (): Promise<Tools> => {
-    if (!checking && (!last || Date.now() - at > keep)) {
+  return (now = false): Promise<Tools> => {
+    if (now || (!checking && (!last || Date.now() - at > keep))) {
       at = Date.now();
-      checking = check()
+      const c: Promise<Tools> = check()
         .then((t) => (last = t), () => last ?? { docker: { cli: false, daemon: false }, root: false })
-        .finally(() => (checking = undefined));
+        .finally(() => checking === c && (checking = undefined));
+      checking = c;
+      if (now) return c;
     }
     const tooOld = !!last?.gh && olderThan(last.gh.version, MIN_GH_VERSION);
     return last && !(checking && tooOld) ? Promise.resolve(last) : checking!;
@@ -90,7 +92,7 @@ export const checkTools = keptCheck(look);
 /** Shown in a new chat when gh is too old for what agents do with it. */
 export function ghWarning(t: Tools, cloud = inCloud()): string {
   if (!t.gh || !olderThan(t.gh.version, MIN_GH_VERSION)) return '';
-  const fix = cloud ? 'Update the server from Settings → Cloud on your Mac, which installs the current gh.' : 'Update it with brew upgrade gh (or your package manager).';
+  const fix = cloud ? 'Update the server from Settings → Cloud on your Mac, which installs the current gh.' : 'Update it here, or in Settings → Updates.';
   return `gh ${t.gh.version} is older than ${MIN_GH_VERSION}, so agents can't attach screenshots to pull requests (gh pr edit --attach). ${fix}`;
 }
 

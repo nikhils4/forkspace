@@ -1,4 +1,5 @@
 import { checkTools } from './toolcheck.ts';
+import { startToolUpdates, toolsInfo, updateTools } from './toolupdate.ts';
 import { checkPreview } from './framecheck.ts';
 import { mergeTodos, type TodoEdits } from './todomerge.ts';
 import { forgetSent, slim } from '../shared/nodepatch.ts';
@@ -892,6 +893,14 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
       return disableService();
     case 'updateInfo':
       return checkForUpdate(!!msg.force);
+    case 'toolsInfo':
+      return toolsInfo(!!msg.fresh);
+    case 'updateTools':
+      return updateTools();
+    case 'toolsAuto':
+      state.toolsAutoOff = msg.on ? undefined : true;
+      save();
+      return toolsInfo();
     case 'applyUpdate': {
       const busy = state.nodes.filter((n): n is TurnNode => n.kind === 'turn' && (n.status === 'running' || n.status === 'waiting'));
       if (busy.length) {
@@ -1515,6 +1524,8 @@ server.listen(PORT, HOST, () => {
   console.log(`\n  Forkspace → http://localhost:${PORT}\n`);
   // Ready before the first chat starts: what gh and Docker are here (toolcheck.ts).
   void checkTools();
+  // git and gh kept up to date once a day, between agents' work (toolupdate.ts).
+  startToolUpdates(() => state.nodes.some((n) => n.kind === 'turn' && (n.status === 'running' || n.status === 'waiting')));
   // An update may have brought a new Mac app: rebuild the installed one to match.
   refreshMacApp(PORT).catch(() => {});
   clearOldApp();

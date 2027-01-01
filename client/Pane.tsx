@@ -38,6 +38,7 @@ import { escTaken, hintOf, typingIn, useKeys } from './keys.ts';
 import { parseNotes, splitNotes } from '../shared/notes.ts';
 import { useLiveOut } from './liveOut.ts';
 import { togglePreview, usePreviewOpen } from './Preview.tsx';
+import { ToolsFix } from './Updates.tsx';
 
 // One agent, shown the way a terminal shows it: what you asked on a shaded line, then each
 // thing it said or did as one line with its result under it, edits as code windows that say what changed, and
@@ -781,6 +782,7 @@ function StepBlockNow({ node, cwd, others, acts }: { node: TurnNode; cwd?: strin
           ) : b.k === 'info' ? (
             <div key={i} className="tx-info">
               {b.text}
+              {b.fix === 'tools' && <ToolsFix />}
             </div>
           ) : b.k === 'say' ? (
             <div key={i} className="tx-say">

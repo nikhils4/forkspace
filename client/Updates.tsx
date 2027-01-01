@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { CanvasNode, TurnNode, UpdateInfo } from '../shared/types.ts';
+import type { CanvasNode, ToolsInfo, TurnNode, UpdateInfo } from '../shared/types.ts';
 import { Icon } from './icons.tsx';
+import { Switch, timeAgo, useTick } from './ui.tsx';
 import { openStep } from './saved.ts';
 import { onUpdateInfo, request, send, snapshotNodes, toast, useStore } from './store.ts';
 import { isTurn } from './tree.ts';
@@ -230,6 +231,123 @@ export function UpdateSection() {
         </>
       )}
     </section>
+  );
+}
+
+/** Update git and gh through Homebrew. The answer says what happened, as a toast too. */
+async function runToolUpdate(): Promise<ToolsInfo | undefined> {
+  try {
+    const t = await request<ToolsInfo>({ type: 'updateTools' });
+    const bad = t.tools.find((x) => !x.brew && x.why);
+    if (t.last) toast(t.last.ok && bad ? `${t.last.note} ${bad.name}: ${bad.why}` : t.last.note, t.last.ok ? 'info' : 'error');
+    return t;
+  } catch (e: any) {
+    toast(e.message, 'error');
+  }
+}
+
+/** git and gh, the tools agents use: what's here, a button to update them, and the daily update. */
+export function ToolsSection() {
+  const [t, setT] = useState<ToolsInfo | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [running, setRunning] = useState(false);
+  useTick();
+  useEffect(() => {
+    request<ToolsInfo>({ type: 'toolsInfo' }).then(setT, () => {});
+  }, []);
+  const check = async () => {
+    setChecking(true);
+    await request<ToolsInfo>({ type: 'toolsInfo', fresh: true }).then(setT, (e: any) => toast(e.message, 'error'));
+    setChecking(false);
+  };
+  const update = async () => {
+    setRunning(true);
+    const r = await runToolUpdate();
+    if (r) setT(r);
+    setRunning(false);
+  };
+  if (!t) return null;
+  const due = t.tools.filter((x) => x.latest);
+
+  return (
+    <section className="card-section">
+      <h3>
+        <Icon name="terminal" size={16} /> Developer tools
+      </h3>
+      {!t.supported ? (
+        <div className="setting-row">
+          <div className="setting-text">
+            <span>This is your cloud server. It gets the newest git and gh each time you update it from Settings → Cloud on your Mac.</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          {t.tools.map((x) => (
+            <div className="setting-row" key={x.name}>
+              <div className="setting-text">
+                <b>
+                  {x.name} {x.version ?? ''}
+                </b>
+                <span>
+                  {x.latest ? `Version ${x.latest} is available.` : x.brew ? 'Up to date.' : x.why}
+                  {!x.brew && x.command && (
+                    <>
+                      {' '}
+                      Run <code>{x.command}</code>
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+          ))}
+          <div className="setting-row">
+            <div className="setting-text">
+              <b>Update them by themselves</b>
+              <span>
+                Once a day, through Homebrew, while no agent is working.
+                {t.last && ` Last: ${t.last.note} (${timeAgo(t.last.at)}${t.last.auto ? ', by itself' : ''}).`}
+              </span>
+            </div>
+            <Switch on={t.auto} disabled={!t.brew} onChange={(on) => request<ToolsInfo>({ type: 'toolsAuto', on }).then(setT, (e: any) => toast(e.message, 'error'))} />
+          </div>
+          {due.length > 0 ? (
+            <button className="btn primary update-btn" onClick={update} disabled={running}>
+              {running ? (
+                <>
+                  <span className="spinner light" /> Updating through Homebrew…
+                </>
+              ) : (
+                `Update ${due.map((x) => x.name).join(' and ')}`
+              )}
+            </button>
+          ) : (
+            t.brew && (
+              <button className="btn sm" onClick={check} disabled={checking}>
+                {checking ? <span className="spinner" /> : <Icon name="refresh" size={13} />} Check
+              </button>
+            )
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Beside a chat's "gh is too old" line: update git and gh right there. */
+export function ToolsFix() {
+  const [state, setState] = useState<'idle' | 'running' | 'done'>('idle');
+  return (
+    <button
+      className="linkish tools-fix"
+      disabled={state !== 'idle'}
+      onClick={async () => {
+        setState('running');
+        const t = await runToolUpdate();
+        setState(t?.last?.ok ? 'done' : 'idle');
+      }}
+    >
+      {state === 'running' ? 'Updating…' : state === 'done' ? 'Done' : 'Update now'}
+    </button>
   );
 }
 

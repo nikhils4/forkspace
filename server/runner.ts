@@ -3,7 +3,8 @@ import { linesNote, savedSteps, THREAD_TOOLS, threadTools } from './threads.ts';
 import { DIAGRAM_TOOL, learnHook, liveNote, repairDiagram, taughtNote } from './journal.ts';
 import { noteAgents, stopOwn } from './leftovers.ts';
 import { check, hooksFor, isGo, keyOf, NO_CREDIT, rulesFor, rulesNote, sdkMode, setOnSaved } from './guard.ts';
-import { checkTools, ghWarning, toolsNote } from './toolcheck.ts';
+import { checkTools, ghWarning, inCloud, toolsNote } from './toolcheck.ts';
+import { toolsSwapping } from './toolupdate.ts';
 import { shellEditHooks } from './shelledits.ts';
 import { randomUUID } from 'node:crypto';
 import { query, type CanUseTool, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
@@ -525,10 +526,17 @@ async function run(board: Board, branch: Branch, node: TurnNode, parent: TurnNod
   const chrome = !readsOnly(node) && (!!board.home || chromeAsked(node));
   const go = isGo(board.permissionMode);
   const rulesNow = () => rulesFor(node.lookOnly ? 'default' : board.permissionMode, board.protectedBranches, !!node.teamRole);
+  // Homebrew is swapping git and gh right now (toolupdate.ts): start once they're back.
+  const swapping = toolsSwapping();
+  if (swapping) {
+    say(node, 'Waiting a moment while git and gh finish updating.');
+    touch(node);
+    await swapping.catch(() => {});
+  }
   // What this machine really has (gh, its sign-in, Docker), checked, so the agent doesn't guess.
   const tools = await checkTools();
   const ghOld = !parent ? ghWarning(tools) : '';
-  if (ghOld) say(node, ghOld);
+  if (ghOld) node.events.push({ t: 'info', text: ghOld, at: Date.now(), ...(inCloud() ? {} : { fix: 'tools' as const }) });
   const tell = {
     rules: rulesNow(),
     work: workNote(node, board),
