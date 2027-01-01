@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.227.0
+
+- **The pointer says what it's doing.** A small box rides with the pointer in Watch. On a command it shows the command and, in plain words, what it does. On an edit it shows the file, how many lines go in and out, and why the agent is making the change. On a read, the file and the lines it reads. On a search, what it looks for. It moves to the other side near the edge of the screen.
+- **Pick Watch's speed.** **Speed** at the top of Watch goes ¼×, ½×, 1× or 2×. Below 1× the agent itself waits before each step until the replay has shown the one before, so it's never more than one step ahead of you, and the top says "Agent waits for you". The speed is only for Watch: leave it and the agent is back to full speed at once, and Watch opens at 1× every time. A wait never lasts more than 40 seconds a step, and ends if the Watch window closes.
+
 ## 0.226.0
 
 - **Watch's chat floats over the code.** It's a card over the editor's bottom-right corner now, not a column, so the code gets the whole width. Drag it anywhere by its top bar. Fold it to a small pill that shows the agent's latest line, and click the pill to open it again. It remembers where you left it, and opens by itself when the agent asks you something.

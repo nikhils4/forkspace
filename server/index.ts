@@ -49,6 +49,7 @@ import { autoMerge } from './automerge.ts';
 import { reviewAction, reviewStep } from './stepreview.ts';
 import { linkPr, prAfterStep, prFromTerminal, refreshPr, setPrEmit, setPrHook, startPrWatch, trackPr } from './github.ts';
 import { readKeys, watchKeys, writeKeys } from './keybindings.ts';
+import { dropHolds, setHold } from './pace.ts';
 import { CUSTOM_CSS, ensureCustomCss, findProjectIcon, iconType, readCustomCss, watchCustomCss } from './look.ts';
 import { lastSave, getBoard, getBranch, getNode, getTurn, save, saveNow, state, subtree } from './store.ts';
 import { ensureHome } from './home.ts';
@@ -479,7 +480,7 @@ wss.on('connection', (ws) => {
   ws.on('error', () => ws.terminate());
   ws.on('close', () => alive.delete(ws));
   send(ws, { type: 'state', state: { ...state, nodes: state.nodes.map(lite) }, home: os.homedir(), build: BUILD, startCommand: startCommand(), customCss: CUSTOM_CSS, keybindings: readKeys() });
-  ws.on('close', () => clients.delete(ws));
+  ws.on('close', () => (clients.delete(ws), dropHolds(ws)));
   ws.on('message', async (raw) => {
     alive.set(ws, Date.now());
     let msg: ClientMsg;
@@ -678,6 +679,9 @@ async function handle(msg: ClientMsg, currentWs: WebSocket): Promise<unknown> {
     }
     case 'stop':
       stop(msg.nodeId, true);
+      return;
+    case 'watchHold':
+      if (typeof msg.nodeId === 'string') setHold(msg.nodeId, msg.on === true, currentWs);
       return;
     case 'team':
       await teamAction(msg.branchId, msg.action, msg.parallel === true);

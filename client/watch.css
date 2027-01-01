@@ -1164,8 +1164,96 @@ button.wc-act:hover {
 .wt-ptr.on {
   opacity: 1;
 }
-.wt-ptr.typing {
+/* Dimmed while it types so the caret shows through; its box stays readable. */
+.wt-ptr.typing svg {
   opacity: 0.55;
+}
+/* The box that rides with the pointer: what it's doing, and why. */
+.wt-ptr-tip {
+  position: absolute;
+  left: 20px;
+  top: 22px;
+  width: max-content;
+  max-width: 300px;
+  padding: 7px 10px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+}
+/* Flipped, it sits clear of the pointer and the line it's on, not over them. */
+.wt-ptr.flip-x .wt-ptr-tip {
+  left: auto;
+  right: 20px;
+}
+.wt-ptr.flip-y .wt-ptr-tip {
+  top: auto;
+  bottom: 26px;
+}
+.wt-ptr-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+}
+.wt-ptr-head .mono {
+  font: 500 11.5px var(--mono);
+}
+.wt-ptr-n {
+  flex: none;
+  font: 500 11px var(--mono);
+  color: var(--accent);
+}
+.wt-ptr-body {
+  margin-top: 3px;
+  color: var(--text-2, var(--text));
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Speed: yours, in Watch only. */
+.wt-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 3px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  font-size: 12px;
+}
+.wt-speed-l {
+  margin-right: 4px;
+  color: var(--text-3);
+}
+.wt-speed button {
+  height: 24px;
+  min-width: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: 500 11.5px var(--mono);
+  color: var(--text-2, var(--text));
+}
+.wt-speed button:hover {
+  background: var(--surface-2);
+}
+.wt-speed button.on {
+  background: var(--accent);
+  color: var(--accent-ink, var(--bg));
+}
+.wt-paced {
+  margin-right: 8px;
+  color: var(--accent);
+  font-size: 11.5px;
 }
 .wt-ptr svg {
   display: block;

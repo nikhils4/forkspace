@@ -1161,6 +1161,8 @@ export type ClientMsg =
   | { type: 'teamTab'; branchId: string; on?: boolean; reviewer?: 'sonnet' | 'builder' }
   | { type: 'closeBranch'; branchId: string; closed: boolean }
   | { type: 'stop'; nodeId: string }
+  /** Watch at a slow speed: hold this step before its next tool call (on), or let it go (off). */
+  | { type: 'watchHold'; nodeId: string; on: boolean }
   /** Drop one message waiting on a working step. */
   | { type: 'unqueue'; reqId: string; nodeId: string; id: string }
   /** Run a step's waiting messages now (it stopped or failed, so they didn't go on their own). */
