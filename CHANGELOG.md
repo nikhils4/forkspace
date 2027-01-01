@@ -3,6 +3,11 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
+## 0.230.0
+
+- **Answer an agent from the sidebar.** Rest the mouse on an agent that needs you and its preview opens for use. It shows the last thing the agent said, and its question or approval, with the same buttons as in the chat: Allow, Always, Skip, Run it myself, or pick answers and Send. Side questions waiting for your OK work the same way. Move the mouse into the preview to use it. It says "Sent" and closes when you answer. If it waits on something you can't answer there (a review's findings, a team's plan, a pull request), it says what, with **Open chat**. The same works on the tabs at the top.
+- **Earlier is back in the sidebar.** **Move to Earlier** did nothing you could see, because the sidebar had no Earlier section. Now it sits under Done. It holds finished agents you haven't opened for 4 hours, and any you move there from the row's menu or by dragging. **Move back to Done** or drag it up to bring one back. Opening one brings it back to Done too.
+
 ## 0.229.0
 
 - **Chats stay at the newest line.** The main chat, side questions, the reader and Watch's chat kept following new words, but not when the space for them got shorter. Then a longer message, a pull request bar, a question for you or files you attached pushed the last lines, and the working line, out of view above the box. Now they scroll back down as long as you were at the end. Scroll up to read and they leave you there, as before.

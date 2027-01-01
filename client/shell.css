@@ -177,6 +177,45 @@ body {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* An agent that needs you: the preview takes clicks, so you can answer it from there. */
+.ag-peek-live {
+  pointer-events: auto;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+.ag-peek-said {
+  max-height: 140px;
+  overflow-y: auto;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.ag-peek-live .perm {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+/* The Y / A / N keys answer the open chat, not this preview. */
+.ag-peek-live .perm-key,
+.ag-peek-live .perm-foot {
+  display: none;
+}
+.ag-peek-why {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.ag-peek-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin: 6px -6px -4px 0;
+}
+.ag-peek-sent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ok, var(--text-2));
+}
 @keyframes tk-peek-in {
   from {
     opacity: 0;
