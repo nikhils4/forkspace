@@ -2,7 +2,7 @@
 // action, its files by part of the project, how fast the replay goes when it falls behind, and
 // rebuilding a file as it was before an edit so the edit can be typed out.   Run: npm run check:watch
 import type { TurnEvent, TurnNode } from '../shared/types.ts';
-const { actsOf, areaOf, areasOf, before, changedLines, chatOf, glideAt, glideTime, importsOf, linksOf, matchFiles, noteFor, paceAt, paceFor, quoteFor, RATES, rateLabel, holdsAgent, reasonBefore, resolveImport, say, tipFor, typeTime } = await import('../client/watch.ts');
+const { actsOf, areaOf, areasOf, before, changedLines, chatOf, glideAt, glideTime, importsOf, linksOf, matchFiles, noteFor, paceAt, paceFor, quoteFor, RATES, rateLabel, holdsAgent, reasonBefore, resolveImport, say, tipFor, typeTime, cmdTypeTime, readTime } = await import('../client/watch.ts');
 
 let bad = 0;
 const ok = (name: string, v: boolean, x: unknown = '') => (v || bad++, console.log(v ? 'PASS' : 'FAIL', name, v ? '' : JSON.stringify(x)));
@@ -88,7 +88,9 @@ const tr = tip(tool('r', 'Read', { file_path: '/repo/client/App.tsx', offset: 40
 ok('a read names the file and the lines it reads', tr.head === 'Reading client/App.tsx' && tr.count === 'lines 40–70', tr);
 ok('a whole-file read has no line range', tip(tool('r', 'Read', { file_path: '/repo/a.ts' })).count === undefined);
 ok('a search shows what it looks for', tip(tool('g', 'Grep', { pattern: 'paceFor' })).count === '"paceFor"');
-ok('a long reason is cut to fit the box', tip(tool('r', 'Read', { file_path: '/repo/a.ts' }), 'x'.repeat(400)).body.length <= 160);
+ok('a command types slower than code, a letter you can see at a time', cmdTypeTime(20) > typeTime(20) * 2 && cmdTypeTime(20) / 20 >= 40 && cmdTypeTime(10000) <= 5000);
+ok('a short box stays at least 1.4s, a long one longer, never past 5s', readTime({ head: 'ls', body: '' }) === 1400 && readTime(te) > 1400 && readTime({ head: 'x', body: 'word '.repeat(200) }) === 5000, readTime(te));
+ok('a long reason is cut to fit the box',tip(tool('r', 'Read', { file_path: '/repo/a.ts' }), 'x'.repeat(400)).body.length <= 160);
 
 // ---- the pointer ----
 ok('a short hop is quick, across the screen under a second', glideTime(20, 1) < 300 && glideTime(3000, 1) <= 950 && glideTime(600, 1) > glideTime(100, 1));

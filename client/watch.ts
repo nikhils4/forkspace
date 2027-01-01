@@ -248,6 +248,17 @@ export const rateLabel = (r: number) => (r === 0.25 ? '¼×' : r === 0.5 ? '½×
 /** How long typing this much text takes at pace 1, in ms: quick for a line, never past a few seconds. */
 export const typeTime = (chars: number) => Math.min(2600, Math.max(260, chars * 14));
 
+/** A command at the prompt is typed slower than code, a letter you can see at a time (about 22 a
+ * second at pace 1), since it's one line you read as it goes. Never past 5 seconds. */
+export const cmdTypeTime = (chars: number) => Math.min(5000, Math.max(700, chars * 45));
+
+/** How long the pointer's box needs on screen to be read at pace 1, in ms: about 4 words a second,
+ * at least 1.4 seconds, at most 5. A beat that ends sooner waits out the rest. */
+export function readTime(t: PtrTip): number {
+  const words = `${t.head} ${t.count ?? ''} ${t.body}`.split(/\s+/).filter(Boolean).length;
+  return Math.min(5000, Math.max(1400, words * 240));
+}
+
 // ---- the pointer ----
 
 type Pt = { x: number; y: number };
