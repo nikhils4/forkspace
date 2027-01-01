@@ -3,10 +3,17 @@
 Each version here is a release. Forkspace shows these notes in Settings when an update is ready.
 To cut one: add a section below, then run `npm run release -- <version>`.
 
-## 0.230.0
+## 0.231.0
 
 - **Answer an agent from the sidebar.** Rest the mouse on an agent that needs you and its preview opens for use. It shows the last thing the agent said, and its question or approval, with the same buttons as in the chat: Allow, Always, Skip, Run it myself, or pick answers and Send. Side questions waiting for your OK work the same way. Move the mouse into the preview to use it. It says "Sent" and closes when you answer. If it waits on something you can't answer there (a review's findings, a team's plan, a pull request), it says what, with **Open chat**. The same works on the tabs at the top.
 - **Earlier is back in the sidebar.** **Move to Earlier** did nothing you could see, because the sidebar had no Earlier section. Now it sits under Done. It holds finished agents you haven't opened for 4 hours, and any you move there from the row's menu or by dragging. **Move back to Done** or drag it up to bring one back. Opening one brings it back to Done too.
+
+## 0.230.0
+
+- **Update git and gh from Forkspace.** Settings → Updates has a new Developer tools section. It shows the git and gh your agents use, their versions, and whether Homebrew has newer ones. One button updates them.
+- **They update by themselves too.** Once a day, while no agent is working, Forkspace updates them through Homebrew. Settings says what it did last and when. Switch it off there if you'd rather do it yourself.
+- **Only Homebrew's copies are touched.** If your agents use Apple's git, or a gh from another installer, Forkspace leaves it alone and shows the one command that would fix that.
+- **Fix it from the chat.** When a new chat says gh is too old, it now has an Update now link right beside the warning.
 
 ## 0.229.0
 

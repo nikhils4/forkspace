@@ -1,6 +1,6 @@
 {
   "name": "forkspace",
-  "version": "0.229.0",
+  "version": "0.230.0",
   "description": "A canvas control center for Claude Code agents: branch any conversation, run many agents, keep notes.",
   "homepage": "https://forkspace-app.netlify.app",
   "repository": {
@@ -27,6 +27,7 @@
     "check:findagent": "node scripts/check-findagent.ts",
     "check:also": "node scripts/check-also.ts",
     "check:tools": "node scripts/check-tools.ts",
+    "check:toolupdate": "node scripts/check-toolupdate.ts",
     "check:stepreview": "node scripts/check-stepreview.ts",
     "check:plan": "node scripts/check-plan.ts",
     "check:store": "node scripts/check-store.ts",

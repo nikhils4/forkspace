@@ -639,7 +639,7 @@ export type TurnEvent =
   /** A message you sent while it was working. */
   | { t: 'you'; text: string; at: number; attachments?: Attachment[]; /** Its id on the way to the agent, until the agent has read it. */ unread?: string; /** Typed as the answer to the agent's question: also in that question's result. */ answer?: true }
   /** A quiet line from Forkspace: something happened to this chat that you'd want to know. */
-  | { t: 'info'; text: string; at: number }
+  | { t: 'info'; text: string; at: number; /** 'tools': it's about git or gh being old, with a button that updates them. */ fix?: 'tools' }
   | { t: 'thinking'; text: string }
   | {
       t: 'tool';
@@ -1014,6 +1014,10 @@ export interface State {
   learnOff?: boolean;
   /** Agents cut off by a restart wait for you instead of carrying on by themselves. Absent means they carry on. */
   carryOff?: boolean;
+  /** git and gh are not updated once a day by themselves. Absent means they are. */
+  toolsAutoOff?: boolean;
+  /** The last time Forkspace updated git and gh (or tried), by the button or by itself. */
+  toolsLast?: ToolsRun;
   /** Your own standing instructions, added to every agent's system prompt in every project. */
   instructions?: string;
   /** Your one to-do list, for all of Forkspace. Every project's todos points at it. */
@@ -1144,6 +1148,10 @@ export type ClientMsg =
   | { type: 'updateInfo'; reqId: string; force?: boolean }
   /** setAside: stash local edits that would block the update (kept in `git stash list`). */
   | { type: 'applyUpdate'; reqId: string; setAside?: boolean }
+  /** git and gh: how they stand (fresh: ask Homebrew for its newest list first), update them, or the daily update on or off. */
+  | { type: 'toolsInfo'; reqId: string; fresh?: boolean }
+  | { type: 'updateTools'; reqId: string }
+  | { type: 'toolsAuto'; reqId: string; on: boolean }
   | { type: 'serviceStatus'; reqId: string }
   | { type: 'macAppStatus'; reqId: string }
   /** The phone link: its state, or a change to it (on/off, relay address, pair a phone, remove one). */
@@ -1364,6 +1372,40 @@ export interface UpdateInfo {
   dev: boolean;
   checkedAt?: number;
   error?: string;
+}
+
+/** One tool agents run (git or gh), as this Mac has it. */
+export interface ToolRow {
+  name: 'git' | 'gh';
+  /** What's installed; missing when it isn't. */
+  version?: string;
+  /** A newer version Homebrew has, when this copy is Homebrew's. */
+  latest?: string;
+  /** Forkspace can update it: the copy agents run is Homebrew's. */
+  brew: boolean;
+  /** Why Forkspace leaves it alone, and the command that fixes that. */
+  why?: string;
+  command?: string;
+}
+
+export interface ToolsRun {
+  at: number;
+  ok: boolean;
+  /** "Updated gh 2.83.2 → 2.108.0", "Already up to date", or what went wrong. */
+  note: string;
+  /** Done by the daily update, not the button. */
+  auto: boolean;
+}
+
+/** git and gh here, and keeping them updated. */
+export interface ToolsInfo {
+  /** false on a cloud server: its image brings them, and updating the server updates them. */
+  supported: boolean;
+  /** Homebrew was found. */
+  brew: boolean;
+  tools: ToolRow[];
+  auto: boolean;
+  last?: ToolsRun;
 }
 
 /** What an export file holds, shown before importing it. */
